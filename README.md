@@ -219,8 +219,9 @@ The split tells reviewers at a glance which is which.
 
 **How do I throw an error?**
 Throw a `HipError` subclass — `HipNotFound`, `HipBadInputs`,
-`HipForbidden`, etc. Each adapter translates it to the right
-framework-native response. For a redirect, throw `new HipRedirect(url)`.
+`HipForbidden`, `HipTooManyRequests`, etc. Each adapter translates it to
+the right framework-native response, including the error's own headers
+(such as `Retry-After` on a 429). For a redirect, throw `new HipRedirect(url)`.
 More in [Errors & failure routing](./docs/errors.md).
 
 ## Roadmap

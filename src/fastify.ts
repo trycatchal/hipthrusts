@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -176,6 +177,12 @@ export function toFastifyHandler<
       }
       const status = isHipError(exception) ? hipErrorToStatus(exception) : 500;
       info = { raw, outcome: 'error', status, error: exception };
+      if (isHipError(exception)) {
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          reply.header(headerName, errorHeaders[headerName]);
+        }
+      }
       const sent = isHipError(exception)
         ? reply.status(status).send(hipErrorToBody(exception))
         : reply.status(500).send({ error: 'Internal server error' });

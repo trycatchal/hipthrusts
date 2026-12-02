@@ -10,7 +10,31 @@ export type HipErrorKind =
   | 'forbidden'
   | 'notFound'
   | 'conflict'
+  | 'tooManyRequests'
   | 'internal';
+
+// The status a subclass that declares no `static status` falls back to, by
+// kind -- the mapping `hipErrorToStatus` used before statuses moved onto the
+// classes, so an app's own `class X extends HipError { kind = 'notFound' }`
+// keeps answering 404. Typed as a full Record so a new kind can't be missed.
+const STATUS_BY_KIND: Record<HipErrorKind, number> = {
+  badInputs: 422,
+  unauthorized: 401,
+  forbidden: 403,
+  notFound: 404,
+  conflict: 409,
+  tooManyRequests: 429,
+  internal: 500,
+};
+
+// Headers an error may never set. The adapters own `Content-Type` (an error
+// body is always JSON), and an error response must not set cookies.
+const RESERVED_ERROR_HEADERS = ['content-type', 'set-cookie'];
+
+// RFC 9110 field-name (token) and a field value free of CR / LF / NUL, so an
+// error's headers can't split or inject a response header.
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const HEADER_VALUE_FORBIDDEN = /[\r\n\0]/;
 
 export interface HipErrorOptions {
   // Chains the underlying failure for logging/debugging (standard Error.cause).
@@ -20,6 +44,54 @@ export interface HipErrorOptions {
   // Off by default so unexpected internals stay scrubbed; set it when app code
   // deliberately throws a structured payload the client should render.
   expose?: boolean;
+  // Extra HTTP response headers for this error (`WWW-Authenticate` on a 401,
+  // `Retry-After` on a 429 or 503, ...). The HTTP adapters set them on the
+  // error response; other transports ignore them. `Content-Type` and
+  // `Set-Cookie` are reserved and rejected here, and an error that maps to
+  // 500 (`HipInternal`) never sends any. Prefer a subclass's typed option
+  // (e.g. `HipTooManyRequests`'s `retryAfterSeconds`) where one exists.
+  headers?: Record<string, string>;
+}
+
+function validatedStatus(status: unknown, className: string): number {
+  if (
+    typeof status !== 'number' ||
+    !Number.isInteger(status) ||
+    status < 400 ||
+    status > 599
+  ) {
+    throw new RangeError(
+      `${className}.status must be an integer HTTP error status (400-599), got ${String(status)}`
+    );
+  }
+  return status;
+}
+
+function validatedHeaders(
+  headers: Record<string, string> | undefined,
+  className: string
+): Readonly<Record<string, string>> | undefined {
+  if (headers === undefined) {
+    return undefined;
+  }
+  const copy: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!HEADER_NAME.test(name)) {
+      throw new TypeError(
+        `${className}: invalid header name ${JSON.stringify(name)}`
+      );
+    }
+    if (RESERVED_ERROR_HEADERS.includes(name.toLowerCase())) {
+      throw new TypeError(
+        `${className}: the ${name} header is reserved and can't be set on an error`
+      );
+    }
+    if (typeof value !== 'string' || HEADER_VALUE_FORBIDDEN.test(value)) {
+      throw new TypeError(`${className}: invalid value for header ${name}`);
+    }
+    copy[name] = value;
+  }
+  return Object.freeze(copy);
 }
 
 export abstract class HipError extends Error {
@@ -31,7 +103,16 @@ export abstract class HipError extends Error {
   // its own stack. Left undefined here so a subclass that declares none
   // behaves as before (empty message).
   public static readonly defaultMessage: string | undefined = undefined;
+  // The HTTP status this error answers with. Every concrete subclass below
+  // declares its own (a `static`, like `defaultMessage`, so it is bound to
+  // the class and checked once per construction: anything other than an
+  // integer in 400-599 throws a RangeError). A subclass that declares none
+  // falls back to its kind's status. Declare it as `static readonly status`
+  // on your own subclasses, not as an instance field.
+  public static readonly status: number | undefined = undefined;
   public readonly exposeDetail: boolean;
+  // Extra response headers (see HipErrorOptions.headers). Frozen.
+  public readonly headers?: Readonly<Record<string, string>>;
   constructor(
     message?: string,
     public readonly detail?: unknown,
@@ -43,41 +124,123 @@ export abstract class HipError extends Error {
       options?.cause !== undefined ? { cause: options.cause } : undefined
     );
     this.exposeDetail = options?.expose === true;
+    if (new.target.status !== undefined) {
+      validatedStatus(new.target.status, new.target.name);
+    }
+    const headers = validatedHeaders(options?.headers, new.target.name);
+    if (headers !== undefined) {
+      this.headers = headers;
+    }
     // Maintain a correct prototype chain when extending a built-in under
     // ES5-targeted transpilation, and give each subclass a useful `name`.
     Object.setPrototypeOf(this, new.target.prototype);
     this.name = new.target.name;
+  }
+
+  // The HTTP status: the class's `static status`, else its kind's.
+  public get status(): number {
+    const declared = (this.constructor as typeof HipError).status;
+    return declared ?? STATUS_BY_KIND[this.kind] ?? 500;
   }
 }
 
 // Input sanitization / validation failed (untrusted input rejected).
 export class HipBadInputs extends HipError {
   public readonly kind = 'badInputs';
+  public static readonly status: number = 422;
   public static readonly defaultMessage = 'Inputs not valid';
 }
 
 // No authenticated principal where one is required.
 export class HipUnauthorized extends HipError {
   public readonly kind = 'unauthorized';
+  public static readonly status: number = 401;
   public static readonly defaultMessage = 'Unauthorized';
 }
 
 // Authenticated, but not permitted (pre- or final-authorization failed).
 export class HipForbidden extends HipError {
   public readonly kind = 'forbidden';
+  public static readonly status: number = 403;
   public static readonly defaultMessage = 'Forbidden';
 }
 
 // A required resource could not be found.
 export class HipNotFound extends HipError {
   public readonly kind = 'notFound';
+  public static readonly status: number = 404;
   public static readonly defaultMessage = 'Resource not found';
 }
 
 // The request conflicts with current state.
 export class HipConflict extends HipError {
   public readonly kind = 'conflict';
+  public static readonly status: number = 409;
   public static readonly defaultMessage = 'Conflict';
+}
+
+export interface HipTooManyRequestsOptions extends HipErrorOptions {
+  // When to try again, in seconds. Sent as `Retry-After`, rounded up to whole
+  // seconds and never below 1 (a limiter reporting a 0 or sub-second reset
+  // still tells the client to wait). Must be a finite number. Wins over a
+  // `Retry-After` passed in `headers`.
+  retryAfterSeconds?: number;
+}
+
+// The caller sent too many requests (a rate limit or quota was hit).
+export class HipTooManyRequests extends HipError {
+  public readonly kind = 'tooManyRequests';
+  public static readonly status: number = 429;
+  public static readonly defaultMessage = 'Too many requests';
+  // The normalized value sent as Retry-After (whole seconds, >= 1), for
+  // transports that don't send headers (e.g. a tRPC errorFormatter).
+  public readonly retryAfterSeconds?: number;
+  constructor(
+    message?: string,
+    detail?: unknown,
+    options?: HipTooManyRequestsOptions
+  ) {
+    const retryAfterSeconds = normalizeRetryAfter(options?.retryAfterSeconds);
+    super(
+      message,
+      detail,
+      retryAfterSeconds === undefined
+        ? options
+        : {
+            ...options,
+            headers: {
+              ...withoutHeader(options?.headers, 'retry-after'),
+              'Retry-After': String(retryAfterSeconds),
+            },
+          }
+    );
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function normalizeRetryAfter(seconds: number | undefined): number | undefined {
+  if (seconds === undefined) {
+    return undefined;
+  }
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
+    throw new RangeError(
+      `HipTooManyRequests: retryAfterSeconds must be a finite number, got ${String(seconds)}`
+    );
+  }
+  return Math.max(1, Math.ceil(seconds));
+}
+
+function withoutHeader(
+  headers: Record<string, string> | undefined,
+  lowerName: string
+): Record<string, string> {
+  const rest: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers || {})) {
+    if (name.toLowerCase() !== lowerName) {
+      rest[name] = value;
+    }
+  }
+  return rest;
 }
 
 // One scrub message for every unexpected (non-HipError) failure, shared with
@@ -88,6 +251,7 @@ export const INTERNAL_ERROR_MESSAGE = 'Internal server error';
 // Unexpected failure; details should not leak to the caller.
 export class HipInternal extends HipError {
   public readonly kind = 'internal';
+  public static readonly status: number = 500;
   public static readonly defaultMessage = INTERNAL_ERROR_MESSAGE;
 }
 
@@ -97,22 +261,32 @@ export function isHipError(thing: unknown): thing is HipError {
 
 // Maps a transport-agnostic HipError to an HTTP status code. Used by every
 // adapter that responds with a raw status + JSON body (Express, Hono,
-// Fastify, Next.js).
+// Fastify, Next.js). The status lives on the error class (`static status`).
 export function hipErrorToStatus(error: HipError): number {
-  switch (error.kind) {
-    case 'badInputs':
-      return 422;
-    case 'unauthorized':
-      return 401;
-    case 'forbidden':
-      return 403;
-    case 'notFound':
-      return 404;
-    case 'conflict':
-      return 409;
-    default:
-      return 500;
+  return error.status;
+}
+
+// The headers an HTTP adapter sets on a HipError response. Re-filters what
+// the constructor already checked (a subclass may override `headers`):
+// `Content-Type` and `Set-Cookie` are dropped, and an internal error or one
+// that maps to 500 sends none. The handler's success `responseMeta` headers
+// are never part of an error response.
+export function hipErrorToHeaders(error: HipError): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (error.kind === 'internal' || hipErrorToStatus(error) === 500) {
+    return out;
   }
+  for (const [name, value] of Object.entries(error.headers || {})) {
+    if (
+      typeof value === 'string' &&
+      HEADER_NAME.test(name) &&
+      !HEADER_VALUE_FORBIDDEN.test(value) &&
+      !RESERVED_ERROR_HEADERS.includes(name.toLowerCase())
+    ) {
+      out[name] = value;
+    }
+  }
+  return out;
 }
 
 // Wire shape for HipError responses across the HTTP adapters.

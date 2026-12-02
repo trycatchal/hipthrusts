@@ -2,6 +2,7 @@ import { Context } from 'hono';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -161,6 +162,10 @@ export function toHonoHandler<
         info = { raw, outcome: 'redirect', status: response.status };
       } else if (isHipError(exception)) {
         const status = hipErrorToStatus(exception);
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          c.header(headerName, errorHeaders[headerName]);
+        }
         response = c.json(hipErrorToBody(exception) as any, status as any);
         info = { raw, outcome: 'error', status, error: exception };
       } else {

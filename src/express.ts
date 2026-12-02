@@ -7,6 +7,7 @@ import {
 } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -276,6 +277,11 @@ export function toExpressHandler<
       } else if (options.delegateErrors) {
         next(exception);
       } else if (isHipError(exception)) {
+        // The error's own headers only: success responseMeta never ran.
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          res.setHeader(headerName, errorHeaders[headerName]);
+        }
         res.status(hipErrorToStatus(exception)).json(hipErrorToBody(exception));
       } else {
         res.status(500).json({ error: 'Internal server error' });

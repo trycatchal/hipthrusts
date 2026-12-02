@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 (before 1.0, minor releases could contain breaking changes).
 
+## [Unreleased]
+
+A minor release (1.4.0): an error can now be a `429` and carry response
+headers, so a rate-limit gate can live inside the lifecycle as an ordinary
+stage. Existing errors keep their statuses and bodies. Read **Changed** for
+the one compile-time edge (a new `kind`).
+
+### Added
+
+- **`HipTooManyRequests`** — `kind: 'tooManyRequests'`, status `429`,
+  default message `Too many requests`. Same constructor as the others,
+  `(message?, detail?, options?)`, plus a typed `retryAfterSeconds` option:
+  when set, the error responds with `Retry-After` in whole seconds (rounded
+  up, never below 1; a non-finite value throws a `RangeError`), and exposes
+  the normalized value as `error.retryAfterSeconds`. Exported from
+  `hipthrusts` and `hipthrusts/errors` with its options type
+  `HipTooManyRequestsOptions`.
+- **Per-error HTTP status.** Every `HipError` class declares a
+  `static status` (`HipNotFound.status === 404`), exposed on instances as
+  `error.status`. `hipErrorToStatus` now returns it instead of switching on
+  `kind`, so an app subclass can answer with any 4xx/5xx under an existing
+  kind (`class HipLocked extends HipError { kind = 'conflict'; static status
+  = 423 }`). A declared status outside 400–599 (or not an integer) throws a
+  `RangeError` at construction. A subclass that declares none falls back to
+  its kind's status, exactly as before.
+- **Error response headers.** `HipErrorOptions.headers` attaches HTTP
+  response headers to an error (frozen on `error.headers`), and every HTTP
+  adapter (Express, Hono, Fastify, Next.js) sets them on the error
+  response. `Content-Type` and `Set-Cookie` are reserved (the constructor
+  throws a `TypeError`, as it does for an invalid header name or a value
+  with CR / LF / NUL, and the adapters drop them regardless). An error that
+  maps to 500 — `HipInternal` included — never sends its headers. The
+  handler's success `responseMeta` headers are still never applied to an
+  error response. The new `hipErrorToHeaders(error)` returns exactly what
+  the adapters send, for express `delegateErrors` middleware and custom
+  adapters.
+
+### Changed
+
+- **`HipErrorKind` gains `'tooManyRequests'`.** Code that switches
+  exhaustively on `error.kind` with a `never` check (`const x: never =
+  error.kind`) no longer compiles until it handles the new case. Runtime
+  behaviour of existing code is unchanged.
+
 ## [1.3.0] - 2026-10-20
 
 Four changes requested by the largest dogfooding app. The
@@ -468,6 +512,7 @@ dogfooding-feedback fixes into the 0.12.0 release._
 - Initial public releases: Express + Mongoose oriented handler classes with
   the mandatory-stage lifecycle.
 
+[Unreleased]: https://github.com/trycatchal/hipthrusts/compare/v1.3.0...HEAD
 [1.3.0]: https://github.com/trycatchal/hipthrusts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/trycatchal/hipthrusts/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trycatchal/hipthrusts/compare/v1.0.0...v1.1.0

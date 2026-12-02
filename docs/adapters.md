@@ -39,6 +39,30 @@ values, not HTTP responses.
 `responseMeta` (like any non-stage key) passes through `HTPipe`
 composition with right-wins semantics, so it can live on any fragment.
 
+`responseMeta` applies to **successful** responses (and 304s) only. An
+error response never gets it: a functional `responseMeta` isn't called,
+and a static one's status and headers aren't used.
+
+## Error responses
+
+On a `HipError`, every HTTP adapter answers with the error's status
+(`hipErrorToStatus`), its JSON body (`hipErrorToBody`), and its own
+response headers (`hipErrorToHeaders`) — for example the `Retry-After` of
+a `HipTooManyRequests` with `retryAfterSeconds`:
+
+```ts
+throw new HipTooManyRequests(undefined, undefined, { retryAfterSeconds: 120 });
+// Express / Hono / Fastify / Next.js:
+// 429  Retry-After: 120  Content-Type: application/json
+// { "error": "Too many requests" }
+```
+
+The adapter keeps `Content-Type` (always JSON), never sends `Set-Cookie`,
+and sends no custom headers on a 500. Unknown (non-`HipError`) failures
+are a 500 with no extra headers. Under Express's `delegateErrors`, the
+adapter sets nothing: your error middleware calls `hipErrorToHeaders`
+itself. See [Error response headers](./errors.md#error-response-headers).
+
 ## Adapter options
 
 Every HTTP adapter (`toExpressHandler`, `toHonoHandler`,
@@ -308,6 +332,6 @@ app.get('/things/:id', toExpressHandler(getThing));
 
 All four HTTP-style adapters share a single baseline in
 [`src/http-adapter.ts`](../src/http-adapter.ts) — `responseMeta`, the
-HipError-to-status mapping, and the canonical `{ params, query, body,
-headers }` input shape are identical across them.
+HipError-to-status and HipError-to-headers mapping, and the canonical
+`{ params, query, body, headers }` input shape are identical across them.
 

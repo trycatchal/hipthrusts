@@ -23,7 +23,7 @@ flowchart LR
         direction TB
         E422["HipBadInputs → 422<br/>(these stages exist to reject bad input;<br/>original error chained as cause)"]
         E403["HipForbidden → 403"]
-        EMAP["That error's own status:<br/>HipNotFound → 404, HipConflict → 409,<br/>HipUnauthorized → 401, …"]
+        EMAP["That error's own status (and headers):<br/>HipNotFound → 404, HipConflict → 409,<br/>HipTooManyRequests → 429, …"]
         E500["HipInternal → 500<br/>one scrubbed message,<br/>cause chained for logging"]
     end
 
@@ -44,6 +44,7 @@ from any stage and the adapter takes care of the HTTP details:
 | `HipForbidden()`     | 403                   | `Forbidden`             | Authenticated, but not permitted.                |
 | `HipNotFound()`      | 404                   | `Resource not found`    | A required resource is missing.                  |
 | `HipConflict()`      | 409                   | `Conflict`              | The request conflicts with current state.        |
+| `HipTooManyRequests()` | 429                 | `Too many requests`     | A rate limit or quota was hit.                   |
 | `HipInternal()`      | 500                   | `Internal server error` | Unexpected failure (default for anything else).  |
 | `new HipRedirect(u)` | 302 (or what you set) | —                       | Control-flow signal; HTTP-style adapters honor.  |
 
@@ -69,15 +70,93 @@ function requireOwner(DenialError: new () => HipError = HipForbidden) {
 requireOwner(HipNotFound);
 ```
 
+## Status, `kind`, and your own subclasses
+
+Each class carries its HTTP status as a `static status` (`HipNotFound.status
+=== 404`), next to its `defaultMessage`; every instance exposes it as
+`error.status`, and `hipErrorToStatus(error)` returns it. The status is
+checked when the error is constructed: anything other than an integer in
+400–599 throws a `RangeError`, so a typo can't silently turn into a 500.
+
+`kind` is the transport-agnostic name — branch on it in app code and in a
+tRPC `errorFormatter`. It is a closed union (`HipErrorKind`). To answer with
+a status the vocabulary doesn't name, subclass with the nearest kind and
+declare the status:
+
+```ts
+class HipLocked extends HipError {
+  readonly kind = 'conflict';
+  static readonly status = 423;
+  static readonly defaultMessage = 'Locked';
+}
+```
+
+Declare `status` as a **static**, not an instance field. A subclass that
+declares none answers with its kind's status, as before.
+
+> **Exhaustive switches:** `'tooManyRequests'` joined `HipErrorKind` in
+> 1.4. A `switch (error.kind)` that ends in a `never` check needs a case
+> for it.
+
+## Error response headers
+
+An error can carry HTTP response headers — `WWW-Authenticate` on a 401,
+`Retry-After` on a 429 or 503 — through the `headers` option:
+
+```ts
+throw new HipUnauthorized('Sign in', undefined, {
+  headers: { 'WWW-Authenticate': 'Bearer realm="api"' },
+});
+```
+
+Where a subclass has a typed option, use that instead of a raw header
+string. `HipTooManyRequests` takes `retryAfterSeconds` and sends
+`Retry-After` in whole seconds, rounded up and never below 1:
+
+```ts
+// A rate-limit gate as a loadResources fragment, after sanitizeInputs:
+const RateLimited = LoadResources(async (ctx: { inputs: { email: string } }) => {
+  const verdict = await limiter.check(ctx.inputs.email);
+  if (!verdict.allowed) {
+    throw new HipTooManyRequests('Too many attempts', undefined, {
+      retryAfterSeconds: verdict.resetInSeconds,
+    });
+  }
+  return {};
+});
+// -> 429 Retry-After: 120 { "error": "Too many attempts" }
+```
+
+The rules:
+
+- **`Content-Type` and `Set-Cookie` are reserved.** The body is always
+  JSON, so the adapter owns `Content-Type`; an error never sets a cookie.
+  The constructor throws a `TypeError` for either (case-insensitive), and
+  for a header name that isn't a valid token or a value with CR, LF or NUL.
+- **No headers on a 500.** `HipInternal`, and any error that maps to 500,
+  never sends its headers, just as it never sends `detail`.
+- **Success `responseMeta` is not applied to errors.** An error response
+  carries only the error's own headers.
+- The headers are frozen on the instance (`error.headers`).
+  `HipTooManyRequests` also exposes the normalized `error.retryAfterSeconds`
+  for transports without headers.
+
+`hipErrorToHeaders(error)` from `hipthrusts/errors` returns exactly the
+headers the adapters send (filtered again, in case a subclass overrides
+`headers`). Use it next to `hipErrorToStatus` / `hipErrorToBody` in your
+own express error middleware under `delegateErrors`, or in a custom
+adapter.
+
 Every HTTP adapter (**Express / Hono / Fastify / Next.js**) responds
 directly with the mapped status and a JSON body. If you'd rather have
 your own express error middleware handle errors, pass
 `{ delegateErrors: true }` to `toExpressHandler` — every error (the
 `HipError` itself, or the raw unknown exception) is forwarded to
-`next()`, and `hipErrorToStatus` / `hipErrorToBody` from
-`hipthrusts/errors` do the translation in your middleware. The **tRPC**
-adapter lets `HipError` propagate with its `.kind`; map it in your
-`errorFormatter` if you want specific `TRPCError` codes.
+`next()`, and `hipErrorToStatus` / `hipErrorToBody` /
+`hipErrorToHeaders` from `hipthrusts/errors` do the translation in your
+middleware. The **tRPC** adapter lets `HipError` propagate with its
+`.kind` (and `.status`, `.headers`); map it in your `errorFormatter` if
+you want specific `TRPCError` codes.
 
 ## What the error body contains
 
