@@ -13,11 +13,10 @@ export type HipErrorKind =
   | 'tooManyRequests'
   | 'internal';
 
-// The status a subclass that declares no `static status` falls back to, by
-// kind -- the mapping `hipErrorToStatus` used before statuses moved onto the
-// classes, so an app's own `class X extends HipError { kind = 'notFound' }`
-// keeps answering 404. Typed as a full Record so a new kind can't be missed.
-const STATUS_BY_KIND: Record<HipErrorKind, number> = {
+// The HTTP status of every built-in kind. Closed, like HipErrorKind, and
+// typed as a full Record so a new kind can't be missed. An app's own
+// `class X extends HipError { kind = 'notFound' }` answers 404 through it.
+const BUILT_IN_STATUS: Readonly<Record<HipErrorKind, number>> = {
   badInputs: 422,
   unauthorized: 401,
   forbidden: 403,
@@ -26,6 +25,51 @@ const STATUS_BY_KIND: Record<HipErrorKind, number> = {
   tooManyRequests: 429,
   internal: 500,
 };
+
+// App-declared error kinds, `{ [kind]: status }`, given to an HTTP adapter
+// factory as `errorKinds`. Every status is an integer in 400-599, and a
+// built-in kind can't be redeclared (that is a type error here, and a
+// TypeError at runtime).
+export type HipErrorKinds = { readonly [kind: string]: number } & {
+  readonly [K in HipErrorKind]?: never;
+};
+
+function hasOwn(object: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+function isValidErrorStatus(status: unknown): status is number {
+  return (
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 400 &&
+    status <= 599
+  );
+}
+
+// Checks an `errorKinds` map once, when an adapter or factory is created (so
+// a mistake fails at startup), and returns a frozen null-prototype copy. A
+// status that isn't an integer in 400-599 throws a RangeError; a built-in
+// kind name throws a TypeError.
+export function validateErrorKinds(
+  errorKinds: Readonly<Record<string, number>> | undefined
+): Readonly<Record<string, number>> {
+  const copy: Record<string, number> = Object.create(null);
+  for (const [kind, status] of Object.entries(errorKinds || {})) {
+    if (hasOwn(BUILT_IN_STATUS, kind)) {
+      throw new TypeError(
+        `errorKinds: "${kind}" is a built-in HipError kind and can't be redeclared`
+      );
+    }
+    if (!isValidErrorStatus(status)) {
+      throw new RangeError(
+        `errorKinds: the status of "${kind}" must be an integer HTTP error status (400-599), got ${String(status)}`
+      );
+    }
+    copy[kind] = status;
+  }
+  return Object.freeze(copy);
+}
 
 // Headers an error may never set. The adapters own `Content-Type` (an error
 // body is always JSON), and an error response must not set cookies.
@@ -51,20 +95,6 @@ export interface HipErrorOptions {
   // 500 (`HipInternal`) never sends any. Prefer a subclass's typed option
   // (e.g. `HipTooManyRequests`'s `retryAfterSeconds`) where one exists.
   headers?: Record<string, string>;
-}
-
-function validatedStatus(status: unknown, className: string): number {
-  if (
-    typeof status !== 'number' ||
-    !Number.isInteger(status) ||
-    status < 400 ||
-    status > 599
-  ) {
-    throw new RangeError(
-      `${className}.status must be an integer HTTP error status (400-599), got ${String(status)}`
-    );
-  }
-  return status;
 }
 
 function validatedHeaders(
@@ -94,8 +124,12 @@ function validatedHeaders(
   return Object.freeze(copy);
 }
 
-export abstract class HipError extends Error {
-  public abstract readonly kind: HipErrorKind;
+// `TKind` defaults to the built-in kinds; only an adapter factory's
+// HipCustomError (see `errorKinds`) widens it to an app-declared kind.
+export abstract class HipError<
+  TKind extends string = HipErrorKind,
+> extends Error {
+  public abstract readonly kind: TKind;
   // Message used when constructed without one. Every concrete subclass below
   // sets its own, so a caller can pass the CLASS itself where an error is
   // wanted and build a fresh, fully-formed instance at each throw site --
@@ -103,13 +137,6 @@ export abstract class HipError extends Error {
   // its own stack. Left undefined here so a subclass that declares none
   // behaves as before (empty message).
   public static readonly defaultMessage: string | undefined = undefined;
-  // The HTTP status this error answers with. Every concrete subclass below
-  // declares its own (a `static`, like `defaultMessage`, so it is bound to
-  // the class and checked once per construction: anything other than an
-  // integer in 400-599 throws a RangeError). A subclass that declares none
-  // falls back to its kind's status. Declare it as `static readonly status`
-  // on your own subclasses, not as an instance field.
-  public static readonly status: number | undefined = undefined;
   public readonly exposeDetail: boolean;
   // Extra response headers (see HipErrorOptions.headers). Frozen.
   public readonly headers?: Readonly<Record<string, string>>;
@@ -124,9 +151,6 @@ export abstract class HipError extends Error {
       options?.cause !== undefined ? { cause: options.cause } : undefined
     );
     this.exposeDetail = options?.expose === true;
-    if (new.target.status !== undefined) {
-      validatedStatus(new.target.status, new.target.name);
-    }
     const headers = validatedHeaders(options?.headers, new.target.name);
     if (headers !== undefined) {
       this.headers = headers;
@@ -136,46 +160,35 @@ export abstract class HipError extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
     this.name = new.target.name;
   }
-
-  // The HTTP status: the class's `static status`, else its kind's.
-  public get status(): number {
-    const declared = (this.constructor as typeof HipError).status;
-    return declared ?? STATUS_BY_KIND[this.kind] ?? 500;
-  }
 }
 
 // Input sanitization / validation failed (untrusted input rejected).
 export class HipBadInputs extends HipError {
   public readonly kind = 'badInputs';
-  public static readonly status: number = 422;
   public static readonly defaultMessage = 'Inputs not valid';
 }
 
 // No authenticated principal where one is required.
 export class HipUnauthorized extends HipError {
   public readonly kind = 'unauthorized';
-  public static readonly status: number = 401;
   public static readonly defaultMessage = 'Unauthorized';
 }
 
 // Authenticated, but not permitted (pre- or final-authorization failed).
 export class HipForbidden extends HipError {
   public readonly kind = 'forbidden';
-  public static readonly status: number = 403;
   public static readonly defaultMessage = 'Forbidden';
 }
 
 // A required resource could not be found.
 export class HipNotFound extends HipError {
   public readonly kind = 'notFound';
-  public static readonly status: number = 404;
   public static readonly defaultMessage = 'Resource not found';
 }
 
 // The request conflicts with current state.
 export class HipConflict extends HipError {
   public readonly kind = 'conflict';
-  public static readonly status: number = 409;
   public static readonly defaultMessage = 'Conflict';
 }
 
@@ -190,7 +203,6 @@ export interface HipTooManyRequestsOptions extends HipErrorOptions {
 // The caller sent too many requests (a rate limit or quota was hit).
 export class HipTooManyRequests extends HipError {
   public readonly kind = 'tooManyRequests';
-  public static readonly status: number = 429;
   public static readonly defaultMessage = 'Too many requests';
   // The normalized value sent as Retry-After (whole seconds, >= 1), for
   // transports that don't send headers (e.g. a tRPC errorFormatter).
@@ -251,19 +263,45 @@ export const INTERNAL_ERROR_MESSAGE = 'Internal server error';
 // Unexpected failure; details should not leak to the caller.
 export class HipInternal extends HipError {
   public readonly kind = 'internal';
-  public static readonly status: number = 500;
   public static readonly defaultMessage = INTERNAL_ERROR_MESSAGE;
 }
 
+// Narrows to the built-in kinds. An adapter factory's HipCustomError is a
+// HipError too; check `instanceof HipCustomError` first to narrow its kind.
 export function isHipError(thing: unknown): thing is HipError {
   return thing instanceof HipError;
 }
 
+// Is the error's kind one the adapter can answer: a built-in kind, or one
+// declared in `errorKinds`?
+export function hipErrorKindIsKnown(
+  error: HipError<string>,
+  errorKinds?: Readonly<Record<string, number>>
+): boolean {
+  return (
+    hasOwn(BUILT_IN_STATUS, error.kind) ||
+    (!!errorKinds &&
+      hasOwn(errorKinds, error.kind) &&
+      isValidErrorStatus(errorKinds[error.kind]))
+  );
+}
+
 // Maps a transport-agnostic HipError to an HTTP status code. Used by every
 // adapter that responds with a raw status + JSON body (Express, Hono,
-// Fastify, Next.js). The status lives on the error class (`static status`).
-export function hipErrorToStatus(error: HipError): number {
-  return error.status;
+// Fastify, Next.js). Built-in kinds map to their fixed status; an
+// app-declared kind maps through the adapter's `errorKinds`; an unknown kind
+// is a 500.
+export function hipErrorToStatus(
+  error: HipError<string>,
+  errorKinds?: Readonly<Record<string, number>>
+): number {
+  if (hasOwn(BUILT_IN_STATUS, error.kind)) {
+    return BUILT_IN_STATUS[error.kind as HipErrorKind];
+  }
+  if (hipErrorKindIsKnown(error, errorKinds)) {
+    return errorKinds![error.kind];
+  }
+  return 500;
 }
 
 // The headers an HTTP adapter sets on a HipError response. Re-filters what
@@ -271,9 +309,15 @@ export function hipErrorToStatus(error: HipError): number {
 // `Content-Type` and `Set-Cookie` are dropped, and an internal error or one
 // that maps to 500 sends none. The handler's success `responseMeta` headers
 // are never part of an error response.
-export function hipErrorToHeaders(error: HipError): Record<string, string> {
+export function hipErrorToHeaders(
+  error: HipError<string>,
+  errorKinds?: Readonly<Record<string, number>>
+): Record<string, string> {
   const out: Record<string, string> = {};
-  if (error.kind === 'internal' || hipErrorToStatus(error) === 500) {
+  if (
+    error.kind === 'internal' ||
+    hipErrorToStatus(error, errorKinds) === 500
+  ) {
     return out;
   }
   for (const [name, value] of Object.entries(error.headers || {})) {
@@ -315,7 +359,7 @@ function isZodErrorLike(
 // NEVER dumped verbatim: a ZodError is reduced to paths + messages, anything
 // else requires the explicit `{ expose: true }` opt-in at construction time,
 // and HipInternal exposes nothing beyond its message.
-export function hipErrorToBody(error: HipError): HipErrorBody {
+export function hipErrorToBody(error: HipError<string>): HipErrorBody {
   const body: HipErrorBody = { error: error.message };
   if (error.kind === 'internal' || error.detail === undefined) {
     return body;

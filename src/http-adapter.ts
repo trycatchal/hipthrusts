@@ -8,7 +8,16 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import {
+  HipError,
+  HipErrorKinds,
+  hipErrorKindIsKnown,
+  HipErrorOptions,
+  HipInternal,
+  INTERNAL_ERROR_MESSAGE,
+  isHipError,
+  validateErrorKinds,
+} from './errors.js';
 import {
   ETagResult,
   ETagValue,
@@ -90,6 +99,86 @@ export interface HttpAdapterOptions {
   //   toNextHandler(h, { scheduleAfterResponse: (run) => runs.push(run) });
   //   ...; await Promise.all(runs.map((run) => run()));
   scheduleAfterResponse?: (run: () => Promise<void>) => void;
+  // App-declared error kinds and their statuses, `{ paymentRequired: 402 }`.
+  // Usually set once in the adapter factory (make*HandlerFactory), which
+  // also returns a HipCustomError class typed to exactly these kinds. A
+  // HipError whose kind is neither built-in nor declared here answers 500
+  // (reported to onError as a HipInternal). Checked when the handler is
+  // created: a status outside 400-599 throws a RangeError, a built-in kind a
+  // TypeError.
+  errorKinds?: Readonly<Record<string, number>>;
+}
+
+// The class an adapter factory returns as `HipCustomError`: a HipError whose
+// `kind` is one of the factory's `errorKinds` keys. Throw it inline, or
+// subclass it for a reusable error:
+//   new HipCustomError('locked', 'Locked');
+//   class HipPaymentRequired extends HipCustomError<'paymentRequired'> {}
+export interface HipCustomErrorClass<TKind extends string> {
+  new <K extends TKind = TKind>(
+    kind: K,
+    message?: string,
+    detail?: unknown,
+    options?: HipErrorOptions
+  ): HipCustomError<K>;
+  readonly prototype: HipCustomError<TKind>;
+  readonly defaultMessage: string | undefined;
+}
+
+// An instance of a factory's HipCustomError (see HipCustomErrorClass).
+export interface HipCustomError<K extends string = string> extends HipError<K> {
+  readonly kind: K;
+}
+
+// Builds the HipCustomError class for an `errorKinds` map; the adapter
+// factories call it. The constructor throws a TypeError for a kind the map
+// doesn't declare (only reachable past the types). Exported for custom
+// adapters and for transports without a factory (e.g. tRPC).
+export function makeHipCustomError<
+  const TKinds extends HipErrorKinds = Record<never, number>,
+>(errorKinds?: TKinds): HipCustomErrorClass<keyof TKinds & string> {
+  const kinds = validateErrorKinds(errorKinds);
+  class HipCustomError extends HipError<string> {
+    public readonly kind: string;
+    constructor(
+      kind: string,
+      message?: string,
+      detail?: unknown,
+      options?: HipErrorOptions
+    ) {
+      if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind)) {
+        throw new TypeError(
+          `HipCustomError: kind ${JSON.stringify(kind)} is not declared in errorKinds`
+        );
+      }
+      super(message, detail, options);
+      this.kind = kind;
+    }
+  }
+  return HipCustomError as unknown as HipCustomErrorClass<
+    keyof TKinds & string
+  >;
+}
+
+// The error an HTTP adapter answers with: the thrown one, unless it is a
+// HipError whose kind the adapter can't map (a HipCustomError from another
+// factory, say). That becomes a 500 HipInternal, chaining the original as
+// `cause`, with the reason in `detail.reason` for onError.
+export function withKnownErrorKind(
+  exception: unknown,
+  errorKinds: Readonly<Record<string, number>> | undefined
+): unknown {
+  if (!isHipError(exception) || hipErrorKindIsKnown(exception, errorKinds)) {
+    return exception;
+  }
+  const kind = (exception as HipError<string>).kind;
+  return new HipInternal(
+    INTERNAL_ERROR_MESSAGE,
+    {
+      reason: `HipError kind ${JSON.stringify(kind)} has no status in this adapter's errorKinds; declare it in the adapter factory's errorKinds`,
+    },
+    { cause: exception }
+  );
 }
 
 // Formats an `etag` stage result as an entity-tag header value (RFC 9110

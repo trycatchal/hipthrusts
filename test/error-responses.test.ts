@@ -1,7 +1,8 @@
 // Error status + headers on the wire, through each real HTTP framework:
 // a HipError's own headers reach the error response, reserved headers and
-// HipInternal's never do, and the handler's success responseMeta headers are
-// never applied to an error.
+// HipInternal's never do, the handler's success responseMeta headers are
+// never applied to an error, and app-declared error kinds (the factories'
+// errorKinds / HipCustomError) map to their statuses.
 import express from 'express';
 import fastify from 'fastify';
 import { Hono } from 'hono';
@@ -10,15 +11,17 @@ import { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
   HipConflict,
-  HipError,
+  HipForbidden,
   HipInternal,
   HipTooManyRequests,
   HipUnauthorized,
 } from '../src/errors';
-import { toExpressHandler } from '../src/express';
-import { toFastifyHandler } from '../src/fastify';
-import { toHonoHandler } from '../src/hono';
-import { toNextHandler } from '../src/next';
+import { makeExpressHandlerFactory, toExpressHandler } from '../src/express';
+import { makeFastifyHandlerFactory, toFastifyHandler } from '../src/fastify';
+import { makeHonoHandlerFactory, toHonoHandler } from '../src/hono';
+import { makeHipCustomError } from '../src/http-adapter';
+import { makeNextHandlerFactory, toNextHandler } from '../src/next';
+import { toTrpcProcedure } from '../src/trpc';
 
 interface WireResponse {
   status: number;
@@ -26,60 +29,78 @@ interface WireResponse {
   body: unknown;
 }
 
-type Adapter = (handler: Record<string, unknown>) => Promise<WireResponse>;
+interface Adapter {
+  to: (handler: any, options?: any) => any;
+  factory: (defaults: any) => any;
+  run: (mounted: any) => Promise<WireResponse>;
+}
 
 const PATH = '/limited';
 
 const adapters: Record<string, Adapter> = {
-  express: async (handler) => {
-    const app = express();
-    app.get(PATH, toExpressHandler(handler as any));
-    const server = app.listen(0);
-    await new Promise<void>((resolve) => server.once('listening', resolve));
-    const { port } = server.address() as AddressInfo;
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
+  express: {
+    to: toExpressHandler,
+    factory: makeExpressHandlerFactory,
+    run: async (mounted) => {
+      const app = express();
+      app.get(PATH, mounted);
+      const server = app.listen(0);
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      const { port } = server.address() as AddressInfo;
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
+        return {
+          status: res.status,
+          header: (name) => res.headers.get(name),
+          body: await res.json(),
+        };
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  },
+  hono: {
+    to: toHonoHandler,
+    factory: makeHonoHandlerFactory,
+    run: async (mounted) => {
+      const app = new Hono();
+      app.get(PATH, mounted);
+      const res = await app.request(PATH);
       return {
         status: res.status,
         header: (name) => res.headers.get(name),
         body: await res.json(),
       };
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    },
   },
-  hono: async (handler) => {
-    const app = new Hono();
-    app.get(PATH, toHonoHandler(handler as any));
-    const res = await app.request(PATH);
-    return {
-      status: res.status,
-      header: (name) => res.headers.get(name),
-      body: await res.json(),
-    };
+  fastify: {
+    to: toFastifyHandler,
+    factory: makeFastifyHandlerFactory,
+    run: async (mounted) => {
+      const app = fastify();
+      app.get(PATH, mounted);
+      const res = await app.inject({ method: 'GET', url: PATH });
+      return {
+        status: res.statusCode,
+        header: (name) => {
+          const value = res.headers[name.toLowerCase()];
+          return value === undefined ? null : String(value);
+        },
+        body: res.json(),
+      };
+    },
   },
-  fastify: async (handler) => {
-    const app = fastify();
-    app.get(PATH, toFastifyHandler(handler as any));
-    const res = await app.inject({ method: 'GET', url: PATH });
-    return {
-      status: res.statusCode,
-      header: (name) => {
-        const value = res.headers[name.toLowerCase()];
-        return value === undefined ? null : String(value);
-      },
-      body: res.json(),
-    };
-  },
-  next: async (handler) => {
-    const res = await toNextHandler(handler as any)(
-      new NextRequest(`http://localhost${PATH}`)
-    );
-    return {
-      status: res.status,
-      header: (name) => res.headers.get(name),
-      body: await res.json(),
-    };
+  next: {
+    to: toNextHandler,
+    factory: makeNextHandlerFactory,
+    run: async (mounted) => {
+      const res = await mounted(new NextRequest(`http://localhost${PATH}`));
+      return {
+        status: res.status,
+        header: (name: string) => res.headers.get(name),
+        body: await res.json(),
+      };
+    },
   },
 };
 
@@ -108,7 +129,10 @@ function gatedHandler(error: unknown) {
 
 describe.each(Object.entries(adapters))(
   '%s adapter error responses',
-  (_name, serve) => {
+  (_name, adapter) => {
+    const serve = (handler: Record<string, unknown>) =>
+      adapter.run(adapter.to(handler));
+
     it('answers HipTooManyRequests with 429 and Retry-After', async () => {
       const { handler } = gatedHandler(
         new HipTooManyRequests('Try again later', undefined, {
@@ -139,17 +163,6 @@ describe.each(Object.entries(adapters))(
       const res = await serve(handler);
       expect(res.status).toBe(401);
       expect(res.header('www-authenticate')).toBe('Bearer realm="api"');
-    });
-
-    it('uses a subclass-declared status', async () => {
-      class HipLocked extends HipError {
-        public readonly kind = 'conflict';
-        public static readonly status = 423;
-      }
-      const { handler } = gatedHandler(new HipLocked('Locked'));
-      const res = await serve(handler);
-      expect(res.status).toBe(423);
-      expect(res.body).toEqual({ error: 'Locked' });
     });
 
     it('never sends Set-Cookie and keeps Content-Type JSON, even if a subclass smuggles them in', async () => {
@@ -205,6 +218,133 @@ describe.each(Object.entries(adapters))(
   }
 );
 
+describe.each(Object.entries(adapters))(
+  '%s adapter custom error kinds',
+  (_name, adapter) => {
+    const errorKinds = { paymentRequired: 402, locked: 423 } as const;
+
+    it('the factory returns a HipCustomError whose kinds map to their statuses', async () => {
+      const toAppHandler = adapter.factory({ errorKinds });
+      const { HipCustomError } = toAppHandler;
+      class HipPaymentRequired extends HipCustomError<'paymentRequired'> {
+        static readonly defaultMessage = 'Payment required';
+        constructor(message?: string) {
+          super('paymentRequired', message);
+        }
+      }
+      const paid = await adapter.run(
+        toAppHandler(gatedHandler(new HipPaymentRequired()).handler)
+      );
+      expect(paid.status).toBe(402);
+      expect(paid.body).toEqual({ error: 'Payment required' });
+      const locked = await adapter.run(
+        toAppHandler(
+          gatedHandler(new HipCustomError('locked', 'Locked')).handler
+        )
+      );
+      expect(locked.status).toBe(423);
+      expect(locked.body).toEqual({ error: 'Locked' });
+      expect({ ...toAppHandler.errorKinds }).toEqual(errorKinds);
+    });
+
+    it('built-in errors still map as before through a factory with errorKinds', async () => {
+      const toAppHandler = adapter.factory({ errorKinds });
+      const res = await adapter.run(
+        toAppHandler(
+          gatedHandler(
+            new HipTooManyRequests(undefined, undefined, {
+              retryAfterSeconds: 9,
+            })
+          ).handler
+        )
+      );
+      expect(res.status).toBe(429);
+      expect(res.header('retry-after')).toBe('9');
+    });
+
+    it("sends a custom error's headers, with the same rules as built-ins", async () => {
+      const toAppHandler = adapter.factory({ errorKinds });
+      const { HipCustomError } = toAppHandler;
+      const error = new HipCustomError(
+        'paymentRequired',
+        'Pay first',
+        undefined,
+        {
+          headers: { 'X-Upgrade-Url': '/billing' },
+        }
+      );
+      const res = await adapter.run(toAppHandler(gatedHandler(error).handler));
+      expect(res.status).toBe(402);
+      expect(res.header('x-upgrade-url')).toBe('/billing');
+      expect(res.header('content-type')).toMatch(/^application\/json/);
+    });
+
+    it('a custom error from another factory, with a kind this adapter lacks, is a reported 500', async () => {
+      const other = adapter.factory({ errorKinds: { orphan: 418 } });
+      const orphan = new other.HipCustomError(
+        'orphan',
+        'Short and stout',
+        undefined,
+        {
+          headers: { 'X-Teapot': 'yes' },
+        }
+      );
+      const seen: unknown[] = [];
+      const toAppHandler = adapter.factory({
+        errorKinds,
+        onError: (error: unknown) => seen.push(error),
+      });
+      const res = await adapter.run(toAppHandler(gatedHandler(orphan).handler));
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Internal server error' });
+      expect(res.header('x-teapot')).toBeNull();
+      expect(seen).toHaveLength(1);
+      const reported = seen[0] as HipInternal;
+      expect(reported).toBeInstanceOf(HipInternal);
+      expect(reported.cause).toBe(orphan);
+      expect((reported.detail as { reason: string }).reason).toMatch(
+        /kind "orphan" has no status in this adapter's errorKinds/
+      );
+    });
+
+    it('a plain adapter call takes errorKinds too', async () => {
+      const HipCustomError = makeHipCustomError(errorKinds);
+      const res = await adapter.run(
+        adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
+          errorKinds,
+        })
+      );
+      expect(res.status).toBe(423);
+    });
+
+    it('a factory rejects a bad status (RangeError) or a built-in kind (TypeError) at once', () => {
+      expect(() => adapter.factory({ errorKinds: { locked: 302 } })).toThrow(
+        RangeError
+      );
+      expect(() => adapter.factory({ errorKinds: { locked: 600 } })).toThrow(
+        RangeError
+      );
+      expect(() => adapter.factory({ errorKinds: { notFound: 410 } })).toThrow(
+        TypeError
+      );
+      const valid = gatedHandler(new HipForbidden()).handler;
+      expect(() => adapter.to(valid, { errorKinds: { locked: 1.5 } })).toThrow(
+        RangeError
+      );
+    });
+
+    it('a factory without errorKinds keeps working as a bare converter', async () => {
+      const toAppHandler = adapter.factory({});
+      const res = await adapter.run(
+        toAppHandler(gatedHandler(new HipForbidden()).handler)
+      );
+      expect(res.status).toBe(403);
+      expect(typeof toAppHandler).toBe('function');
+      expect(typeof toAppHandler.HipCustomError).toBe('function');
+    });
+  }
+);
+
 describe('express delegateErrors', () => {
   it('leaves error headers to your middleware (hipErrorToHeaders)', async () => {
     const app = express();
@@ -235,5 +375,46 @@ describe('express delegateErrors', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe('custom error kinds outside the HTTP translation', () => {
+  it('express delegateErrors forwards a HipCustomError unchanged, even with an unknown kind', async () => {
+    const toAppHandler = makeExpressHandlerFactory({
+      errorKinds: { locked: 423 },
+      delegateErrors: true,
+    });
+    const other = makeHipCustomError({ orphan: 418 });
+    const error = new other('orphan');
+    const app = express();
+    app.get(PATH, toAppHandler(gatedHandler(error).handler as any));
+    const seen: unknown[] = [];
+    app.use(
+      (err: unknown, _req: unknown, res: express.Response, _next: unknown) => {
+        seen.push(err);
+        res.status(418).json({ handled: true });
+      }
+    );
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
+      expect(res.status).toBe(418);
+      expect(seen[0]).toBe(error);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('tRPC lets a HipCustomError propagate with its custom kind', async () => {
+    const HipCustomError = makeHipCustomError({ paymentRequired: 402 });
+    const error = new HipCustomError('paymentRequired', 'Pay first');
+    const procedure = toTrpcProcedure(gatedHandler(error).handler as any);
+    const rejection = await procedure({ ctx: {}, input: {} }).catch(
+      (e: unknown) => e
+    );
+    expect(rejection).toBe(error);
+    expect((rejection as typeof error).kind).toBe('paymentRequired');
   });
 });

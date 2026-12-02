@@ -3,9 +3,11 @@ import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
+  HipErrorKinds,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
@@ -17,9 +19,11 @@ import {
   HttpHandlerConfig,
   HttpRawInputs,
   makeAfterResponseRunner,
+  makeHipCustomError,
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -102,6 +106,7 @@ export function toHonoHandler<
     honoBaselineExtractInputs
   );
   const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (c: Context) => {
     let raw: HonoRaw | undefined;
@@ -149,7 +154,8 @@ export function toHonoHandler<
         response = c.json(lifecycle.response, status as any);
         info = { raw, outcome: 'success', status };
       }
-    } catch (exception) {
+    } catch (thrown) {
+      const exception = withKnownErrorKind(thrown, errorKinds);
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
@@ -161,8 +167,8 @@ export function toHonoHandler<
         );
         info = { raw, outcome: 'redirect', status: response.status };
       } else if (isHipError(exception)) {
-        const status = hipErrorToStatus(exception);
-        const errorHeaders = hipErrorToHeaders(exception);
+        const status = hipErrorToStatus(exception, errorKinds);
+        const errorHeaders = hipErrorToHeaders(exception, errorKinds);
         for (const headerName of Object.keys(errorHeaders)) {
           c.header(headerName, errorHeaders[headerName]);
         }
@@ -198,9 +204,17 @@ export function toHonoHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults.
-export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
-  return function toHonoHandlerWithDefaults<
+// the defaults. `errorKinds` is declared here only; the returned converter
+// carries `HipCustomError` (typed to exactly those kinds) and the validated
+// `errorKinds` as properties.
+export function makeHonoHandlerFactory<
+  const TKinds extends HipErrorKinds = Record<never, number>,
+>(
+  defaults: Omit<HipHonoHandlerOptions, 'errorKinds'> & { errorKinds?: TKinds }
+) {
+  const errorKinds = validateErrorKinds(defaults.errorKinds);
+  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
+  function toHonoHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
       PreAuthorizeDepsMet<TConf> &
@@ -210,7 +224,18 @@ export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
-    return toHonoHandler(handlingStrategy, { ...defaults, ...options });
-  };
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HipHonoHandlerOptions, 'errorKinds'> = {}
+  ) {
+    return toHonoHandler(handlingStrategy, {
+      ...defaults,
+      ...options,
+      errorKinds,
+    });
+  }
+  return Object.assign(toHonoHandlerWithDefaults, {
+    HipCustomError,
+    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
+  });
 }

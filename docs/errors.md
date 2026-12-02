@@ -23,7 +23,7 @@ flowchart LR
         direction TB
         E422["HipBadInputs → 422<br/>(these stages exist to reject bad input;<br/>original error chained as cause)"]
         E403["HipForbidden → 403"]
-        EMAP["That error's own status (and headers):<br/>HipNotFound → 404, HipConflict → 409,<br/>HipTooManyRequests → 429, …"]
+        EMAP["That error's own status (and headers):<br/>HipNotFound → 404, HipConflict → 409,<br/>HipTooManyRequests → 429, your errorKinds, …"]
         E500["HipInternal → 500<br/>one scrubbed message,<br/>cause chained for logging"]
     end
 
@@ -70,29 +70,63 @@ function requireOwner(DenialError: new () => HipError = HipForbidden) {
 requireOwner(HipNotFound);
 ```
 
-## Status, `kind`, and your own subclasses
+## Your own error kinds
 
-Each class carries its HTTP status as a `static status` (`HipNotFound.status
-=== 404`), next to its `defaultMessage`; every instance exposes it as
-`error.status`, and `hipErrorToStatus(error)` returns it. The status is
-checked when the error is constructed: anything other than an integer in
-400–599 throws a `RangeError`, so a typo can't silently turn into a 500.
-
-`kind` is the transport-agnostic name — branch on it in app code and in a
-tRPC `errorFormatter`. It is a closed union (`HipErrorKind`). To answer with
-a status the vocabulary doesn't name, subclass with the nearest kind and
-declare the status:
+The built-in kinds (`HipErrorKind`) are a closed list, and their statuses
+are fixed inside hipthrusts. A subclass of a built-in class answers with
+that class's status. For a status the vocabulary doesn't name, declare your
+own kinds **once, in your adapter factory**, with `errorKinds`. The
+converter the factory returns carries a `HipCustomError` class typed to
+exactly those kinds:
 
 ```ts
-class HipLocked extends HipError {
-  readonly kind = 'conflict';
-  static readonly status = 423;
-  static readonly defaultMessage = 'Locked';
+// lib/handlers.ts, once
+export const toAppHandler = makeNextHandlerFactory({
+  gatherContext,
+  errorKinds: { paymentRequired: 402, locked: 423 },
+});
+export const { HipCustomError } = toAppHandler;
+
+export class HipPaymentRequired extends HipCustomError<'paymentRequired'> {
+  static readonly defaultMessage = 'Payment required';
+  constructor(message?: string) {
+    super('paymentRequired', message);
+  }
 }
+
+// anywhere
+throw new HipPaymentRequired();               // 402 { "error": "Payment required" }
+throw new HipCustomError('locked', 'Locked'); // 423, inline works too
+
+export type AppErrorKind =
+  | HipErrorKind
+  | InstanceType<typeof HipCustomError>['kind'];
 ```
 
-Declare `status` as a **static**, not an instance field. A subclass that
-declares none answers with its kind's status, as before.
+`HipCustomError` takes `(kind, message?, detail?, options?)`; everything
+else about it (`detail`, `expose`, `cause`, `headers`) works as for the
+built-ins. The types catch the usual mistakes:
+
+- a misspelled kind when throwing (`new HipCustomError('paymentRequird')`),
+- a subclass of an undeclared kind (`HipCustomError<'lockd'>`),
+- an exhaustive `switch` over `AppErrorKind` that misses a declared kind,
+- redeclaring a built-in kind (`errorKinds: { notFound: 410 }`).
+
+At runtime the factory checks `errorKinds` when it is called, so mistakes
+fail at startup: a status that isn't an integer in 400–599 throws a
+`RangeError`, a built-in kind a `TypeError`. The adapter maps an error by
+its **kind**: a `HipCustomError` from a different factory whose kind this
+adapter doesn't declare answers `500 { "error": "Internal server error" }`,
+and `onError` receives a `HipInternal` whose `detail.reason` names the kind
+and whose `cause` is the original error.
+
+`isHipError` narrows to the built-in kinds; test
+`error instanceof HipCustomError` first to narrow to yours. A plain
+adapter call takes `errorKinds` too (`toNextHandler(handler, { errorKinds
+})`), and `makeHipCustomError(errorKinds)` from `hipthrusts/http-adapter`
+builds the class without a factory (for tRPC, or a custom adapter). The
+tRPC adapter lets a `HipCustomError` propagate unchanged with its `kind`;
+map it in your `errorFormatter`.
 
 > **Exhaustive switches:** `'tooManyRequests'` joined `HipErrorKind` in
 > 1.4. A `switch (error.kind)` that ends in a `never` check needs a case
@@ -141,11 +175,12 @@ The rules:
   `HipTooManyRequests` also exposes the normalized `error.retryAfterSeconds`
   for transports without headers.
 
-`hipErrorToHeaders(error)` from `hipthrusts/errors` returns exactly the
-headers the adapters send (filtered again, in case a subclass overrides
-`headers`). Use it next to `hipErrorToStatus` / `hipErrorToBody` in your
-own express error middleware under `delegateErrors`, or in a custom
-adapter.
+`hipErrorToHeaders(error, errorKinds?)` from `hipthrusts/errors` returns
+exactly the headers the adapters send (filtered again, in case a subclass
+overrides `headers`). Use it next to `hipErrorToStatus(error, errorKinds?)`
+/ `hipErrorToBody` in your own express error middleware under
+`delegateErrors` (the converter's `errorKinds` property holds the validated
+map), or in a custom adapter.
 
 Every HTTP adapter (**Express / Hono / Fastify / Next.js**) responds
 directly with the mapped status and a JSON body. If you'd rather have

@@ -3,9 +3,11 @@ import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
+  HipErrorKinds,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import {
   composeHttpHipthrustable,
@@ -16,10 +18,12 @@ import {
   HttpHandlerConfig,
   HttpRawInputs,
   makeAfterResponseRunner,
+  makeHipCustomError,
   makeSentStatusAwareRunner,
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -93,6 +97,7 @@ export function toFastifyHandler<
     fastifyBaselineExtractInputs
   );
   const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const raw: FastifyRaw = { req, reply };
@@ -162,7 +167,8 @@ export function toFastifyHandler<
         })
       );
       return sent;
-    } catch (exception) {
+    } catch (thrown) {
+      const exception = withKnownErrorKind(thrown, errorKinds);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
@@ -175,10 +181,12 @@ export function toFastifyHandler<
         schedule(makeAfterResponseRunner(options, { raw, info: () => info }));
         return sent;
       }
-      const status = isHipError(exception) ? hipErrorToStatus(exception) : 500;
+      const status = isHipError(exception)
+        ? hipErrorToStatus(exception, errorKinds)
+        : 500;
       info = { raw, outcome: 'error', status, error: exception };
       if (isHipError(exception)) {
-        const errorHeaders = hipErrorToHeaders(exception);
+        const errorHeaders = hipErrorToHeaders(exception, errorKinds);
         for (const headerName of Object.keys(errorHeaders)) {
           reply.header(headerName, errorHeaders[headerName]);
         }
@@ -194,9 +202,15 @@ export function toFastifyHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults.
-export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
-  return function toFastifyHandlerWithDefaults<
+// the defaults. `errorKinds` is declared here only; the returned converter
+// carries `HipCustomError` (typed to exactly those kinds) and the validated
+// `errorKinds` as properties.
+export function makeFastifyHandlerFactory<
+  const TKinds extends HipErrorKinds = Record<never, number>,
+>(defaults: Omit<HttpAdapterOptions, 'errorKinds'> & { errorKinds?: TKinds }) {
+  const errorKinds = validateErrorKinds(defaults.errorKinds);
+  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
+  function toFastifyHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
       PreAuthorizeDepsMet<TConf> &
@@ -206,7 +220,18 @@ export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
-    return toFastifyHandler(handlingStrategy, { ...defaults, ...options });
-  };
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HttpAdapterOptions, 'errorKinds'> = {}
+  ) {
+    return toFastifyHandler(handlingStrategy, {
+      ...defaults,
+      ...options,
+      errorKinds,
+    });
+  }
+  return Object.assign(toFastifyHandlerWithDefaults, {
+    HipCustomError,
+    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
+  });
 }

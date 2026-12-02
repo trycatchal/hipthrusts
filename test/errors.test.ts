@@ -5,6 +5,7 @@ import {
   HipConflict,
   HipError,
   hipErrorToBody,
+  hipErrorKindIsKnown,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipForbidden,
@@ -14,7 +15,9 @@ import {
   HipTooManyRequests,
   HipUnauthorized,
   isHipError,
+  validateErrorKinds,
 } from '../src/errors';
+import { makeHipCustomError } from '../src/http-adapter';
 
 describe('HipError hierarchy', () => {
   it('each subclass carries its semantic kind and extends Error', () => {
@@ -78,78 +81,134 @@ describe('hipErrorToStatus', () => {
     expect(hipErrorToStatus(new HipInternal())).toBe(500);
   });
 
-  it('reads the status from the class, on the class and on the instance', () => {
-    const classes = [
-      [HipBadInputs, 422],
-      [HipUnauthorized, 401],
-      [HipForbidden, 403],
-      [HipNotFound, 404],
-      [HipConflict, 409],
-      [HipTooManyRequests, 429],
-      [HipInternal, 500],
-    ] as const;
-    for (const [ErrorClass, status] of classes) {
-      expect(ErrorClass.status).toBe(status);
-      expect(new ErrorClass().status).toBe(status);
-    }
-  });
-
-  it('lets an app subclass pick its own status under an existing kind', () => {
-    class HipLocked extends HipError {
-      public readonly kind = 'conflict';
-      public static readonly status = 423;
-    }
-    expect(hipErrorToStatus(new HipLocked())).toBe(423);
-    // A subclass of a library error can re-declare it too.
-    class HipGone extends HipNotFound {
-      public static readonly status = 410;
-    }
-    expect(hipErrorToStatus(new HipGone())).toBe(410);
-    expect(new HipGone().kind).toBe('notFound');
-  });
-
-  it("falls back to the kind's status for a subclass that declares none", () => {
+  it('maps a subclass by its built-in kind', () => {
     class LegacyNotFound extends HipError {
       public readonly kind = 'notFound';
     }
-    class LegacyThrottled extends HipError {
-      public readonly kind = 'tooManyRequests';
-    }
+    class HipGone extends HipNotFound {}
     expect(hipErrorToStatus(new LegacyNotFound())).toBe(404);
-    expect(hipErrorToStatus(new LegacyThrottled())).toBe(429);
+    expect(hipErrorToStatus(new HipGone())).toBe(404);
   });
 
-  it.each([302, 200, 399, 600, 999, 418.5, -1, Number.NaN])(
-    'rejects a declared status of %s at construction',
-    (status) => {
-      class BadStatus extends HipError {
-        public readonly kind = 'conflict';
-        public static readonly status = status;
-      }
-      expect(() => new BadStatus()).toThrow(RangeError);
-      expect(() => new BadStatus()).toThrow(/BadStatus\.status/);
-    }
-  );
+  it('maps an app-declared kind through errorKinds', () => {
+    const HipCustomError = makeHipCustomError({ locked: 423 });
+    const error = new HipCustomError('locked', 'Locked');
+    expect(hipErrorToStatus(error, { locked: 423 })).toBe(423);
+    expect(hipErrorKindIsKnown(error, { locked: 423 })).toBe(true);
+  });
 
-  it('rejects a non-numeric declared status', () => {
-    class StringStatus extends HipError {
-      public readonly kind = 'conflict';
-      public static readonly status = '429' as unknown as number;
-    }
-    expect(() => new StringStatus()).toThrow(RangeError);
+  it('answers 500 for a kind it has no status for', () => {
+    const HipCustomError = makeHipCustomError({ locked: 423 });
+    const error = new HipCustomError('locked');
+    expect(hipErrorToStatus(error)).toBe(500);
+    expect(hipErrorToStatus(error, { paymentRequired: 402 })).toBe(500);
+    expect(hipErrorKindIsKnown(error)).toBe(false);
+    // An inherited key is not a declared kind.
+    const inherited = Object.create({ locked: 423 });
+    expect(hipErrorToStatus(error, inherited)).toBe(500);
+  });
+
+  it('built-in kinds keep their status whatever errorKinds says', () => {
+    expect(
+      hipErrorToStatus(new HipNotFound(), { notFound: 410 } as never)
+    ).toBe(404);
+  });
+});
+
+describe('validateErrorKinds', () => {
+  it('returns a frozen copy without a prototype', () => {
+    const kinds = validateErrorKinds({ paymentRequired: 402, locked: 423 });
+    expect({ ...kinds }).toEqual({ paymentRequired: 402, locked: 423 });
+    expect(Object.isFrozen(kinds)).toBe(true);
+    expect(Object.getPrototypeOf(kinds)).toBeNull();
+    expect(validateErrorKinds(undefined)).toEqual({});
   });
 
   it('accepts the edges of the error range', () => {
-    class Lowest extends HipError {
-      public readonly kind = 'badInputs';
-      public static readonly status = 400;
+    expect({ ...validateErrorKinds({ a: 400, b: 599 }) }).toEqual({
+      a: 400,
+      b: 599,
+    });
+  });
+
+  it.each([302, 200, 399, 600, 999, 418.5, -1, Number.NaN, '429'])(
+    'rejects a status of %j with a RangeError',
+    (status) => {
+      expect(() =>
+        validateErrorKinds({ locked: status as unknown as number })
+      ).toThrow(RangeError);
+      expect(() =>
+        validateErrorKinds({ locked: status as unknown as number })
+      ).toThrow(/"locked"/);
     }
-    class Highest extends HipError {
-      public readonly kind = 'internal';
-      public static readonly status = 599;
+  );
+
+  it.each(['notFound', 'tooManyRequests', 'internal'])(
+    'refuses to redeclare the built-in kind %s',
+    (kind) => {
+      expect(() => validateErrorKinds({ [kind]: 410 })).toThrow(TypeError);
     }
-    expect(new Lowest().status).toBe(400);
-    expect(new Highest().status).toBe(599);
+  );
+});
+
+describe('makeHipCustomError', () => {
+  it('builds a HipError with a declared kind, message, detail and options', () => {
+    const HipCustomError = makeHipCustomError({ paymentRequired: 402 });
+    const cause = new Error('billing');
+    const error = new HipCustomError(
+      'paymentRequired',
+      'Pay first',
+      { plan: 'pro' },
+      {
+        cause,
+        expose: true,
+        headers: { 'X-Upgrade': '/billing' },
+      }
+    );
+    expect(error).toBeInstanceOf(HipError);
+    expect(error).toBeInstanceOf(HipCustomError);
+    expect(isHipError(error)).toBe(true);
+    expect(error.kind).toBe('paymentRequired');
+    expect(error.name).toBe('HipCustomError');
+    expect(error.cause).toBe(cause);
+    expect(error.headers).toEqual({ 'X-Upgrade': '/billing' });
+    expect(hipErrorToBody(error)).toEqual({
+      error: 'Pay first',
+      detail: { plan: 'pro' },
+    });
+  });
+
+  it('subclasses keep their name and may declare a default message', () => {
+    const HipCustomError = makeHipCustomError({ paymentRequired: 402 });
+    class HipPaymentRequired extends HipCustomError<'paymentRequired'> {
+      public static readonly defaultMessage = 'Payment required';
+      constructor(message?: string) {
+        super('paymentRequired', message);
+      }
+    }
+    const error = new HipPaymentRequired();
+    expect(error.name).toBe('HipPaymentRequired');
+    expect(error.message).toBe('Payment required');
+    expect(error).toBeInstanceOf(HipCustomError);
+  });
+
+  it('refuses an undeclared kind that slips past the types', () => {
+    const HipCustomError = makeHipCustomError({ locked: 423 });
+    expect(() => new HipCustomError('lockd' as 'locked')).toThrow(TypeError);
+    expect(() => new HipCustomError('toString' as 'locked')).toThrow(TypeError);
+  });
+
+  it('validates its errorKinds', () => {
+    expect(() => makeHipCustomError({ locked: 302 })).toThrow(RangeError);
+    expect(() => makeHipCustomError({ notFound: 404 } as never)).toThrow(
+      TypeError
+    );
+  });
+
+  it('each call builds a distinct class', () => {
+    const A = makeHipCustomError({ locked: 423 });
+    const B = makeHipCustomError({ locked: 423 });
+    expect(new A('locked')).not.toBeInstanceOf(B);
   });
 });
 
@@ -212,31 +271,30 @@ describe('HipError headers', () => {
   });
 
   it('no error that maps to 500 sends headers', () => {
-    class Opaque extends HipError {
-      public readonly kind = 'conflict';
-      public static readonly status = 500;
-    }
-    expect(
-      hipErrorToHeaders(new Opaque('x', undefined, { headers: { 'X-A': '1' } }))
-    ).toEqual({});
+    const kinds = { opaque: 500 };
+    const HipCustomError = makeHipCustomError(kinds);
+    const error = new HipCustomError('opaque', 'x', undefined, {
+      headers: { 'X-A': '1' },
+    });
+    expect(hipErrorToHeaders(error, kinds)).toEqual({});
+    // Nor does a custom error the caller has no status for (a 500).
+    expect(hipErrorToHeaders(error)).toEqual({});
   });
 
   it('other 5xx statuses may carry headers (e.g. Retry-After on a 503)', () => {
-    class HipUnavailable extends HipError {
-      public readonly kind = 'conflict';
-      public static readonly status = 503;
-    }
-    const error = new HipUnavailable('down', undefined, {
+    const kinds = { unavailable: 503 };
+    const HipCustomError = makeHipCustomError(kinds);
+    const error = new HipCustomError('unavailable', 'down', undefined, {
       headers: { 'Retry-After': '30' },
     });
-    expect(hipErrorToHeaders(error)).toEqual({ 'Retry-After': '30' });
+    expect(hipErrorToHeaders(error, kinds)).toEqual({ 'Retry-After': '30' });
   });
 });
 
 describe('HipTooManyRequests', () => {
   it('is a 429 with no Retry-After by default', () => {
     const error = new HipTooManyRequests();
-    expect(error.status).toBe(429);
+    expect(hipErrorToStatus(error)).toBe(429);
     expect(error.retryAfterSeconds).toBeUndefined();
     expect(hipErrorToHeaders(error)).toEqual({});
     expect(hipErrorToBody(error)).toEqual({ error: 'Too many requests' });

@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 A minor release (1.4.0): an error can now be a `429` and carry response
 headers, so a rate-limit gate can live inside the lifecycle as an ordinary
-stage. Existing errors keep their statuses and bodies. Read **Changed** for
-the one compile-time edge (a new `kind`).
+stage, and an app can declare its own error kinds and statuses in its
+adapter factory. Existing errors keep their statuses and bodies. Read
+**Changed** for the one compile-time edge (a new `kind`).
 
 ### Added
 
@@ -23,14 +24,29 @@ the one compile-time edge (a new `kind`).
   the normalized value as `error.retryAfterSeconds`. Exported from
   `hipthrusts` and `hipthrusts/errors` with its options type
   `HipTooManyRequestsOptions`.
-- **Per-error HTTP status.** Every `HipError` class declares a
-  `static status` (`HipNotFound.status === 404`), exposed on instances as
-  `error.status`. `hipErrorToStatus` now returns it instead of switching on
-  `kind`, so an app subclass can answer with any 4xx/5xx under an existing
-  kind (`class HipLocked extends HipError { kind = 'conflict'; static status
-  = 423 }`). A declared status outside 400–599 (or not an integer) throws a
-  `RangeError` at construction. A subclass that declares none falls back to
-  its kind's status, exactly as before.
+- **App-declared error kinds.** Every adapter factory
+  (`makeExpressHandlerFactory`, `makeHonoHandlerFactory`,
+  `makeFastifyHandlerFactory`, `makeNextHandlerFactory`) takes
+  `errorKinds: { [kind]: status }`, e.g. `{ paymentRequired: 402, locked:
+  423 }`. The converter it returns is still the same function, now with a
+  `HipCustomError` property — a `HipError` class whose `kind` is typed to
+  exactly the declared kinds (`new HipCustomError('locked', 'Locked')`, or
+  `class HipPaymentRequired extends HipCustomError<'paymentRequired'>`) —
+  and the validated `errorKinds`. A misspelled kind, a subclass of an
+  undeclared kind, and a built-in kind in `errorKinds` are compile errors.
+  At runtime the factory throws a `RangeError` for a status outside 400–599
+  and a `TypeError` for a built-in kind. A `HipError` whose kind the adapter
+  doesn't know (a `HipCustomError` from another factory) answers 500 and is
+  reported to `onError` as a `HipInternal` naming the kind, with the
+  original as `cause`. `errorKinds` is also an option of the plain
+  `toXHandler` calls; `makeHipCustomError` (in `hipthrusts/http-adapter`)
+  builds the class without a factory; tRPC propagates a `HipCustomError`
+  unchanged. Supporting additions: `HipError` takes an optional kind type
+  parameter (`HipError<TKind extends string = HipErrorKind>`, so a plain
+  `HipError` still means the built-in kinds), `hipErrorToStatus` and
+  `hipErrorToHeaders` take an optional `errorKinds`, and new exports
+  `HipErrorKinds`, `validateErrorKinds`, `hipErrorKindIsKnown`,
+  `HipCustomError` / `HipCustomErrorClass` (types) and `withKnownErrorKind`.
 - **Error response headers.** `HipErrorOptions.headers` attaches HTTP
   response headers to an error (frozen on `error.headers`), and every HTTP
   adapter (Express, Hono, Fastify, Next.js) sets them on the error
@@ -39,9 +55,9 @@ the one compile-time edge (a new `kind`).
   with CR / LF / NUL, and the adapters drop them regardless). An error that
   maps to 500 — `HipInternal` included — never sends its headers. The
   handler's success `responseMeta` headers are still never applied to an
-  error response. The new `hipErrorToHeaders(error)` returns exactly what
-  the adapters send, for express `delegateErrors` middleware and custom
-  adapters.
+  error response. The new `hipErrorToHeaders(error, errorKinds?)` returns
+  exactly what the adapters send, for express `delegateErrors` middleware
+  and custom adapters.
 
 ### Changed
 

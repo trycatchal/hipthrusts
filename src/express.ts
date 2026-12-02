@@ -8,9 +8,11 @@ import {
 import {
   hipErrorToBody,
   hipErrorToHeaders,
+  HipErrorKinds,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import {
   FinallyInfo,
@@ -18,10 +20,12 @@ import {
   httpLifecycleOptions,
   HttpAdapterOptions,
   makeAfterResponseRunner,
+  makeHipCustomError,
   makeSentStatusAwareRunner,
   ResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -186,6 +190,7 @@ export function toExpressHandler<
   );
 
   const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -255,7 +260,11 @@ export function toExpressHandler<
           sentStatus,
         })
       );
-    } catch (exception) {
+    } catch (thrown) {
+      // Under delegateErrors your middleware translates the error as thrown.
+      const exception = options.delegateErrors
+        ? thrown
+        : withKnownErrorKind(thrown, errorKinds);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
@@ -268,7 +277,7 @@ export function toExpressHandler<
                 raw,
                 outcome: 'error',
                 status: isHipError(exception)
-                  ? hipErrorToStatus(exception)
+                  ? hipErrorToStatus(exception, errorKinds)
                   : 500,
                 error: exception,
               };
@@ -278,11 +287,13 @@ export function toExpressHandler<
         next(exception);
       } else if (isHipError(exception)) {
         // The error's own headers only: success responseMeta never ran.
-        const errorHeaders = hipErrorToHeaders(exception);
+        const errorHeaders = hipErrorToHeaders(exception, errorKinds);
         for (const headerName of Object.keys(errorHeaders)) {
           res.setHeader(headerName, errorHeaders[headerName]);
         }
-        res.status(hipErrorToStatus(exception)).json(hipErrorToBody(exception));
+        res
+          .status(hipErrorToStatus(exception, errorKinds))
+          .json(hipErrorToBody(exception));
       } else {
         res.status(500).json({ error: 'Internal server error' });
       }
@@ -294,9 +305,19 @@ export function toExpressHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults.
-export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
-  return function toExpressHandlerWithDefaults<
+// the defaults. `errorKinds` is declared here only; the returned converter
+// carries `HipCustomError` (typed to exactly those kinds) and the validated
+// `errorKinds` as properties.
+export function makeExpressHandlerFactory<
+  const TKinds extends HipErrorKinds = Record<never, number>,
+>(
+  defaults: Omit<HipExpressHandlerOptions, 'errorKinds'> & {
+    errorKinds?: TKinds;
+  }
+) {
+  const errorKinds = validateErrorKinds(defaults.errorKinds);
+  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
+  function toExpressHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
       PreAuthorizeDepsMet<TConf> &
@@ -306,7 +327,18 @@ export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
-    return toExpressHandler(handlingStrategy, { ...defaults, ...options });
-  };
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HipExpressHandlerOptions, 'errorKinds'> = {}
+  ) {
+    return toExpressHandler(handlingStrategy, {
+      ...defaults,
+      ...options,
+      errorKinds,
+    });
+  }
+  return Object.assign(toExpressHandlerWithDefaults, {
+    HipCustomError,
+    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
+  });
 }
