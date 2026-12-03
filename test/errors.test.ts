@@ -229,38 +229,26 @@ describe('HipError headers', () => {
     });
   });
 
-  it.each(['Set-Cookie', 'set-cookie', 'Content-Type', 'CONTENT-TYPE'])(
-    'refuses the reserved %s header at construction',
-    (name) => {
-      expect(
-        () => new HipConflict('x', undefined, { headers: { [name]: 'a=1' } })
-      ).toThrow(/reserved/);
-    }
-  );
-
-  it.each([
-    ['an invalid name', { 'Bad Header': 'x' }],
-    ['an empty name', { '': 'x' }],
-    ['a CRLF in the value', { 'X-Note': 'a\r\nSet-Cookie: s=1' }],
-    ['a NUL in the value', { 'X-Note': 'a\0b' }],
-    ['a non-string value', { 'X-Note': 5 as unknown as string }],
-  ])('refuses %s', (_label, headers) => {
-    expect(() => new HipConflict('x', undefined, { headers })).toThrow(
-      TypeError
-    );
-  });
-
-  it('hipErrorToHeaders drops reserved headers a subclass smuggles in', () => {
-    const error = new HipConflict();
-    Object.defineProperty(error, 'headers', {
-      value: {
+  it('drops Set-Cookie and Content-Type (any case) and keeps the rest', () => {
+    const error = new HipConflict('x', undefined, {
+      headers: {
         'Set-Cookie': 'session=stolen',
         'content-type': 'text/html',
-        'X-Bad': 'a\r\nb',
+        'CONTENT-TYPE': 'text/plain',
         'X-Ok': 'yes',
       },
     });
     expect(hipErrorToHeaders(error)).toEqual({ 'X-Ok': 'yes' });
+  });
+
+  it('leaves name/value checks to the framework, as for success headers', () => {
+    // No constructor-time validation: building the error never throws.
+    expect(
+      () =>
+        new HipConflict('x', undefined, {
+          headers: { 'Bad Header': 'a\r\nb' },
+        })
+    ).not.toThrow();
   });
 
   it('HipInternal never sends headers', () => {
@@ -316,25 +304,25 @@ describe('HipTooManyRequests', () => {
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
-    'rejects a non-finite retryAfterSeconds (%s)',
+    'sends no Retry-After for a non-finite retryAfterSeconds (%s), still a 429',
     (seconds) => {
-      expect(
-        () =>
-          new HipTooManyRequests(undefined, undefined, {
-            retryAfterSeconds: seconds,
-          })
-      ).toThrow(RangeError);
+      const error = new HipTooManyRequests(undefined, undefined, {
+        retryAfterSeconds: seconds,
+      });
+      expect(hipErrorToStatus(error)).toBe(429);
+      expect(error.retryAfterSeconds).toBeUndefined();
+      expect(hipErrorToHeaders(error)).toEqual({});
     }
   );
 
-  it('keeps other headers and the base options; the typed option wins over a raw Retry-After', () => {
+  it('keeps other headers and the base options; retryAfterSeconds sets Retry-After', () => {
     const cause = new Error('limiter');
     const error = new HipTooManyRequests(
       'Slow down',
       { limit: 5 },
       {
         retryAfterSeconds: 90,
-        headers: { 'retry-after': '1', 'RateLimit-Policy': '5;w=60' },
+        headers: { 'Retry-After': '1', 'RateLimit-Policy': '5;w=60' },
         expose: true,
         cause,
       }
@@ -350,14 +338,12 @@ describe('HipTooManyRequests', () => {
     });
   });
 
-  it('still refuses reserved headers', () => {
-    expect(
-      () =>
-        new HipTooManyRequests(undefined, undefined, {
-          retryAfterSeconds: 5,
-          headers: { 'Set-Cookie': 'a=1' },
-        })
-    ).toThrow(/reserved/);
+  it('still drops reserved headers', () => {
+    const error = new HipTooManyRequests(undefined, undefined, {
+      retryAfterSeconds: 5,
+      headers: { 'Set-Cookie': 'a=1' },
+    });
+    expect(hipErrorToHeaders(error)).toEqual({ 'Retry-After': '5' });
   });
 });
 

@@ -71,14 +71,10 @@ export function validateErrorKinds(
   return Object.freeze(copy);
 }
 
-// Headers an error may never set. The adapters own `Content-Type` (an error
-// body is always JSON), and an error response must not set cookies.
+// Headers an error never sends (hipErrorToHeaders drops them). The adapters
+// own `Content-Type` (an error body is always JSON), and an error response
+// must not set cookies.
 const RESERVED_ERROR_HEADERS = ['content-type', 'set-cookie'];
-
-// RFC 9110 field-name (token) and a field value free of CR / LF / NUL, so an
-// error's headers can't split or inject a response header.
-const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const HEADER_VALUE_FORBIDDEN = /[\r\n\0]/;
 
 export interface HipErrorOptions {
   // Chains the underlying failure for logging/debugging (standard Error.cause).
@@ -90,38 +86,12 @@ export interface HipErrorOptions {
   expose?: boolean;
   // Extra HTTP response headers for this error (`WWW-Authenticate` on a 401,
   // `Retry-After` on a 429 or 503, ...). The HTTP adapters set them on the
-  // error response; other transports ignore them. `Content-Type` and
-  // `Set-Cookie` are reserved and rejected here, and an error that maps to
-  // 500 (`HipInternal`) never sends any. Prefer a subclass's typed option
+  // error response the same way they set responseMeta headers on a success
+  // (the framework rejects an invalid name or value). `Content-Type` and
+  // `Set-Cookie` are dropped, and an error that maps to 500 (`HipInternal`)
+  // sends none (see hipErrorToHeaders). Prefer a subclass's typed option
   // (e.g. `HipTooManyRequests`'s `retryAfterSeconds`) where one exists.
   headers?: Record<string, string>;
-}
-
-function validatedHeaders(
-  headers: Record<string, string> | undefined,
-  className: string
-): Readonly<Record<string, string>> | undefined {
-  if (headers === undefined) {
-    return undefined;
-  }
-  const copy: Record<string, string> = {};
-  for (const [name, value] of Object.entries(headers)) {
-    if (!HEADER_NAME.test(name)) {
-      throw new TypeError(
-        `${className}: invalid header name ${JSON.stringify(name)}`
-      );
-    }
-    if (RESERVED_ERROR_HEADERS.includes(name.toLowerCase())) {
-      throw new TypeError(
-        `${className}: the ${name} header is reserved and can't be set on an error`
-      );
-    }
-    if (typeof value !== 'string' || HEADER_VALUE_FORBIDDEN.test(value)) {
-      throw new TypeError(`${className}: invalid value for header ${name}`);
-    }
-    copy[name] = value;
-  }
-  return Object.freeze(copy);
 }
 
 // `TKind` defaults to the built-in kinds; only an adapter factory's
@@ -151,9 +121,8 @@ export abstract class HipError<
       options?.cause !== undefined ? { cause: options.cause } : undefined
     );
     this.exposeDetail = options?.expose === true;
-    const headers = validatedHeaders(options?.headers, new.target.name);
-    if (headers !== undefined) {
-      this.headers = headers;
+    if (options?.headers !== undefined) {
+      this.headers = Object.freeze({ ...options.headers });
     }
     // Maintain a correct prototype chain when extending a built-in under
     // ES5-targeted transpilation, and give each subclass a useful `name`.
@@ -194,9 +163,8 @@ export class HipConflict extends HipError {
 
 export interface HipTooManyRequestsOptions extends HipErrorOptions {
   // When to try again, in seconds. Sent as `Retry-After`, rounded up to whole
-  // seconds and never below 1 (a limiter reporting a 0 or sub-second reset
-  // still tells the client to wait). Must be a finite number. Wins over a
-  // `Retry-After` passed in `headers`.
+  // seconds and never below 1. A value that isn't a finite number (NaN, say)
+  // sends no `Retry-After`; the response is still a 429.
   retryAfterSeconds?: number;
 }
 
@@ -204,15 +172,18 @@ export interface HipTooManyRequestsOptions extends HipErrorOptions {
 export class HipTooManyRequests extends HipError {
   public readonly kind = 'tooManyRequests';
   public static readonly defaultMessage = 'Too many requests';
-  // The normalized value sent as Retry-After (whole seconds, >= 1), for
-  // transports that don't send headers (e.g. a tRPC errorFormatter).
+  // The value sent as Retry-After (whole seconds, >= 1), for transports that
+  // don't send headers (e.g. a tRPC errorFormatter).
   public readonly retryAfterSeconds?: number;
   constructor(
     message?: string,
     detail?: unknown,
     options?: HipTooManyRequestsOptions
   ) {
-    const retryAfterSeconds = normalizeRetryAfter(options?.retryAfterSeconds);
+    const seconds = options?.retryAfterSeconds;
+    const retryAfterSeconds = Number.isFinite(seconds)
+      ? Math.max(1, Math.ceil(seconds!))
+      : undefined;
     super(
       message,
       detail,
@@ -221,38 +192,13 @@ export class HipTooManyRequests extends HipError {
         : {
             ...options,
             headers: {
-              ...withoutHeader(options?.headers, 'retry-after'),
+              ...options?.headers,
               'Retry-After': String(retryAfterSeconds),
             },
           }
     );
     this.retryAfterSeconds = retryAfterSeconds;
   }
-}
-
-function normalizeRetryAfter(seconds: number | undefined): number | undefined {
-  if (seconds === undefined) {
-    return undefined;
-  }
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
-    throw new RangeError(
-      `HipTooManyRequests: retryAfterSeconds must be a finite number, got ${String(seconds)}`
-    );
-  }
-  return Math.max(1, Math.ceil(seconds));
-}
-
-function withoutHeader(
-  headers: Record<string, string> | undefined,
-  lowerName: string
-): Record<string, string> {
-  const rest: Record<string, string> = {};
-  for (const [name, value] of Object.entries(headers || {})) {
-    if (name.toLowerCase() !== lowerName) {
-      rest[name] = value;
-    }
-  }
-  return rest;
 }
 
 // One scrub message for every unexpected (non-HipError) failure, shared with
@@ -321,12 +267,7 @@ export function hipErrorToHeaders(
     return out;
   }
   for (const [name, value] of Object.entries(error.headers || {})) {
-    if (
-      typeof value === 'string' &&
-      HEADER_NAME.test(name) &&
-      !HEADER_VALUE_FORBIDDEN.test(value) &&
-      !RESERVED_ERROR_HEADERS.includes(name.toLowerCase())
-    ) {
+    if (!RESERVED_ERROR_HEADERS.includes(name.toLowerCase())) {
       out[name] = value;
     }
   }

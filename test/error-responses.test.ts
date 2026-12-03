@@ -165,10 +165,9 @@ describe.each(Object.entries(adapters))(
       expect(res.header('www-authenticate')).toBe('Bearer realm="api"');
     });
 
-    it('never sends Set-Cookie and keeps Content-Type JSON, even if a subclass smuggles them in', async () => {
-      const error = new HipConflict('nope');
-      Object.defineProperty(error, 'headers', {
-        value: {
+    it('never sends Set-Cookie and keeps Content-Type JSON', async () => {
+      const error = new HipConflict('nope', undefined, {
+        headers: {
           'Set-Cookie': 'session=stolen',
           'Content-Type': 'text/html',
           'X-Ok': 'yes',

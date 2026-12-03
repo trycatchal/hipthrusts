@@ -20,8 +20,9 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   default message `Too many requests`. Same constructor as the others,
   `(message?, detail?, options?)`, plus a typed `retryAfterSeconds` option:
   when set, the error responds with `Retry-After` in whole seconds (rounded
-  up, never below 1; a non-finite value throws a `RangeError`), and exposes
-  the normalized value as `error.retryAfterSeconds`. Exported from
+  up, never below 1; a value that isn't a finite number sends no
+  `Retry-After`), and exposes the rounded value as
+  `error.retryAfterSeconds`. Exported from
   `hipthrusts` and `hipthrusts/errors` with its options type
   `HipTooManyRequestsOptions`.
 - **App-declared error kinds.** Every adapter factory
@@ -50,10 +51,10 @@ adapter factory. Existing errors keep their statuses and bodies. Read
 - **Error response headers.** `HipErrorOptions.headers` attaches HTTP
   response headers to an error (frozen on `error.headers`), and every HTTP
   adapter (Express, Hono, Fastify, Next.js) sets them on the error
-  response. `Content-Type` and `Set-Cookie` are reserved (the constructor
-  throws a `TypeError`, as it does for an invalid header name or a value
-  with CR / LF / NUL, and the adapters drop them regardless). An error that
-  maps to 500 — `HipInternal` included — never sends its headers. The
+  response, the same way they set `responseMeta` headers on a success (so
+  the framework rejects an invalid name or value). `Content-Type` and
+  `Set-Cookie` are dropped, in any case. An error that maps to 500 —
+  `HipInternal` included — never sends its headers. The
   handler's success `responseMeta` headers are still never applied to an
   error response. The new `hipErrorToHeaders(error, errorKinds?)` returns
   exactly what the adapters send, for express `delegateErrors` middleware

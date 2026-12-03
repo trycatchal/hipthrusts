@@ -145,7 +145,10 @@ throw new HipUnauthorized('Sign in', undefined, {
 
 Where a subclass has a typed option, use that instead of a raw header
 string. `HipTooManyRequests` takes `retryAfterSeconds` and sends
-`Retry-After` in whole seconds, rounded up and never below 1:
+`Retry-After` in whole seconds, rounded up and never below 1 (a value that
+isn't a finite number, such as `NaN`, sends no `Retry-After`; the response
+is still a 429). Set `Retry-After` through this option, not through
+`headers`:
 
 ```ts
 // A rate-limit gate as a loadResources fragment, after sanitizeInputs:
@@ -163,21 +166,23 @@ const RateLimited = LoadResources(async (ctx: { inputs: { email: string } }) => 
 
 The rules:
 
-- **`Content-Type` and `Set-Cookie` are reserved.** The body is always
-  JSON, so the adapter owns `Content-Type`; an error never sets a cookie.
-  The constructor throws a `TypeError` for either (case-insensitive), and
-  for a header name that isn't a valid token or a value with CR, LF or NUL.
+- **`Content-Type` and `Set-Cookie` are dropped** (any case). The body is
+  always JSON, so the adapter owns `Content-Type`; an error never sets a
+  cookie.
 - **No headers on a 500.** `HipInternal`, and any error that maps to 500,
   never sends its headers, just as it never sends `detail`.
 - **Success `responseMeta` is not applied to errors.** An error response
   carries only the error's own headers.
+- **Otherwise they are set like success headers.** The adapters set them
+  the same way they set `responseMeta` headers, so an invalid header name
+  or a value with CR / LF is rejected by the framework, as it would be on a
+  success.
 - The headers are frozen on the instance (`error.headers`).
-  `HipTooManyRequests` also exposes the normalized `error.retryAfterSeconds`
+  `HipTooManyRequests` also exposes the rounded `error.retryAfterSeconds`
   for transports without headers.
 
-`hipErrorToHeaders(error, errorKinds?)` from `hipthrusts/errors` returns
-exactly the headers the adapters send (filtered again, in case a subclass
-overrides `headers`). Use it next to `hipErrorToStatus(error, errorKinds?)`
+`hipErrorToHeaders(error, errorKinds?)` from `hipthrusts/errors` applies
+those rules and returns exactly the headers the adapters send. Use it next to `hipErrorToStatus(error, errorKinds?)`
 / `hipErrorToBody` in your own express error middleware under
 `delegateErrors` (the converter's `errorKinds` property holds the validated
 map), or in a custom adapter.
