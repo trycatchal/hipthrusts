@@ -19,7 +19,10 @@ import {
 import { makeExpressHandlerFactory, toExpressHandler } from '../src/express';
 import { makeFastifyHandlerFactory, toFastifyHandler } from '../src/fastify';
 import { makeHonoHandlerFactory, toHonoHandler } from '../src/hono';
-import { makeHipCustomError } from '../src/http-adapter';
+import {
+  HipCustomError,
+  HipCustomError as SharedHipCustomError,
+} from '../src/http-adapter';
 import { makeNextHandlerFactory, toNextHandler } from '../src/next';
 import { toTrpcProcedure } from '../src/trpc';
 
@@ -244,6 +247,8 @@ describe.each(Object.entries(adapters))(
       expect(locked.status).toBe(423);
       expect(locked.body).toEqual({ error: 'Locked' });
       expect({ ...toAppHandler.errorKinds }).toEqual(errorKinds);
+      // The shared class, only typed to this factory's kinds.
+      expect(toAppHandler.HipCustomError).toBe(SharedHipCustomError);
     });
 
     it('built-in errors still map as before through a factory with errorKinds', async () => {
@@ -307,7 +312,6 @@ describe.each(Object.entries(adapters))(
     });
 
     it('a plain adapter call takes errorKinds too', async () => {
-      const HipCustomError = makeHipCustomError(errorKinds);
       const res = await adapter.run(
         adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
           errorKinds,
@@ -383,8 +387,7 @@ describe('custom error kinds outside the HTTP translation', () => {
       errorKinds: { locked: 423 },
       delegateErrors: true,
     });
-    const other = makeHipCustomError({ orphan: 418 });
-    const error = new other('orphan');
+    const error = new HipCustomError('orphan');
     const app = express();
     app.get(PATH, toAppHandler(gatedHandler(error).handler as any));
     const seen: unknown[] = [];
@@ -407,7 +410,6 @@ describe('custom error kinds outside the HTTP translation', () => {
   });
 
   it('tRPC lets a HipCustomError propagate with its custom kind', async () => {
-    const HipCustomError = makeHipCustomError({ paymentRequired: 402 });
     const error = new HipCustomError('paymentRequired', 'Pay first');
     const procedure = toTrpcProcedure(gatedHandler(error).handler as any);
     const rejection = await procedure({ ctx: {}, input: {} }).catch(

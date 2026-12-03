@@ -137,11 +137,25 @@ export function validateErrorKinds(
   return Object.freeze(copy);
 }
 
-// The class an adapter factory returns as `HipCustomError`: a HipError whose
-// `kind` is one of the factory's `errorKinds` keys. Throw it inline, or
-// subclass it for a reusable error:
+// A HipError with an app-declared kind. Its status comes from the adapter's
+// `errorKinds`. Get it from an adapter factory (`toAppHandler.HipCustomError`),
+// which types `kind` to exactly the declared kinds; throw it inline or
+// subclass it:
 //   new HipCustomError('locked', 'Locked');
 //   class HipPaymentRequired extends HipCustomError<'paymentRequired'> {}
+export class HipCustomError<K extends string = string> extends HipError<K> {
+  constructor(
+    public readonly kind: K,
+    message?: string,
+    detail?: unknown,
+    options?: HipErrorOptions
+  ) {
+    super(message, detail, options);
+  }
+}
+
+// The type of a factory's `HipCustomError`: the shared class above, with
+// `kind` narrowed to the factory's `errorKinds` keys.
 export interface HipCustomErrorClass<TKind extends string> {
   new <K extends TKind = TKind>(
     kind: K,
@@ -151,41 +165,6 @@ export interface HipCustomErrorClass<TKind extends string> {
   ): HipCustomError<K>;
   readonly prototype: HipCustomError<TKind>;
   readonly defaultMessage: string | undefined;
-}
-
-// An instance of a factory's HipCustomError (see HipCustomErrorClass).
-export interface HipCustomError<K extends string = string> extends HipError<K> {
-  readonly kind: K;
-}
-
-// Builds the HipCustomError class for an `errorKinds` map; the adapter
-// factories call it. The constructor throws a TypeError for a kind the map
-// doesn't declare (only reachable past the types). Exported for custom
-// adapters and for transports without a factory (e.g. tRPC).
-export function makeHipCustomError<
-  const TKinds extends HipErrorKinds = Record<never, number>,
->(errorKinds?: TKinds): HipCustomErrorClass<keyof TKinds & string> {
-  const kinds = validateErrorKinds(errorKinds);
-  class HipCustomError extends HipError<string> {
-    public readonly kind: string;
-    constructor(
-      kind: string,
-      message?: string,
-      detail?: unknown,
-      options?: HipErrorOptions
-    ) {
-      if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind)) {
-        throw new TypeError(
-          `HipCustomError: kind ${JSON.stringify(kind)} is not declared in errorKinds`
-        );
-      }
-      super(message, detail, options);
-      this.kind = kind;
-    }
-  }
-  return HipCustomError as unknown as HipCustomErrorClass<
-    keyof TKinds & string
-  >;
 }
 
 // The error an HTTP adapter answers with: the thrown one, unless it is a

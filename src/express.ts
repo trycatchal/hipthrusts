@@ -16,10 +16,11 @@ import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
+  HipCustomError,
+  HipCustomErrorClass,
   HipErrorKinds,
   HttpAdapterOptions,
   makeAfterResponseRunner,
-  makeHipCustomError,
   makeSentStatusAwareRunner,
   ResponseMeta,
   responseHeaders,
@@ -316,7 +317,6 @@ export function makeExpressHandlerFactory<
   }
 ) {
   const errorKinds = validateErrorKinds(defaults.errorKinds);
-  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
   function toExpressHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -338,7 +338,9 @@ export function makeExpressHandlerFactory<
     });
   }
   return Object.assign(toExpressHandlerWithDefaults, {
-    HipCustomError,
+    HipCustomError: HipCustomError as HipCustomErrorClass<
+      keyof TKinds & string
+    >,
     errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

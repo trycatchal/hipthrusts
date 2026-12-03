@@ -12,12 +12,13 @@ import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
+  HipCustomError,
+  HipCustomErrorClass,
   HipErrorKinds,
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
   makeAfterResponseRunner,
-  makeHipCustomError,
   makeSentStatusAwareRunner,
   resolveResponseMeta,
   responseHeaders,
@@ -209,7 +210,6 @@ export function makeFastifyHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
 >(defaults: Omit<HttpAdapterOptions, 'errorKinds'> & { errorKinds?: TKinds }) {
   const errorKinds = validateErrorKinds(defaults.errorKinds);
-  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
   function toFastifyHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -231,7 +231,9 @@ export function makeFastifyHandlerFactory<
     });
   }
   return Object.assign(toFastifyHandlerWithDefaults, {
-    HipCustomError,
+    HipCustomError: HipCustomError as HipCustomErrorClass<
+      keyof TKinds & string
+    >,
     errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

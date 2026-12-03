@@ -120,13 +120,17 @@ adapter doesn't declare answers `500 { "error": "Internal server error" }`,
 and `onError` receives a `HipInternal` whose `detail.reason` names the kind
 and whose `cause` is the original error.
 
-`isHipError` narrows to the built-in kinds; test
-`error instanceof HipCustomError` first to narrow to yours. A plain
-adapter call takes `errorKinds` too (`toNextHandler(handler, { errorKinds
-})`), and `makeHipCustomError(errorKinds)` from `hipthrusts/http-adapter`
-builds the class without a factory (for tRPC, or a custom adapter). The
-tRPC adapter lets a `HipCustomError` propagate unchanged with its `kind`;
-map it in your `errorFormatter`.
+Every factory hands out the same shared class, `HipCustomError` from
+`hipthrusts/http-adapter`, typed to its own kinds. `isHipError` narrows to
+the built-in kinds; test `error instanceof HipCustomError` first to narrow
+to yours. (With more than one factory, `instanceof` also matches the other
+factories' errors, since the class is shared; the adapter still maps each
+error by its kind.) A plain adapter call takes `errorKinds` too
+(`toNextHandler(handler, { errorKinds })`). Without a factory (tRPC, a
+custom adapter), import `HipCustomError` and name the kind yourself:
+`new HipCustomError<'paymentRequired'>('paymentRequired')`. The tRPC
+adapter lets a `HipCustomError` propagate unchanged with its `kind`; map it
+in your `errorFormatter`.
 
 > **Exhaustive switches:** `'tooManyRequests'` joined `HipErrorKind` in
 > 1.4. A `switch (error.kind)` that ends in a `never` check needs a case

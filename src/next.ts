@@ -13,12 +13,13 @@ import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
+  HipCustomError,
+  HipCustomErrorClass,
   HipErrorKinds,
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
   makeAfterResponseRunner,
-  makeHipCustomError,
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
@@ -263,7 +264,6 @@ export function makeNextHandlerFactory<
   defaults: Omit<HipNextHandlerOptions, 'errorKinds'> & { errorKinds?: TKinds }
 ) {
   const errorKinds = validateErrorKinds(defaults.errorKinds);
-  const HipCustomError = makeHipCustomError<TKinds>(defaults.errorKinds);
   function toNextHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -285,7 +285,9 @@ export function makeNextHandlerFactory<
     });
   }
   return Object.assign(toNextHandlerWithDefaults, {
-    HipCustomError,
+    HipCustomError: HipCustomError as HipCustomErrorClass<
+      keyof TKinds & string
+    >,
     errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }
