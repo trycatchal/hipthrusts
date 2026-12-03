@@ -8,16 +8,15 @@ import {
 import {
   hipErrorToBody,
   hipErrorToHeaders,
-  HipErrorKinds,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
-  validateErrorKinds,
 } from './errors.js';
 import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
+  HipErrorKinds,
   HttpAdapterOptions,
   makeAfterResponseRunner,
   makeHipCustomError,
@@ -25,6 +24,7 @@ import {
   ResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  validateErrorKinds,
   withKnownErrorKind,
 } from './http-adapter.js';
 import {

@@ -5,7 +5,6 @@ import {
   HipConflict,
   HipError,
   hipErrorToBody,
-  hipErrorKindIsKnown,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipForbidden,
@@ -15,9 +14,9 @@ import {
   HipTooManyRequests,
   HipUnauthorized,
   isHipError,
-  validateErrorKinds,
+  HIP_ERROR_STATUS,
 } from '../src/errors';
-import { makeHipCustomError } from '../src/http-adapter';
+import { makeHipCustomError, validateErrorKinds } from '../src/http-adapter';
 
 describe('HipError hierarchy', () => {
   it('each subclass carries its semantic kind and extends Error', () => {
@@ -81,6 +80,19 @@ describe('hipErrorToStatus', () => {
     expect(hipErrorToStatus(new HipInternal())).toBe(500);
   });
 
+  it('exports the built-in statuses as a frozen table', () => {
+    expect(HIP_ERROR_STATUS).toEqual({
+      badInputs: 422,
+      unauthorized: 401,
+      forbidden: 403,
+      notFound: 404,
+      conflict: 409,
+      tooManyRequests: 429,
+      internal: 500,
+    });
+    expect(Object.isFrozen(HIP_ERROR_STATUS)).toBe(true);
+  });
+
   it('maps a subclass by its built-in kind', () => {
     class LegacyNotFound extends HipError {
       public readonly kind = 'notFound';
@@ -94,7 +106,6 @@ describe('hipErrorToStatus', () => {
     const HipCustomError = makeHipCustomError({ locked: 423 });
     const error = new HipCustomError('locked', 'Locked');
     expect(hipErrorToStatus(error, { locked: 423 })).toBe(423);
-    expect(hipErrorKindIsKnown(error, { locked: 423 })).toBe(true);
   });
 
   it('answers 500 for a kind it has no status for', () => {
@@ -102,7 +113,6 @@ describe('hipErrorToStatus', () => {
     const error = new HipCustomError('locked');
     expect(hipErrorToStatus(error)).toBe(500);
     expect(hipErrorToStatus(error, { paymentRequired: 402 })).toBe(500);
-    expect(hipErrorKindIsKnown(error)).toBe(false);
     // An inherited key is not a declared kind.
     const inherited = Object.create({ locked: 423 });
     expect(hipErrorToStatus(error, inherited)).toBe(500);

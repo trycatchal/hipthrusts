@@ -45,9 +45,12 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   unchanged. Supporting additions: `HipError` takes an optional kind type
   parameter (`HipError<TKind extends string = HipErrorKind>`, so a plain
   `HipError` still means the built-in kinds), `hipErrorToStatus` and
-  `hipErrorToHeaders` take an optional `errorKinds`, and new exports
-  `HipErrorKinds`, `validateErrorKinds`, `hipErrorKindIsKnown`,
-  `HipCustomError` / `HipCustomErrorClass` (types) and `withKnownErrorKind`.
+  `hipErrorToHeaders` take an optional `errorKinds`, and new exports:
+  `HIP_ERROR_STATUS` (the built-in kinds' statuses) from
+  `hipthrusts/errors`; `HipErrorKinds`, `validateErrorKinds`,
+  `withKnownErrorKind` and the `HipCustomError` / `HipCustomErrorClass`
+  types from `hipthrusts/http-adapter`. No existing export is removed or
+  narrowed: the 1.3.0 test suite, type tests and examples pass unchanged.
 - **Error response headers.** `HipErrorOptions.headers` attaches HTTP
   response headers to an error (frozen on `error.headers`), and every HTTP
   adapter (Express, Hono, Fastify, Next.js) sets them on the error
@@ -66,6 +69,12 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   exhaustively on `error.kind` with a `never` check (`const x: never =
   error.kind`) no longer compiles until it handles the new case. Runtime
   behaviour of existing code is unchanged.
+- **A `HipError` with a kind outside `HipErrorKind`** (only possible past
+  the types, e.g. from JavaScript or a cast) still answers 500, but its
+  body is now the scrubbed `{ "error": "Internal server error" }` instead
+  of its own message, and `onError` receives a `HipInternal` naming the
+  kind, with the original error as `cause`. Declare such a kind in the
+  adapter factory's `errorKinds` to give it a status.
 
 ## [1.3.0] - 2026-10-20
 

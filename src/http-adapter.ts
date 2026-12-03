@@ -9,14 +9,13 @@ import {
   withDefaultImplementations,
 } from './core.js';
 import {
+  HIP_ERROR_STATUS,
   HipError,
-  HipErrorKinds,
-  hipErrorKindIsKnown,
+  HipErrorKind,
   HipErrorOptions,
   HipInternal,
   INTERNAL_ERROR_MESSAGE,
   isHipError,
-  validateErrorKinds,
 } from './errors.js';
 import {
   ETagResult,
@@ -109,6 +108,35 @@ export interface HttpAdapterOptions {
   errorKinds?: Readonly<Record<string, number>>;
 }
 
+// App-declared error kinds, `{ [kind]: status }`, for an adapter factory's
+// `errorKinds`. Redeclaring a built-in kind is a type error.
+export type HipErrorKinds = { readonly [kind: string]: number } & {
+  readonly [K in HipErrorKind]?: never;
+};
+
+// Checks `errorKinds` once, when an adapter or factory is created, and
+// returns a frozen copy. Throws a TypeError for a built-in kind and a
+// RangeError for a status that isn't an integer in 400-599.
+export function validateErrorKinds(
+  errorKinds: Readonly<Record<string, number>> | undefined
+): Readonly<Record<string, number>> {
+  const copy: Record<string, number> = Object.create(null);
+  for (const [kind, status] of Object.entries(errorKinds || {})) {
+    if (Object.hasOwn(HIP_ERROR_STATUS, kind)) {
+      throw new TypeError(
+        `errorKinds: "${kind}" is a built-in HipError kind and can't be redeclared`
+      );
+    }
+    if (!Number.isInteger(status) || status < 400 || status > 599) {
+      throw new RangeError(
+        `errorKinds: the status of "${kind}" must be an integer from 400 to 599, got ${String(status)}`
+      );
+    }
+    copy[kind] = status;
+  }
+  return Object.freeze(copy);
+}
+
 // The class an adapter factory returns as `HipCustomError`: a HipError whose
 // `kind` is one of the factory's `errorKinds` keys. Throw it inline, or
 // subclass it for a reusable error:
@@ -168,10 +196,16 @@ export function withKnownErrorKind(
   exception: unknown,
   errorKinds: Readonly<Record<string, number>> | undefined
 ): unknown {
-  if (!isHipError(exception) || hipErrorKindIsKnown(exception, errorKinds)) {
+  if (!isHipError(exception)) {
     return exception;
   }
   const kind = (exception as HipError<string>).kind;
+  if (
+    Object.hasOwn(HIP_ERROR_STATUS, kind) ||
+    (errorKinds && Object.hasOwn(errorKinds, kind))
+  ) {
+    return exception;
+  }
   return new HipInternal(
     INTERNAL_ERROR_MESSAGE,
     {

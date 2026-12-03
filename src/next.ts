@@ -3,11 +3,9 @@ import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
-  HipErrorKinds,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
-  validateErrorKinds,
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
@@ -15,6 +13,7 @@ import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
+  HipErrorKinds,
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
@@ -23,6 +22,7 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  validateErrorKinds,
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
