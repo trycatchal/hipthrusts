@@ -1,6 +1,7 @@
 // Type-level checks for the error vocabulary and app-declared error kinds.
 import { describe, expectTypeOf, it } from 'vitest';
 import {
+  HipCustomError as HipCustomErrorInstance,
   HipError,
   HipErrorKind,
   HipTooManyRequests,
@@ -9,7 +10,6 @@ import {
 import { makeExpressHandlerFactory } from '../src/express.js';
 import { makeFastifyHandlerFactory } from '../src/fastify.js';
 import { makeHonoHandlerFactory } from '../src/hono.js';
-import { HipCustomError as HipCustomErrorInstance } from '../src/http-adapter.js';
 import { makeNextHandlerFactory, toNextHandler } from '../src/next.js';
 
 describe('HipErrorKind', () => {
@@ -174,7 +174,8 @@ describe('errorKinds and HipCustomError', () => {
       // @ts-expect-error -- errorKinds belongs to the factory
       { errorKinds: { locked: 423 } }
     );
-    // A plain adapter call still accepts them.
+    // Nor does a plain adapter call: the factory is the only place.
+    // @ts-expect-error -- errorKinds belongs to the factory
     toNextHandler({} as any, { errorKinds: { locked: 423 } });
   });
 });

@@ -11,8 +11,6 @@ import {
 import {
   HIP_ERROR_STATUS,
   HipError,
-  HipErrorKind,
-  HipErrorOptions,
   HipInternal,
   INTERNAL_ERROR_MESSAGE,
   isHipError,
@@ -98,73 +96,6 @@ export interface HttpAdapterOptions {
   //   toNextHandler(h, { scheduleAfterResponse: (run) => runs.push(run) });
   //   ...; await Promise.all(runs.map((run) => run()));
   scheduleAfterResponse?: (run: () => Promise<void>) => void;
-  // App-declared error kinds and their statuses, `{ paymentRequired: 402 }`.
-  // Usually set once in the adapter factory (make*HandlerFactory), which
-  // also returns a HipCustomError class typed to exactly these kinds. A
-  // HipError whose kind is neither built-in nor declared here answers 500
-  // (reported to onError as a HipInternal). Checked when the handler is
-  // created: a status outside 400-599 throws a RangeError, a built-in kind a
-  // TypeError.
-  errorKinds?: Readonly<Record<string, number>>;
-}
-
-// App-declared error kinds, `{ [kind]: status }`, for an adapter factory's
-// `errorKinds`. Redeclaring a built-in kind is a type error.
-export type HipErrorKinds = { readonly [kind: string]: number } & {
-  readonly [K in HipErrorKind]?: never;
-};
-
-// Checks `errorKinds` once, when an adapter or factory is created, and
-// returns a frozen copy. Throws a TypeError for a built-in kind and a
-// RangeError for a status that isn't an integer in 400-599.
-export function validateErrorKinds(
-  errorKinds: Readonly<Record<string, number>> | undefined
-): Readonly<Record<string, number>> {
-  const copy: Record<string, number> = Object.create(null);
-  for (const [kind, status] of Object.entries(errorKinds || {})) {
-    if (Object.hasOwn(HIP_ERROR_STATUS, kind)) {
-      throw new TypeError(
-        `errorKinds: "${kind}" is a built-in HipError kind and can't be redeclared`
-      );
-    }
-    if (!Number.isInteger(status) || status < 400 || status > 599) {
-      throw new RangeError(
-        `errorKinds: the status of "${kind}" must be an integer from 400 to 599, got ${String(status)}`
-      );
-    }
-    copy[kind] = status;
-  }
-  return Object.freeze(copy);
-}
-
-// A HipError with an app-declared kind. Its status comes from the adapter's
-// `errorKinds`. Get it from an adapter factory (`toAppHandler.HipCustomError`),
-// which types `kind` to exactly the declared kinds; throw it inline or
-// subclass it:
-//   new HipCustomError('locked', 'Locked');
-//   class HipPaymentRequired extends HipCustomError<'paymentRequired'> {}
-export class HipCustomError<K extends string = string> extends HipError<K> {
-  constructor(
-    public readonly kind: K,
-    message?: string,
-    detail?: unknown,
-    options?: HipErrorOptions
-  ) {
-    super(message, detail, options);
-  }
-}
-
-// The type of a factory's `HipCustomError`: the shared class above, with
-// `kind` narrowed to the factory's `errorKinds` keys.
-export interface HipCustomErrorClass<TKind extends string> {
-  new <K extends TKind = TKind>(
-    kind: K,
-    message?: string,
-    detail?: unknown,
-    options?: HipErrorOptions
-  ): HipCustomError<K>;
-  readonly prototype: HipCustomError<TKind>;
-  readonly defaultMessage: string | undefined;
 }
 
 // The error an HTTP adapter answers with: the thrown one, unless it is a

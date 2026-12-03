@@ -15,8 +15,9 @@ import {
   HipUnauthorized,
   isHipError,
   HIP_ERROR_STATUS,
+  HipCustomError,
+  validateErrorKinds,
 } from '../src/errors';
-import { HipCustomError, validateErrorKinds } from '../src/http-adapter';
 
 describe('HipError hierarchy', () => {
   it('each subclass carries its semantic kind and extends Error', () => {

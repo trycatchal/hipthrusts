@@ -1,20 +1,21 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { executeHipthrustable } from './core.js';
 import {
+  HipCustomError,
+  HipCustomErrorClass,
+  HipErrorKinds,
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import {
   composeHttpHipthrustable,
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
-  HipCustomError,
-  HipCustomErrorClass,
-  HipErrorKinds,
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
@@ -23,7 +24,6 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
-  validateErrorKinds,
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
@@ -93,12 +93,21 @@ export function toFastifyHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+  return createFastifyHandler(handlingStrategy, options, undefined);
+}
+
+// toFastifyHandler's body, plus the factory's validated errorKinds. A plain
+// toFastifyHandler passes none, so a HipCustomError thrown under it is a 500.
+function createFastifyHandler(
+  handlingStrategy: HasRequiredStages & HasResponseMeta,
+  options: HttpAdapterOptions,
+  errorKinds: Readonly<Record<string, number>> | undefined
+) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
     handlingStrategy,
     fastifyBaselineExtractInputs
   );
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
-  const errorKinds = validateErrorKinds(options.errorKinds);
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const raw: FastifyRaw = { req, reply };
@@ -208,8 +217,9 @@ export function toFastifyHandler<
 // `errorKinds` as properties.
 export function makeFastifyHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
->(defaults: Omit<HttpAdapterOptions, 'errorKinds'> & { errorKinds?: TKinds }) {
-  const errorKinds = validateErrorKinds(defaults.errorKinds);
+>(defaults: HttpAdapterOptions & { errorKinds?: TKinds }) {
+  const { errorKinds: declaredKinds, ...shared } = defaults;
+  const errorKinds = validateErrorKinds(declaredKinds);
   function toFastifyHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -220,15 +230,12 @@ export function makeFastifyHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(
-    handlingStrategy: TConf,
-    options: Omit<HttpAdapterOptions, 'errorKinds'> = {}
-  ) {
-    return toFastifyHandler(handlingStrategy, {
-      ...defaults,
-      ...options,
-      errorKinds,
-    });
+  >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+    return createFastifyHandler(
+      handlingStrategy,
+      { ...shared, ...options },
+      errorKinds
+    );
   }
   return Object.assign(toFastifyHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

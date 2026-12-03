@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
+  HipCustomError,
+  HipCustomErrorClass,
+  HipErrorKinds,
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
@@ -13,9 +17,6 @@ import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
-  HipCustomError,
-  HipCustomErrorClass,
-  HipErrorKinds,
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
@@ -23,7 +24,6 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
-  validateErrorKinds,
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
@@ -113,12 +113,21 @@ export function toNextHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+  return createNextHandler(handlingStrategy, options, undefined);
+}
+
+// toNextHandler's body, plus the factory's validated errorKinds. A plain
+// toNextHandler passes none, so a HipCustomError thrown under it is a 500.
+function createNextHandler(
+  handlingStrategy: HasRequiredStages & HasResponseMeta,
+  options: HipNextHandlerOptions,
+  errorKinds: Readonly<Record<string, number>> | undefined
+) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
     handlingStrategy,
     nextBaselineExtractInputs
   );
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
-  const errorKinds = validateErrorKinds(options.errorKinds);
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (
     req: NextRequest,
@@ -260,10 +269,9 @@ async function scheduleAfterResponse(
 //   export const { HipCustomError } = toAppHandler;
 export function makeNextHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
->(
-  defaults: Omit<HipNextHandlerOptions, 'errorKinds'> & { errorKinds?: TKinds }
-) {
-  const errorKinds = validateErrorKinds(defaults.errorKinds);
+>(defaults: HipNextHandlerOptions & { errorKinds?: TKinds }) {
+  const { errorKinds: declaredKinds, ...shared } = defaults;
+  const errorKinds = validateErrorKinds(declaredKinds);
   function toNextHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -274,15 +282,12 @@ export function makeNextHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(
-    handlingStrategy: TConf,
-    options: Omit<HipNextHandlerOptions, 'errorKinds'> = {}
-  ) {
-    return toNextHandler(handlingStrategy, {
-      ...defaults,
-      ...options,
-      errorKinds,
-    });
+  >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+    return createNextHandler(
+      handlingStrategy,
+      { ...shared, ...options },
+      errorKinds
+    );
   }
   return Object.assign(toNextHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

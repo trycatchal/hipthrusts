@@ -6,26 +6,26 @@ import {
   withDefaultImplementations,
 } from './core.js';
 import {
+  HipCustomError,
+  HipCustomErrorClass,
+  HipErrorKinds,
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
+  validateErrorKinds,
 } from './errors.js';
 import {
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
-  HipCustomError,
-  HipCustomErrorClass,
-  HipErrorKinds,
   HttpAdapterOptions,
   makeAfterResponseRunner,
   makeSentStatusAwareRunner,
   ResponseMeta,
   responseHeaders,
   safeInvokeOnError,
-  validateErrorKinds,
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
@@ -169,6 +169,16 @@ export function toExpressHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+  return createExpressHandler(handlingStrategy, options, undefined);
+}
+
+// toExpressHandler's body, plus the factory's validated errorKinds. A plain
+// toExpressHandler passes none, so a HipCustomError thrown under it is a 500.
+function createExpressHandler(
+  handlingStrategy: HasRequiredStages & HasResponseMeta,
+  options: HipExpressHandlerOptions,
+  errorKinds: Readonly<Record<string, number>> | undefined
+) {
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.
@@ -190,8 +200,7 @@ export function toExpressHandler<
     strategyWithBaseline as any
   );
 
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
-  const errorKinds = validateErrorKinds(options.errorKinds);
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -311,12 +320,9 @@ export function toExpressHandler<
 // `errorKinds` as properties.
 export function makeExpressHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
->(
-  defaults: Omit<HipExpressHandlerOptions, 'errorKinds'> & {
-    errorKinds?: TKinds;
-  }
-) {
-  const errorKinds = validateErrorKinds(defaults.errorKinds);
+>(defaults: HipExpressHandlerOptions & { errorKinds?: TKinds }) {
+  const { errorKinds: declaredKinds, ...shared } = defaults;
+  const errorKinds = validateErrorKinds(declaredKinds);
   function toExpressHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -327,15 +333,12 @@ export function makeExpressHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(
-    handlingStrategy: TConf,
-    options: Omit<HipExpressHandlerOptions, 'errorKinds'> = {}
-  ) {
-    return toExpressHandler(handlingStrategy, {
-      ...defaults,
-      ...options,
-      errorKinds,
-    });
+  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+    return createExpressHandler(
+      handlingStrategy,
+      { ...shared, ...options },
+      errorKinds
+    );
   }
   return Object.assign(toExpressHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

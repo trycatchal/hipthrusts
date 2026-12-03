@@ -128,8 +128,8 @@ export const toAppHandler = makeNextHandlerFactory({
 export const { HipCustomError } = toAppHandler;
 ```
 
-`errorKinds` is declared in the factory only (a converter's per-call
-options don't take it). See
+`errorKinds` is declared in the factory only: neither a converter's
+per-call options nor a plain `toXHandler` call take it. See
 [Your own error kinds](./errors.md#your-own-error-kinds).
 
 ## Post-response work

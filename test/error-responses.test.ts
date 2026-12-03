@@ -11,6 +11,8 @@ import { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
   HipConflict,
+  HipCustomError,
+  HipCustomError as SharedHipCustomError,
   HipForbidden,
   HipInternal,
   HipTooManyRequests,
@@ -19,10 +21,6 @@ import {
 import { makeExpressHandlerFactory, toExpressHandler } from '../src/express';
 import { makeFastifyHandlerFactory, toFastifyHandler } from '../src/fastify';
 import { makeHonoHandlerFactory, toHonoHandler } from '../src/hono';
-import {
-  HipCustomError,
-  HipCustomError as SharedHipCustomError,
-} from '../src/http-adapter';
 import { makeNextHandlerFactory, toNextHandler } from '../src/next';
 import { toTrpcProcedure } from '../src/trpc';
 
@@ -311,13 +309,25 @@ describe.each(Object.entries(adapters))(
       );
     });
 
-    it('a plain adapter call takes errorKinds too', async () => {
+    it('a plain adapter call has no custom kinds: a HipCustomError is a reported 500', async () => {
+      const seen: unknown[] = [];
+      const res = await adapter.run(
+        adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
+          onError: (error: unknown) => seen.push(error),
+        })
+      );
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Internal server error' });
+      expect(seen[0]).toBeInstanceOf(HipInternal);
+    });
+
+    it('a plain adapter call ignores an errorKinds option passed past the types', async () => {
       const res = await adapter.run(
         adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
           errorKinds,
         })
       );
-      expect(res.status).toBe(423);
+      expect(res.status).toBe(500);
     });
 
     it('a factory rejects a bad status (RangeError) or a built-in kind (TypeError) at once', () => {
@@ -330,8 +340,7 @@ describe.each(Object.entries(adapters))(
       expect(() => adapter.factory({ errorKinds: { notFound: 410 } })).toThrow(
         TypeError
       );
-      const valid = gatedHandler(new HipForbidden()).handler;
-      expect(() => adapter.to(valid, { errorKinds: { locked: 1.5 } })).toThrow(
+      expect(() => adapter.factory({ errorKinds: { locked: 1.5 } })).toThrow(
         RangeError
       );
     });

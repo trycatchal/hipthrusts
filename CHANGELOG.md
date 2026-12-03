@@ -39,18 +39,19 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   and a `TypeError` for a built-in kind. A `HipError` whose kind the adapter
   doesn't know (a `HipCustomError` from another factory) answers 500 and is
   reported to `onError` as a `HipInternal` naming the kind, with the
-  original as `cause`. `errorKinds` is also an option of the plain
-  `toXHandler` calls. Every factory hands out the same shared
-  `HipCustomError` class (exported from `hipthrusts/http-adapter` for use
-  without a factory), typed to its own kinds; tRPC propagates a
+  original as `cause`. The factory is the only place to declare kinds; the
+  plain `toXHandler` calls take the same options as in 1.3.0. Every factory
+  hands out the same shared `HipCustomError` class (exported from
+  `hipthrusts/errors` for use without a factory), typed to its own kinds;
+  tRPC propagates a
   `HipCustomError` unchanged. Supporting additions: `HipError` takes an optional kind type
   parameter (`HipError<TKind extends string = HipErrorKind>`, so a plain
   `HipError` still means the built-in kinds), `hipErrorToStatus` and
   `hipErrorToHeaders` take an optional `errorKinds`, and new exports:
-  `HIP_ERROR_STATUS` (the built-in kinds' statuses) from
-  `hipthrusts/errors`; `HipErrorKinds`, `validateErrorKinds`,
-  `withKnownErrorKind`, the `HipCustomError` class and the
-  `HipCustomErrorClass` type from `hipthrusts/http-adapter`. No existing export is removed or
+  `HIP_ERROR_STATUS` (the built-in kinds' statuses), `HipErrorKinds`,
+  `validateErrorKinds`, the `HipCustomError` class and the
+  `HipCustomErrorClass` type from `hipthrusts/errors`; `withKnownErrorKind`
+  from `hipthrusts/http-adapter`. No existing export is removed or
   narrowed: the 1.3.0 test suite, type tests and examples pass unchanged.
 - **Error response headers.** `HipErrorOptions.headers` attaches HTTP
   response headers to an error (frozen on `error.headers`), and every HTTP
