@@ -244,7 +244,6 @@ describe.each(Object.entries(adapters))(
       );
       expect(locked.status).toBe(423);
       expect(locked.body).toEqual({ error: 'Locked' });
-      expect({ ...toAppHandler.errorKinds }).toEqual(errorKinds);
       // The shared class, only typed to this factory's kinds.
       expect(toAppHandler.HipCustomError).toBe(SharedHipCustomError);
     });
@@ -309,7 +308,16 @@ describe.each(Object.entries(adapters))(
       );
     });
 
-    it('a plain adapter call has no custom kinds: a HipCustomError is a reported 500', async () => {
+    it('a plain adapter call takes errorKinds too', async () => {
+      const res = await adapter.run(
+        adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
+          errorKinds,
+        })
+      );
+      expect(res.status).toBe(423);
+    });
+
+    it('a plain adapter call without errorKinds answers a HipCustomError with a reported 500', async () => {
       const seen: unknown[] = [];
       const res = await adapter.run(
         adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
@@ -321,17 +329,15 @@ describe.each(Object.entries(adapters))(
       expect(seen[0]).toBeInstanceOf(HipInternal);
     });
 
-    it('a factory rejects a bad status (RangeError) or a built-in kind (TypeError) at once', () => {
-      expect(() => adapter.factory({ errorKinds: { locked: 302 } })).toThrow(
-        RangeError
-      );
-      expect(() => adapter.factory({ errorKinds: { locked: 600 } })).toThrow(
-        RangeError
-      );
-      expect(() => adapter.factory({ errorKinds: { notFound: 410 } })).toThrow(
-        TypeError
-      );
-      expect(() => adapter.factory({ errorKinds: { locked: 1.5 } })).toThrow(
+    it('a bad status (RangeError) or a built-in kind (TypeError) throws when the handler is created', () => {
+      const valid = gatedHandler(new HipForbidden()).handler;
+      const create = (errorKinds: Record<string, number>) => () =>
+        adapter.factory({ errorKinds })(valid);
+      expect(create({ locked: 302 })).toThrow(RangeError);
+      expect(create({ locked: 600 })).toThrow(RangeError);
+      expect(create({ locked: 1.5 })).toThrow(RangeError);
+      expect(create({ notFound: 410 })).toThrow(TypeError);
+      expect(() => adapter.to(valid, { errorKinds: { locked: 302 } })).toThrow(
         RangeError
       );
     });

@@ -191,11 +191,7 @@ export function toExpressHandler<
   );
 
   const responseMeta = handlingStrategy.responseMeta;
-  // Set only by makeExpressHandlerFactory, already validated; deliberately
-  // not part of the public options.
-  const { errorKinds } = options as {
-    errorKinds?: Readonly<Record<string, number>>;
-  };
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -310,14 +306,11 @@ export function toExpressHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults. `errorKinds` is declared here only; the returned converter
-// carries `HipCustomError` (typed to exactly those kinds) and the validated
-// `errorKinds` as properties.
+// the defaults. `errorKinds` is usually declared here; the returned converter
+// carries `HipCustomError`, typed to exactly those kinds, as a property.
 export function makeExpressHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
 >(defaults: HipExpressHandlerOptions & { errorKinds?: TKinds }) {
-  const { errorKinds: declaredKinds, ...shared } = defaults;
-  const errorKinds = validateErrorKinds(declaredKinds);
   function toExpressHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -328,17 +321,15 @@ export function makeExpressHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
-    return toExpressHandler(handlingStrategy, {
-      ...shared,
-      ...options,
-      errorKinds,
-    } as HipExpressHandlerOptions);
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HipExpressHandlerOptions, 'errorKinds'> = {}
+  ) {
+    return toExpressHandler(handlingStrategy, { ...defaults, ...options });
   }
   return Object.assign(toExpressHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<
       keyof TKinds & string
     >,
-    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

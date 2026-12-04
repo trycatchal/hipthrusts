@@ -170,8 +170,8 @@ export type HipErrorKinds = { readonly [kind: string]: number } & {
   readonly [K in HipErrorKind]?: never;
 };
 
-// Checks an adapter factory's `errorKinds` once, when the factory is created,
-// and returns a frozen copy. Throws a TypeError for a built-in kind and a
+// Checks an adapter's `errorKinds` when its handler is created, and returns a
+// frozen copy. Throws a TypeError for a built-in kind and a
 // RangeError for a status that isn't an integer in 400-599.
 export function validateErrorKinds(
   errorKinds: Readonly<Record<string, number>> | undefined

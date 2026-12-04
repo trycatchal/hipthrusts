@@ -107,11 +107,7 @@ export function toHonoHandler<
     honoBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
-  // Set only by makeHonoHandlerFactory, already validated; deliberately
-  // not part of the public options.
-  const { errorKinds } = options as {
-    errorKinds?: Readonly<Record<string, number>>;
-  };
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (c: Context) => {
     let raw: HonoRaw | undefined;
@@ -209,14 +205,11 @@ export function toHonoHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults. `errorKinds` is declared here only; the returned converter
-// carries `HipCustomError` (typed to exactly those kinds) and the validated
-// `errorKinds` as properties.
+// the defaults. `errorKinds` is usually declared here; the returned converter
+// carries `HipCustomError`, typed to exactly those kinds, as a property.
 export function makeHonoHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
 >(defaults: HipHonoHandlerOptions & { errorKinds?: TKinds }) {
-  const { errorKinds: declaredKinds, ...shared } = defaults;
-  const errorKinds = validateErrorKinds(declaredKinds);
   function toHonoHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -227,17 +220,15 @@ export function makeHonoHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
-    return toHonoHandler(handlingStrategy, {
-      ...shared,
-      ...options,
-      errorKinds,
-    } as HipHonoHandlerOptions);
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HipHonoHandlerOptions, 'errorKinds'> = {}
+  ) {
+    return toHonoHandler(handlingStrategy, { ...defaults, ...options });
   }
   return Object.assign(toHonoHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<
       keyof TKinds & string
     >,
-    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

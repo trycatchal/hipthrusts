@@ -112,17 +112,19 @@ built-ins. The types catch the usual mistakes:
 - an exhaustive `switch` over `AppErrorKind` that misses a declared kind,
 - redeclaring a built-in kind (`errorKinds: { notFound: 410 }`).
 
-At runtime the factory checks `errorKinds` when it is called, so mistakes
-fail at startup: a status that isn't an integer in 400–599 throws a
+At runtime `errorKinds` is checked when each route's handler is created, so
+mistakes fail at startup: a status that isn't an integer in 400–599 throws a
 `RangeError`, a built-in kind a `TypeError`. The adapter maps an error by
 its **kind**: a `HipCustomError` from a different factory whose kind this
 adapter doesn't declare answers `500 { "error": "Internal server error" }`,
 and `onError` receives a `HipInternal` whose `detail.reason` names the kind
 and whose `cause` is the original error.
 
-The factory is the only place to declare kinds. A plain adapter call
-(`toNextHandler(handler)`) knows only the built-in kinds, so a
-`HipCustomError` thrown under it also answers 500 and is reported.
+A plain adapter call takes `errorKinds` too
+(`toNextHandler(handler, { errorKinds })`), but only a factory hands out a
+`HipCustomError` typed to them. A plain call without `errorKinds` knows only
+the built-in kinds, so a `HipCustomError` thrown under it answers 500 and is
+reported.
 
 Every factory hands out the same shared class, `HipCustomError` from
 `hipthrusts/errors`, typed to its own kinds. `isHipError` narrows to
@@ -191,8 +193,8 @@ The rules:
 `hipErrorToHeaders(error, errorKinds?)` from `hipthrusts/errors` applies
 those rules and returns exactly the headers the adapters send. Use it next to `hipErrorToStatus(error, errorKinds?)`
 / `hipErrorToBody` in your own express error middleware under
-`delegateErrors` (the converter's `errorKinds` property holds the validated
-map), or in a custom adapter.
+`delegateErrors` (pass the same `errorKinds` object you gave the factory),
+or in a custom adapter.
 
 Every HTTP adapter (**Express / Hono / Fastify / Next.js**) responds
 directly with the mapped status and a JSON body. If you'd rather have

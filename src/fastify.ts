@@ -98,11 +98,7 @@ export function toFastifyHandler<
     fastifyBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
-  // Set only by makeFastifyHandlerFactory, already validated; deliberately
-  // not part of the public options.
-  const { errorKinds } = options as {
-    errorKinds?: Readonly<Record<string, number>>;
-  };
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const raw: FastifyRaw = { req, reply };
@@ -207,14 +203,11 @@ export function toFastifyHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults. `errorKinds` is declared here only; the returned converter
-// carries `HipCustomError` (typed to exactly those kinds) and the validated
-// `errorKinds` as properties.
+// the defaults. `errorKinds` is usually declared here; the returned converter
+// carries `HipCustomError`, typed to exactly those kinds, as a property.
 export function makeFastifyHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
 >(defaults: HttpAdapterOptions & { errorKinds?: TKinds }) {
-  const { errorKinds: declaredKinds, ...shared } = defaults;
-  const errorKinds = validateErrorKinds(declaredKinds);
   function toFastifyHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -225,17 +218,15 @@ export function makeFastifyHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
-    return toFastifyHandler(handlingStrategy, {
-      ...shared,
-      ...options,
-      errorKinds,
-    } as HttpAdapterOptions);
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HttpAdapterOptions, 'errorKinds'> = {}
+  ) {
+    return toFastifyHandler(handlingStrategy, { ...defaults, ...options });
   }
   return Object.assign(toFastifyHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<
       keyof TKinds & string
     >,
-    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

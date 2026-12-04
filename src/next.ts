@@ -118,11 +118,7 @@ export function toNextHandler<
     nextBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
-  // Set only by makeNextHandlerFactory, already validated; deliberately
-  // not part of the public options.
-  const { errorKinds } = options as {
-    errorKinds?: Readonly<Record<string, number>>;
-  };
+  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (
     req: NextRequest,
@@ -254,10 +250,10 @@ async function scheduleAfterResponse(
 // afterResponse, ...) into a reusable handler converter so routes don't
 // repeat them on every toNextHandler call:
 //   export const toAppHandler = makeNextHandlerFactory({ gatherContext });
-// Per-call options merge OVER the defaults. App error kinds are declared here
-// only, and the returned converter carries a HipCustomError class typed to
-// exactly those kinds (plus the validated errorKinds), as properties, so
-// existing call sites keep working:
+// Per-call options merge OVER the defaults. App error kinds are usually
+// declared here, and the returned converter carries a HipCustomError class
+// typed to exactly those kinds, as a property, so existing call sites keep
+// working:
 //   export const toAppHandler = makeNextHandlerFactory({
 //     errorKinds: { paymentRequired: 402 },
 //   });
@@ -265,8 +261,6 @@ async function scheduleAfterResponse(
 export function makeNextHandlerFactory<
   const TKinds extends HipErrorKinds = Record<never, number>,
 >(defaults: HipNextHandlerOptions & { errorKinds?: TKinds }) {
-  const { errorKinds: declaredKinds, ...shared } = defaults;
-  const errorKinds = validateErrorKinds(declaredKinds);
   function toNextHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
@@ -277,17 +271,15 @@ export function makeNextHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
-    return toNextHandler(handlingStrategy, {
-      ...shared,
-      ...options,
-      errorKinds,
-    } as HipNextHandlerOptions);
+  >(
+    handlingStrategy: TConf,
+    options: Omit<HipNextHandlerOptions, 'errorKinds'> = {}
+  ) {
+    return toNextHandler(handlingStrategy, { ...defaults, ...options });
   }
   return Object.assign(toNextHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<
       keyof TKinds & string
     >,
-    errorKinds: errorKinds as Readonly<Record<keyof TKinds & string, number>>,
   });
 }

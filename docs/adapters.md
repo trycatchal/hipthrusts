@@ -116,9 +116,8 @@ export const GET = toAppHandler(handler); // no repeated { gatherContext }
 
 The factory is also where an app declares its own error kinds, with
 `errorKinds: { [kind]: status }`. The converter it returns is still a plain
-function, so existing call sites are unchanged; it also carries two
-properties, `HipCustomError` (a `HipError` class typed to exactly those
-kinds) and `errorKinds` (the validated map):
+function, so existing call sites are unchanged; it also carries a
+`HipCustomError` property, a `HipError` class typed to exactly those kinds:
 
 ```ts
 export const toAppHandler = makeNextHandlerFactory({
@@ -128,8 +127,8 @@ export const toAppHandler = makeNextHandlerFactory({
 export const { HipCustomError } = toAppHandler;
 ```
 
-`errorKinds` is declared in the factory only: neither a converter's
-per-call options nor a plain `toXHandler` call take it. See
+A converter's per-call options don't take `errorKinds`, so every route of a
+factory shares its kinds. See
 [Your own error kinds](./errors.md#your-own-error-kinds).
 
 ## Post-response work

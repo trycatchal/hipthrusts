@@ -96,6 +96,11 @@ export interface HttpAdapterOptions {
   //   toNextHandler(h, { scheduleAfterResponse: (run) => runs.push(run) });
   //   ...; await Promise.all(runs.map((run) => run()));
   scheduleAfterResponse?: (run: () => Promise<void>) => void;
+  // App-declared error kinds and their statuses, `{ paymentRequired: 402 }`.
+  // Usually set in the adapter factory, which also hands out a HipCustomError
+  // typed to these kinds. Checked when the handler is created: a status
+  // outside 400-599 throws a RangeError, a built-in kind a TypeError.
+  errorKinds?: Readonly<Record<string, number>>;
 }
 
 // The error an HTTP adapter answers with: the thrown one, unless it is a

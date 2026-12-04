@@ -32,15 +32,15 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   423 }`. The converter it returns is still the same function, now with a
   `HipCustomError` property — a `HipError` class whose `kind` is typed to
   exactly the declared kinds (`new HipCustomError('locked', 'Locked')`, or
-  `class HipPaymentRequired extends HipCustomError<'paymentRequired'>`) —
-  and the validated `errorKinds`. A misspelled kind, a subclass of an
+  `class HipPaymentRequired extends HipCustomError<'paymentRequired'>`).
+  A misspelled kind, a subclass of an
   undeclared kind, and a built-in kind in `errorKinds` are compile errors.
-  At runtime the factory throws a `RangeError` for a status outside 400–599
-  and a `TypeError` for a built-in kind. A `HipError` whose kind the adapter
+  Creating a handler throws a `RangeError` for a status outside 400–599 and
+  a `TypeError` for a built-in kind. A `HipError` whose kind the adapter
   doesn't know (a `HipCustomError` from another factory) answers 500 and is
   reported to `onError` as a `HipInternal` naming the kind, with the
-  original as `cause`. The factory is the only place to declare kinds; the
-  plain `toXHandler` calls take the same options as in 1.3.0. Every factory
+  original as `cause`. The plain `toXHandler` calls take `errorKinds`
+  too (a new optional field of `HttpAdapterOptions`). Every factory
   hands out the same shared `HipCustomError` class (exported from
   `hipthrusts/errors` for use without a factory), typed to its own kinds;
   tRPC propagates a

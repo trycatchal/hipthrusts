@@ -105,9 +105,6 @@ describe('errorKinds and HipCustomError', () => {
     expectTypeOf(new HipCustomError('locked')).toExtend<
       HipCustomErrorInstance<'locked'>
     >();
-    expectTypeOf(toAppHandler.errorKinds).toEqualTypeOf<
-      Readonly<Record<'paymentRequired' | 'locked', number>>
-    >();
   });
 
   it('narrows with instanceof', () => {
@@ -174,8 +171,7 @@ describe('errorKinds and HipCustomError', () => {
       // @ts-expect-error -- errorKinds belongs to the factory
       { errorKinds: { locked: 423 } }
     );
-    // Nor does a plain adapter call: the factory is the only place.
-    // @ts-expect-error -- errorKinds belongs to the factory
+    // A plain adapter call does.
     toNextHandler({} as any, { errorKinds: { locked: 423 } });
   });
 });
