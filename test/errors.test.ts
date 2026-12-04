@@ -5,13 +5,18 @@ import {
   HipConflict,
   HipError,
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipForbidden,
   HipInternal,
   HipNotFound,
   HipRedirect,
+  HipTooManyRequests,
   HipUnauthorized,
   isHipError,
+  HIP_ERROR_STATUS,
+  HipCustomError,
+  validateErrorKinds,
 } from '../src/errors';
 
 describe('HipError hierarchy', () => {
@@ -21,6 +26,7 @@ describe('HipError hierarchy', () => {
     expect(new HipForbidden().kind).toBe('forbidden');
     expect(new HipNotFound().kind).toBe('notFound');
     expect(new HipConflict().kind).toBe('conflict');
+    expect(new HipTooManyRequests().kind).toBe('tooManyRequests');
     expect(new HipInternal().kind).toBe('internal');
     expect(new HipBadInputs()).toBeInstanceOf(Error);
     expect(new HipBadInputs()).toBeInstanceOf(HipError);
@@ -39,6 +45,7 @@ describe('HipError hierarchy', () => {
     expect(new HipForbidden().message).toBe('Forbidden');
     expect(new HipNotFound().message).toBe('Resource not found');
     expect(new HipConflict().message).toBe('Conflict');
+    expect(new HipTooManyRequests().message).toBe('Too many requests');
     expect(new HipInternal().message).toBe('Internal server error');
   });
 
@@ -70,7 +77,259 @@ describe('hipErrorToStatus', () => {
     expect(hipErrorToStatus(new HipForbidden())).toBe(403);
     expect(hipErrorToStatus(new HipNotFound())).toBe(404);
     expect(hipErrorToStatus(new HipConflict())).toBe(409);
+    expect(hipErrorToStatus(new HipTooManyRequests())).toBe(429);
     expect(hipErrorToStatus(new HipInternal())).toBe(500);
+  });
+
+  it('exports the built-in statuses as a frozen table', () => {
+    expect(HIP_ERROR_STATUS).toEqual({
+      badInputs: 422,
+      unauthorized: 401,
+      forbidden: 403,
+      notFound: 404,
+      conflict: 409,
+      tooManyRequests: 429,
+      internal: 500,
+    });
+    expect(Object.isFrozen(HIP_ERROR_STATUS)).toBe(true);
+  });
+
+  it('maps a subclass by its built-in kind', () => {
+    class LegacyNotFound extends HipError {
+      public readonly kind = 'notFound';
+    }
+    class HipGone extends HipNotFound {}
+    expect(hipErrorToStatus(new LegacyNotFound())).toBe(404);
+    expect(hipErrorToStatus(new HipGone())).toBe(404);
+  });
+
+  it('maps an app-declared kind through errorKinds', () => {
+    const error = new HipCustomError('locked', 'Locked');
+    expect(hipErrorToStatus(error, { locked: 423 })).toBe(423);
+  });
+
+  it('answers 500 for a kind it has no status for', () => {
+    const error = new HipCustomError('locked');
+    expect(hipErrorToStatus(error)).toBe(500);
+    expect(hipErrorToStatus(error, { paymentRequired: 402 })).toBe(500);
+    // An inherited key is not a declared kind.
+    const inherited = Object.create({ locked: 423 });
+    expect(hipErrorToStatus(error, inherited)).toBe(500);
+  });
+
+  it('built-in kinds keep their status whatever errorKinds says', () => {
+    expect(
+      hipErrorToStatus(new HipNotFound(), { notFound: 410 } as never)
+    ).toBe(404);
+  });
+});
+
+describe('validateErrorKinds', () => {
+  it('returns a frozen copy without a prototype', () => {
+    const kinds = validateErrorKinds({ paymentRequired: 402, locked: 423 });
+    expect({ ...kinds }).toEqual({ paymentRequired: 402, locked: 423 });
+    expect(Object.isFrozen(kinds)).toBe(true);
+    expect(Object.getPrototypeOf(kinds)).toBeNull();
+    expect(validateErrorKinds(undefined)).toEqual({});
+  });
+
+  it('accepts the edges of the error range', () => {
+    expect({ ...validateErrorKinds({ a: 400, b: 599 }) }).toEqual({
+      a: 400,
+      b: 599,
+    });
+  });
+
+  it.each([302, 200, 399, 600, 999, 418.5, -1, Number.NaN, '429'])(
+    'rejects a status of %j with a RangeError',
+    (status) => {
+      expect(() =>
+        validateErrorKinds({ locked: status as unknown as number })
+      ).toThrow(RangeError);
+      expect(() =>
+        validateErrorKinds({ locked: status as unknown as number })
+      ).toThrow(/"locked"/);
+    }
+  );
+
+  it.each(['notFound', 'tooManyRequests', 'internal'])(
+    'refuses to redeclare the built-in kind %s',
+    (kind) => {
+      expect(() => validateErrorKinds({ [kind]: 410 })).toThrow(TypeError);
+    }
+  );
+});
+
+describe('HipCustomError', () => {
+  it('builds a HipError with its kind, message, detail and options', () => {
+    const cause = new Error('billing');
+    const error = new HipCustomError(
+      'paymentRequired',
+      'Pay first',
+      { plan: 'pro' },
+      {
+        cause,
+        expose: true,
+        headers: { 'X-Upgrade': '/billing' },
+      }
+    );
+    expect(error).toBeInstanceOf(HipError);
+    expect(error).toBeInstanceOf(HipCustomError);
+    expect(isHipError(error)).toBe(true);
+    expect(error.kind).toBe('paymentRequired');
+    expect(error.name).toBe('HipCustomError');
+    expect(error.cause).toBe(cause);
+    expect(error.headers).toEqual({ 'X-Upgrade': '/billing' });
+    expect(hipErrorToBody(error)).toEqual({
+      error: 'Pay first',
+      detail: { plan: 'pro' },
+    });
+  });
+
+  it('subclasses keep their name and may declare a default message', () => {
+    class HipPaymentRequired extends HipCustomError<'paymentRequired'> {
+      public static readonly defaultMessage = 'Payment required';
+      constructor(message?: string) {
+        super('paymentRequired', message);
+      }
+    }
+    const error = new HipPaymentRequired();
+    expect(error.name).toBe('HipPaymentRequired');
+    expect(error.message).toBe('Payment required');
+    expect(error).toBeInstanceOf(HipCustomError);
+  });
+});
+
+describe('HipError headers', () => {
+  it('has no headers unless given some', () => {
+    expect(new HipForbidden().headers).toBeUndefined();
+    expect(hipErrorToHeaders(new HipForbidden())).toEqual({});
+  });
+
+  it('keeps a frozen copy of the headers it was given', () => {
+    const given = { 'WWW-Authenticate': 'Bearer realm="api"' };
+    const error = new HipUnauthorized(undefined, undefined, { headers: given });
+    given['WWW-Authenticate'] = 'changed';
+    expect(error.headers).toEqual({ 'WWW-Authenticate': 'Bearer realm="api"' });
+    expect(Object.isFrozen(error.headers)).toBe(true);
+    expect(hipErrorToHeaders(error)).toEqual({
+      'WWW-Authenticate': 'Bearer realm="api"',
+    });
+  });
+
+  it('drops Set-Cookie and Content-Type (any case) and keeps the rest', () => {
+    const error = new HipConflict('x', undefined, {
+      headers: {
+        'Set-Cookie': 'session=stolen',
+        'content-type': 'text/html',
+        'CONTENT-TYPE': 'text/plain',
+        'X-Ok': 'yes',
+      },
+    });
+    expect(hipErrorToHeaders(error)).toEqual({ 'X-Ok': 'yes' });
+  });
+
+  it('leaves name/value checks to the framework, as for success headers', () => {
+    // No constructor-time validation: building the error never throws.
+    expect(
+      () =>
+        new HipConflict('x', undefined, {
+          headers: { 'Bad Header': 'a\r\nb' },
+        })
+    ).not.toThrow();
+  });
+
+  it('HipInternal never sends headers', () => {
+    const error = new HipInternal('boom', undefined, {
+      headers: { 'Retry-After': '5' },
+    });
+    expect(hipErrorToHeaders(error)).toEqual({});
+  });
+
+  it('no error that maps to 500 sends headers', () => {
+    const kinds = { opaque: 500 };
+    const error = new HipCustomError('opaque', 'x', undefined, {
+      headers: { 'X-A': '1' },
+    });
+    expect(hipErrorToHeaders(error, kinds)).toEqual({});
+    // Nor does a custom error the caller has no status for (a 500).
+    expect(hipErrorToHeaders(error)).toEqual({});
+  });
+
+  it('other 5xx statuses may carry headers (e.g. Retry-After on a 503)', () => {
+    const kinds = { unavailable: 503 };
+    const error = new HipCustomError('unavailable', 'down', undefined, {
+      headers: { 'Retry-After': '30' },
+    });
+    expect(hipErrorToHeaders(error, kinds)).toEqual({ 'Retry-After': '30' });
+  });
+});
+
+describe('HipTooManyRequests', () => {
+  it('is a 429 with no Retry-After by default', () => {
+    const error = new HipTooManyRequests();
+    expect(hipErrorToStatus(error)).toBe(429);
+    expect(error.retryAfterSeconds).toBeUndefined();
+    expect(hipErrorToHeaders(error)).toEqual({});
+    expect(hipErrorToBody(error)).toEqual({ error: 'Too many requests' });
+  });
+
+  it.each([
+    [120, '120'],
+    [59.1, '60'],
+    [1, '1'],
+    [0.2, '1'],
+    [0, '1'],
+    [-30, '1'],
+  ])('sends retryAfterSeconds %s as Retry-After: %s', (seconds, header) => {
+    const error = new HipTooManyRequests(undefined, undefined, {
+      retryAfterSeconds: seconds,
+    });
+    expect(hipErrorToHeaders(error)).toEqual({ 'Retry-After': header });
+    expect(error.retryAfterSeconds).toBe(Number(header));
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'sends no Retry-After for a non-finite retryAfterSeconds (%s), still a 429',
+    (seconds) => {
+      const error = new HipTooManyRequests(undefined, undefined, {
+        retryAfterSeconds: seconds,
+      });
+      expect(hipErrorToStatus(error)).toBe(429);
+      expect(error.retryAfterSeconds).toBeUndefined();
+      expect(hipErrorToHeaders(error)).toEqual({});
+    }
+  );
+
+  it('keeps other headers and the base options; retryAfterSeconds sets Retry-After', () => {
+    const cause = new Error('limiter');
+    const error = new HipTooManyRequests(
+      'Slow down',
+      { limit: 5 },
+      {
+        retryAfterSeconds: 90,
+        headers: { 'Retry-After': '1', 'RateLimit-Policy': '5;w=60' },
+        expose: true,
+        cause,
+      }
+    );
+    expect(hipErrorToHeaders(error)).toEqual({
+      'RateLimit-Policy': '5;w=60',
+      'Retry-After': '90',
+    });
+    expect(error.cause).toBe(cause);
+    expect(hipErrorToBody(error)).toEqual({
+      error: 'Slow down',
+      detail: { limit: 5 },
+    });
+  });
+
+  it('still drops reserved headers', () => {
+    const error = new HipTooManyRequests(undefined, undefined, {
+      retryAfterSeconds: 5,
+      headers: { 'Set-Cookie': 'a=1' },
+    });
+    expect(hipErrorToHeaders(error)).toEqual({ 'Retry-After': '5' });
   });
 });
 

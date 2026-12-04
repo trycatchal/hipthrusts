@@ -6,6 +6,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 (before 1.0, minor releases could contain breaking changes).
 
+## [Unreleased]
+
+A minor release (1.4.0): an error can now be a `429` and carry response
+headers, so a rate-limit gate can live inside the lifecycle as an ordinary
+stage, and an app can declare its own error kinds and statuses in its
+adapter factory. Existing errors keep their statuses and bodies. Read
+**Changed** for the one compile-time edge (a new `kind`).
+
+### Added
+
+- **`HipTooManyRequests`** — `kind: 'tooManyRequests'`, status `429`,
+  default message `Too many requests`. Same constructor as the others,
+  `(message?, detail?, options?)`, plus a typed `retryAfterSeconds` option:
+  when set, the error responds with `Retry-After` in whole seconds (rounded
+  up, never below 1; a value that isn't a finite number sends no
+  `Retry-After`), and exposes the rounded value as
+  `error.retryAfterSeconds`. Exported from
+  `hipthrusts` and `hipthrusts/errors` with its options type
+  `HipTooManyRequestsOptions`.
+- **App-declared error kinds.** Every adapter factory
+  (`makeExpressHandlerFactory`, `makeHonoHandlerFactory`,
+  `makeFastifyHandlerFactory`, `makeNextHandlerFactory`) takes
+  `errorKinds: { [kind]: status }`, e.g. `{ paymentRequired: 402, locked:
+  423 }`. The converter it returns is still the same function, now with a
+  `HipCustomError` property — a `HipError` class whose `kind` is typed to
+  exactly the declared kinds (`new HipCustomError('locked', 'Locked')`, or
+  `class HipPaymentRequired extends HipCustomError<'paymentRequired'>`).
+  A misspelled kind, a subclass of an
+  undeclared kind, and a built-in kind in `errorKinds` are compile errors.
+  Creating a handler throws a `RangeError` for a status outside 400–599 and
+  a `TypeError` for a built-in kind. A `HipError` whose kind the adapter
+  doesn't know (a `HipCustomError` from another factory) answers 500 and is
+  reported to `onError` as a `HipInternal` naming the kind, with the
+  original as `cause`. The plain `toXHandler` calls take `errorKinds`
+  too (a new optional field of `HttpAdapterOptions`). Every factory
+  hands out the same shared `HipCustomError` class (exported from
+  `hipthrusts/errors` for use without a factory), typed to its own kinds;
+  tRPC propagates a
+  `HipCustomError` unchanged. Supporting additions: `HipError` takes an optional kind type
+  parameter (`HipError<TKind extends string = HipErrorKind>`, so a plain
+  `HipError` still means the built-in kinds), `hipErrorToStatus` and
+  `hipErrorToHeaders` take an optional `errorKinds`, and new exports:
+  `HIP_ERROR_STATUS` (the built-in kinds' statuses), `HipErrorKinds`,
+  `validateErrorKinds`, the `HipCustomError` class and the
+  `HipCustomErrorClass` type from `hipthrusts/errors`; `withKnownErrorKind`
+  from `hipthrusts/http-adapter`. No existing export is removed or
+  narrowed: the 1.3.0 test suite, type tests and examples pass unchanged.
+- **Error response headers.** `HipErrorOptions.headers` attaches HTTP
+  response headers to an error (frozen on `error.headers`), and every HTTP
+  adapter (Express, Hono, Fastify, Next.js) sets them on the error
+  response, the same way they set `responseMeta` headers on a success (so
+  the framework rejects an invalid name or value). `Content-Type` and
+  `Set-Cookie` are dropped, in any case. An error that maps to 500 —
+  `HipInternal` included — never sends its headers. The
+  handler's success `responseMeta` headers are still never applied to an
+  error response. The new `hipErrorToHeaders(error, errorKinds?)` returns
+  exactly what the adapters send, for express `delegateErrors` middleware
+  and custom adapters.
+
+### Changed
+
+- **`HipErrorKind` gains `'tooManyRequests'`.** Code that switches
+  exhaustively on `error.kind` with a `never` check (`const x: never =
+  error.kind`) no longer compiles until it handles the new case. Runtime
+  behaviour of existing code is unchanged.
+- **A `HipError` with a kind outside `HipErrorKind`** (only possible past
+  the types, e.g. from JavaScript or a cast) still answers 500, but its
+  body is now the scrubbed `{ "error": "Internal server error" }` instead
+  of its own message, and `onError` receives a `HipInternal` naming the
+  kind, with the original error as `cause`. Declare such a kind in the
+  adapter factory's `errorKinds` to give it a status.
+
 ## [1.3.0] - 2026-10-20
 
 Four changes requested by the largest dogfooding app. The
@@ -468,6 +540,7 @@ dogfooding-feedback fixes into the 0.12.0 release._
 - Initial public releases: Express + Mongoose oriented handler classes with
   the mandatory-stage lifecycle.
 
+[Unreleased]: https://github.com/trycatchal/hipthrusts/compare/v1.3.0...HEAD
 [1.3.0]: https://github.com/trycatchal/hipthrusts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/trycatchal/hipthrusts/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trycatchal/hipthrusts/compare/v1.0.0...v1.1.0
