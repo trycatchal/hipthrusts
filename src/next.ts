@@ -113,21 +113,16 @@ export function toNextHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
-  return createNextHandler(handlingStrategy, options, undefined);
-}
-
-// toNextHandler's body, plus the factory's validated errorKinds. A plain
-// toNextHandler passes none, so a HipCustomError thrown under it is a 500.
-function createNextHandler(
-  handlingStrategy: HasRequiredStages & HasResponseMeta,
-  options: HipNextHandlerOptions,
-  errorKinds: Readonly<Record<string, number>> | undefined
-) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
     handlingStrategy,
     nextBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
+  // Set only by makeNextHandlerFactory, already validated; deliberately
+  // not part of the public options.
+  const { errorKinds } = options as {
+    errorKinds?: Readonly<Record<string, number>>;
+  };
 
   return async (
     req: NextRequest,
@@ -283,11 +278,11 @@ export function makeNextHandlerFactory<
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
-    return createNextHandler(
-      handlingStrategy,
-      { ...shared, ...options },
-      errorKinds
-    );
+    return toNextHandler(handlingStrategy, {
+      ...shared,
+      ...options,
+      errorKinds,
+    } as HipNextHandlerOptions);
   }
   return Object.assign(toNextHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

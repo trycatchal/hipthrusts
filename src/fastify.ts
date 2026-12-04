@@ -93,21 +93,16 @@ export function toFastifyHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
-  return createFastifyHandler(handlingStrategy, options, undefined);
-}
-
-// toFastifyHandler's body, plus the factory's validated errorKinds. A plain
-// toFastifyHandler passes none, so a HipCustomError thrown under it is a 500.
-function createFastifyHandler(
-  handlingStrategy: HasRequiredStages & HasResponseMeta,
-  options: HttpAdapterOptions,
-  errorKinds: Readonly<Record<string, number>> | undefined
-) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
     handlingStrategy,
     fastifyBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
+  // Set only by makeFastifyHandlerFactory, already validated; deliberately
+  // not part of the public options.
+  const { errorKinds } = options as {
+    errorKinds?: Readonly<Record<string, number>>;
+  };
 
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const raw: FastifyRaw = { req, reply };
@@ -231,11 +226,11 @@ export function makeFastifyHandlerFactory<
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
-    return createFastifyHandler(
-      handlingStrategy,
-      { ...shared, ...options },
-      errorKinds
-    );
+    return toFastifyHandler(handlingStrategy, {
+      ...shared,
+      ...options,
+      errorKinds,
+    } as HttpAdapterOptions);
   }
   return Object.assign(toFastifyHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

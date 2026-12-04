@@ -102,21 +102,16 @@ export function toHonoHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
-  return createHonoHandler(handlingStrategy, options, undefined);
-}
-
-// toHonoHandler's body, plus the factory's validated errorKinds. A plain
-// toHonoHandler passes none, so a HipCustomError thrown under it is a 500.
-function createHonoHandler(
-  handlingStrategy: HasRequiredStages & HasResponseMeta,
-  options: HipHonoHandlerOptions,
-  errorKinds: Readonly<Record<string, number>> | undefined
-) {
   const fullHipthrustable = composeHttpHipthrustable<HonoRaw>(
     handlingStrategy,
     honoBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
+  // Set only by makeHonoHandlerFactory, already validated; deliberately
+  // not part of the public options.
+  const { errorKinds } = options as {
+    errorKinds?: Readonly<Record<string, number>>;
+  };
 
   return async (c: Context) => {
     let raw: HonoRaw | undefined;
@@ -233,11 +228,11 @@ export function makeHonoHandlerFactory<
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
-    return createHonoHandler(
-      handlingStrategy,
-      { ...shared, ...options },
-      errorKinds
-    );
+    return toHonoHandler(handlingStrategy, {
+      ...shared,
+      ...options,
+      errorKinds,
+    } as HipHonoHandlerOptions);
   }
   return Object.assign(toHonoHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<

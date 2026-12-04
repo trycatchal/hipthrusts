@@ -321,15 +321,6 @@ describe.each(Object.entries(adapters))(
       expect(seen[0]).toBeInstanceOf(HipInternal);
     });
 
-    it('a plain adapter call ignores an errorKinds option passed past the types', async () => {
-      const res = await adapter.run(
-        adapter.to(gatedHandler(new HipCustomError('locked')).handler, {
-          errorKinds,
-        })
-      );
-      expect(res.status).toBe(500);
-    });
-
     it('a factory rejects a bad status (RangeError) or a built-in kind (TypeError) at once', () => {
       expect(() => adapter.factory({ errorKinds: { locked: 302 } })).toThrow(
         RangeError

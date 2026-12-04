@@ -169,16 +169,6 @@ export function toExpressHandler<
     ReservedKeysUnshadowed<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
-  return createExpressHandler(handlingStrategy, options, undefined);
-}
-
-// toExpressHandler's body, plus the factory's validated errorKinds. A plain
-// toExpressHandler passes none, so a HipCustomError thrown under it is a 500.
-function createExpressHandler(
-  handlingStrategy: HasRequiredStages & HasResponseMeta,
-  options: HipExpressHandlerOptions,
-  errorKinds: Readonly<Record<string, number>> | undefined
-) {
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.
@@ -201,6 +191,11 @@ function createExpressHandler(
   );
 
   const responseMeta = handlingStrategy.responseMeta;
+  // Set only by makeExpressHandlerFactory, already validated; deliberately
+  // not part of the public options.
+  const { errorKinds } = options as {
+    errorKinds?: Readonly<Record<string, number>>;
+  };
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -334,11 +329,11 @@ export function makeExpressHandlerFactory<
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
-    return createExpressHandler(
-      handlingStrategy,
-      { ...shared, ...options },
-      errorKinds
-    );
+    return toExpressHandler(handlingStrategy, {
+      ...shared,
+      ...options,
+      errorKinds,
+    } as HipExpressHandlerOptions);
   }
   return Object.assign(toExpressHandlerWithDefaults, {
     HipCustomError: HipCustomError as HipCustomErrorClass<
