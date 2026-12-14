@@ -58,7 +58,9 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   adapter (Express, Hono, Fastify, Next.js) sets them on the error
   response, the same way they set `responseMeta` headers on a success (so
   the framework rejects an invalid name or value). `Content-Type` and
-  `Set-Cookie` are dropped, in any case. An error that maps to 500 —
+  `Set-Cookie` (in any case) throw a `TypeError` when the error is built:
+  the body is always JSON, and a cached error response must not carry a
+  cookie. An error that maps to 500 —
   `HipInternal` included — never sends its headers. The
   handler's success `responseMeta` headers are still never applied to an
   error response. The new `hipErrorToHeaders(error, errorKinds?)` returns

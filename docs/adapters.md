@@ -58,8 +58,9 @@ throw new HipTooManyRequests(undefined, undefined, { retryAfterSeconds: 120 });
 // { "error": "Too many requests" }
 ```
 
-The adapter keeps `Content-Type` (always JSON), never sends `Set-Cookie`,
-and sends no custom headers on a 500. Unknown (non-`HipError`) failures
+The adapter keeps `Content-Type` (always JSON); an error can't be built
+with `Content-Type` or `Set-Cookie` headers (a `TypeError`), and the
+adapter sends no custom headers on a 500. Unknown (non-`HipError`) failures
 are a 500 with no extra headers, and so is a `HipError` whose kind the
 adapter has no status for (reported to `onError` as a `HipInternal`). Under Express's `delegateErrors`, the
 adapter sets nothing: your error middleware calls `hipErrorToHeaders`

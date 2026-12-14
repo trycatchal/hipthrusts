@@ -217,20 +217,17 @@ describe('HipError headers', () => {
     });
   });
 
-  it('drops Set-Cookie and Content-Type (any case) and keeps the rest', () => {
-    const error = new HipConflict('x', undefined, {
-      headers: {
-        'Set-Cookie': 'session=stolen',
-        'content-type': 'text/html',
-        'CONTENT-TYPE': 'text/plain',
-        'X-Ok': 'yes',
-      },
-    });
-    expect(hipErrorToHeaders(error)).toEqual({ 'X-Ok': 'yes' });
-  });
+  it.each(['Set-Cookie', 'set-cookie', 'Content-Type', 'CONTENT-TYPE'])(
+    'refuses %s at construction',
+    (name) => {
+      expect(
+        () => new HipConflict('x', undefined, { headers: { [name]: 'v' } })
+      ).toThrow(TypeError);
+    }
+  );
 
   it('leaves name/value checks to the framework, as for success headers', () => {
-    // No constructor-time validation: building the error never throws.
+    // Only the reserved names are checked at construction.
     expect(
       () =>
         new HipConflict('x', undefined, {
@@ -324,12 +321,14 @@ describe('HipTooManyRequests', () => {
     });
   });
 
-  it('still drops reserved headers', () => {
-    const error = new HipTooManyRequests(undefined, undefined, {
-      retryAfterSeconds: 5,
-      headers: { 'Set-Cookie': 'a=1' },
-    });
-    expect(hipErrorToHeaders(error)).toEqual({ 'Retry-After': '5' });
+  it('still refuses reserved headers', () => {
+    expect(
+      () =>
+        new HipTooManyRequests(undefined, undefined, {
+          retryAfterSeconds: 5,
+          headers: { 'Set-Cookie': 'a=1' },
+        })
+    ).toThrow(TypeError);
   });
 });
 

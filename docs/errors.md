@@ -175,9 +175,11 @@ const RateLimited = LoadResources(async (ctx: { inputs: { email: string } }) => 
 
 The rules:
 
-- **`Content-Type` and `Set-Cookie` are dropped** (any case). The body is
-  always JSON, so the adapter owns `Content-Type`; an error never sets a
-  cookie.
+- **`Content-Type` and `Set-Cookie` are refused** (any case): building
+  the error throws a `TypeError`. The body is always JSON, so the adapter
+  owns `Content-Type`. `Set-Cookie` is refused because some error
+  responses (a 404, say) are cacheable by default, and a shared cache that
+  stored one would hand its cookie to other clients.
 - **No headers on a 500.** `HipInternal`, and any error that maps to 500,
   never sends its headers, just as it never sends `detail`.
 - **Success `responseMeta` is not applied to errors.** An error response

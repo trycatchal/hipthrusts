@@ -166,21 +166,32 @@ describe.each(Object.entries(adapters))(
       expect(res.header('www-authenticate')).toBe('Bearer realm="api"');
     });
 
-    it('never sends Set-Cookie and keeps Content-Type JSON', async () => {
-      const error = new HipConflict('nope', undefined, {
-        headers: {
-          'Set-Cookie': 'session=stolen',
-          'Content-Type': 'text/html',
-          'X-Ok': 'yes',
-        },
-      });
-      const { handler } = gatedHandler(error);
+    it('keeps Content-Type JSON alongside custom headers', async () => {
+      const { handler } = gatedHandler(
+        new HipConflict('nope', undefined, { headers: { 'X-Ok': 'yes' } })
+      );
       const res = await serve(handler);
       expect(res.status).toBe(409);
-      expect(res.header('set-cookie')).toBeNull();
       expect(res.header('content-type')).toMatch(/^application\/json/);
       expect(res.header('x-ok')).toBe('yes');
       expect(res.body).toEqual({ error: 'nope' });
+    });
+
+    it('a stage building an error with Set-Cookie answers a reported 500', async () => {
+      const onError = vi.fn();
+      const handler = {
+        ...gatedHandler(undefined).handler,
+        loadResources: () => {
+          throw new HipConflict('nope', undefined, {
+            headers: { 'Set-Cookie': 'session=x' },
+          });
+        },
+      };
+      const res = await adapter.run(adapter.to(handler, { onError }));
+      expect(res.status).toBe(500);
+      expect(res.header('set-cookie')).toBeNull();
+      expect(res.body).toEqual({ error: 'Internal server error' });
+      expect(onError.mock.calls[0][0].cause).toBeInstanceOf(TypeError);
     });
 
     it('HipInternal sends no custom headers', async () => {

@@ -25,8 +25,10 @@ export const HIP_ERROR_STATUS: Readonly<Record<HipErrorKind, number>> =
     internal: 500,
   });
 
-// Headers an error response never carries: the body is always JSON, and an
-// error must not set cookies.
+// Headers an error can't carry. The body is always JSON, so Content-Type
+// belongs to the adapter. Set-Cookie is refused because some error responses
+// (a 404, say) are cacheable by default, and a shared cache that stores one
+// would hand its cookie to other clients.
 const RESERVED_ERROR_HEADERS = ['content-type', 'set-cookie'];
 
 export interface HipErrorOptions {
@@ -37,8 +39,9 @@ export interface HipErrorOptions {
   // Off by default so unexpected internals stay scrubbed; set it when app code
   // deliberately throws a structured payload the client should render.
   expose?: boolean;
-  // Extra HTTP response headers (`WWW-Authenticate`, ...). See
-  // hipErrorToHeaders for which ones the adapters send.
+  // Extra HTTP response headers (`WWW-Authenticate`, ...). Content-Type and
+  // Set-Cookie throw a TypeError at construction. See hipErrorToHeaders for
+  // when the adapters send them.
   headers?: Record<string, string>;
 }
 
@@ -70,6 +73,13 @@ export abstract class HipError<
     );
     this.exposeDetail = options?.expose === true;
     if (options?.headers !== undefined) {
+      for (const name of Object.keys(options.headers)) {
+        if (RESERVED_ERROR_HEADERS.includes(name.toLowerCase())) {
+          throw new TypeError(
+            `HipError headers: "${name}" can't be set on an error response`
+          );
+        }
+      }
       this.headers = Object.freeze({ ...options.headers });
     }
     // Maintain a correct prototype chain when extending a built-in under
