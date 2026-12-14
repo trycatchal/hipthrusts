@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-A minor release (1.4.0): an error can now be a `429` and carry response
+## [1.4.0] - 2026-12-14
+
+An error can now be a `429` and carry response
 headers, so a rate-limit gate can live inside the lifecycle as an ordinary
 stage, and an app can declare its own error kinds and statuses once, with
 `defineErrorKinds`. Existing errors keep their statuses and bodies. Read
@@ -543,7 +545,8 @@ dogfooding-feedback fixes into the 0.12.0 release._
 - Initial public releases: Express + Mongoose oriented handler classes with
   the mandatory-stage lifecycle.
 
-[Unreleased]: https://github.com/trycatchal/hipthrusts/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/trycatchal/hipthrusts/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/trycatchal/hipthrusts/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/trycatchal/hipthrusts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/trycatchal/hipthrusts/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trycatchal/hipthrusts/compare/v1.0.0...v1.1.0
