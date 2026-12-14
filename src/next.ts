@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -19,6 +20,7 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -111,7 +113,7 @@ export function toNextHandler<
     handlingStrategy,
     nextBaselineExtractInputs
   );
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (
     req: NextRequest,
@@ -176,7 +178,8 @@ export function toNextHandler<
         });
         info = { raw, outcome: 'success', status };
       }
-    } catch (exception) {
+    } catch (thrown) {
+      const exception = withKnownErrorKind(thrown);
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
@@ -192,7 +195,10 @@ export function toNextHandler<
         info = { raw, outcome: 'redirect', status: code };
       } else if (isHipError(exception)) {
         const status = hipErrorToStatus(exception);
-        response = NextResponse.json(hipErrorToBody(exception), { status });
+        response = NextResponse.json(hipErrorToBody(exception), {
+          status,
+          headers: hipErrorToHeaders(exception),
+        });
         info = { raw, outcome: 'error', status, error: exception };
       } else {
         response = NextResponse.json(

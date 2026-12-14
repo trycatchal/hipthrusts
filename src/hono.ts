@@ -2,6 +2,7 @@ import { Context } from 'hono';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -19,6 +20,7 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -100,7 +102,7 @@ export function toHonoHandler<
     handlingStrategy,
     honoBaselineExtractInputs
   );
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (c: Context) => {
     let raw: HonoRaw | undefined;
@@ -148,7 +150,8 @@ export function toHonoHandler<
         response = c.json(lifecycle.response, status as any);
         info = { raw, outcome: 'success', status };
       }
-    } catch (exception) {
+    } catch (thrown) {
+      const exception = withKnownErrorKind(thrown);
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
@@ -161,6 +164,10 @@ export function toHonoHandler<
         info = { raw, outcome: 'redirect', status: response.status };
       } else if (isHipError(exception)) {
         const status = hipErrorToStatus(exception);
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          c.header(headerName, errorHeaders[headerName]);
+        }
         response = c.json(hipErrorToBody(exception) as any, status as any);
         info = { raw, outcome: 'error', status, error: exception };
       } else {

@@ -7,6 +7,7 @@ import {
 } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -21,6 +22,7 @@ import {
   ResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -184,7 +186,7 @@ export function toExpressHandler<
     strategyWithBaseline as any
   );
 
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -254,7 +256,11 @@ export function toExpressHandler<
           sentStatus,
         })
       );
-    } catch (exception) {
+    } catch (thrown) {
+      // Under delegateErrors your middleware translates the error as thrown.
+      const exception = options.delegateErrors
+        ? thrown
+        : withKnownErrorKind(thrown);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
@@ -276,6 +282,11 @@ export function toExpressHandler<
       } else if (options.delegateErrors) {
         next(exception);
       } else if (isHipError(exception)) {
+        // The error's own headers only: success responseMeta never ran.
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          res.setHeader(headerName, errorHeaders[headerName]);
+        }
         res.status(hipErrorToStatus(exception)).json(hipErrorToBody(exception));
       } else {
         res.status(500).json({ error: 'Internal server error' });

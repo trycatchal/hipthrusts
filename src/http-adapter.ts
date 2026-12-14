@@ -8,7 +8,13 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import {
+  HIP_ERROR_STATUS,
+  HipCustomError,
+  HipInternal,
+  INTERNAL_ERROR_MESSAGE,
+  isHipError,
+} from './errors.js';
 import {
   ETagResult,
   ETagValue,
@@ -90,6 +96,28 @@ export interface HttpAdapterOptions {
   //   toNextHandler(h, { scheduleAfterResponse: (run) => runs.push(run) });
   //   ...; await Promise.all(runs.map((run) => run()));
   scheduleAfterResponse?: (run: () => Promise<void>) => void;
+}
+
+// The error an HTTP adapter answers with: the thrown one, unless it is a
+// HipError with no status (a kind that is neither built in nor a
+// HipCustomError's, reachable only past the types). That becomes a 500
+// HipInternal, chaining the original as `cause`, with the reason in
+// `detail.reason` for onError.
+export function withKnownErrorKind(exception: unknown): unknown {
+  if (
+    !isHipError(exception) ||
+    Object.hasOwn(HIP_ERROR_STATUS, exception.kind) ||
+    exception instanceof HipCustomError
+  ) {
+    return exception;
+  }
+  return new HipInternal(
+    INTERNAL_ERROR_MESSAGE,
+    {
+      reason: `HipError kind ${JSON.stringify(exception.kind)} has no HTTP status; declare it with defineErrorKinds`,
+    },
+    { cause: exception }
+  );
 }
 
 // Formats an `etag` stage result as an entity-tag header value (RFC 9110

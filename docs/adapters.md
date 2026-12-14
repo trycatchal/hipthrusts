@@ -39,6 +39,34 @@ values, not HTTP responses.
 `responseMeta` (like any non-stage key) passes through `HTPipe`
 composition with right-wins semantics, so it can live on any fragment.
 
+`responseMeta` applies to **successful** responses (and 304s) only. An
+error response never gets it: a functional `responseMeta` isn't called,
+and a static one's status and headers aren't used.
+
+## Error responses
+
+On a `HipError`, every HTTP adapter answers with the error's status
+(`hipErrorToStatus`: a built-in kind's fixed status, or the `status` a
+`HipCustomError` carries from `defineErrorKinds`), its JSON body
+(`hipErrorToBody`),
+and its own response headers (`hipErrorToHeaders`) — for example the
+`Retry-After` of a `HipTooManyRequests` with `retryAfterSeconds`:
+
+```ts
+throw new HipTooManyRequests(undefined, undefined, { retryAfterSeconds: 120 });
+// Express / Hono / Fastify / Next.js:
+// 429  Retry-After: 120  Content-Type: application/json
+// { "error": "Too many requests" }
+```
+
+The adapter keeps `Content-Type` (always JSON); an error can't be built
+with `Content-Type` or `Set-Cookie` headers (a `TypeError`), and the
+adapter sends no custom headers on a 500. Unknown (non-`HipError`) failures
+are a 500 with no extra headers, and so is a `HipError` whose kind has no
+status (reported to `onError` as a `HipInternal`). Under Express's `delegateErrors`, the
+adapter sets nothing: your error middleware calls `hipErrorToHeaders`
+itself. See [Error response headers](./errors.md#error-response-headers).
+
 ## Adapter options
 
 Every HTTP adapter (`toExpressHandler`, `toHonoHandler`,
@@ -87,6 +115,11 @@ export const toAppHandler = makeNextHandlerFactory({ gatherContext, onError });
 // ...
 export const GET = toAppHandler(handler); // no repeated { gatherContext }
 ```
+
+App-declared error kinds need no adapter configuration: a
+`HipCustomError` from `defineErrorKinds` carries its own status, so every
+adapter, factory or plain call, maps it the same way. See
+[Your own error kinds](./errors.md#your-own-error-kinds).
 
 ## Post-response work
 
@@ -308,6 +341,6 @@ app.get('/things/:id', toExpressHandler(getThing));
 
 All four HTTP-style adapters share a single baseline in
 [`src/http-adapter.ts`](../src/http-adapter.ts) — `responseMeta`, the
-HipError-to-status mapping, and the canonical `{ params, query, body,
-headers }` input shape are identical across them.
+HipError-to-status and HipError-to-headers mapping, and the canonical
+`{ params, query, body, headers }` input shape are identical across them.
 

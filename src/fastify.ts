@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
+  hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
@@ -19,6 +20,7 @@ import {
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
+  withKnownErrorKind,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -91,7 +93,7 @@ export function toFastifyHandler<
     handlingStrategy,
     fastifyBaselineExtractInputs
   );
-  const responseMeta = (handlingStrategy as HasResponseMeta).responseMeta;
+  const responseMeta = handlingStrategy.responseMeta;
 
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const raw: FastifyRaw = { req, reply };
@@ -161,7 +163,8 @@ export function toFastifyHandler<
         })
       );
       return sent;
-    } catch (exception) {
+    } catch (thrown) {
+      const exception = withKnownErrorKind(thrown);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
@@ -176,6 +179,12 @@ export function toFastifyHandler<
       }
       const status = isHipError(exception) ? hipErrorToStatus(exception) : 500;
       info = { raw, outcome: 'error', status, error: exception };
+      if (isHipError(exception)) {
+        const errorHeaders = hipErrorToHeaders(exception);
+        for (const headerName of Object.keys(errorHeaders)) {
+          reply.header(headerName, errorHeaders[headerName]);
+        }
+      }
       const sent = isHipError(exception)
         ? reply.status(status).send(hipErrorToBody(exception))
         : reply.status(500).send({ error: 'Internal server error' });
