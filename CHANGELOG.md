@@ -12,7 +12,8 @@ A minor release (1.4.0): an error can now be a `429` and carry response
 headers, so a rate-limit gate can live inside the lifecycle as an ordinary
 stage, and an app can declare its own error kinds and statuses in its
 adapter factory. Existing errors keep their statuses and bodies. Read
-**Changed** for the one compile-time edge (a new `kind`).
+**Changed** for the compile-time edges (a new `kind`, and `isHipError`'s
+narrowing).
 
 ### Added
 
@@ -73,6 +74,13 @@ adapter factory. Existing errors keep their statuses and bodies. Read
   exhaustively on `error.kind` with a `never` check (`const x: never =
   error.kind`) no longer compiles until it handles the new case. Runtime
   behaviour of existing code is unchanged.
+- **`isHipError` narrows `kind` to `string`.** It matches every
+  `HipError`, app-declared kinds included, so claiming the built-in kinds
+  was unsound: an exhaustive `never` switch after it compiled and then
+  threw on an app error. A `switch (error.kind)` after `isHipError` that
+  ends in a `never` check now needs a `default`, or the new
+  `isBuiltInHipError`, which checks the kind at runtime and narrows to
+  `HipErrorKind`.
 - **A `HipError` with a kind outside `HipErrorKind`** (only possible past
   the types, e.g. from JavaScript or a cast) still answers 500, but its
   body is now the scrubbed `{ "error": "Internal server error" }` instead

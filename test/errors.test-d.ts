@@ -6,6 +6,8 @@ import {
   HipErrorKind,
   HipTooManyRequests,
   HipTooManyRequestsOptions,
+  isBuiltInHipError,
+  isHipError,
 } from '../src/errors.js';
 import { makeExpressHandlerFactory } from '../src/express.js';
 import { makeFastifyHandlerFactory } from '../src/fastify.js';
@@ -59,6 +61,22 @@ describe('HipErrorKind', () => {
     };
     expectTypeOf(exhaustive).returns.toBeString();
     expectTypeOf(missingCase).returns.toBeString();
+  });
+});
+
+describe('isHipError and isBuiltInHipError', () => {
+  it('isHipError narrows kind to string, not the built-in kinds', () => {
+    const thing: unknown = undefined;
+    if (isHipError(thing)) {
+      expectTypeOf(thing.kind).toEqualTypeOf<string>();
+    }
+  });
+
+  it('isBuiltInHipError narrows to the built-in kinds', () => {
+    const thing: unknown = undefined;
+    if (isBuiltInHipError(thing)) {
+      expectTypeOf(thing.kind).toEqualTypeOf<HipErrorKind>();
+    }
   });
 });
 

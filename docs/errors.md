@@ -127,9 +127,10 @@ the built-in kinds, so a `HipCustomError` thrown under it answers 500 and is
 reported.
 
 Every factory hands out the same shared class, `HipCustomError` from
-`hipthrusts/errors`, typed to its own kinds. `isHipError` narrows to
-the built-in kinds; test `error instanceof HipCustomError` first to narrow
-to yours. (With more than one factory, `instanceof` also matches the other
+`hipthrusts/errors`, typed to its own kinds. `isHipError` matches
+every `HipError`, so it narrows `kind` only to `string`; use
+`isBuiltInHipError` to narrow to the built-in kinds (it checks the kind at
+runtime), or test `error instanceof HipCustomError` to narrow to yours. (With more than one factory, `instanceof` also matches the other
 factories' errors, since the class is shared; the adapter still maps each
 error by its kind.) Without a factory (tRPC, a custom adapter), import
 `HipCustomError` and name the kind yourself:

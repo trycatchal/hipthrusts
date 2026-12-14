@@ -13,6 +13,7 @@ import {
   HipRedirect,
   HipTooManyRequests,
   HipUnauthorized,
+  isBuiltInHipError,
   isHipError,
   HIP_ERROR_STATUS,
   HipCustomError,
@@ -67,6 +68,16 @@ describe('HipError hierarchy', () => {
     expect(isHipError(new HipRedirect('/login'))).toBe(false);
     expect(isHipError(null)).toBe(false);
     expect(isHipError('nope')).toBe(false);
+  });
+
+  it('isBuiltInHipError checks the kind at runtime', () => {
+    class HipLocked extends HipError<'locked'> {
+      public readonly kind = 'locked';
+    }
+    expect(isBuiltInHipError(new HipTooManyRequests())).toBe(true);
+    expect(isHipError(new HipLocked())).toBe(true);
+    expect(isBuiltInHipError(new HipLocked())).toBe(false);
+    expect(isBuiltInHipError(new Error('x'))).toBe(false);
   });
 });
 

@@ -168,10 +168,19 @@ export class HipInternal extends HipError {
   public static readonly defaultMessage = INTERNAL_ERROR_MESSAGE;
 }
 
-// Narrows to the built-in kinds. An adapter factory's HipCustomError is a
-// HipError too; check `instanceof HipCustomError` first to narrow its kind.
-export function isHipError(thing: unknown): thing is HipError {
+// Any HipError, app-declared kinds included, so `kind` is only a string
+// here. To switch exhaustively, narrow with isBuiltInHipError, or with the
+// `isAppHipError` that defineErrorKinds returns for your own kinds.
+export function isHipError(thing: unknown): thing is HipError<string> {
   return thing instanceof HipError;
+}
+
+// A HipError whose kind is a built-in one, checked at runtime, so an
+// exhaustive `switch (error.kind)` over HipErrorKind is sound.
+export function isBuiltInHipError(thing: unknown): thing is HipError {
+  return (
+    thing instanceof HipError && Object.hasOwn(HIP_ERROR_STATUS, thing.kind)
+  );
 }
 
 // App-declared error kinds, `{ [kind]: status }`, for an adapter factory's
