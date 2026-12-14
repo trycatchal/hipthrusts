@@ -6,15 +6,11 @@ import {
   withDefaultImplementations,
 } from './core.js';
 import {
-  HipCustomError,
-  HipCustomErrorClass,
-  HipErrorKinds,
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
-  validateErrorKinds,
 } from './errors.js';
 import {
   FinallyInfo,
@@ -191,7 +187,6 @@ export function toExpressHandler<
   );
 
   const responseMeta = handlingStrategy.responseMeta;
-  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const raw: ExpressRaw = { req, res };
@@ -265,7 +260,7 @@ export function toExpressHandler<
       // Under delegateErrors your middleware translates the error as thrown.
       const exception = options.delegateErrors
         ? thrown
-        : withKnownErrorKind(thrown, errorKinds);
+        : withKnownErrorKind(thrown);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
@@ -278,7 +273,7 @@ export function toExpressHandler<
                 raw,
                 outcome: 'error',
                 status: isHipError(exception)
-                  ? hipErrorToStatus(exception, errorKinds)
+                  ? hipErrorToStatus(exception)
                   : 500,
                 error: exception,
               };
@@ -288,13 +283,11 @@ export function toExpressHandler<
         next(exception);
       } else if (isHipError(exception)) {
         // The error's own headers only: success responseMeta never ran.
-        const errorHeaders = hipErrorToHeaders(exception, errorKinds);
+        const errorHeaders = hipErrorToHeaders(exception);
         for (const headerName of Object.keys(errorHeaders)) {
           res.setHeader(headerName, errorHeaders[headerName]);
         }
-        res
-          .status(hipErrorToStatus(exception, errorKinds))
-          .json(hipErrorToBody(exception));
+        res.status(hipErrorToStatus(exception)).json(hipErrorToBody(exception));
       } else {
         res.status(500).json({ error: 'Internal server error' });
       }
@@ -306,12 +299,9 @@ export function toExpressHandler<
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER
-// the defaults. `errorKinds` is usually declared here; the returned converter
-// carries `HipCustomError`, typed to exactly those kinds, as a property.
-export function makeExpressHandlerFactory<
-  const TKinds extends HipErrorKinds = Record<never, number>,
->(defaults: HipExpressHandlerOptions & { errorKinds?: TKinds }) {
-  function toExpressHandlerWithDefaults<
+// the defaults.
+export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
+  return function toExpressHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
       PreAuthorizeDepsMet<TConf> &
@@ -321,15 +311,7 @@ export function makeExpressHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(
-    handlingStrategy: TConf,
-    options: Omit<HipExpressHandlerOptions, 'errorKinds'> = {}
-  ) {
+  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
     return toExpressHandler(handlingStrategy, { ...defaults, ...options });
-  }
-  return Object.assign(toExpressHandlerWithDefaults, {
-    HipCustomError: HipCustomError as HipCustomErrorClass<
-      keyof TKinds & string
-    >,
-  });
+  };
 }

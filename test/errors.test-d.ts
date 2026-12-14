@@ -6,12 +6,10 @@ import {
   HipErrorKind,
   HipTooManyRequests,
   HipTooManyRequestsOptions,
+  defineErrorKinds,
   isBuiltInHipError,
   isHipError,
 } from '../src/errors.js';
-import { makeExpressHandlerFactory } from '../src/express.js';
-import { makeFastifyHandlerFactory } from '../src/fastify.js';
-import { makeHonoHandlerFactory } from '../src/hono.js';
 import { makeNextHandlerFactory, toNextHandler } from '../src/next.js';
 
 describe('HipErrorKind', () => {
@@ -94,11 +92,11 @@ describe('HipTooManyRequests', () => {
   });
 });
 
-describe('errorKinds and HipCustomError', () => {
-  const toAppHandler = makeNextHandlerFactory({
-    errorKinds: { paymentRequired: 402, locked: 423 },
+describe('defineErrorKinds and HipCustomError', () => {
+  const { HipCustomError, isAppHipError } = defineErrorKinds({
+    paymentRequired: 402,
+    locked: 423,
   });
-  const { HipCustomError } = toAppHandler;
   type AppErrorKind =
     | HipErrorKind
     | InstanceType<typeof HipCustomError>['kind'];
@@ -123,6 +121,10 @@ describe('errorKinds and HipCustomError', () => {
     expectTypeOf(new HipCustomError('locked')).toExtend<
       HipCustomErrorInstance<'locked'>
     >();
+    expectTypeOf(new HipCustomError('locked').status).toBeNumber();
+    expectTypeOf(HipCustomError.errorKinds).toEqualTypeOf<
+      Readonly<Record<'paymentRequired' | 'locked', number>>
+    >();
   });
 
   it('narrows with instanceof', () => {
@@ -131,6 +133,13 @@ describe('errorKinds and HipCustomError', () => {
     expectTypeOf(kindOf).returns.toEqualTypeOf<
       'paymentRequired' | 'locked' | undefined
     >();
+  });
+
+  it('isAppHipError narrows to the built-in and declared kinds', () => {
+    const thing: unknown = undefined;
+    if (isAppHipError(thing)) {
+      expectTypeOf(thing.kind).toEqualTypeOf<AppErrorKind>();
+    }
   });
 
   it('rejects a misspelled kind when throwing', () => {
@@ -144,9 +153,15 @@ describe('errorKinds and HipCustomError', () => {
     expectTypeOf(HipLockd).not.toBeNever();
   });
 
-  it('an exhaustive switch over AppErrorKind needs every declared kind', () => {
-    const missingLocked = (kind: AppErrorKind): number => {
-      switch (kind) {
+  it('the abstract base cannot be built directly', () => {
+    // @ts-expect-error -- abstract: get a concrete class from defineErrorKinds
+    expectTypeOf(new HipCustomErrorInstance('locked')).not.toBeNever();
+  });
+
+  it('an exhaustive switch after isAppHipError needs every declared kind', () => {
+    const missingLocked = (error: unknown): number => {
+      if (!isAppHipError(error)) return 0;
+      switch (error.kind) {
         case 'badInputs':
         case 'unauthorized':
         case 'forbidden':
@@ -158,7 +173,7 @@ describe('errorKinds and HipCustomError', () => {
           return 1;
         default: {
           // @ts-expect-error -- 'locked' is not handled
-          const unreachable: never = kind;
+          const unreachable: never = error.kind;
           return unreachable;
         }
       }
@@ -166,30 +181,17 @@ describe('errorKinds and HipCustomError', () => {
     expectTypeOf(missingLocked).returns.toBeNumber();
   });
 
-  it('refuses to redeclare a built-in kind in every factory', () => {
+  it('refuses to redeclare a built-in kind', () => {
     // @ts-expect-error -- notFound is built in
-    makeNextHandlerFactory({ errorKinds: { notFound: 410 } });
-    // @ts-expect-error -- tooManyRequests is built in
-    makeExpressHandlerFactory({ errorKinds: { tooManyRequests: 429 } });
-    // @ts-expect-error -- internal is built in
-    makeHonoHandlerFactory({ errorKinds: { internal: 503 } });
+    defineErrorKinds({ notFound: 410 });
     // @ts-expect-error -- conflict is built in
-    makeFastifyHandlerFactory({ errorKinds: { conflict: 409, locked: 423 } });
+    defineErrorKinds({ conflict: 409, locked: 423 });
   });
 
-  it('keeps existing factory call sites compiling', () => {
+  it('adapters take no errorKinds option: existing call sites are unchanged', () => {
     const plain = makeNextHandlerFactory({ onError: () => undefined });
     expectTypeOf(plain).toBeFunction();
-    // No errorKinds declared: HipCustomError accepts no kind at all.
-    // @ts-expect-error -- nothing is declared
-    expectTypeOf(new plain.HipCustomError('locked')).not.toBeNever();
-    // A converter's per-call options don't take errorKinds: declare them once.
-    plain(
-      {} as any,
-      // @ts-expect-error -- errorKinds belongs to the factory
-      { errorKinds: { locked: 423 } }
-    );
-    // A plain adapter call does.
+    // @ts-expect-error -- kinds are declared with defineErrorKinds
     toNextHandler({} as any, { errorKinds: { locked: 423 } });
   });
 });

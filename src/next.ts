@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
-  HipCustomError,
-  HipCustomErrorClass,
-  HipErrorKinds,
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
   HipRedirect,
   isHipError,
-  validateErrorKinds,
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
@@ -118,7 +114,6 @@ export function toNextHandler<
     nextBaselineExtractInputs
   );
   const responseMeta = handlingStrategy.responseMeta;
-  const errorKinds = validateErrorKinds(options.errorKinds);
 
   return async (
     req: NextRequest,
@@ -184,7 +179,7 @@ export function toNextHandler<
         info = { raw, outcome: 'success', status };
       }
     } catch (thrown) {
-      const exception = withKnownErrorKind(thrown, errorKinds);
+      const exception = withKnownErrorKind(thrown);
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
@@ -199,10 +194,10 @@ export function toNextHandler<
         );
         info = { raw, outcome: 'redirect', status: code };
       } else if (isHipError(exception)) {
-        const status = hipErrorToStatus(exception, errorKinds);
+        const status = hipErrorToStatus(exception);
         response = NextResponse.json(hipErrorToBody(exception), {
           status,
-          headers: hipErrorToHeaders(exception, errorKinds),
+          headers: hipErrorToHeaders(exception),
         });
         info = { raw, outcome: 'error', status, error: exception };
       } else {
@@ -250,18 +245,9 @@ async function scheduleAfterResponse(
 // afterResponse, ...) into a reusable handler converter so routes don't
 // repeat them on every toNextHandler call:
 //   export const toAppHandler = makeNextHandlerFactory({ gatherContext });
-// Per-call options merge OVER the defaults. App error kinds are usually
-// declared here, and the returned converter carries a HipCustomError class
-// typed to exactly those kinds, as a property, so existing call sites keep
-// working:
-//   export const toAppHandler = makeNextHandlerFactory({
-//     errorKinds: { paymentRequired: 402 },
-//   });
-//   export const { HipCustomError } = toAppHandler;
-export function makeNextHandlerFactory<
-  const TKinds extends HipErrorKinds = Record<never, number>,
->(defaults: HipNextHandlerOptions & { errorKinds?: TKinds }) {
-  function toNextHandlerWithDefaults<
+// Per-call options merge OVER the defaults.
+export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
+  return function toNextHandlerWithDefaults<
     TConf extends OptionalStagesShape &
       HasRequiredStages &
       PreAuthorizeDepsMet<TConf> &
@@ -271,15 +257,7 @@ export function makeNextHandlerFactory<
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
       HasResponseMeta,
-  >(
-    handlingStrategy: TConf,
-    options: Omit<HipNextHandlerOptions, 'errorKinds'> = {}
-  ) {
+  >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
     return toNextHandler(handlingStrategy, { ...defaults, ...options });
-  }
-  return Object.assign(toNextHandlerWithDefaults, {
-    HipCustomError: HipCustomError as HipCustomErrorClass<
-      keyof TKinds & string
-    >,
-  });
+  };
 }

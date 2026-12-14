@@ -23,7 +23,7 @@ flowchart LR
         direction TB
         E422["HipBadInputs → 422<br/>(these stages exist to reject bad input;<br/>original error chained as cause)"]
         E403["HipForbidden → 403"]
-        EMAP["That error's own status (and headers):<br/>HipNotFound → 404, HipConflict → 409,<br/>HipTooManyRequests → 429, your errorKinds, …"]
+        EMAP["That error's own status (and headers):<br/>HipNotFound → 404, HipConflict → 409,<br/>HipTooManyRequests → 429, your defineErrorKinds, …"]
         E500["HipInternal → 500<br/>one scrubbed message,<br/>cause chained for logging"]
     end
 
@@ -75,17 +75,15 @@ requireOwner(HipNotFound);
 The built-in kinds (`HipErrorKind`) are a closed list, and their statuses
 are fixed inside hipthrusts. A subclass of a built-in class answers with
 that class's status. For a status the vocabulary doesn't name, declare your
-own kinds **once, in your adapter factory**, with `errorKinds`. The
-converter the factory returns carries a `HipCustomError` class typed to
-exactly those kinds:
+own kinds **once**, with `defineErrorKinds`. It returns a `HipCustomError`
+class typed to exactly those kinds, and an `isAppHipError` guard:
 
 ```ts
-// lib/handlers.ts, once
-export const toAppHandler = makeNextHandlerFactory({
-  gatherContext,
-  errorKinds: { paymentRequired: 402, locked: 423 },
+// lib/errors.ts, once
+export const { HipCustomError, isAppHipError } = defineErrorKinds({
+  paymentRequired: 402,
+  locked: 423,
 });
-export const { HipCustomError } = toAppHandler;
 
 export class HipPaymentRequired extends HipCustomError<'paymentRequired'> {
   static readonly defaultMessage = 'Payment required';
@@ -105,38 +103,40 @@ export type AppErrorKind =
 
 `HipCustomError` takes `(kind, message?, detail?, options?)`; everything
 else about it (`detail`, `expose`, `cause`, `headers`) works as for the
-built-ins. The types catch the usual mistakes:
+built-ins. Each error carries its HTTP status as `error.status`, so every
+HTTP adapter (Express, Hono, Fastify, Next.js), through a factory or a
+plain call, maps it the same way, with no adapter configuration.
+
+The types catch the usual mistakes:
 
 - a misspelled kind when throwing (`new HipCustomError('paymentRequird')`),
 - a subclass of an undeclared kind (`HipCustomError<'lockd'>`),
 - an exhaustive `switch` over `AppErrorKind` that misses a declared kind,
-- redeclaring a built-in kind (`errorKinds: { notFound: 410 }`).
+- redeclaring a built-in kind (`defineErrorKinds({ notFound: 410 })`).
 
-At runtime `errorKinds` is checked when each route's handler is created, so
-mistakes fail at startup: a status that isn't an integer in 400–599 throws a
-`RangeError`, a built-in kind a `TypeError`. The adapter maps an error by
-its **kind**: a `HipCustomError` from a different factory whose kind this
-adapter doesn't declare answers `500 { "error": "Internal server error" }`,
-and `onError` receives a `HipInternal` whose `detail.reason` names the kind
-and whose `cause` is the original error.
+At runtime, `defineErrorKinds` throws when your module loads: a
+`RangeError` for a status that isn't an integer in 400–599, a `TypeError`
+for a built-in kind. Past the types (a cast, JavaScript), building a
+`HipCustomError` with an undeclared kind throws a `TypeError` where it is
+thrown. A `HipError` whose kind has no status at all (a hand-rolled
+subclass, say) answers `500 { "error": "Internal server error" }`, and
+`onError` receives a `HipInternal` whose `detail.reason` names the kind and
+whose `cause` is the original error.
 
-A plain adapter call takes `errorKinds` too
-(`toNextHandler(handler, { errorKinds })`), but only a factory hands out a
-`HipCustomError` typed to them. A plain call without `errorKinds` knows only
-the built-in kinds, so a `HipCustomError` thrown under it answers 500 and is
-reported.
+**Narrowing.** `isHipError` matches every `HipError`, so it narrows `kind`
+only to `string`. To switch exhaustively:
 
-Every factory hands out the same shared class, `HipCustomError` from
-`hipthrusts/errors`, typed to its own kinds. `isHipError` matches
-every `HipError`, so it narrows `kind` only to `string`; use
-`isBuiltInHipError` to narrow to the built-in kinds (it checks the kind at
-runtime), or test `error instanceof HipCustomError` to narrow to yours. (With more than one factory, `instanceof` also matches the other
-factories' errors, since the class is shared; the adapter still maps each
-error by its kind.) Without a factory (tRPC, a custom adapter), import
-`HipCustomError` and name the kind yourself:
-`new HipCustomError<'paymentRequired'>('paymentRequired')`. The tRPC
-adapter lets a `HipCustomError` propagate unchanged with its `kind`; map it
-in your `errorFormatter`.
+- `isBuiltInHipError(error)` narrows to the built-in kinds;
+- `isAppHipError(error)` narrows to the built-in kinds plus yours;
+- `error instanceof HipCustomError` narrows to yours.
+
+Each checks the kind at runtime, so the `never` branch of a switch really
+is unreachable. The `HipCustomError` exported from `hipthrusts/errors` is
+the abstract base of every registry's class, for `instanceof` checks
+across registries.
+
+The tRPC adapter lets a `HipCustomError` propagate unchanged with its
+`kind` and `status`; map it in your `errorFormatter`.
 
 > **Exhaustive switches:** `'tooManyRequests'` joined `HipErrorKind` in
 > 1.4. A `switch (error.kind)` that ends in a `never` check needs a case
@@ -193,11 +193,10 @@ The rules:
   `HipTooManyRequests` also exposes the rounded `error.retryAfterSeconds`
   for transports without headers.
 
-`hipErrorToHeaders(error, errorKinds?)` from `hipthrusts/errors` applies
-those rules and returns exactly the headers the adapters send. Use it next to `hipErrorToStatus(error, errorKinds?)`
-/ `hipErrorToBody` in your own express error middleware under
-`delegateErrors` (pass the same `errorKinds` object you gave the factory),
-or in a custom adapter.
+`hipErrorToHeaders(error)` from `hipthrusts/errors` applies those rules
+and returns exactly the headers the adapters send. Use it next to
+`hipErrorToStatus` / `hipErrorToBody` in your own express error middleware
+under `delegateErrors`, or in a custom adapter.
 
 Every HTTP adapter (**Express / Hono / Fastify / Next.js**) responds
 directly with the mapped status and a JSON body. If you'd rather have

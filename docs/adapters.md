@@ -46,8 +46,9 @@ and a static one's status and headers aren't used.
 ## Error responses
 
 On a `HipError`, every HTTP adapter answers with the error's status
-(`hipErrorToStatus`: a built-in kind's fixed status, or the adapter's
-`errorKinds` for an app-declared kind), its JSON body (`hipErrorToBody`),
+(`hipErrorToStatus`: a built-in kind's fixed status, or the `status` a
+`HipCustomError` carries from `defineErrorKinds`), its JSON body
+(`hipErrorToBody`),
 and its own response headers (`hipErrorToHeaders`) — for example the
 `Retry-After` of a `HipTooManyRequests` with `retryAfterSeconds`:
 
@@ -61,8 +62,8 @@ throw new HipTooManyRequests(undefined, undefined, { retryAfterSeconds: 120 });
 The adapter keeps `Content-Type` (always JSON); an error can't be built
 with `Content-Type` or `Set-Cookie` headers (a `TypeError`), and the
 adapter sends no custom headers on a 500. Unknown (non-`HipError`) failures
-are a 500 with no extra headers, and so is a `HipError` whose kind the
-adapter has no status for (reported to `onError` as a `HipInternal`). Under Express's `delegateErrors`, the
+are a 500 with no extra headers, and so is a `HipError` whose kind has no
+status (reported to `onError` as a `HipInternal`). Under Express's `delegateErrors`, the
 adapter sets nothing: your error middleware calls `hipErrorToHeaders`
 itself. See [Error response headers](./errors.md#error-response-headers).
 
@@ -115,21 +116,9 @@ export const toAppHandler = makeNextHandlerFactory({ gatherContext, onError });
 export const GET = toAppHandler(handler); // no repeated { gatherContext }
 ```
 
-The factory is also where an app declares its own error kinds, with
-`errorKinds: { [kind]: status }`. The converter it returns is still a plain
-function, so existing call sites are unchanged; it also carries a
-`HipCustomError` property, a `HipError` class typed to exactly those kinds:
-
-```ts
-export const toAppHandler = makeNextHandlerFactory({
-  gatherContext,
-  errorKinds: { paymentRequired: 402, locked: 423 },
-});
-export const { HipCustomError } = toAppHandler;
-```
-
-A converter's per-call options don't take `errorKinds`, so every route of a
-factory shares its kinds. See
+App-declared error kinds need no adapter configuration: a
+`HipCustomError` from `defineErrorKinds` carries its own status, so every
+adapter, factory or plain call, maps it the same way. See
 [Your own error kinds](./errors.md#your-own-error-kinds).
 
 ## Post-response work

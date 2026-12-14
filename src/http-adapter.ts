@@ -10,7 +10,7 @@ import {
 } from './core.js';
 import {
   HIP_ERROR_STATUS,
-  HipError,
+  HipCustomError,
   HipInternal,
   INTERNAL_ERROR_MESSAGE,
   isHipError,
@@ -96,35 +96,25 @@ export interface HttpAdapterOptions {
   //   toNextHandler(h, { scheduleAfterResponse: (run) => runs.push(run) });
   //   ...; await Promise.all(runs.map((run) => run()));
   scheduleAfterResponse?: (run: () => Promise<void>) => void;
-  // App-declared error kinds and their statuses, `{ paymentRequired: 402 }`.
-  // Usually set in the adapter factory, which also hands out a HipCustomError
-  // typed to these kinds. Checked when the handler is created: a status
-  // outside 400-599 throws a RangeError, a built-in kind a TypeError.
-  errorKinds?: Readonly<Record<string, number>>;
 }
 
 // The error an HTTP adapter answers with: the thrown one, unless it is a
-// HipError whose kind the adapter can't map (a HipCustomError from another
-// factory, say). That becomes a 500 HipInternal, chaining the original as
-// `cause`, with the reason in `detail.reason` for onError.
-export function withKnownErrorKind(
-  exception: unknown,
-  errorKinds: Readonly<Record<string, number>> | undefined
-): unknown {
-  if (!isHipError(exception)) {
-    return exception;
-  }
-  const kind = (exception as HipError<string>).kind;
+// HipError with no status (a kind that is neither built in nor a
+// HipCustomError's, reachable only past the types). That becomes a 500
+// HipInternal, chaining the original as `cause`, with the reason in
+// `detail.reason` for onError.
+export function withKnownErrorKind(exception: unknown): unknown {
   if (
-    Object.hasOwn(HIP_ERROR_STATUS, kind) ||
-    (errorKinds && Object.hasOwn(errorKinds, kind))
+    !isHipError(exception) ||
+    Object.hasOwn(HIP_ERROR_STATUS, exception.kind) ||
+    exception instanceof HipCustomError
   ) {
     return exception;
   }
   return new HipInternal(
     INTERNAL_ERROR_MESSAGE,
     {
-      reason: `HipError kind ${JSON.stringify(kind)} has no status in this adapter's errorKinds; declare it in the adapter factory's errorKinds`,
+      reason: `HipError kind ${JSON.stringify(exception.kind)} has no HTTP status; declare it with defineErrorKinds`,
     },
     { cause: exception }
   );
