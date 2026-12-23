@@ -4,6 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
+import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
   FinallyInfo,
@@ -21,6 +22,7 @@ import {
   PromiseOrSync,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
@@ -115,7 +117,10 @@ export const defineTrpcProcedure = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only
@@ -147,7 +152,10 @@ export function toTrpcProcedure<
   const composedExtractInputs = handlerExtract
     ? (raw: TrpcRaw) => {
         const canonical = trpcBaselineExtractInputs(raw);
-        const additions = handlerExtract(canonical) || {};
+        const extracted = handlerExtract(canonical);
+        // Checked here: spreading a Promise below would hide it from core.
+        assertNotThenable(extracted, 'extractInputs');
+        const additions = extracted || {};
         if (
           canonical !== null &&
           typeof canonical === 'object' &&

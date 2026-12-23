@@ -5,6 +5,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
+import { assertNotThenable } from './stage-results.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
@@ -37,6 +38,7 @@ import {
   PromiseResolveOrSync,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // Canonical input shape produced by the express adapter baseline extractInputs.
@@ -141,7 +143,10 @@ export const defineExpressHandler = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.
@@ -172,7 +177,10 @@ export function toExpressHandler<
   const composedExtractInputs = handlerExtract
     ? (raw: ExpressRaw) => {
         const canonical = expressBaselineExtractInputs(raw);
-        const additions = handlerExtract(canonical) || {};
+        const extracted = handlerExtract(canonical);
+        // Checked here: spreading a Promise below would hide it from core.
+        assertNotThenable(extracted, 'extractInputs');
+        const additions = extracted || {};
         return { ...canonical, ...additions };
       }
     : expressBaselineExtractInputs;

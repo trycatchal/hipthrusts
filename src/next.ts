@@ -31,6 +31,7 @@ import {
   PreAuthorizeDepsMet,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // App Router route context: params arrive as a Promise.
@@ -95,7 +96,10 @@ export const defineNextHandler = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toNextHandler<

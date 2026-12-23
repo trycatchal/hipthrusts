@@ -232,13 +232,49 @@ type ReturnedTypeUpToPreAuthorize<TValue, TKey> = TKey extends 'inputs'
     ? HasExtractAmbient<any, TValue>
     : {};
 
+// preAuthorize is synchronous: the lifecycle does not await it. A Promise is
+// an object, so an `async` preAuthorize would pass authorization even when it
+// resolves to false (the runtime now rejects it with a 500). This marker is
+// what a Promise-returning preAuthorize must satisfy, so the compiler error
+// names the problem. Move async checks to finalAuthorize.
+export interface HipPreAuthorizeMustBeSync {
+  __hipPreAuthorizeMustBeSync: 'preAuthorize must be synchronous: it returned a Promise';
+}
+
+// Does any union member of a stage's return type look like a Promise?
+// `any` / `unknown` returns are let through (nothing to check).
+export type ReturnsPromiseLike<TReturn> =
+  IsAny<TReturn> extends true
+    ? false
+    : [Extract<TReturn, PromiseLike<any>>] extends [never]
+      ? false
+      : true;
+
+// `{}`, or the HipPreAuthorizeMustBeSync marker under the `preAuthorize` key
+// when a preAuthorize return type TOut includes a Promise. Takes the return
+// type alone for the define* helpers and finishPipe, which infer it.
+export type PreAuthorizeOutIsSync<TOut> =
+  ReturnsPromiseLike<TOut> extends true
+    ? { preAuthorize: HipPreAuthorizeMustBeSync }
+    : {};
+
+// The same check on a whole config, for the adapters (via PreAuthorizeDepsMet).
+export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
+  PreAuthorizeOutIsSync<ReturnType<T['preAuthorize']>>;
+
+// What a synchronous authorization stage may return: a boolean or an object
+// that is not a Promise. A constraint, not a conditional type, so it keeps
+// inference intact (PreAuthorize(...) and friends).
+export type SyncAuthorizeResult = boolean | (object & { then?: undefined });
+
 export type PreAuthorizeDepsMet<T extends HasPreAuthorize<any, any>> =
   IntersectProperties<{
     [P in keyof Parameters<T['preAuthorize']>[0]]: ReturnedTypeUpToPreAuthorize<
       Parameters<T['preAuthorize']>[0][P],
       P
     >;
-  }>;
+  }> &
+    PreAuthorizeIsSync<T>;
 
 type OptionalLoadResourcesParams<T> = [T] extends [HasLoadResources<any, any>]
   ? Parameters<T['loadResources']>[0]

@@ -31,6 +31,7 @@ import {
   PreAuthorizeDepsMet,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // The raw envelope a hono handler receives: the hono Context plus the values
@@ -84,7 +85,10 @@ export const defineHonoHandler = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toHonoHandler<

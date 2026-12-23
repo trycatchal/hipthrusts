@@ -1,3 +1,5 @@
+import { SyncAuthorizeResult } from './types.js';
+
 export function ExtractAmbient<
   TContextIn extends object,
   TContextOut extends object,
@@ -25,9 +27,11 @@ export function SanitizeInputs<
   };
 }
 
+// preAuthorize is synchronous: a projector returning a Promise does not
+// compile (and fails the request with a 500 at runtime).
 export function PreAuthorize<
   TContextIn extends object,
-  TContextOut extends object | boolean,
+  TContextOut extends SyncAuthorizeResult,
 >(projector: (htCtx: TContextIn) => TContextOut) {
   return {
     preAuthorize: projector,

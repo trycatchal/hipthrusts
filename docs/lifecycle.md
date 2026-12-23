@@ -79,6 +79,56 @@ finalAuthorize: (ctx) =>
 
 …and `execute` will see `ctx.isOwner` with full type information.
 
+#### Sync stages must stay synchronous
+
+The lifecycle does not await the stages marked *sync* in the stage table
+above:
+`extractAmbient`, `extractInputs`, `sanitizeInputs`, `preAuthorize` and
+`redactResponse`. Don't make them `async`. Do async work in
+`loadResources`, `finalAuthorize` or `execute`.
+
+This matters most for `preAuthorize`. A Promise is an object, so in
+1.4.0 and earlier an `async` preAuthorize *passed* even when it resolved
+to `false`. If it rejected, the rejection went unhandled, which
+terminates a Node process by default. Now:
+
+- A Promise-returning `preAuthorize` is a compile error on every
+  authoring path (a plain config, every `define*Handler` helper,
+  `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
+  `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
+  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`. The types
+  can't see a Promise that was erased first: an `any` return, a generic
+  type parameter, or a return type widened to `boolean | object`. The
+  runtime check below covers those.
+- At runtime, any sync stage that returns a Promise (or any thenable)
+  fails the request with a `500` (`HipInternal`, with the stage named in
+  `detail.reason` for `onError`). A native Promise's rejection, which is
+  what an `async` function returns, is marked handled first, so it can't
+  crash the process. A lazy thenable, such as a Mongoose `Query`, is not
+  started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
+  `redactResponse` this runtime `500` is the only check: the types
+  don't catch an `async` one. The check is on the stage's result, so a
+  Promise nested inside it (say, one slice of `SanitizeInputsSlices`)
+  isn't caught.
+
+Some return values from `preAuthorize` or `finalAuthorize` are never a
+pass. They look like a deny that slipped through, so they also fail the
+request with a `500`:
+
+- an iterable: an array (even an empty one), a `Map` or `Set`, a
+  generator object, or an effect-library `Effect` value that was returned
+  instead of run;
+- an `Error`, returned instead of thrown. Throw it to deny.
+
+Any other object still passes and contributes its keys, including a
+class instance or a null-prototype object. `PreAuthorizeTo`,
+`PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
+store the projector's value under a key instead of spreading it, so a
+collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
+return it as the stage result, so the rule above applies):
+`PreAuthorizeTo((ctx) => ctx.ambient.user.roles, 'roles')` passes with
+the roles array. A returned `Error` is still a `500`.
+
 `redactResponse` optionally takes the final context as a second
 argument, so redaction can depend on the caller — no need to smuggle
 authorization flags through the `execute` return value:
