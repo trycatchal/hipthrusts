@@ -21,6 +21,7 @@ import {
   PromiseOrSync,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
@@ -86,7 +87,7 @@ type TrpcHandlerConfig<
       Awaited<TLoadResourcesOut> &
       Awaited<TFinalAuthOut>
   ) => TResponse;
-};
+} & PreAuthorizeOutIsSync<TPreAuthOut>;
 
 type InferredTrpcConfig = OptionalStagesShape & HasRequiredStages;
 

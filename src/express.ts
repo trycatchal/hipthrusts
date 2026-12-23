@@ -37,6 +37,7 @@ import {
   PromiseResolveOrSync,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // Canonical input shape produced by the express adapter baseline extractInputs.
@@ -115,7 +116,8 @@ type ExpressHandlerConfig<
       PromiseResolveOrSync<TFinalAuthOut>
   ) => PromiseOrSync<ETagResult>;
   responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
-};
+  // preAuthorize is synchronous: a Promise-returning one is a compile error.
+} & PreAuthorizeOutIsSync<TPreAuthOut>;
 
 type InferredHandlerConfig = OptionalStagesShape &
   HasRequiredStages &

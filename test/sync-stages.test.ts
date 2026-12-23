@@ -1,0 +1,436 @@
+// preAuthorize (and the other sync stages) must be synchronous. A Promise is
+// an object, so before this check an `async` preAuthorize PASSED even when
+// it resolved to false, and one that rejected left an unhandled rejection
+// that terminates a Node process by default. These tests build handlers the
+// types now reject (hence the `any` casts) and check each authoring path
+// answers 500 and leaves no unhandled rejection behind.
+import express from 'express';
+import type { AddressInfo } from 'node:net';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  authorizationPassed,
+  executeHipthrustable,
+  finishPipe,
+  HipForbidden,
+  HipInternal,
+  HTPipe,
+  PreAuthorize,
+  PreAuthorizeFromTo,
+  PreAuthorizeTo,
+  SanitizeInputs,
+  withDefaultImplementations,
+} from '../src/index.js';
+import { defineExpressHandler, toExpressHandler } from '../src/express.js';
+import { toFastifyHandler } from '../src/fastify.js';
+import { toHonoHandler } from '../src/hono.js';
+import { toNextHandler } from '../src/next.js';
+import { toTrpcProcedure } from '../src/trpc.js';
+
+const asyncFalse = async () => false;
+const asyncThrow = async () => {
+  throw new HipForbidden('denied');
+};
+
+// The executed body; a 200 carrying it means authorization was bypassed.
+const SECRET = { secret: 'payload' };
+
+function config(overrides: Record<string, unknown>): any {
+  return {
+    sanitizeInputs: (unsafe: any) => unsafe,
+    preAuthorize: () => true,
+    finalAuthorize: () => true,
+    execute: () => SECRET,
+    redactResponse: (unsafe: any) => unsafe,
+    ...overrides,
+  };
+}
+
+// Lets any pending rejection reach Node's unhandled-rejection tracking.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+let unhandled: ReturnType<typeof vi.fn<(reason: unknown) => void>>;
+beforeEach(() => {
+  unhandled = vi.fn<(reason: unknown) => void>();
+  process.on('unhandledRejection', unhandled);
+});
+afterEach(async () => {
+  await settle();
+  process.off('unhandledRejection', unhandled);
+  expect(unhandled).not.toHaveBeenCalled();
+});
+
+async function runCore(handler: any) {
+  try {
+    await executeHipthrustable(withDefaultImplementations(handler), {});
+  } catch (error) {
+    return error;
+  }
+  throw new Error('the lifecycle succeeded');
+}
+
+function expectInternal(error: unknown, reason: string | RegExp) {
+  expect(error).toBeInstanceOf(HipInternal);
+  expect((error as HipInternal).detail).toEqual({
+    reason: expect.stringMatching(reason),
+  });
+}
+
+describe('an async preAuthorize fails with a 500 on every authoring path', () => {
+  const authoringPaths: Array<[string, (stage: any) => any]> = [
+    ['a plain config', (stage) => config({ preAuthorize: stage })],
+    [
+      'defineExpressHandler',
+      (stage) => defineExpressHandler(config({ preAuthorize: stage })),
+    ],
+    [
+      'HTPipe(PreAuthorize(async ...), rest)',
+      (stage) =>
+        HTPipe(PreAuthorize(stage), config({ preAuthorize: undefined })),
+    ],
+    [
+      'HTPipe of two preAuthorize fragments (async left)',
+      (stage) =>
+        HTPipe({ preAuthorize: stage }, config({ preAuthorize: () => true })),
+    ],
+    [
+      'HTPipe of two preAuthorize fragments (async right)',
+      (stage) =>
+        HTPipe(config({ preAuthorize: () => ({ a: 1 }) }), {
+          preAuthorize: stage,
+        }),
+    ],
+    [
+      'PreAuthorizeTo',
+      (stage) =>
+        HTPipe(
+          PreAuthorizeTo(stage, 'auth'),
+          config({ preAuthorize: undefined })
+        ),
+    ],
+    [
+      'PreAuthorizeFromTo',
+      (stage) =>
+        HTPipe(
+          PreAuthorizeFromTo('inputs', stage, 'auth'),
+          config({ preAuthorize: undefined })
+        ),
+    ],
+    [
+      'finishPipe with an async trailing preAuthorize',
+      (stage) =>
+        finishPipe(
+          HTPipe(
+            SanitizeInputs((unsafe: any) => unsafe),
+            PreAuthorize(() => true)
+          ),
+          {
+            preAuthorize: stage,
+            finalAuthorize: () => true,
+            execute: () => SECRET,
+            redactResponse: (unsafe: any) => unsafe,
+          } as any
+        ),
+    ],
+  ];
+
+  for (const [name, build] of authoringPaths) {
+    it(`${name}: resolving to false`, async () => {
+      const error = await runCore(build(asyncFalse));
+      expectInternal(
+        error,
+        /returned a Promise; preAuthorize must be synchronous/
+      );
+    });
+
+    it(`${name}: rejecting with a HipForbidden`, async () => {
+      const error = await runCore(build(asyncThrow));
+      expectInternal(
+        error,
+        /returned a Promise; preAuthorize must be synchronous/
+      );
+    });
+  }
+});
+
+describe('an async preAuthorize answers 500 through every adapter', () => {
+  it('express, over real HTTP', async () => {
+    for (const stage of [asyncFalse, asyncThrow]) {
+      const onError = vi.fn();
+      const app = express();
+      app.get(
+        '/x',
+        toExpressHandler(config({ preAuthorize: stage }), { onError })
+      );
+      const server = app.listen(0);
+      await new Promise((resolve) => server.once('listening', resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        const response = await fetch(`http://127.0.0.1:${port}/x`);
+        expect(response.status).toBe(500);
+        const body = await response.json();
+        expect(body).not.toEqual(SECRET);
+        expect(JSON.stringify(body)).not.toContain('must be synchronous');
+        expect(onError).toHaveBeenCalledTimes(1);
+        expectInternal(onError.mock.calls[0][0], /must be synchronous/);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    }
+  });
+
+  it('express, defined with defineExpressHandler', async () => {
+    const handler = toExpressHandler(
+      defineExpressHandler(config({ preAuthorize: asyncFalse }))
+    );
+    const res: any = {
+      statusCode: 200,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body: unknown) {
+        this.body = body;
+        return this;
+      },
+      setHeader() {},
+    };
+    await handler(
+      { params: {}, query: {}, body: {}, headers: {} } as any,
+      res,
+      () => {}
+    );
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toEqual(SECRET);
+  });
+
+  it('hono', async () => {
+    for (const stage of [asyncFalse, asyncThrow]) {
+      const handler = toHonoHandler(config({ preAuthorize: stage }));
+      const calls: any = {};
+      await handler({
+        req: {
+          method: 'GET',
+          param: () => ({}),
+          query: () => ({}),
+          header: () => ({}),
+          text: async () => '',
+        },
+        header() {},
+        json(body: unknown, status?: number) {
+          calls.json = { body, status };
+          return calls.json;
+        },
+      } as any);
+      expect(calls.json.status).toBe(500);
+      expect(calls.json.body).not.toEqual(SECRET);
+    }
+  });
+
+  it('fastify', async () => {
+    for (const stage of [asyncFalse, asyncThrow]) {
+      const handler = toFastifyHandler(config({ preAuthorize: stage }));
+      const reply: any = {
+        statusCode: 200,
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        send(payload: unknown) {
+          this.sent = payload;
+          return this;
+        },
+        header() {
+          return this;
+        },
+      };
+      await handler(
+        { params: {}, query: {}, body: {}, headers: {} } as any,
+        reply
+      );
+      expect(reply.statusCode).toBe(500);
+      expect(reply.sent).not.toEqual(SECRET);
+    }
+  });
+
+  it('next', async () => {
+    for (const stage of [asyncFalse, asyncThrow]) {
+      const handler = toNextHandler(config({ preAuthorize: stage }));
+      const response = await handler(new NextRequest('http://localhost/x'), {
+        params: Promise.resolve({}),
+      } as any);
+      expect(response.status).toBe(500);
+      expect(await response.json()).not.toEqual(SECRET);
+    }
+  });
+
+  it('trpc', async () => {
+    for (const stage of [asyncFalse, asyncThrow]) {
+      const procedure = toTrpcProcedure(config({ preAuthorize: stage }));
+      const error = await procedure({ ctx: {}, input: {} }).then(
+        () => undefined,
+        (e: unknown) => e
+      );
+      expectInternal(error, /must be synchronous/);
+    }
+  });
+});
+
+describe('the other sync stages reject a Promise too', () => {
+  const syncStages = [
+    'extractAmbient',
+    'extractInputs',
+    'sanitizeInputs',
+    'redactResponse',
+  ] as const;
+
+  for (const stage of syncStages) {
+    it(`${stage} returning a Promise is a 500`, async () => {
+      const error = await runCore(
+        config({ [stage]: async () => ({ resolved: true }) })
+      );
+      expectInternal(error, `${stage} returned a Promise`);
+    });
+
+    it(`${stage} returning a rejecting Promise leaves no unhandled rejection`, async () => {
+      const error = await runCore(
+        config({
+          [stage]: async () => {
+            throw new Error('boom');
+          },
+        })
+      );
+      expectInternal(error, `${stage} returned a Promise`);
+    });
+  }
+
+  it('a Promise from the left fragment of a piped sync stage is caught before the right one runs', async () => {
+    const right = vi.fn((unsafe: any) => unsafe);
+    const error = await runCore(
+      HTPipe(
+        { sanitizeInputs: async (unsafe: any) => unsafe },
+        config({ sanitizeInputs: right })
+      )
+    );
+    expectInternal(error, 'sanitizeInputs returned a Promise');
+    expect(right).not.toHaveBeenCalled();
+  });
+
+  it('a Promise from a piped extractAmbient is caught before it is spread away', async () => {
+    const error = await runCore(
+      HTPipe(
+        { extractAmbient: () => ({ a: 1 }) },
+        config({ extractAmbient: async () => ({ b: 2 }) })
+      )
+    );
+    expectInternal(error, 'extractAmbient returned a Promise');
+  });
+
+  it('a Promise from a piped redactResponse is a 500, not an empty body', async () => {
+    const error = await runCore(
+      HTPipe(config({ redactResponse: (unsafe: any) => unsafe }), {
+        redactResponse: async (unsafe: any) => unsafe,
+      })
+    );
+    expectInternal(error, 'redactResponse returned a Promise');
+  });
+});
+
+describe('authorization results that are never a pass', () => {
+  function* generatorStage() {
+    yield false;
+  }
+  const notAContribution: Array<[string, () => unknown, RegExp]> = [
+    ['an empty array', () => [], /iterable/],
+    ['a Map', () => new Map(), /iterable/],
+    ['a Set', () => new Set(), /iterable/],
+    ['a generator object', generatorStage, /iterable/],
+    [
+      'an effect-like value (iterable, non-plain)',
+      () =>
+        Object.create({
+          [Symbol.iterator]() {
+            return [][Symbol.iterator]();
+          },
+        }),
+      /iterable/,
+    ],
+    [
+      'an async iterable',
+      () => ({
+        async *[Symbol.asyncIterator]() {
+          yield false;
+        },
+      }),
+      /iterable/,
+    ],
+    ['a returned (not thrown) HipForbidden', () => new HipForbidden(), /Error/],
+    ['a returned Error', () => new Error('nope'), /Error/],
+  ];
+
+  for (const [name, stage, reason] of notAContribution) {
+    it(`preAuthorize returning ${name} is a 500`, async () => {
+      const error = await runCore(config({ preAuthorize: stage }));
+      expectInternal(error, reason);
+    });
+
+    it(`finalAuthorize returning ${name} is a 500`, async () => {
+      const error = await runCore(
+        config({ finalAuthorize: async () => stage() })
+      );
+      expectInternal(error, reason);
+    });
+  }
+
+  it('an object of context keys, a class instance and a null-prototype object still pass', async () => {
+    class Session {
+      constructor(public userId: string) {}
+    }
+    const nullProto = Object.assign(Object.create(null), { tenant: 't1' });
+    let seen: any;
+    const result = await executeHipthrustable(
+      withDefaultImplementations(
+        config({
+          preAuthorize: () => new Session('u1'),
+          finalAuthorize: async () => nullProto,
+          execute: (ctx: any) => {
+            seen = ctx;
+            return { ok: true };
+          },
+        })
+      ),
+      {}
+    );
+    expect(result.response).toEqual({ ok: true });
+    expect(seen.userId).toBe('u1');
+    expect(seen.tenant).toBe('t1');
+  });
+});
+
+describe('authorizationPassed', () => {
+  it('keeps its pass/deny results for ordinary values', () => {
+    expect(authorizationPassed(true)).toBe(true);
+    expect(authorizationPassed({})).toBe(true);
+    expect(authorizationPassed({ user: 'u' })).toBe(true);
+    expect(authorizationPassed(false)).toBe(false);
+    expect(authorizationPassed(null as any)).toBe(false);
+    expect(authorizationPassed(undefined as any)).toBe(false);
+    expect(authorizationPassed(0 as any)).toBe(false);
+    expect(authorizationPassed('yes' as any)).toBe(false);
+  });
+
+  it('throws HipInternal for a Promise and marks its rejection handled', () => {
+    expect(() => authorizationPassed(Promise.resolve(false))).toThrow(
+      HipInternal
+    );
+    expect(() =>
+      authorizationPassed(Promise.reject(new HipForbidden()))
+    ).toThrow(HipInternal);
+  });
+
+  it('throws HipInternal for a non-Promise thenable', () => {
+    const then = vi.fn();
+    expect(() => authorizationPassed({ then } as any)).toThrow(HipInternal);
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+});

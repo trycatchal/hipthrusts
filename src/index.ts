@@ -20,6 +20,7 @@ import {
   RedactResponse,
   SanitizeInputs,
 } from './lifecycle-functions.js';
+import { assertNotThenable } from './stage-results.js';
 import {
   AllStageKeys,
   AllStagesOptionalShape,
@@ -43,6 +44,7 @@ import {
   OptionallyHasSanitizeInputs,
   PromiseResolveOrSync,
   UNSAFE_SLICES,
+  SyncAuthorizeResult,
 } from './types.js';
 
 type FunctionTaking<TIn> = (param: TIn) => any;
@@ -289,7 +291,7 @@ export function RedactResponseSwitch<
 export function PreAuthorizeFrom<
   TWhereToLook extends string,
   TContextIn extends { [key in TWhereToLook]: TContextIn[TWhereToLook] },
-  TContextOut extends object | boolean,
+  TContextOut extends SyncAuthorizeResult,
 >(
   whereToLook: TWhereToLook,
   projector: (htCtx: TContextIn[TWhereToLook]) => TContextOut
@@ -300,11 +302,11 @@ export function PreAuthorizeFrom<
 export function PreAuthorizeTo<
   TWhereToStore extends string,
   TContextIn extends object,
-  TContextOut extends object | boolean,
+  TContextOut extends SyncAuthorizeResult,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx);
-    return authorizationPassed(preAuthorizeResult)
+    return authorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? {
           [whereToStore]: preAuthorizeResult,
         }
@@ -316,7 +318,7 @@ export function PreAuthorizeFromTo<
   TWhereToLook extends string,
   TWhereToStore extends string,
   TContextIn extends { [key in TWhereToLook]: TContextIn[TWhereToLook] },
-  TContextOut extends object | boolean,
+  TContextOut extends SyncAuthorizeResult,
 >(
   whereToLook: TWhereToLook,
   projector: (htCtx: TContextIn[TWhereToLook]) => TContextOut,
@@ -324,7 +326,7 @@ export function PreAuthorizeFromTo<
 ) {
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx[whereToLook]);
-    return authorizationPassed(preAuthorizeResult)
+    return authorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? { [whereToStore]: preAuthorizeResult }
       : false;
   });
@@ -388,7 +390,7 @@ export function FinalAuthorizeTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return FinalAuthorize(async (htCtx: TContextIn) => {
     const finalAuthorizeResult = await Promise.resolve(projector(htCtx));
-    return authorizationPassed(finalAuthorizeResult)
+    return authorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? { [whereToStore]: finalAuthorizeResult }
       : false;
   });
@@ -408,7 +410,7 @@ export function FinalAuthorizeFromTo<
     const finalAuthorizeResult = await Promise.resolve(
       projector(htCtx[whereToLook])
     );
-    return authorizationPassed(finalAuthorizeResult)
+    return authorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? { [whereToStore]: finalAuthorizeResult }
       : false;
   });
@@ -1222,11 +1224,13 @@ export function HTPipe(...objs: any[]) {
         ? {
             extractAmbient: (context: any) => {
               const leftOut = left.extractAmbient(context) || {};
+              assertNotThenable(leftOut, 'extractAmbient');
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
               };
               const rightOut = right.extractAmbient(rightIn) || {};
+              assertNotThenable(rightOut, 'extractAmbient');
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1242,11 +1246,13 @@ export function HTPipe(...objs: any[]) {
         ? {
             extractInputs: (context: any) => {
               const leftOut = left.extractInputs(context) || {};
+              assertNotThenable(leftOut, 'extractInputs');
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
               };
               const rightOut = right.extractInputs(rightIn) || {};
+              assertNotThenable(rightOut, 'extractInputs');
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1262,8 +1268,10 @@ export function HTPipe(...objs: any[]) {
         ? {
             sanitizeInputs: (context: any) => {
               const leftOut = left.sanitizeInputs(context) || {};
+              assertNotThenable(leftOut, 'sanitizeInputs');
               const rightIn = leftOut;
               const rightOut = right.sanitizeInputs(rightIn) || {};
+              assertNotThenable(rightOut, 'sanitizeInputs');
               return rightOut as {};
             },
           }
@@ -1277,7 +1285,8 @@ export function HTPipe(...objs: any[]) {
             preAuthorize: (context: any) => {
               const leftOut = left.preAuthorize(context);
               const leftPassed = authorizationPassed(
-                leftOut as boolean | object
+                leftOut as boolean | object,
+                'preAuthorize'
               );
               if (!leftPassed) {
                 return false;
@@ -1290,7 +1299,8 @@ export function HTPipe(...objs: any[]) {
               };
               const rightOut = right.preAuthorize(rightIn);
               const rightPassed = authorizationPassed(
-                rightOut as boolean | object
+                rightOut as boolean | object,
+                'preAuthorize'
               );
               if (!rightPassed) {
                 return false;
@@ -1340,7 +1350,8 @@ export function HTPipe(...objs: any[]) {
                 left.finalAuthorize(context)
               );
               const leftPassed = authorizationPassed(
-                leftOut as boolean | object
+                leftOut as boolean | object,
+                'finalAuthorize'
               );
               if (!leftPassed) {
                 return false;
@@ -1355,7 +1366,8 @@ export function HTPipe(...objs: any[]) {
                 right.finalAuthorize(rightIn)
               );
               const rightPassed = authorizationPassed(
-                rightOut as boolean | object
+                rightOut as boolean | object,
+                'finalAuthorize'
               );
               if (!rightPassed) {
                 return false;
@@ -1393,7 +1405,9 @@ export function HTPipe(...objs: any[]) {
             redactResponse: (unsafeResponse: any, context: any) => {
               const leftOut =
                 left.redactResponse(unsafeResponse, context) || {};
+              assertNotThenable(leftOut, 'redactResponse');
               const rightOut = right.redactResponse(leftOut, context) || {};
+              assertNotThenable(rightOut, 'redactResponse');
               return rightOut;
             },
           }
@@ -1416,6 +1430,7 @@ export type {
   ETagValue,
   HasDefer,
   HasUnsafeSlices,
+  HipPreAuthorizeMustBeSync,
   HipReservedContextKey,
   NestedPathReq,
   OptionallyHasETag,

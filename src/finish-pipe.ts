@@ -26,6 +26,7 @@ import {
   ETagResult,
   HasDefer,
   HipReservedContextKey,
+  PreAuthorizeOutIsSync,
   PromiseOrSync,
   ReservedContextKey,
   UNSAFE_SLICES,
@@ -355,9 +356,14 @@ type FinishedPreAuthorize<TPipe, TPre> = TPipe extends {
   ? [TPre] extends [never]
     ? { preAuthorize: (context: TCtxIn) => TOut }
     : {
+        // A Promise member of either return stays visible (AuthContrib
+        // awaits), so the adapters' PreAuthorizeIsSync still rejects it.
         preAuthorize: (
           context: TCtxIn
-        ) => false | (AuthContrib<TOut> & AuthContrib<TPre>);
+        ) =>
+          | false
+          | (AuthContrib<TOut> & AuthContrib<TPre>)
+          | Extract<TOut | TPre, PromiseLike<any>>;
       }
   : [TPre] extends [never]
     ? {}
@@ -539,7 +545,8 @@ export function finishPipe<
     responseMeta?:
       | TMeta
       | FinishPipeResponseMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TETag>;
-  } & TrailingUnshadowed<TPre, TLoad, TFinal>
+  } & TrailingUnshadowed<TPre, TLoad, TFinal> &
+    PreAuthorizeOutIsSync<TPre>
 ): [
   TrailingReqsUnmet<
     TPipe,

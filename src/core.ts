@@ -40,6 +40,11 @@ import {
   ReservedContextKey,
   UNSAFE_SLICES,
 } from './types.js';
+import {
+  assertAuthorizationContribution,
+  assertNotThenable,
+  SyncStageName,
+} from './stage-results.js';
 
 export function withDefaultImplementations<
   TStrategy extends OptionalStagesShape &
@@ -120,22 +125,37 @@ export function isHasRedactResponse<TContextIn, TContextOut>(
   return !!(thing && thing.redactResponse);
 }
 
-// An authorization stage passes by returning `true` or ANY object (an object
+// An authorization stage passes by returning `true` or an object (an object
 // also contributes its keys to the shared context). Only `false` (or a falsy
 // non-object) denies. An empty object `{}` PASSES — it just contributes nothing.
+// Some objects are never a pass: a Promise (preAuthorize is synchronous, so an
+// `async` preAuthorize would otherwise pass even when it resolves to false),
+// an iterable (array, Map, Set, generator, effect value) or an Error. Those
+// throw HipInternal (500). `stage` only names the stage in that error.
 export function authorizationPassed<TAuthOut extends boolean | object>(
-  authOut: TAuthOut
+  authOut: TAuthOut,
+  stage?: 'preAuthorize' | 'finalAuthorize'
 ) {
-  return authOut === true || (!!authOut && typeof authOut === 'object');
+  assertNotThenable(authOut, undefined);
+  if (authOut === true) {
+    return true;
+  }
+  if (!!authOut && typeof authOut === 'object') {
+    assertAuthorizationContribution(authOut, stage);
+    return true;
+  }
+  return false;
 }
 
 function transformThrowSync<TOrigFn extends (param: any) => any>(
   toThrow: (cause: unknown) => HipError,
   origFn: TOrigFn,
-  origParam: Parameters<TOrigFn>[0]
+  origParam: Parameters<TOrigFn>[0],
+  stage: SyncStageName
 ): ReturnType<TOrigFn> {
+  let result: ReturnType<TOrigFn>;
   try {
-    return origFn(origParam);
+    result = origFn(origParam);
   } catch (exception) {
     if (exception instanceof HipRedirect || isHipError(exception)) {
       throw exception;
@@ -143,6 +163,8 @@ function transformThrowSync<TOrigFn extends (param: any) => any>(
       throw toThrow(exception);
     }
   }
+  assertNotThenable(result, stage);
+  return result;
 }
 
 async function transformThrowPossiblyAsync<
@@ -289,7 +311,8 @@ export async function executeHipthrustable<
   const safeAmbient = transformThrowSync(
     internalFrom,
     requestHandler.extractAmbient,
-    raw
+    raw,
+    'extractAmbient'
   );
 
   const ambientSlot = { ambient: safeAmbient };
@@ -297,13 +320,15 @@ export async function executeHipthrustable<
   const unsafeInputs = transformThrowSync(
     badDataThrow,
     requestHandler.extractInputs,
-    { ...(raw as any), ...ambientSlot }
+    { ...(raw as any), ...ambientSlot },
+    'extractInputs'
   );
 
   const sanitizeOutput = transformThrowSync(
     badDataThrow,
     requestHandler.sanitizeInputs,
-    unsafeInputs
+    unsafeInputs,
+    'sanitizeInputs'
   );
 
   // The strictness guarantee: slice-style sanitizers pass the raw remainder
@@ -335,10 +360,14 @@ export async function executeHipthrustable<
   const preAuthorizeResult = transformThrowSync(
     internalFrom,
     requestHandler.preAuthorize,
-    inputsContext
+    inputsContext,
+    'preAuthorize'
   );
 
-  const preAuthorizePassed = authorizationPassed(preAuthorizeResult);
+  const preAuthorizePassed = authorizationPassed(
+    preAuthorizeResult,
+    'preAuthorize'
+  );
 
   if (!preAuthorizePassed) {
     throw forbiddenPreAuthThrow;
@@ -377,7 +406,8 @@ export async function executeHipthrustable<
   );
 
   const finalAuthorizePassed = authorizationPassed(
-    finalAuthorizeResult as object | boolean
+    finalAuthorizeResult as object | boolean,
+    'finalAuthorize'
   );
 
   if (!finalAuthorizePassed) {
@@ -428,6 +458,7 @@ export async function executeHipthrustable<
       unsafeResponse,
       finalAuthContext
     );
+    assertNotThenable(safeResponse, 'redactResponse');
 
     // `defer` is re-applied last: execute's output keys are response data
     // and may legitimately be named anything, but they must not replace the

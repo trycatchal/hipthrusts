@@ -8,6 +8,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **An `async` `preAuthorize` no longer passes authorization.** The
+  lifecycle never awaited `preAuthorize`, and an authorization stage
+  passes with any object, so a Promise passed. `preAuthorize: async () =>
+  false` answered `200` with the response body, through every adapter,
+  `define*Handler`, `PreAuthorize(…)` in an `HTPipe`, and an `HTPipe` of
+  two preAuthorize fragments. `preAuthorize: async () => { throw new
+  HipForbidden() }` left an unhandled rejection, which terminates a Node
+  process by default. Now a sync stage (`extractAmbient`, `extractInputs`,
+  `sanitizeInputs`, `preAuthorize`, `redactResponse`) that returns a
+  Promise, or any thenable, fails the request with a `500`
+  (`HipInternal`, the stage named in `detail.reason`). Its rejection is
+  marked handled first. This also covers the merged stages of `HTPipe`
+  and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo` /
+  `FinalAuthorizeFromTo` helpers. Before this fix, a Promise from
+  `redactResponse` became an empty `{}` response, and one from
+  `sanitizeInputs` reached later stages as `ctx.inputs`.
+- **A Promise-returning `preAuthorize` is a compile error.** Adapters
+  reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
+  `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and
+  `defineTrpcProcedure` (which erase the config's type, so the adapter
+  can't check it later). `PreAuthorize(…)` and
+  `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject
+  it too, as does `finishPipe` for the trailing handler's preAuthorize
+  or the pipe's own. The error names the new exported marker type
+  `HipPreAuthorizeMustBeSync`.
+- **Values that are never a pass now fail an authorization stage.** If
+  `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
+  an empty one; a `Map` or `Set`; a generator object; an effect-library
+  `Effect` value) or an `Error` (returned instead of thrown), the request
+  fails with a `500`. Before, each of these passed. Other objects,
+  including class instances, still pass as before.
+
+### Added
+
+- `authorizationPassed` takes an optional second argument naming the
+  stage (`'preAuthorize' | 'finalAuthorize'`), used in the `HipInternal`
+  reason.
+- Types `HipPreAuthorizeMustBeSync`, `PreAuthorizeIsSync`,
+  `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
+  `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
+  from `hipthrusts/types`. `HipPreAuthorizeMustBeSync` is also exported
+  from `hipthrusts`.
+
 ## [1.4.0] - 2026-12-14
 
 An error can now be a `429` and carry response
