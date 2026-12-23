@@ -143,11 +143,11 @@ compiling.
   T) { HTPipe(x) }`) can no longer read stages off `HTPipe(x)` before `T`
   is known, the same as with `HTPipe(x, {})`.
 - **`HTPipe`: a stage function with no context parameter no longer breaks
-  the piped handler's types.** Piping `{ preAuthorize: () => true }` or
-  `NoopPreAuth()` ahead of another `preAuthorize` (or `NoopFinalAuth()` or
-  a `finalAuthorize: () => true` no-op fragment ahead of another
-  `finalAuthorize`) typed the merged stage's context as `never`, so every adapter rejected the handler with `TS2345`, while the
-  same fragment written `(ctx: {}) => true` compiled. The merge read the
+  the piped handler's types.** Piping a no-op fragment such as
+  `{ preAuthorize: () => true }` ahead of another `preAuthorize` typed the
+  merged stage's context as `never`, so every adapter rejected the handler
+  with `TS2345`, while the same fragment written `(ctx: {}) => true`
+  compiled. The merge read the
   context from `Parameters<stage>[0]`, which is `undefined` for a
   zero-parameter function, and intersecting `undefined` into the context
   collapsed it. The same happened for `finalAuthorize`, `loadResources`,

@@ -54,9 +54,6 @@ describe('zero-parameter stages in HTPipe', () => {
       )
     );
     toExpressHandler(
-      HTPipe(NoopPreAuth(), { preAuthorize: () => ({ p1: 1 }) }, Tail)
-    );
-    toExpressHandler(
       HTPipe(
         { preAuthorize: (_ctx: {}) => ({ p1: 1 }) },
         { preAuthorize: () => true },
@@ -86,9 +83,6 @@ describe('zero-parameter stages in HTPipe', () => {
         { finalAuthorize: () => ({ f1: 1 }) },
         Rest
       )
-    );
-    toExpressHandler(
-      HTPipe(Head, NoopFinalAuth(), { finalAuthorize: () => ({ f1: 1 }) }, Rest)
     );
 
     const piped = HTPipe(
@@ -197,6 +191,15 @@ describe('zero-parameter stages in HTPipe', () => {
         { finalAuthorize: () => true },
         Rest
       )
+    );
+  });
+
+  it('the Noop helpers, which declare a parameter, compose as they did', () => {
+    toExpressHandler(
+      HTPipe(NoopPreAuth(), { preAuthorize: () => ({ p1: 1 }) }, Tail)
+    );
+    toExpressHandler(
+      HTPipe(Head, NoopFinalAuth(), { finalAuthorize: () => ({ f1: 1 }) }, Rest)
     );
   });
 
