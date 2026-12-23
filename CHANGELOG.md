@@ -155,7 +155,7 @@ compiling.
   collapsed it. The same happened for `finalAuthorize`, `loadResources`,
   `extractInputs` and `extractAmbient`. A zero-parameter `sanitizeInputs`,
   `execute` or `redactResponse` was likewise read as accepting only
-  `undefined`, so in a pipe of 3 or more fragments it was rejected after
+  `undefined`, so in a pipe of 3 or 4 fragments it was rejected after
   another stage of the same kind (`HTPipe(s, s, end)`, `HTPipe(s, s, s,
   end)`, `HTPipe(s, HTPipe(s, s), end)`). A
   stage that declares no parameter now counts as reading nothing from the
