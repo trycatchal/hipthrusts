@@ -39,7 +39,6 @@ import {
   ETagResult,
   ReservedContextKey,
   UNSAFE_SLICES,
-  SyncStagesAreSync,
 } from './types.js';
 import {
   assertAuthorizationContribution,
@@ -55,8 +54,7 @@ export function withDefaultImplementations<
     FinalAuthorizeDepsMet<TStrategy> &
     ExecuteDepsMet<TStrategy> &
     RedactResponseDepsMet<TStrategy> &
-    ReservedKeysUnshadowed<TStrategy> &
-    SyncStagesAreSync<TStrategy>,
+    ReservedKeysUnshadowed<TStrategy>,
 >(strategy: TStrategy): HasAllStagesDefined {
   return {
     ...(strategy as any),
@@ -291,8 +289,7 @@ export async function executeHipthrustable<
     FinalAuthorizeDepsMet<TConf> &
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    SyncStagesAreSync<TConf>,
+    ReservedKeysUnshadowed<TConf>,
   TRaw,
 >(
   requestHandler: TConf,

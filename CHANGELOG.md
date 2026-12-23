@@ -13,8 +13,9 @@ A minor release (1.5.0): a security fix for applications that misuse
 but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
 vulnerability. Read **Changed** before upgrading: the fix makes every
-synchronous stage reject a Promise, at compile time and at runtime, and
-one fragile pattern that used to work now fails to compile.
+synchronous stage reject a Promise at runtime (and `preAuthorize` also at
+compile time), and one fragile pattern that used to work now fails with
+a `500`.
 
 ### Security
 
@@ -44,25 +45,26 @@ one fragile pattern that used to work now fails to compile.
   `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject
   it too, as does `finishPipe` for the trailing handler's preAuthorize
   or the pipe's own. The error names the new exported marker type
-  `HipPreAuthorizeMustBeSync`.
-- **A Promise-returning `extractAmbient`, `extractInputs`,
-  `sanitizeInputs` or `redactResponse` is a compile error**, through the
-  adapters (the new `SyncStagesAreSync` constraint), the `define*`
-  helpers, and `finishPipe` for a trailing `redactResponse`. The error
-  names the stage, as `HipStageMustBeSync<'sanitizeInputs'>`. **This can
-  break code that worked:** an `async` `extractAmbient` or
-  `sanitizeInputs` (e.g. a zod `parseAsync`) whose later stages `await
-  ctx.ambient` / `ctx.inputs` answered correctly in 1.4.0. It was
-  fragile: `preAuthorize` saw a Promise instead of the inputs, a
-  validation failure became a `500` instead of a `422`, and a rejection
-  after an early deny went unhandled. Migrate by making the stage
-  synchronous and moving the async work to `loadResources`,
-  `finalAuthorize` or `execute`.
+  `HipPreAuthorizeMustBeSync`, except through `PreAuthorize(…)` and its
+  `From` / `To` / `FromTo` variants, where it says the Promise is not
+  assignable to `SyncAuthorizeResult`.
 - **Every sync stage that returns a Promise fails the request with a
-  `500` at runtime**, for code that gets past the types (`any`, plain
-  JavaScript). The check covers any thenable, the merged stages of
-  `HTPipe`, a handler `extractInputs` chained after an adapter's own,
-  and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo`
+  `500` at runtime**: `extractAmbient`, `extractInputs`,
+  `sanitizeInputs`, `preAuthorize` and `redactResponse`. Only
+  `preAuthorize` is also a compile error; for the other four the check
+  is runtime-only, because a compile-time one rejected correct generic
+  code (a handler factory generic over a zod schema). **This can break
+  code that worked, with no compile error:** an `async` `extractAmbient`
+  or `sanitizeInputs` (e.g. a zod `parseAsync`) whose later stages
+  `await ctx.ambient` / `ctx.inputs` answered correctly in 1.4.0 and now
+  fails with a `500`. It was fragile: `preAuthorize` saw a Promise
+  instead of the inputs, a validation failure became a `500` instead of
+  a `422`, and a rejection after an early deny went unhandled. Before
+  upgrading, search for `async` on these four stages; migrate by making
+  the stage synchronous and moving the async work to `loadResources`,
+  `finalAuthorize` or `execute`. The check covers any thenable, the
+  merged stages of `HTPipe`, a handler `extractInputs` chained after an
+  adapter's own, and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo`
   / `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
   `detail.reason` (for `onError`; the response body stays generic). A
   native Promise has its rejection marked handled; a lazy thenable (a
@@ -88,11 +90,10 @@ one fragile pattern that used to work now fails to compile.
 - `authorizationPassed` takes an optional second argument naming the
   stage (`'preAuthorize' | 'finalAuthorize'`), used in the `HipInternal`
   reason.
-- Types `HipPreAuthorizeMustBeSync` and `HipStageMustBeSync` (also
-  exported from `hipthrusts`), and `PreAuthorizeIsSync`,
-  `PreAuthorizeOutIsSync`, `ReturnsPromiseLike`, `SyncAuthorizeResult`
-  (the new output constraint of `PreAuthorize`), `SyncStagesAreSync`,
-  `StageOutIsSync` and `SyncNonAuthStageKey`, from `hipthrusts/types`.
+- Types `HipPreAuthorizeMustBeSync` (also exported from `hipthrusts`),
+  `PreAuthorizeIsSync`, `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
+  `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
+  from `hipthrusts/types`.
 
 ## [1.4.0] - 2026-12-14
 

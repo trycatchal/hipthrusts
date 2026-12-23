@@ -23,8 +23,6 @@ import {
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
-  SyncStagesAreSync,
-  StageOutIsSync,
 } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
@@ -90,11 +88,7 @@ type TrpcHandlerConfig<
       Awaited<TLoadResourcesOut> &
       Awaited<TFinalAuthOut>
   ) => TResponse;
-} & PreAuthorizeOutIsSync<TPreAuthOut> &
-  StageOutIsSync<'extractAmbient', TAmbient> &
-  StageOutIsSync<'extractInputs', TInputs> &
-  StageOutIsSync<'sanitizeInputs', TSafeInputs> &
-  StageOutIsSync<'redactResponse', TResponse>;
+} & PreAuthorizeOutIsSync<TPreAuthOut>;
 
 type InferredTrpcConfig = OptionalStagesShape & HasRequiredStages;
 
@@ -147,8 +141,7 @@ export function toTrpcProcedure<
     FinalAuthorizeDepsMet<TConf> &
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    SyncStagesAreSync<TConf>,
+    ReservedKeysUnshadowed<TConf>,
 >(handlingStrategy: TConf, options: TrpcProcedureOptions = {}) {
   assertHipthrustable(handlingStrategy);
 

@@ -27,7 +27,6 @@ import {
   HasDefer,
   HipReservedContextKey,
   PreAuthorizeOutIsSync,
-  StageOutIsSync,
   PromiseOrSync,
   ReservedContextKey,
   UNSAFE_SLICES,
@@ -547,8 +546,7 @@ export function finishPipe<
       | TMeta
       | FinishPipeResponseMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TETag>;
   } & TrailingUnshadowed<TPre, TLoad, TFinal> &
-    PreAuthorizeOutIsSync<TPre> &
-    StageOutIsSync<'redactResponse', TResp>
+    PreAuthorizeOutIsSync<TPre>
 ): [
   TrailingReqsUnmet<
     TPipe,

@@ -3,6 +3,7 @@
 // HipPreAuthorizeMustBeSync marker. (The runtime half, a 500, is in
 // sync-stages.test.ts.)
 import { describe, expectTypeOf, it } from 'vitest';
+import { z } from 'zod';
 import {
   finishPipe,
   HTPipe,
@@ -19,6 +20,7 @@ import { defineHonoHandler, toHonoHandler } from '../src/hono.js';
 import { defineNextHandler, toNextHandler } from '../src/next.js';
 import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc.js';
 import type { PreAuthorizeDepsMet } from '../src/types.js';
+import { htZodFactory } from '../src/zod.js';
 
 type Ctx = { inputs: { id: string } };
 
@@ -229,102 +231,61 @@ describe('an async preAuthorize is a compile error', () => {
   });
 });
 
-describe('the other sync stages returning a Promise are compile errors too', () => {
-  const sync = { ...rest, preAuthorize: () => true };
+// Regression guard: a compile-time check on the other sync stages (tried and
+// reverted) made deferred generic return types unassignable, so generic
+// handler factories stopped compiling. These must keep compiling.
+describe('generic handler factories still compile', () => {
+  const { SanitizeInputsWithZod, RedactResponseWithZod } = htZodFactory();
 
-  it('in a plain config passed to an adapter', () => {
-    toHonoHandler({
-      ...sync,
-      // @ts-expect-error - extractAmbient must be synchronous
-      extractAmbient: async () => ({ user: 'a' }),
-    });
-    toNextHandler({
-      ...sync,
-      // @ts-expect-error - extractInputs must be synchronous
-      extractInputs: async () => ({ extra: 1 }),
-    });
-    toExpressHandler({
-      ...sync,
-      // @ts-expect-error - sanitizeInputs must be synchronous
-      sanitizeInputs: async (u: any) => u,
-    });
-    toFastifyHandler({
-      ...sync,
-      // @ts-expect-error - redactResponse must be synchronous
-      redactResponse: async (u: { ok: boolean }) => u,
-    });
-    toTrpcProcedure({
-      ...sync,
-      // @ts-expect-error - sanitizeInputs must be synchronous
-      sanitizeInputs: async (u: any) => u,
-    });
+  it('a sanitizer or redactor generic over a zod schema', () => {
+    function viaAdapter<S extends z.ZodType>(schema: S) {
+      return toExpressHandler({
+        ...rest,
+        sanitizeInputs: (unsafe: any) => schema.parse(unsafe.body),
+        preAuthorize: () => true,
+      });
+    }
+    function viaTrpcRedactor<S extends z.ZodType>(schema: S) {
+      return toTrpcProcedure({
+        ...rest,
+        preAuthorize: () => true,
+        redactResponse: (unsafe: any) => schema.parse(unsafe),
+      });
+    }
+    function viaZodHelpers<S extends z.ZodObject<any>>(schema: S) {
+      return toNextHandler(
+        HTPipe(
+          SanitizeInputsWithZod(schema),
+          PreAuthorize(() => true),
+          { finalAuthorize: () => true, execute: () => ({ ok: 1 }) },
+          RedactResponseWithZod(z.object({ ok: z.number() }))
+        )
+      );
+    }
+    expectTypeOf(viaAdapter).toBeFunction();
+    expectTypeOf(viaTrpcRedactor).toBeFunction();
+    expectTypeOf(viaZodHelpers).toBeFunction();
   });
 
-  it('in each define helper', () => {
-    defineExpressHandler({
-      ...sync,
-      // @ts-expect-error - sanitizeInputs must be synchronous
-      sanitizeInputs: async (u: any) => u,
-    });
-    defineHonoHandler({
-      ...sync,
-      // @ts-expect-error - extractAmbient must be synchronous
-      extractAmbient: async () => ({ user: 'a' }),
-    });
-    defineNextHandler({
-      ...sync,
-      // @ts-expect-error - redactResponse must be synchronous
-      redactResponse: async (u) => u,
-    });
-    defineFastifyHandler({
-      ...sync,
-      // @ts-expect-error - extractInputs must be synchronous
-      extractInputs: async () => ({ extra: 1 }),
-    });
-    defineTrpcProcedure({
-      ...sync,
-      // @ts-expect-error - sanitizeInputs must be synchronous
-      sanitizeInputs: async (u: any) => u,
-    });
-  });
-
-  it('through HTPipe and finishPipe', () => {
-    toNextHandler(
-      // @ts-expect-error - sanitizeInputs must be synchronous
-      HTPipe(
-        SanitizeInputs(async (u: any) => ({ id: String(u.params?.id) })),
-        {
+  it('a CRUD factory generic over the document type', () => {
+    function crud<TDoc extends object>(load: () => Promise<TDoc>) {
+      return toExpressHandler(
+        defineExpressHandler({
+          sanitizeInputs: (unsafe: any) => unsafe,
           preAuthorize: () => true,
+          loadResources: async () => ({ doc: await load() }),
           finalAuthorize: () => true,
-          execute: () => ({ ok: true }),
-          redactResponse: (u: { ok: boolean }) => u,
-        }
-      )
-    );
-    const pipe = HTPipe(
-      SanitizeInputs((u: any) => ({ id: String(u.params?.id) })),
-      { preAuthorize: () => true }
-    );
-    finishPipe(pipe, {
-      finalAuthorize: () => true,
-      execute: () => ({ ok: true }),
-      // @ts-expect-error - redactResponse must be synchronous
-      redactResponse: async (unsafe: { ok: boolean }) => unsafe,
-    });
-  });
-
-  it('while synchronous stages still compile', () => {
-    expectTypeOf(
-      toHonoHandler({
-        ...sync,
-        extractAmbient: () => ({ user: 'a' }),
-        extractInputs: () => ({ extra: 1 }),
-      })
-    ).toBeFunction();
-    expectTypeOf(
-      toNextHandler(
-        defineNextHandler({ ...sync, sanitizeInputs: (u: any): any => u })
-      )
-    ).toBeFunction();
+          execute: (ctx) => ctx.doc,
+          redactResponse: (doc) => doc,
+        })
+      );
+    }
+    function authzFactory<T extends object>(check: (ctx: any) => T) {
+      return toExpressHandler(
+        defineExpressHandler({ ...rest, preAuthorize: (ctx) => check(ctx) })
+      );
+    }
+    expectTypeOf(crud).toBeFunction();
+    expectTypeOf(authzFactory).toBeFunction();
   });
 });

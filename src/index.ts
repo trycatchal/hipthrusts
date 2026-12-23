@@ -1435,7 +1435,6 @@ export type {
   HasUnsafeSlices,
   HipPreAuthorizeMustBeSync,
   HipReservedContextKey,
-  HipStageMustBeSync,
   NestedPathReq,
   OptionallyHasETag,
   ReservedContextKey,

@@ -31,7 +31,6 @@ import {
   PreAuthorizeDepsMet,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
-  SyncStagesAreSync,
 } from './types.js';
 
 // App Router route context: params arrive as a Promise.
@@ -108,7 +107,6 @@ export function toNextHandler<
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
     ReservedKeysUnshadowed<TConf> &
-    SyncStagesAreSync<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
@@ -258,7 +256,6 @@ export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
       ExecuteDepsMet<TConf> &
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
-      SyncStagesAreSync<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
     return toNextHandler(handlingStrategy, { ...defaults, ...options });

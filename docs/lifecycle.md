@@ -95,18 +95,16 @@ terminates a Node process by default. Now:
 - A Promise-returning `preAuthorize` is a compile error on every
   authoring path (a plain config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
-  `finishPipe`). The error names `HipPreAuthorizeMustBeSync`.
-- A Promise-returning `extractAmbient`, `extractInputs`,
-  `sanitizeInputs` or `redactResponse` is a compile error too, through
-  the adapters and the `define*Handler` helpers (and `finishPipe`, for a
-  trailing `redactResponse`). The error names
-  `HipStageMustBeSync<'sanitizeInputs'>` and so on.
+  `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
+  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`.
 - At runtime, any sync stage that returns a Promise (or any thenable)
   fails the request with a `500` (`HipInternal`, with the stage named in
   `detail.reason` for `onError`). A native Promise's rejection, which is
   what an `async` function returns, is marked handled first, so it can't
   crash the process. A lazy thenable, such as a Mongoose `Query`, is not
-  started.
+  started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
+  `redactResponse` this runtime `500` is the only check: the types
+  don't catch an `async` one.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
