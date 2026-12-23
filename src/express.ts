@@ -117,8 +117,7 @@ type ExpressHandlerConfig<
       PromiseResolveOrSync<TFinalAuthOut>
   ) => PromiseOrSync<ETagResult>;
   responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
-  // preAuthorize is synchronous: a Promise-returning one is a compile error.
-} & PreAuthorizeOutIsSync<TPreAuthOut>;
+};
 
 type InferredHandlerConfig = OptionalStagesShape &
   HasRequiredStages &
@@ -144,7 +143,10 @@ export const defineExpressHandler = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.

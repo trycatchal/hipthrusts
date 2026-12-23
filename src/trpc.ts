@@ -88,7 +88,7 @@ type TrpcHandlerConfig<
       Awaited<TLoadResourcesOut> &
       Awaited<TFinalAuthOut>
   ) => TResponse;
-} & PreAuthorizeOutIsSync<TPreAuthOut>;
+};
 
 type InferredTrpcConfig = OptionalStagesShape & HasRequiredStages;
 
@@ -117,7 +117,10 @@ export const defineTrpcProcedure = <
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
-  >
+  > &
+    // preAuthorize is synchronous: a Promise-returning one is a compile
+    // error here, since the erased result can't be checked by the adapter.
+    PreAuthorizeOutIsSync<TPreAuthOut>
 ): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only

@@ -21,6 +21,7 @@ import { defineNextHandler, toNextHandler } from '../src/next.js';
 import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc.js';
 import type { PreAuthorizeDepsMet } from '../src/types.js';
 import { htZodFactory } from '../src/zod.js';
+import type { HttpHandlerConfig } from '../src/http-adapter.js';
 
 type Ctx = { inputs: { id: string } };
 
@@ -289,3 +290,11 @@ describe('generic handler factories still compile', () => {
     expectTypeOf(authzFactory).toBeFunction();
   });
 });
+
+// A custom adapter author can still extend the public HttpHandlerConfig with
+// a generic preAuthorize output (the sync check lives on the define* helpers'
+// parameter, not inside the config type).
+type GenericConfig<T> = HttpHandlerConfig<unknown, any, any, never, T>;
+export interface ExtendedGenericConfig<T> extends GenericConfig<T> {
+  label?: string;
+}

@@ -22,7 +22,6 @@ import {
   HasDefer,
   PromiseOrSync,
   PromiseResolveOrSync,
-  PreAuthorizeOutIsSync,
 } from './types.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
@@ -418,8 +417,7 @@ export type HttpHandlerConfig<
       PromiseResolveOrSync<TFinalAuthOut>
   ) => PromiseOrSync<ETagResult>;
   responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
-  // preAuthorize is synchronous: a Promise-returning one is a compile error.
-} & PreAuthorizeOutIsSync<TPreAuthOut>;
+};
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

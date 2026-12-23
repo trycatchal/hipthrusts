@@ -47,7 +47,10 @@ a `500`.
   or the pipe's own. The error names the new exported marker type
   `HipPreAuthorizeMustBeSync`, except through `PreAuthorize(…)` and its
   `From` / `To` / `FromTo` variants, where it says the Promise is not
-  assignable to `SyncAuthorizeResult`.
+  assignable to `SyncAuthorizeResult`. (That constraint also rejects an
+  object type whose `then` member isn't `undefined`.) A projector whose
+  return type is a generic type parameter isn't checked at compile time;
+  the runtime `500` still catches it.
 - **Every sync stage that returns a Promise fails the request with a
   `500` at runtime**: `extractAmbient`, `extractInputs`,
   `sanitizeInputs`, `preAuthorize` and `redactResponse`. Only
@@ -62,14 +65,20 @@ a `500`.
   a `422`, and a rejection after an early deny went unhandled. Before
   upgrading, search for `async` on these four stages; migrate by making
   the stage synchronous and moving the async work to `loadResources`,
-  `finalAuthorize` or `execute`. The check covers any thenable, the
+  `finalAuthorize` or `execute`. **On tRPC, an `async` `redactResponse`
+  also worked fully** (the procedure's return awaited it; the HTTP
+  adapters sent `{}`), and it is now a `500` too: move the async work
+  into `execute`. The same goes for code that calls
+  `executeHipthrustable` directly and awaits `response`. The check covers any thenable, the
   merged stages of `HTPipe`, a handler `extractInputs` chained after an
   adapter's own, and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo`
   / `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
   `detail.reason` (for `onError`; the response body stays generic). A
   native Promise has its rejection marked handled; a lazy thenable (a
   Mongoose `Query`, a Knex builder) is not started, so a query a stage
-  returned by mistake never runs.
+  returned by mistake never runs. The check is on a stage's result: a
+  Promise *nested* inside it (a sync `*To` helper's stored value, a
+  `SanitizeInputsSlices` slice) is not caught.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library
