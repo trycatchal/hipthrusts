@@ -29,7 +29,9 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - the exported `authorizationPassed` can throw.
 
 It also fixes two `HTPipe` type bugs that rejected valid compositions
-(see **Fixed**). Those change types only.
+(see **Fixed**). Those change types only, but the second also reports
+missing dependencies it used to hide, so code that never worked can stop
+compiling.
 
 ### Security
 
@@ -141,10 +143,10 @@ It also fixes two `HTPipe` type bugs that rejected valid compositions
   T) { HTPipe(x) }`) can no longer read stages off `HTPipe(x)` before `T`
   is known, the same as with `HTPipe(x, {})`.
 - **`HTPipe`: a stage function with no context parameter no longer breaks
-  the piped handler's types.** Piping `{ preAuthorize: () => true }` (or
-  `NoopPreAuth()`, `NoopFinalAuth()`, a `finalAuthorize: () => true` no-op
-  fragment) ahead of another `preAuthorize` typed the merged stage's context
-  as `never`, so every adapter rejected the handler with `TS2345`, while the
+  the piped handler's types.** Piping `{ preAuthorize: () => true }` or
+  `NoopPreAuth()` ahead of another `preAuthorize` (or `NoopFinalAuth()` or
+  a `finalAuthorize: () => true` no-op fragment ahead of another
+  `finalAuthorize`) typed the merged stage's context as `never`, so every adapter rejected the handler with `TS2345`, while the
   same fragment written `(ctx: {}) => true` compiled. The merge read the
   context from `Parameters<stage>[0]`, which is `undefined` for a
   zero-parameter function, and intersecting `undefined` into the context
@@ -159,7 +161,13 @@ It also fixes two `HTPipe` type bugs that rejected valid compositions
   above: `HTPipe(z, z, { preAuthorize: async () => false }, tail)`, with
   `z` a zero-parameter `preAuthorize`, compiled, because the collapsed
   context made the merge drop the async stage. It still failed with a `500`
-  at runtime. Type-level only; runtime is unchanged.
+  at runtime. The collapse hid missing dependencies the same way: a stage
+  piped after two zero-parameter stages of its kind wasn't checked, so
+  `HTPipe(z, z, { preAuthorize: (c: { ambient: … }) => … }, tail)` compiled
+  with nothing providing `ambient`. Such code now fails to compile, with
+  `HipDepNotMet` or a missing `extractAmbient`; the
+  error is correct, and the handler couldn't have read that key at
+  runtime. Type-level only; runtime is unchanged.
 
 ## [1.4.0] - 2026-12-14
 

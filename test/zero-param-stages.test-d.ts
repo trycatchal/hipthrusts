@@ -42,7 +42,7 @@ describe('zero-parameter stages in HTPipe', () => {
     >().not.toBeNever();
   });
 
-  it('preAuthorize: zero-param on both sides, and on the right only', () => {
+  it('preAuthorize: zero-param on both sides, and on one side only', () => {
     toExpressHandler(
       HTPipe({ preAuthorize: () => true }, { preAuthorize: () => true }, Tail)
     );
@@ -55,6 +55,26 @@ describe('zero-parameter stages in HTPipe', () => {
     );
     toExpressHandler(
       HTPipe(NoopPreAuth(), { preAuthorize: () => ({ p1: 1 }) }, Tail)
+    );
+    toExpressHandler(
+      HTPipe(
+        { preAuthorize: (_ctx: {}) => ({ p1: 1 }) },
+        { preAuthorize: () => true },
+        Tail
+      )
+    );
+  });
+
+  it('a stage after two zero-param ones still needs its keys provided', () => {
+    const Z = { preAuthorize: () => true };
+    toExpressHandler(
+      // @ts-expect-error - nothing provides `ambient` (no extractAmbient)
+      HTPipe(
+        Z,
+        Z,
+        { preAuthorize: (c: { ambient: { u: string } }) => !!c.ambient },
+        Tail
+      )
     );
   });
 
@@ -176,6 +196,17 @@ describe('zero-parameter stages in HTPipe', () => {
         { loadResources: () => ({ b: 1 }) },
         { finalAuthorize: () => true },
         Rest
+      )
+    );
+  });
+
+  it('a stage typed `never` is still rejected, as before', () => {
+    toExpressHandler(
+      // @ts-expect-error - a `never` stage is not a valid stage
+      HTPipe(
+        { preAuthorize: null as never },
+        { preAuthorize: () => true },
+        Tail
       )
     );
   });

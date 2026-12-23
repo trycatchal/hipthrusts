@@ -512,9 +512,11 @@ export function RedactResponseFromTo<
 // one zero-parameter member, `unknown | X` would collapse to `unknown` and
 // drop X's context requirement, so it reads as `Parameters<F>[0]` does.
 type StageParams<F> = F extends (...args: infer P) => any ? P : never;
-type StageContextIn<F> = [StageParams<F>] extends [[]]
-  ? unknown
-  : StageParams<F>[0];
+type StageContextIn<F> = [F] extends [never]
+  ? never
+  : [StageParams<F>] extends [[]]
+    ? unknown
+    : StageParams<F>[0];
 
 type ExtractAmbientIn<T extends HasExtractAmbient<any, any>> = StageContextIn<
   T['extractAmbient']
