@@ -27,7 +27,10 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - `PreAuthorize(…)` and its `From` / `To` / `FromTo` variants no longer
   compile with a projector whose return type has a `then` member that
   isn't `undefined`;
-- the exported `authorizationPassed` can throw.
+- the exported `authorizationPassed` can throw;
+- the `hipthrusts/mongoose` loaders and scoped finders now fail closed
+  where they used to widen a query, and the schema factories refuse a
+  non-strict embedded sub-schema (see **Security**).
 
 ### Security
 
@@ -47,8 +50,56 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   rejection is marked handled. **Workaround for older versions:** make
   `preAuthorize` synchronous and move async checks to `finalAuthorize`.
 
+- **`findByIdRequired` no longer accepts an operator object as the id.**
+  `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
+  and returned the first document. It, `LoadByIdRequiredTo` and
+  `LoadDocByIdRequiredTo` now accept only a non-empty string, a finite
+  number or an `ObjectId` instance, and answer anything else with a
+  `422` (`HipBadInputs`) before querying. The loaders already rejected
+  plain objects and arrays, but a null-prototype object
+  (`Object.create(null)`) slipped through.
+- **`LoadScopedTo` / `FindScoped` can no longer widen the query scope.**
+  The filter was `{ ...ctx.queryScope, ...extraFilter }`, so an extra
+  filter on the same key, or its own `$or`, replaced the scope's. It is
+  now `{ $and: [ctx.queryScope, extraFilter] }` (the scope alone when there
+  is no extra filter), so the extra filter can only narrow. A
+  `queryScope` that is missing, isn't an object, or holds an `undefined`
+  anywhere now fails with a `500` (`HipInternal`) before any query runs.
+- **A filter-spec value that is `undefined` no longer drops its key.**
+  In `LoadManyTo` / `LoadOneTo` specs, a `ctxRef` that resolved to
+  `undefined` (or a literal `undefined`) was pruned, which widened the
+  filter, and with every key pruned it became `{}` and matched every
+  document. It now fails with a `500` (`HipInternal`) before any query
+  runs. Selector-function filters are unchanged.
+- **A global `mongoose.set('strict', false)` no longer defeats the
+  sanitizer and the redactor.** The schemas that
+  `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
+  build inherited the global, so `SanitizeInputsWithMongoose` /
+  `SanitizeInputsSlicesWithMongoose` let unknown fields through (mass
+  assignment) and `RedactResponseWithMongoose` returned fields outside
+  its schema (a `passwordHash`, say). Those schemas now pin
+  `strict: true`, and nested paths and arrays of objects inherit it.
+  An embedded `Schema` instance keeps its own options, so the factories
+  now throw a `TypeError` at definition time for one that isn't strict.
+  **Workaround for older versions:** don't set `strict: false` globally,
+  check `queryScope` and context ids yourself, and pass a selector
+  function in place of a ctxRef spec.
+
 ### Changed
 
+- **The `hipthrusts/mongoose` hardening can turn working code into an
+  error.** A `LoadManyTo` / `LoadOneTo` spec that relied on pruning for
+  an optional filter (`status: ctxRef('inputs.query.status')` with no
+  `status` in the query) now fails with a `500`: use a selector function
+  that leaves the key out. A `findByIdRequired` or `RequiredTo` id that
+  is a boolean, `NaN`, a `Buffer`, a non-ObjectId BSON value or another
+  class instance is now a `422`. `LoadScopedTo` / `FindScoped` pass
+  `Model.find` an `$and` filter whenever there is a non-empty extra
+  filter. `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
+  throw a `TypeError` for an embedded sub-schema whose `strict` isn't
+  `true` or `'throw'` (including one built while `strict: false` was set
+  globally). Unknown fields are now stripped even when the global
+  `strict` is `'throw'`.
 - **A Promise-returning `preAuthorize` is a compile error.** Adapters
   reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
   `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and

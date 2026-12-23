@@ -17,6 +17,15 @@ const {
 
 These compose with `HTPipe` like everything else.
 
+The schemas that `documentFactoryFromForRequest` and
+`documentFactoryFromForResponse` build (for `SanitizeInputsWithMongoose`,
+`SanitizeInputsSlicesWithMongoose` and `RedactResponseWithMongoose`) pin
+`strict: true`, so fields outside the schema are always stripped, even
+under a global `mongoose.set('strict', false)`. Nested paths and arrays
+of objects inherit that. A `Schema` instance you embed in the config
+keeps its own options, so the factory throws a `TypeError` at definition
+time if one isn't strict: build it with `{ strict: true }`.
+
 ## Everyday loaders & ctxRef
 
 The everyday findById/findOne/find `loadResources` blocks are one-liners
@@ -47,13 +56,25 @@ LoadDocByIdRequiredTo(ThingModel, 'thingDoc', ctxRef('inputs.params.id'))
 Semantics worth knowing:
 
 - **`$eq`-wrapping by default.** ctxRef-resolved values are wrapped in
-  `{ $eq: value }` (and `undefined` entries pruned), so user-influenced
-  context values can't smuggle query operators. Literal values in the
-  spec are developer-authored and pass through verbatim — that's the
-  escape hatch for operator filters like `{ status: { $in: [...] } }`.
-  Every loader also accepts a selector function
-  (`(ctx) => ({ tenant: { $in: ctx.tenantIds } })`) for computed
-  filters, passed through as-is.
+  `{ $eq: value }`, so user-influenced context values can't smuggle
+  query operators. Literal values in the spec are developer-authored and
+  pass through verbatim — that's the escape hatch for operator filters
+  like `{ status: { $in: [...] } }`. Every loader also accepts a selector
+  function (`(ctx) => ({ tenant: { $in: ctx.tenantIds } })`) for
+  computed filters, passed through as-is.
+- **An `undefined` value fails closed.** A ctxRef that resolves to
+  `undefined`, or a literal `undefined`, makes the loader throw
+  `HipInternal` (a `500`) before any query runs. Dropping the key would
+  widen the filter, and with every key dropped it would be `{}`, which
+  matches every document. (`null` is a value and is `$eq`-wrapped.) For a
+  genuinely optional filter, use a selector function that leaves the key
+  out: `(ctx) => (ctx.inputs.query.status ? { status: { $eq:
+  ctx.inputs.query.status } } : {})`.
+- **Ids must be scalars.** The `RequiredTo` loaders and
+  `findByIdRequired` accept a non-empty string, a finite number, or an
+  `ObjectId` instance, and reject anything else (an operator object such
+  as `{ $ne: null }`, an array, a boolean) with `HipBadInputs` before
+  querying.
 - **Lean by default.** `LoadManyTo`/`LoadOneTo`/`LoadByIdRequiredTo`
   read `.lean()` and type rows as `TRaw & { _id: Types.ObjectId }`, so a
   downstream stage declaring `_id` passes deps-met. Use
@@ -99,7 +120,7 @@ app.get('/things', toExpressHandler(HTPipe(
     sanitizeInputs: (i) => i,
     preAuthorize:   (ctx) => !!ctx.ambient.user,
     finalAuthorize: () => true,
-    ...FindScoped(ThingModel, undefined, {   // Model.find({ ...ctx.queryScope })
+    ...FindScoped(ThingModel, undefined, {   // Model.find(ctx.queryScope)
       sort: { createdAt: -1 },
       limit: 100,
     }),
@@ -107,6 +128,13 @@ app.get('/things', toExpressHandler(HTPipe(
   },
 )));
 ```
+
+The scope always wins. With an `extraFilter`, the query is
+`{ $and: [ctx.queryScope, extraFilter] }`, so the extra filter can only
+narrow the scope, never overwrite one of its keys (the same field, or
+`$or`). A `queryScope` that is missing, isn't an object, or holds an
+`undefined` anywhere fails closed with `HipInternal` before any query
+runs.
 
 `FindScoped(Model, extraFilter?, options?)` is a two-stage fragment: the
 scoped `Model.find` runs on the **load** stage (so the rows sit in

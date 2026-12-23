@@ -12,7 +12,12 @@ import {
   type CtxRefReq as CtxRefReqBase,
   type SpecReq,
 } from './ctx-ref.js';
-import { HipBadInputs, HipNotFound } from './errors.js';
+import {
+  HipBadInputs,
+  HipInternal,
+  HipNotFound,
+  INTERNAL_ERROR_MESSAGE,
+} from './errors.js';
 import { SanitizeInputsSlices } from './index.js';
 import {
   Execute,
@@ -94,8 +99,10 @@ function readCtxPath(context: any, path: string) {
 type FilterSpec = Record<string, unknown>;
 
 // ctxRef-resolved values get $eq-wrapped so user-influenced context values
-// can't smuggle query operators (NoSQL injection hygiene by default), and
-// undefined entries are pruned. Literals pass through verbatim.
+// can't smuggle query operators (NoSQL injection hygiene by default).
+// Literals pass through verbatim. An `undefined` value, whether a ctxRef
+// that resolved to nothing or a literal, fails closed: dropping its key
+// would WIDEN the filter (all keys dropped -> `{}` -> every document).
 function resolveFilterSpec(
   spec: FilterSpec | undefined,
   context: any
@@ -109,35 +116,62 @@ function resolveFilterSpec(
     if (isCtxRef(value)) {
       const resolved = readCtxPath(context, value.path);
       if (resolved === undefined) {
-        continue;
+        throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+          reason: `Filter field "${field}" references "${value.path}", which is undefined in the context`,
+        });
       }
       filter[field] = { $eq: resolved };
-    } else if (value !== undefined) {
+    } else if (value === undefined) {
+      throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+        reason: `Filter field "${field}" is undefined`,
+      });
+    } else {
       filter[field] = value;
     }
   }
   return filter;
 }
 
+// A real BSON ObjectId instance (any bson major: 'ObjectID' before bson 5).
+// The prototype check matters: parsed request data (JSON, qs) only ever
+// yields plain or null-prototype objects, so a forged
+// `{ "_bsontype": "ObjectId", "$ne": null }` is rejected.
+function isObjectIdInstance(value: object): boolean {
+  const proto = Object.getPrototypeOf(value);
+  const bsonType = (value as { _bsontype?: unknown })._bsontype;
+  return (
+    proto !== null &&
+    proto !== Object.prototype &&
+    (bsonType === 'ObjectId' || bsonType === 'ObjectID') &&
+    typeof (value as { toHexString?: unknown }).toHexString === 'function'
+  );
+}
+
+// Only a scalar id may reach findById: a non-empty string, a finite number,
+// or an ObjectId. Anything else (`{ $ne: null }`, an array, a null-prototype
+// object, a boolean) is either a bug or operator smuggling — findById builds
+// `{ _id: id }`, so an operator object there matches any document.
+function checkResourceId(id: unknown): string | number | object {
+  if (id === null || id === undefined || id === '') {
+    throw new HipBadInputs('Missing dependent resource ID');
+  }
+  if (
+    typeof id === 'string' ||
+    (typeof id === 'number' && Number.isFinite(id)) ||
+    (typeof id === 'object' && isObjectIdInstance(id))
+  ) {
+    return id;
+  }
+  throw new HipBadInputs('Invalid dependent resource ID');
+}
+
 function resolveIdSpec(
   idSpec: CtxRefBase | ((context: any) => unknown),
   context: any
 ) {
-  const id = isCtxRef(idSpec)
-    ? readCtxPath(context, idSpec.path)
-    : idSpec(context);
-  if (id === null || id === undefined || !id.toString()) {
-    throw new HipBadInputs('Missing dependent resource ID');
-  }
-  // A plain object/array here is either a bug or an operator-smuggling
-  // attempt (`{"$ne": null}` as an id); ObjectId instances pass fine.
-  if (
-    typeof id === 'object' &&
-    (Array.isArray(id) || (id as object).constructor === Object)
-  ) {
-    throw new HipBadInputs('Invalid dependent resource ID');
-  }
-  return id;
+  return checkResourceId(
+    isCtxRef(idSpec) ? readCtxPath(context, idSpec.path) : idSpec(context)
+  );
 }
 
 // Lean reads type as TRaw & { _id } so a downstream stage declaring `_id`
@@ -362,12 +396,59 @@ function execScopedQuery(
   return query.exec();
 }
 
+function containsUndefined(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some(containsUndefined);
+  }
+  if (value !== null && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    // Only walk plain filter objects; ObjectIds, Dates, RegExps are values.
+    if (proto === Object.prototype || proto === null) {
+      return Object.values(value).some(containsUndefined);
+    }
+  }
+  return false;
+}
+
+// The scope must always win: `{ ...scope, ...extra }` let an extra filter
+// overwrite a scope key (the same field, or `$or`), so the two are ANDed
+// instead and the extra filter can only narrow. A scope that is missing,
+// not an object, or holds an `undefined` anywhere fails closed rather than
+// silently widening the query.
+function composeScopedFilter(
+  queryScope: unknown,
+  extraFilter: object | undefined
+): Record<string, unknown> {
+  if (
+    queryScope === null ||
+    typeof queryScope !== 'object' ||
+    Array.isArray(queryScope)
+  ) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: 'queryScope is missing or not a filter object',
+    });
+  }
+  if (containsUndefined(queryScope)) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: 'queryScope holds an undefined value',
+    });
+  }
+  const scope = queryScope as Record<string, unknown>;
+  if (extraFilter === undefined || Object.keys(extraFilter).length === 0) {
+    return { ...scope };
+  }
+  return { $and: [scope, extraFilter] };
+}
+
 // LoadResources fragment: fetches Model.find with the composed filter
-// `{ ...ctx.queryScope, ...extraFilter }` and stores the rows under
-// `docsKey`. `queryScope` is REQUIRED in the context type, so the deps-met
-// machinery forces some earlier fragment (e.g. a LoadResources contributing
-// the caller's tenant filter) to provide it — authorization-as-query-scope
-// by construction.
+// `{ $and: [ctx.queryScope, extraFilter] }` (just the scope when there is no
+// extra filter) and stores the rows under `docsKey`. `queryScope` is
+// REQUIRED in the context type, so the deps-met machinery forces some
+// earlier fragment (e.g. a LoadResources contributing the caller's tenant
+// filter) to provide it — authorization-as-query-scope by construction.
 export function LoadScopedTo<TKey extends string>(
   Model: ModelWithFind,
   docsKey: TKey,
@@ -378,7 +459,7 @@ export function LoadScopedTo<TKey extends string>(
     return {
       [docsKey]: await execScopedQuery(
         Model,
-        { ...context.queryScope, ...(extraFilter || {}) },
+        composeScopedFilter(context.queryScope, extraFilter),
         options
       ),
     } as Record<TKey, any[]>;
@@ -419,10 +500,7 @@ interface HasToObject<T> {
 export function htMongooseFactory(mongoose: any) {
   function findByIdRequired(Model: ModelWithFindById) {
     return async function (id: string) {
-      if (!id || !id.toString()) {
-        throw new HipBadInputs('Missing dependent resource ID');
-      }
-      const result = await Model.findById(id).exec();
+      const result = await Model.findById(checkResourceId(id) as string).exec();
       if (!result) {
         throw new HipNotFound('Resource not found');
       }
@@ -494,21 +572,54 @@ export function htMongooseFactory(mongoose: any) {
     ...rest: any
   ) => HasValidateSync & HasToObject<T>;
 
-  function documentFactoryFromForRequest(schemaConfigObject: any) {
+  // `strict: true` is pinned so a global `mongoose.set('strict', false)`
+  // can't turn the sanitizer into mass assignment or the redactor into a
+  // leak: schema options are read from the global when a schema is built,
+  // and implicit children (nested paths, arrays of objects) inherit the
+  // pinned value. (`strictQuery` is irrelevant: these schemas never back a
+  // query.) A Schema INSTANCE embedded in the config keeps its own options
+  // and isn't copied by mongoose, so it is checked rather than changed.
+  function helperSchema(schemaConfigObject: any, idOptions: object) {
     const schema = new mongoose.Schema(schemaConfigObject, {
-      _id: false,
-      id: false,
+      ...idOptions,
+      strict: true,
     });
+    assertStrictSubschemas(schema, '', new Set());
+    return schema;
+  }
+
+  // 'throw' is allowed too: it rejects unknown fields instead of keeping them.
+  function assertStrictSubschemas(schema: any, prefix: string, seen: Set<any>) {
+    if (seen.has(schema)) {
+      return;
+    }
+    seen.add(schema);
+    schema.eachPath((path: string, schemaType: any) => {
+      const child = schemaType.schema ?? schemaType.$__schemaType?.schema;
+      if (!child) {
+        return;
+      }
+      const strict = child.options?.strict;
+      if (strict !== true && strict !== 'throw') {
+        throw new TypeError(
+          `hipthrusts/mongoose: the sub-schema at "${prefix}${path}" is not ` +
+            'strict, so unknown fields would pass through it. Build it with ' +
+            '{ strict: true }.'
+        );
+      }
+      assertStrictSubschemas(child, `${prefix}${path}.`, seen);
+    });
+  }
+
+  function documentFactoryFromForRequest(schemaConfigObject: any) {
+    const schema = helperSchema(schemaConfigObject, { _id: false, id: false });
 
     return (initializerPojo: any) =>
       new mongoose.Document(initializerPojo, schema);
   }
 
   function documentFactoryFromForResponse(schemaConfigObject: any) {
-    const schema = new mongoose.Schema(schemaConfigObject, {
-      _id: true,
-      id: true,
-    });
+    const schema = helperSchema(schemaConfigObject, { _id: true, id: true });
 
     return (initializerPojo: any) =>
       new mongoose.Document(initializerPojo, schema);
