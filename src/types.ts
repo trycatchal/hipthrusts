@@ -267,10 +267,43 @@ export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
 // inference intact (PreAuthorize(...) and friends).
 export type SyncAuthorizeResult = boolean | (object & { then?: undefined });
 
+// What one key of preAuthorize's context needs from earlier stages. The
+// lifecycle hands preAuthorize exactly `{ ambient, inputs, defer }`: `ambient`
+// and `inputs` are checked against extractAmbient / sanitizeInputs, `defer`
+// is always there, and an index signature requires no particular key. Any
+// other key is provided by nothing (an earlier preAuthorize in an HTPipe
+// already removes the keys it provides from the merged context type), so it
+// is unmet whatever its type, `any` included: reading it would always see
+// `undefined` (e.g. `!ctx.tokenRevoked` would always pass).
+type PreAuthorizeKeyDepMet<TValue, TKey extends PropertyKey> = [TKey] extends [
+  'ambient' | 'inputs',
+]
+  ? ReturnedTypeUpToPreAuthorize<TValue, TKey>
+  : [TKey] extends [ReservedContextKey]
+    ? {}
+    : string extends TKey
+      ? {}
+      : number extends TKey
+        ? {}
+        : symbol extends TKey
+          ? {}
+          : HipDepNotMet<'preAuthorize', TKey>;
+
+type PreAuthorizeCtxParam<T extends HasPreAuthorize<any, any>> = Parameters<
+  T['preAuthorize']
+>[0];
+
+// Every key preAuthorize's context type declares, checked against what the
+// lifecycle actually provides. `-?` so an optional key
+// (`tokenRevoked?: boolean`) is checked like a required one: nothing
+// provides it either. A mapped type, not a conditional, at the top: the
+// adapters constrain `TConf extends PreAuthorizeDepsMet<TConf>`, and a
+// conditional there is a circular constraint. An `any` context maps to
+// index-signature keys, which require nothing.
 export type PreAuthorizeDepsMet<T extends HasPreAuthorize<any, any>> =
   IntersectProperties<{
-    [P in keyof Parameters<T['preAuthorize']>[0]]: ReturnedTypeUpToPreAuthorize<
-      Parameters<T['preAuthorize']>[0][P],
+    [P in keyof PreAuthorizeCtxParam<T>]-?: PreAuthorizeKeyDepMet<
+      PreAuthorizeCtxParam<T>[P],
       P
     >;
   }> &

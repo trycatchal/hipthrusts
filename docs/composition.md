@@ -251,6 +251,12 @@ That means: `finalAuthorize` declares `ctx.doc`, and no earlier stage
 `doc`. Fix the provider (or the declared type), don't `as any` the
 handler.
 
+`preAuthorize` sees only `ambient`, `inputs` and `defer` (plus, inside an
+`HTPipe`, what an earlier preAuthorize fragment returned on its passing
+branch). Any other key it declares, required or optional and whatever its
+type, is `HipDepNotMet<"preAuthorize", "key">`: at runtime it would always
+be `undefined`, so a check like `!ctx.tokenRevoked` would always pass.
+
 The `finishPipe` flavor of the same message names a pre-built stage
 spread into the trailing handler:
 

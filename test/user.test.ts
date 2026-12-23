@@ -38,6 +38,84 @@ describe('assigneeCheckersOnIdKey', () => {
   });
 });
 
+// With an `any`-typed principal the parameter types say nothing, so the
+// checker must check the runtime shape and fail closed.
+describe('assigneeCheckersOnIdKey with ids that are not id-shaped', () => {
+  const { idOnKeyIs } = assigneeCheckersOnIdKey('userId');
+  const checker = idOnKeyIs('ownerId');
+  const principal = (userId: unknown): any => ({ userId });
+  const owner = (ownerId: unknown): any => ({ ownerId });
+
+  it('fails for two different plain objects (both "[object Object]")', () => {
+    expect(checker.call(owner({ a: 1 }), principal({ b: 2 }))).toBe(false);
+    expect(checker.call(owner({}), principal({}))).toBe(false);
+  });
+
+  it('fails for a plain object against its "[object Object]" string', () => {
+    expect(checker.call(owner('[object Object]'), principal({}))).toBe(false);
+    expect(checker.call(owner({}), principal('[object Object]'))).toBe(false);
+  });
+
+  it('fails for class instances and null-prototype objects', () => {
+    class Session {
+      id = 'abc';
+    }
+    expect(checker.call(owner(new Session()), principal(new Session()))).toBe(
+      false
+    );
+    expect(
+      checker.call(owner(Object.create(null)), principal(Object.create(null)))
+    ).toBe(false);
+  });
+
+  it('fails for an array that stringifies to the id', () => {
+    expect(checker.call(owner('abc'), principal(['abc']))).toBe(false);
+    expect(checker.call(owner(['abc']), principal(['abc']))).toBe(false);
+  });
+
+  it('fails for booleans, functions, symbols and NaN', () => {
+    expect(checker.call(owner(true), principal(true))).toBe(false);
+    const fn = () => 'abc';
+    expect(checker.call(owner(fn), principal(fn))).toBe(false);
+    const sym = Symbol('abc');
+    expect(checker.call(owner(sym), principal(sym))).toBe(false);
+    expect(checker.call(owner(NaN), principal(NaN))).toBe(false);
+  });
+
+  it('fails for a toString that returns a non-string or an empty string', () => {
+    const weird = { toString: () => 42 };
+    expect(checker.call(owner(weird), principal(weird))).toBe(false);
+    const empty = { toString: () => '' };
+    expect(checker.call(owner(empty), principal(empty))).toBe(false);
+  });
+
+  it('fails when the principal or the bound context is not an object', () => {
+    expect(checker.call(owner('abc'), 'abc' as any)).toBe(false);
+    expect(checker.call('abc' as any, principal('abc'))).toBe(false);
+    expect(checker.call(undefined as any, principal('abc'))).toBe(false);
+  });
+
+  it('still matches string, number and ObjectId-style ids', () => {
+    expect(checker.call(owner('abc'), principal('abc'))).toBe(true);
+    expect(checker.call(owner(7), principal('7'))).toBe(true);
+    class ObjectIdLike {
+      constructor(private readonly hex: string) {}
+      toString() {
+        return this.hex;
+      }
+    }
+    expect(checker.call(owner(new ObjectIdLike('abc')), principal('abc'))).toBe(
+      true
+    );
+    expect(
+      checker.call(
+        owner(new ObjectIdLike('abc')),
+        principal(new ObjectIdLike('xyz'))
+      )
+    ).toBe(false);
+  });
+});
+
 describe('roleCheckersOnRoleKey', () => {
   const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
 
@@ -73,5 +151,43 @@ describe('roleCheckersOnRoleKey', () => {
 
   it('oneOfRolesIsOneOf fails when the principal has no role key', () => {
     expect(oneOfRolesIsOneOf(['admin'])({} as any)).toBe(false);
+  });
+});
+
+describe('oneOfRolesIsOneOf with roles that are not an array', () => {
+  const { oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+  const principal = (role: unknown): any => ({ role });
+
+  it('fails for a string role instead of substring-matching it', () => {
+    expect(oneOfRolesIsOneOf(['admin'])(principal('superadmin'))).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])(principal('not-admin'))).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])(principal('admin'))).toBe(false);
+  });
+
+  it('fails for an object or other array-likes', () => {
+    expect(
+      oneOfRolesIsOneOf(['admin'])(principal({ length: 1, 0: 'admin' }))
+    ).toBe(false);
+    expect(
+      oneOfRolesIsOneOf(['admin'])(
+        principal({ length: 1, includes: () => true })
+      )
+    ).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])(principal(new Set(['admin'])))).toBe(
+      false
+    );
+  });
+
+  it('fails for a missing or non-object principal', () => {
+    expect(oneOfRolesIsOneOf(['admin'])(null as any)).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])('admin' as any)).toBe(false);
+  });
+
+  it('fails when the allowed roles are not an array', () => {
+    expect(oneOfRolesIsOneOf('admin' as any)(principal(['admin']))).toBe(false);
+  });
+
+  it('does not match a role nested in the array', () => {
+    expect(oneOfRolesIsOneOf(['admin'])(principal([['admin']]))).toBe(false);
   });
 });

@@ -12,9 +12,12 @@ A minor release (1.5.0): a security fix for applications that misuse
 `preAuthorize` by making it `async`. `preAuthorize` must be synchronous,
 but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
-vulnerability. Read **Changed** before upgrading. The release also
+vulnerability. It also fixes three smaller fail-open gaps, listed under
+**Security**: a `preAuthorize` reading a context key nothing provides, and
+the `hipthrusts/user` helpers `oneOfRolesIsOneOf` and `idOnKeyIs` with an
+`any`-typed principal. Read **Changed** before upgrading. The release also
 hardens nearby checks, and each of these can turn code that ran in 1.4.0
-into a `500` (or, for the `PreAuthorize` helpers, a compile error):
+into a `500`, a compile error, or a denial:
 
 - every synchronous stage now rejects a Promise at runtime, which breaks
   an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
@@ -26,7 +29,11 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - `PreAuthorize(…)` and its `From` / `To` / `FromTo` variants no longer
   compile with a projector whose return type has a `then` member that
   isn't `undefined`;
-- the exported `authorizationPassed` can throw.
+- the exported `authorizationPassed` can throw;
+- a `preAuthorize` whose context type declares a key nothing provides is
+  a compile error at the adapter;
+- `oneOfRolesIsOneOf` and `idOnKeyIs` from `hipthrusts/user` return
+  `false` for principals and ids of the wrong runtime shape.
 
 ### Security
 
@@ -45,6 +52,32 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   request fails with a `500` (`HipInternal`) after the Promise's
   rejection is marked handled. **Workaround for older versions:** make
   `preAuthorize` synchronous and move async checks to `finalAuthorize`.
+- **A `preAuthorize` that reads a context key nothing provides no longer
+  compiles.** `PreAuthorizeDepsMet` checked only `inputs` and `ambient`,
+  so `preAuthorize: (ctx: { inputs: I; tokenRevoked: boolean }) =>
+  !ctx.tokenRevoked` compiled, and since the lifecycle hands preAuthorize
+  only `{ ambient, inputs, defer }`, `ctx.tokenRevoked` was always
+  `undefined` and the check always passed. Every key of the preAuthorize
+  context type is now checked against what earlier stages provide; see
+  **Changed**. **Workaround for older versions:** compute such values in
+  `extractAmbient` or `sanitizeInputs` and read them from `ctx.ambient` /
+  `ctx.inputs`, or check them in `finalAuthorize` after a `loadResources`
+  that provides them.
+- **`oneOfRolesIsOneOf` no longer substring-matches a string role.** With
+  an `any`-typed principal whose role key held a string instead of an
+  array, `principal.role.includes('admin')` was a substring match, so a
+  role of `'superadmin'` or `'not-admin'` passed a check for `'admin'`.
+  It now returns `false` unless the role key holds an array, and compares
+  its elements with `===`.
+- **`idOnKeyIs` no longer treats any two objects as the same id.** It
+  compared `toString()` results, so two plain objects (or a plain object
+  and the string `'[object Object]'`) both gave `'[object Object]'` and
+  matched. It now returns `false` unless both ids are a non-empty string,
+  a non-zero finite number, a bigint, or an object with its own
+  `toString` (an `ObjectId`, say) that returns a non-empty string not
+  starting with `[object `. Arrays never match (`['abc']` stringified to
+  `'abc'`), and it returns `false` when the principal or the bound `this`
+  is not an object.
 
 ### Changed
 
@@ -109,6 +142,25 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   there an array, `Map` or `Set` still passes; only a returned `Error`
   is a `500`. (`PreAuthorizeFrom` / `FinalAuthorizeFrom` return the
   projector's value as the stage result, so the rule applies to them.)
+- **Every key of a `preAuthorize` context type must be provided.**
+  `PreAuthorizeDepsMet` (used by every adapter, `executeHipthrustable` and
+  `withDefaultImplementations`) now reports
+  `HipDepNotMet<'preAuthorize', key>` for any key other than `inputs`,
+  `ambient` (checked as before) and `defer`. That includes an optional key
+  and one typed `any` or `unknown`. An `any` context and index signatures
+  (`Record<string, unknown>`) require nothing. Inside an `HTPipe`, a key an
+  earlier preAuthorize fragment returns is provided, as before. The
+  `define*Handler` helpers and `finishPipe` already rejected such a key
+  through their contextual types. Type-check cost is unchanged within
+  noise (+0.1% types and instantiations on the test project).
+- **`HTPipe` treats keys an earlier preAuthorize returns on its passing
+  branch as provided.** For a left fragment returning `false | { user }`,
+  the merged context type kept the right fragment's `user` requirement
+  (`keyof` of the whole union was `never`). The stricter check above would
+  have made that a false compile error.
+- **`oneOfRolesIsOneOf` and `idOnKeyIs` fail closed on the wrong shape**
+  (see **Security**). `idOnKeyIs`'s checker now returns a `boolean` rather
+  than whichever falsy operand it stopped at.
 - **`authorizationPassed` can throw.** The exported helper now throws
   `HipInternal` for a thenable, an iterable or an `Error`, where it used
   to return `true` for the objects among them.

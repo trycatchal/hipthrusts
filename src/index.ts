@@ -532,6 +532,16 @@ type PreAuthorizeContextOut<T extends HasPreAuthorize<any, any>> = object &
   ReturnType<T['preAuthorize']>;
 type PreAuthorizeContextOutFalseCase<T extends HasPreAuthorize<any, any>> =
   false & ReturnType<T['preAuthorize']>;
+// The keys a passing preAuthorize hands to the next fragment of an HTPipe:
+// those of every object member of its return (a `false` / `boolean` member is
+// a denial or a bare pass, and contributes nothing). Taking `keyof` of the
+// whole return instead gave `never` for `false | { user }`, so the right
+// fragment's `user` requirement leaked into the merged context type.
+type PreAuthorizeProvidedKeys<T extends HasPreAuthorize<any, any>> = [
+  Exclude<PreAuthorizeReturn<T>, boolean>,
+] extends [never]
+  ? never
+  : keyof Exclude<PreAuthorizeReturn<T>, boolean>;
 
 type LoadResourcesIn<T extends HasLoadResources<any, any>> = Parameters<
   T['loadResources']
@@ -646,12 +656,7 @@ type PipedPreAuthorize<TLeft, TRight> = [TLeft] extends [
   ? [TRight] extends [HasPreAuthorize<any, any>]
     ? HasPreAuthorize<
         PreAuthorizeContextIn<TLeft> &
-          Omit<
-            PreAuthorizeContextIn<TRight>,
-            PreAuthorizeReturn<TLeft> extends boolean
-              ? keyof {}
-              : keyof PreAuthorizeReturn<TLeft>
-          >,
+          Omit<PreAuthorizeContextIn<TRight>, PreAuthorizeProvidedKeys<TLeft>>,
         PreAuthorizeReturn<TLeft> extends boolean
           ? PreAuthorizeReturn<TRight> extends boolean
             ? boolean
