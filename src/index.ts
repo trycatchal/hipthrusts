@@ -902,7 +902,9 @@ function nonStageKeysOf(obj: Record<string, any>) {
 // no parameter - returns empty object
 export function HTPipe(): {};
 
-// one parameter - returns a new object with all the valid lifecycle stages of the parameter
+// one parameter - returns a new object with all the valid lifecycle stages of
+// the parameter. Typed exactly as HTPipe(obj, {}), which is what it runs as,
+// so a one-argument partial composes like any other piped fragment.
 export function HTPipe<
   T extends OptionallyHasExtractAmbient<any, any> &
     OptionallyHasExtractInputs<any, any> &
@@ -912,7 +914,7 @@ export function HTPipe<
     OptionallyHasFinalAuthorize<any, any> &
     OptionallyHasExecute<any, any> &
     OptionallyHasRedactResponse<any, any>,
->(obj: T): Pick<T, AllStageKeys> & NonStageKeys<T>;
+>(obj: T): PipedAll<T, {}> & PipedPassthrough<T, {}>;
 
 // two parameters with automatic type guessing of right - all or nothing!
 export function HTPipe<

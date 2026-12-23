@@ -123,6 +123,17 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
   from `hipthrusts/types`.
 
+### Fixed
+
+- **`HTPipe` with one argument now composes like any other fragment.**
+  `HTPipe(x)` runs as `HTPipe(x, {})`, but its type was
+  `Pick<T, AllStageKeys> & NonStageKeys<T>`, which gave every stage `x`
+  lacks the type `unknown`. Passing such a partial to a later `HTPipe` then
+  failed the stage-clash checks, so `HTPipe(HTPipe(a), b, c)` didn't compile
+  while `HTPipe(a, b, c)` and `HTPipe(HTPipe(a, c), b)` did. The
+  one-argument overload now returns exactly the type of `HTPipe(x, {})`.
+  Types only; runtime behaviour is unchanged.
+
 ## [1.4.0] - 2026-12-14
 
 An error can now be a `429` and carry response
