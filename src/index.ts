@@ -507,12 +507,14 @@ export function RedactResponseFromTo<
 // from the context, so it takes `unknown` (the identity of `&`, and accepts
 // any upstream output) rather than `Parameters<F>[0]`, which is `undefined`
 // there: intersected into a merged context it collapsed that to `never`, and
-// as a chained stage's input it rejected every upstream output.
-type StageContextIn<F> = F extends (...args: infer P) => any
-  ? P extends []
-    ? unknown
-    : P[0]
-  : never;
+// as a chained stage's input it rejected every upstream output. Only a stage
+// whose every member takes no parameter reads as `unknown`: for a union with
+// one zero-parameter member, `unknown | X` would collapse to `unknown` and
+// drop X's context requirement, so it reads as `Parameters<F>[0]` does.
+type StageParams<F> = F extends (...args: infer P) => any ? P : never;
+type StageContextIn<F> = [StageParams<F>] extends [[]]
+  ? unknown
+  : StageParams<F>[0];
 
 type ExtractAmbientIn<T extends HasExtractAmbient<any, any>> = StageContextIn<
   T['extractAmbient']

@@ -157,6 +157,29 @@ describe('zero-parameter stages in HTPipe', () => {
     );
   });
 
+  it("a union stage with one zero-param member keeps the other member's requirement", () => {
+    const pre = (() => true) as
+      | (() => boolean)
+      | ((c: { ambient: { u: string } }) => boolean);
+    toExpressHandler(
+      // @ts-expect-error - nothing provides `ambient` (no extractAmbient)
+      HTPipe({ preAuthorize: pre }, { preAuthorize: () => true }, Tail)
+    );
+    const load = (() => ({ a: 1 })) as
+      | (() => { a: number })
+      | ((c: { missing: number }) => { a: number });
+    toExpressHandler(
+      // @ts-expect-error - HipDepNotMet<'loadResources', 'missing'>
+      HTPipe(
+        Head,
+        { loadResources: load },
+        { loadResources: () => ({ b: 1 }) },
+        { finalAuthorize: () => true },
+        Rest
+      )
+    );
+  });
+
   it('a later stage still needs its keys provided', () => {
     toExpressHandler(
       HTPipe(

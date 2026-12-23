@@ -151,8 +151,9 @@ It also fixes two `HTPipe` type bugs that rejected valid compositions
   collapsed it. The same happened for `finalAuthorize`, `loadResources`,
   `extractInputs` and `extractAmbient`. A zero-parameter `sanitizeInputs`,
   `execute` or `redactResponse` was likewise read as accepting only
-  `undefined`, so piping one next to another stage of the same kind
-  (`HTPipe(s, s, s, end)`, `HTPipe(s, HTPipe(s, s), end)`) was rejected. A
+  `undefined`, so in a pipe of 3 or more fragments it was rejected after
+  another stage of the same kind (`HTPipe(s, s, end)`, `HTPipe(s, s, s,
+  end)`, `HTPipe(s, HTPipe(s, s), end)`). A
   stage that declares no parameter now counts as reading nothing from the
   context. This also closes a gap in the async-`preAuthorize` compile error
   above: `HTPipe(z, z, { preAuthorize: async () => false }, tail)`, with
