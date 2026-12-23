@@ -32,7 +32,8 @@ function thenOf(value: unknown): ((...args: any[]) => unknown) | undefined {
 // Only a real Promise gets a rejection handler: it is already running, so
 // attaching one changes nothing else. Calling `then` on a LAZY thenable (a
 // Mongoose Query, a Knex builder) would start it, e.g. run a write the stage
-// returned by mistake, so a lazy thenable just gets the 500.
+// returned by mistake, so a lazy thenable just gets the 500. (A lazy Promise
+// SUBCLASS, e.g. p-lazy, reports as a Promise and would still be started.)
 export function assertNotThenable(
   value: unknown,
   stage: SyncStageName | undefined
@@ -57,7 +58,7 @@ export function assertNotThenable(
 
 // What the PreAuthorizeTo / FinalAuthorizeTo helpers (and their From
 // variants) decide from a projector's result. The value is stored under a
-// key, not spread into the context, so any truthy value passes as before,
+// key, not spread into the context, so `true` and any object pass as before,
 // arrays and other collections included. A Promise (never a pass for a sync
 // stage) and a returned Error (a deny that was returned instead of thrown)
 // still fail with a 500.

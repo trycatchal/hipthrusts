@@ -12,10 +12,21 @@ A minor release (1.5.0): a security fix for applications that misuse
 `preAuthorize` by making it `async`. `preAuthorize` must be synchronous,
 but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
-vulnerability. Read **Changed** before upgrading: the fix makes every
-synchronous stage reject a Promise at runtime (and `preAuthorize` also at
-compile time), and one fragile pattern that used to work now fails with
-a `500`.
+vulnerability. Read **Changed** before upgrading. The release also
+hardens nearby checks, and each of these can turn code that ran in 1.4.0
+into a `500` (or, for the `PreAuthorize` helpers, a compile error):
+
+- every synchronous stage now rejects a Promise at runtime, which breaks
+  an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
+  awaited, and an `async` `redactResponse` on tRPC;
+- an authorization stage that returns an array, `Map`, `Set`, generator,
+  effect value or `Error` now fails. Such a stage passed whatever it held
+  (an empty array passed), so it could never deny: this makes a check
+  that never worked fail closed;
+- `PreAuthorize(…)` and its `From` / `To` / `FromTo` variants no longer
+  compile with a projector whose return type has a `then` member that
+  isn't `undefined`;
+- the exported `authorizationPassed` can throw.
 
 ### Security
 
@@ -49,8 +60,10 @@ a `500`.
   `From` / `To` / `FromTo` variants, where it says the Promise is not
   assignable to `SyncAuthorizeResult`. (That constraint also rejects an
   object type whose `then` member isn't `undefined`.) A projector whose
-  return type is a generic type parameter isn't checked at compile time;
-  the runtime `500` still catches it.
+  return type is a generic type parameter, or is widened to `object` /
+  `boolean | object` (e.g. a `const check: (ctx) => boolean | object =
+  async …`), isn't checked at compile time: the Promise is erased from
+  the type. The runtime `500` still catches it.
 - **Every sync stage that returns a Promise fails the request with a
   `500` at runtime**: `extractAmbient`, `extractInputs`,
   `sanitizeInputs`, `preAuthorize` and `redactResponse`. Only
@@ -69,8 +82,11 @@ a `500`.
   also worked fully** (the procedure's return awaited it; the HTTP
   adapters sent `{}`), and it is now a `500` too: move the async work
   into `execute`. The same goes for code that calls
-  `executeHipthrustable` directly and awaits `response`. The check covers any thenable, the
-  merged stages of `HTPipe`, a handler `extractInputs` chained after an
+  `executeHipthrustable` directly and awaits `response`. Note that
+  `redactResponse` runs after `execute`, so by the time this `500` is
+  sent, `execute`'s writes have already happened. The check covers any
+  thenable, the merged stages of `HTPipe`, a handler `extractInputs`
+  chained after an
   adapter's own, and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo`
   / `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
   `detail.reason` (for `onError`; the response body stays generic). A
@@ -83,8 +99,11 @@ a `500`.
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library
   `Effect` value) or an `Error` (returned instead of thrown), the request
-  fails with a `500`. Before, each of these passed. Other objects,
-  including class instances, still pass as before. `PreAuthorizeTo`,
+  fails with a `500`. Before, each of these passed, whatever it held, so
+  the stage could never deny. (A `finalAuthorize` that returns query rows
+  passed for zero rows too: return `rows.length > 0`, or `{ rows }`.)
+  Other objects, including class instances, still pass as before.
+  `PreAuthorizeTo`,
   `PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
   store the projector's value under a key instead of spreading it, so
   there an array, `Map` or `Set` still passes; only a returned `Error`

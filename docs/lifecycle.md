@@ -96,7 +96,10 @@ terminates a Node process by default. Now:
   authoring path (a plain config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
   `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
-  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`.
+  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`. The types
+  can't see a Promise that was erased first: an `any` return, a generic
+  type parameter, or a return type widened to `boolean | object`. The
+  runtime check below covers those.
 - At runtime, any sync stage that returns a Promise (or any thenable)
   fails the request with a `500` (`HipInternal`, with the stage named in
   `detail.reason` for `onError`). A native Promise's rejection, which is
