@@ -1,0 +1,159 @@
+// Type-level tests for piping stage functions that declare no context
+// parameter (e.g. `preAuthorize: () => true`, a common no-op fragment).
+// `Parameters<() => x>[0]` is `undefined`, and intersecting it into the merged
+// stage's context used to collapse that context to `never`, so the piped
+// handler was rejected by every adapter.
+import { describe, expectTypeOf, it } from 'vitest';
+import { HTPipe, NoopFinalAuth, NoopPreAuth } from '../src/index.js';
+import { toExpressHandler } from '../src/express.js';
+
+const Tail = {
+  sanitizeInputs: () => ({}),
+  finalAuthorize: () => true,
+  execute: () => 1,
+  redactResponse: (x: number) => x,
+};
+const Head = { sanitizeInputs: () => ({}), preAuthorize: () => true };
+const Rest = { execute: () => 1, redactResponse: (x: number) => x };
+
+describe('zero-parameter stages in HTPipe', () => {
+  it('preAuthorize: a zero-param left stage merges like a declared empty context', () => {
+    toExpressHandler(
+      HTPipe(
+        { preAuthorize: () => true },
+        { preAuthorize: () => ({ p1: 1 }) },
+        Tail
+      )
+    );
+    toExpressHandler(
+      HTPipe(
+        { preAuthorize: (_ctx: {}) => true },
+        { preAuthorize: () => ({ p1: 1 }) },
+        Tail
+      )
+    );
+
+    const piped = HTPipe(
+      { preAuthorize: () => true },
+      { preAuthorize: () => ({ p1: 1 }) }
+    );
+    expectTypeOf<
+      Parameters<(typeof piped)['preAuthorize']>[0]
+    >().not.toBeNever();
+  });
+
+  it('preAuthorize: zero-param on both sides, and on the right only', () => {
+    toExpressHandler(
+      HTPipe({ preAuthorize: () => true }, { preAuthorize: () => true }, Tail)
+    );
+    toExpressHandler(
+      HTPipe(
+        { preAuthorize: () => ({ p1: 1 }) },
+        { preAuthorize: () => true },
+        Tail
+      )
+    );
+    toExpressHandler(
+      HTPipe(NoopPreAuth(), { preAuthorize: () => ({ p1: 1 }) }, Tail)
+    );
+  });
+
+  it('finalAuthorize: a zero-param left stage does not poison the merged context', () => {
+    toExpressHandler(
+      HTPipe(
+        Head,
+        { finalAuthorize: () => true },
+        { finalAuthorize: () => ({ f1: 1 }) },
+        Rest
+      )
+    );
+    toExpressHandler(
+      HTPipe(Head, NoopFinalAuth(), { finalAuthorize: () => ({ f1: 1 }) }, Rest)
+    );
+
+    const piped = HTPipe(
+      { finalAuthorize: () => true },
+      { finalAuthorize: () => ({ f1: 1 }) }
+    );
+    expectTypeOf<
+      Parameters<(typeof piped)['finalAuthorize']>[0]
+    >().not.toBeNever();
+  });
+
+  it('loadResources: a zero-param left stage does not poison the merged context', () => {
+    toExpressHandler(
+      HTPipe(
+        Head,
+        { loadResources: () => ({ a: 1 }) },
+        { loadResources: () => ({ b: 1 }) },
+        Tail
+      )
+    );
+
+    const piped = HTPipe(
+      { loadResources: () => ({ a: 1 }) },
+      { loadResources: () => ({ b: 1 }) }
+    );
+    expectTypeOf<
+      Parameters<(typeof piped)['loadResources']>[0]
+    >().not.toBeNever();
+    expectTypeOf<
+      Awaited<ReturnType<(typeof piped)['loadResources']>>
+    >().toMatchObjectType<{ a: number; b: number }>();
+  });
+
+  it('extractAmbient and extractInputs: zero-param left stages merge', () => {
+    toExpressHandler(
+      HTPipe(
+        { extractAmbient: () => ({ a: 1 }) },
+        { extractAmbient: () => ({ b: 1 }) },
+        Tail,
+        { preAuthorize: () => true }
+      )
+    );
+    toExpressHandler(
+      HTPipe(
+        { extractInputs: () => ({ a: 1 }) },
+        { extractInputs: () => ({ b: 1 }) },
+        Tail,
+        { preAuthorize: () => true }
+      )
+    );
+  });
+
+  it('chained stages accept a zero-param stage on the right (3+ fragments)', () => {
+    const End = { redactResponse: (x: number) => x };
+    HTPipe({ sanitizeInputs: () => ({}) }, { sanitizeInputs: () => ({}) }, End);
+    HTPipe({ execute: () => 1 }, { execute: () => 2 }, End);
+    HTPipe({ redactResponse: () => 1 }, { redactResponse: () => 2 }, {});
+    toExpressHandler(
+      HTPipe(
+        { sanitizeInputs: () => ({}), preAuthorize: () => true },
+        { sanitizeInputs: () => ({}), finalAuthorize: () => true },
+        Rest
+      )
+    );
+  });
+
+  it('a later stage still needs its keys provided', () => {
+    toExpressHandler(
+      HTPipe(
+        Head,
+        { loadResources: () => ({ a: 1 }) },
+        { loadResources: () => ({ b: 1 }) },
+        { finalAuthorize: (ctx: { a: number; b: number }) => ctx.a === ctx.b },
+        Rest
+      )
+    );
+    toExpressHandler(
+      // @ts-expect-error `missing` is provided by no earlier stage
+      HTPipe(
+        Head,
+        { loadResources: () => ({ a: 1 }) },
+        { loadResources: () => ({ b: 1 }) },
+        { finalAuthorize: (ctx: { missing: number }) => !!ctx.missing },
+        Rest
+      )
+    );
+  });
+});

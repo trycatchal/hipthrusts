@@ -28,6 +28,9 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   isn't `undefined`;
 - the exported `authorizationPassed` can throw.
 
+It also fixes two `HTPipe` type bugs that rejected valid compositions
+(see **Fixed**). Those change types only.
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -133,6 +136,20 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   while `HTPipe(a, b, c)` and `HTPipe(HTPipe(a, c), b)` did. The
   one-argument overload now returns exactly the type of `HTPipe(x, {})`.
   Types only; runtime behaviour is unchanged.
+- **`HTPipe`: a stage function with no context parameter no longer breaks
+  the piped handler's types.** Piping `{ preAuthorize: () => true }` (or
+  `NoopPreAuth()`, `NoopFinalAuth()`, a `finalAuthorize: () => true` no-op
+  fragment) ahead of another `preAuthorize` typed the merged stage's context
+  as `never`, so every adapter rejected the handler with `TS2345`, while the
+  same fragment written `(ctx: {}) => true` compiled. The merge read the
+  context from `Parameters<stage>[0]`, which is `undefined` for a
+  zero-parameter function, and intersecting `undefined` into the context
+  collapsed it. The same happened for `finalAuthorize`, `loadResources`,
+  `extractInputs` and `extractAmbient`. With 3 or more fragments, a
+  zero-parameter `sanitizeInputs`, `execute` or `redactResponse` after another
+  one of the same stage was also rejected, because it was read as accepting
+  only `undefined`. A stage that declares no parameter now counts as reading
+  nothing from the context. Type-level only; runtime is unchanged.
 
 ## [1.4.0] - 2026-12-14
 
