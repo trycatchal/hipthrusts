@@ -185,10 +185,14 @@ The rules:
   never sends its headers, just as it never sends `detail`.
 - **Success `responseMeta` is not applied to errors.** An error response
   carries only the error's own headers.
-- **Otherwise they are set like success headers.** The adapters set them
-  the same way they set `responseMeta` headers, so an invalid header name
-  or a value with CR / LF is rejected by the framework, as it would be on a
-  success.
+- **Invalid headers make the response a generic 500.** Before setting
+  anything, the adapters check every header name (an RFC 9110 token) and
+  value (no CR, LF or other control characters). An error with an invalid
+  one answers `500` `{ "error": "Internal server error" }` with none of its
+  headers, and `onError` receives a `HipInternal` whose `cause` is the
+  original error and whose `detail.reason` names the problem. The same
+  check applies to `responseMeta` headers on a success, and to a
+  `HipRedirect`'s URL (the `Location` value).
 - The headers are frozen on the instance (`error.headers`).
   `HipTooManyRequests` also exposes the rounded `error.retryAfterSeconds`
   for transports without headers.

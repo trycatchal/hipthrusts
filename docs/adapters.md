@@ -67,6 +67,25 @@ status (reported to `onError` as a `HipInternal`). Under Express's `delegateErro
 adapter sets nothing: your error middleware calls `hipErrorToHeaders`
 itself. See [Error response headers](./errors.md#error-response-headers).
 
+A failure while writing a response is the generic 500 too
+(`{ "error": "Internal server error" }`), on every HTTP adapter:
+
+- **A body that can't be serialized** (a `toJSON` that throws, a
+  `BigInt`). The failure is reported to `onError`, but its message never
+  reaches the client: on Fastify, which serializes after the handler
+  returns, the adapter guards the reply's serializer. It still uses the
+  serializer Fastify would (an instance or per-reply serializer, else the
+  route's response schema), after any `preSerialization` hooks.
+- **A header that can't be sent**: a name that isn't a token, or a value
+  with CR, LF or another control character, in `responseMeta`, an error's
+  headers or a `HipRedirect` URL. The adapter checks before setting any.
+
+The 500 carries none of the headers the handler set for the failed
+response: a success `responseMeta`'s `Set-Cookie` or `Cache-Control`
+is removed, and one an earlier middleware or hook set keeps its value.
+`finally` still runs, with outcome `'error'` and
+status `500`.
+
 ## Adapter options
 
 Every HTTP adapter (`toExpressHandler`, `toHonoHandler`,
@@ -78,7 +97,8 @@ toNextHandler(handler, {
   // Called with every error the adapter converts to an error response
   // (redirects excluded). For unexpected failures, error.cause carries
   // the original underlying error. A throwing hook never affects the
-  // response. Errors thrown from afterResponse also land here, tagged
+  // response, and an async one that rejects never leaves an unhandled
+  // rejection behind. Errors thrown from afterResponse also land here, tagged
   // with info.phase === 'afterResponse' — a failed audit write is
   // observable even though the response was already sent.
   onError: (error, { raw, phase }) => logger.error({ err: error, phase }),

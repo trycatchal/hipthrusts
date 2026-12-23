@@ -56,6 +56,54 @@ and 7 are no longer supported (see **Changed**).
   request fails with a `500` (`HipInternal`) after the Promise's
   rejection is marked handled. **Workaround for older versions:** make
   `preAuthorize` synchronous and move async checks to `finalAuthorize`.
+- **An async `onError` that rejects no longer crashes the process.** The
+  adapters swallowed a synchronous throw from `onError`, but an `async`
+  `onError` whose Promise rejected (a logger that can't reach its sink)
+  left an unhandled rejection, which terminates a Node process by
+  default. This affected every adapter (Express, Fastify, Hono, Next.js,
+  and tRPC's post-response `onError`), for request errors and for the
+  `defer` / `afterResponse` / `finally` phases. Now the rejection is
+  swallowed like a throw. As for a sync stage's result, only a real
+  Promise gets the handler: a lazy thenable that `onError` returns is
+  not started. **Workaround for older versions:** catch inside
+  `onError` (`async (e) => { try { … } catch {} }`).
+- **Fastify no longer sends a serialization error's message to the
+  client.** When a response body failed to serialize (a `toJSON` that
+  throws, a `BigInt`), Fastify answered with its own error handler, whose
+  body carries the error's message, e.g. a `toJSON` failing with
+  `SECRET db://user:pw@host`. Now the adapter guards the reply's
+  serializer and answers the generic `500`
+  `{ "error": "Internal server error" }`. The error goes to `onError`,
+  and `finally` gets outcome `'error'` with that error. Fastify still
+  does the serializing: the instance's or the reply's serializer, else
+  the route's response schema, after any `preSerialization` hooks (a body
+  those hooks make unserializable is caught too). Bodies Fastify doesn't
+  serialize (a string, a `Buffer`, a stream) are left alone. The same
+  guard covers an error body (an `expose`d `detail` that can't be
+  serialized).
+- **A 500 after a failed body write no longer carries the success
+  headers.** On Express, Hono and Fastify, the `responseMeta` headers
+  (`Set-Cookie`, `Cache-Control`, …) were already set when the body
+  failed to serialize, so the `500` went out with them: a session cookie
+  on an error, or a `Cache-Control: public` that let a shared cache store
+  the `500`. Now they are removed, and a header that an earlier middleware
+  or hook had set gets its value back. (Next.js was not affected.)
+- **A header with CR / LF can no longer escape the adapter's error
+  handling.** An error header value with a CR or LF (e.g. a
+  `WWW-Authenticate` built from request data) made the framework throw
+  while the adapter wrote the error response. The throw escaped the
+  adapter: Express answered with its own HTML error page (a stack trace
+  outside production), Hono with its plain-text 500 and Next.js with a
+  rejected route handler. Fastify dropped every header and answered the
+  error's own status (e.g. `409`). None of them ran `finally`. Now
+  the adapters check each header name and value before setting any, and
+  an invalid one answers the generic `500` with none of the error's
+  headers. `onError` gets a `HipInternal` whose `cause` is the original
+  error, and `finally` runs. The same check covers `responseMeta` headers
+  (an invalid one no longer leaves the headers before it set on the
+  `500`) and a `HipRedirect`'s URL. Any other failure while writing the
+  error response, such as an exposed `detail` that can't be serialized,
+  also answers the generic `500` now, instead of escaping.
 
 - **`findByIdRequired` no longer accepts an operator object as the id.**
   `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
@@ -339,6 +387,17 @@ and 7 are no longer supported (see **Changed**).
 - **`authorizationPassed` can throw.** The exported helper now throws
   `HipInternal` for a thenable, an iterable or an `Error`, where it used
   to return `true` for the objects among them.
+
+- **Header names and values are checked before they're sent**, so a few
+  responses that went out in 1.4.0 are now a `500`. Every HTTP adapter
+  now requires a header name to be an RFC 9110 token, and a value to
+  have no control characters but HTAB. That applies to `responseMeta`,
+  error headers and a `HipRedirect` URL alike. Express and Fastify
+  enforced this already (through Node). What's new: on Hono and Next.js,
+  a value with a control character other than CR, LF or NUL now fails
+  (the `Headers` class let it through), and a `HipRedirect` URL with CR or
+  LF is a `500` on every adapter (Express percent-encoded it, and
+  Next.js's URL parsing stripped it).
 
 ### Added
 

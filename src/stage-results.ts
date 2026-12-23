@@ -38,22 +38,30 @@ export function assertNotThenable(
   value: unknown,
   stage: SyncStageName | undefined
 ): void {
-  const then = thenOf(value);
-  if (!then) {
+  if (!thenOf(value)) {
     return;
   }
-  if (Object.prototype.toString.call(value) === '[object Promise]') {
-    try {
-      then.call(value, undefined, () => {});
-    } catch {
-      // A broken `then` is still a thenable; the 500 below covers it.
-    }
-  }
+  markRejectionHandled(value);
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
     reason: stage
       ? `${stage} returned a Promise; ${stage} must be synchronous`
       : 'an authorization stage returned a Promise; preAuthorize must be synchronous',
   });
+}
+
+// Attaches a no-op rejection handler to a real Promise, so its rejection can
+// never be unhandled. Any other value is left alone: a lazy thenable is not
+// started (see assertNotThenable), and a broken `then` is ignored.
+export function markRejectionHandled(value: unknown): void {
+  if (Object.prototype.toString.call(value) !== '[object Promise]') {
+    return;
+  }
+  const then = thenOf(value);
+  try {
+    then?.call(value, undefined, () => {});
+  } catch {
+    // A broken `then` can't leave a rejection behind either.
+  }
 }
 
 // Where a sync stage helper got a value it stores under a key: a `*To` /

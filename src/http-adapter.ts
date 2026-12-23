@@ -8,11 +8,13 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { assertNotThenable } from './stage-results.js';
+import { assertNotThenable, markRejectionHandled } from './stage-results.js';
 import {
   HIP_ERROR_STATUS,
   HipCustomError,
+  hipErrorToHeaders,
   HipInternal,
+  HipRedirect,
   INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
@@ -74,7 +76,8 @@ export interface HttpAdapterOptions {
   // info.phase === 'afterResponse') — a failed audit write is observable even
   // though it can never affect the already-sent response. With unknown-error
   // cause-chaining, `error.cause` holds the real underlying failure. A
-  // throwing onError never affects the response.
+  // throwing onError never affects the response, and neither does an async
+  // one that rejects (the rejection is swallowed, never left unhandled).
   onError?: (error: unknown, info: OnErrorInfo) => void;
   // Post-response side effects (audit logs, notifications) with access to the
   // full final lifecycle context (inputs, ambient, loaded resources, response).
@@ -120,6 +123,79 @@ export function withKnownErrorKind(exception: unknown): unknown {
     { cause: exception }
   );
 }
+
+// RFC 9110 field-name (a token) and field-value (visible characters, SP,
+// HTAB, obs-text), matching what Node accepts. A CR or LF in a value would
+// inject a header; the frameworks reject one by throwing, at a point where
+// the adapter can no longer answer cleanly, so the adapters check first.
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+// Why `headers` can't go on the wire, or undefined when every name and value
+// is valid. A value may be a string, a number or an array of them (what the
+// frameworks accept); never echoes the offending value.
+function invalidHeaderReason(headers: Record<string, unknown>) {
+  for (const [name, value] of Object.entries(headers)) {
+    if (!HEADER_NAME.test(name)) {
+      return 'has an invalid header name';
+    }
+    const values = Array.isArray(value) ? value : [value];
+    if (!values.every((v) => HEADER_VALUE.test(String(v)))) {
+      return `header ${JSON.stringify(name)} has an invalid value (CR, LF or another control character)`;
+    }
+  }
+  return undefined;
+}
+
+// Throws HipInternal (the generic 500, with the reason in `detail.reason`
+// for onError) unless every header can be sent. Call before setting any of
+// them, so a bad one never leaves the others half-applied.
+export function assertSendableHeaders(
+  headers: Record<string, unknown>,
+  source: string
+): void {
+  const reason = invalidHeaderReason(headers);
+  if (reason !== undefined) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: `${source} ${reason}`,
+    });
+  }
+}
+
+// The error an HTTP adapter answers with, once its headers are checked: a
+// HipError whose headers are invalid (or throw when read), or a HipRedirect
+// whose URL is no valid Location value, becomes a 500 HipInternal chaining
+// the original as `cause`. Apply after withKnownErrorKind.
+export function withSendableHeaders(exception: unknown): unknown {
+  let reason: string | undefined;
+  try {
+    if (exception instanceof HipRedirect) {
+      if (invalidHeaderReason({ Location: exception.redirectUrl })) {
+        reason = 'HipRedirect URL is not a valid Location header value';
+      }
+    } else if (isHipError(exception)) {
+      const invalid = invalidHeaderReason(hipErrorToHeaders(exception));
+      if (invalid) {
+        reason = `HipError ${invalid}`;
+      }
+    }
+  } catch {
+    reason = 'HipError headers could not be read';
+  }
+  if (reason === undefined) {
+    return exception;
+  }
+  return new HipInternal(
+    INTERNAL_ERROR_MESSAGE,
+    { reason },
+    { cause: exception }
+  );
+}
+
+// The body of the generic 500, shared by every HTTP adapter.
+export const INTERNAL_ERROR_BODY: Readonly<{ error: string }> = Object.freeze({
+  error: INTERNAL_ERROR_MESSAGE,
+});
 
 // Formats an `etag` stage result as an entity-tag header value (RFC 9110
 // §8.8.3): "value", or W/"value" for a weak tag. The value is opaque but must
@@ -285,9 +361,12 @@ export function makeSentStatusAwareRunner(
     info: FinallyInfo;
     // The status on the wire, or undefined while/where it can't be read.
     sentStatus: () => number | undefined;
+    // The error behind an error status the adapter sent itself after
+    // handing the response over (Fastify's guarded serialization), if any.
+    sentError?: () => unknown;
   }
 ): (() => Promise<void>) | undefined {
-  const { raw, lifecycle, info, sentStatus } = outcome;
+  const { raw, lifecycle, info, sentStatus, sentError } = outcome;
   const success = makeAfterResponseRunner(options, {
     raw,
     lifecycle,
@@ -301,7 +380,12 @@ export function makeSentStatusAwareRunner(
   }
   const failure = makeAfterResponseRunner(options, {
     raw,
-    info: () => ({ raw, outcome: 'error', status: sentStatus() }),
+    info: () => {
+      const error = sentError?.();
+      return error === undefined
+        ? { raw, outcome: 'error', status: sentStatus() }
+        : { raw, outcome: 'error', status: sentStatus(), error };
+    },
   });
   return async () => {
     const status = sentStatus();
@@ -325,7 +409,11 @@ async function settle(
   }
 }
 
-// Invokes onError so that a broken logging hook can never break the response.
+// Invokes onError so that a broken logging hook can never break the response
+// or the process: a sync throw is swallowed, and so is the rejection of an
+// async onError (left unhandled, it would terminate Node by default). As for
+// a sync stage, only a real Promise gets the handler: a lazy thenable
+// returned from onError is not started.
 export function safeInvokeOnError(
   onError: HttpAdapterOptions['onError'],
   error: unknown,
@@ -335,7 +423,7 @@ export function safeInvokeOnError(
     return;
   }
   try {
-    onError(error, info);
+    markRejectionHandled(onError(error, info));
   } catch {
     // Logging failures are intentionally swallowed.
   }
