@@ -18,7 +18,8 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 
 - every synchronous stage now rejects a Promise at runtime, which breaks
   an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
-  awaited, and an `async` `redactResponse` on tRPC;
+  awaited, an `async` projector of a sync `*To` / `*FromTo` helper or
+  `SanitizeInputsSlices` slice, and an `async` `redactResponse` on tRPC;
 - an authorization stage that returns an array, `Map`, `Set`, generator,
   effect value or `Error` now fails. Such a stage passed whatever it held
   (an empty array passed), so it could never deny: this makes a check
@@ -92,9 +93,23 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `detail.reason` (for `onError`; the response body stays generic). A
   native Promise has its rejection marked handled; a lazy thenable (a
   Mongoose `Query`, a Knex builder) is not started, so a query a stage
-  returned by mistake never runs. The check is on a stage's result: a
-  Promise *nested* inside it (a sync `*To` helper's stored value, a
-  `SanitizeInputsSlices` slice) is not caught.
+  returned by mistake never runs.
+- **A sync stage helper's projector or slice sanitizer that returns a
+  Promise is a `500` too.** `ExtractAmbientTo`, `ExtractInputsTo`,
+  `SanitizeInputsTo`, `RedactResponseTo` and their `FromTo` variants
+  store the projector's result under a key, and `SanitizeInputsSlices`
+  stores each slice's, so the check on the stage's own result missed a
+  Promise there. It was stored as the value, and a rejecting one went
+  unhandled:
+  `SanitizeInputsSlices({ body: async () => { throw new Error() } })`
+  answered `200` and left an unhandled rejection. Now each stored value
+  gets the same check (`detail.reason` names the stage), with the same
+  handling of native Promises and lazy thenables. **This can break code
+  that worked, with no compile error:** an `async` projector whose
+  stored Promise later stages awaited now fails with a `500`; migrate it
+  the same way as an `async` stage. A Promise nested anywhere else in a
+  stage's result, such as a key of an object a stage built itself, is
+  still not caught: the check doesn't walk the result.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library

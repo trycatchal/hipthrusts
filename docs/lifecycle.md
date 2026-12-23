@@ -107,9 +107,13 @@ terminates a Node process by default. Now:
   crash the process. A lazy thenable, such as a Mongoose `Query`, is not
   started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
   `redactResponse` this runtime `500` is the only check: the types
-  don't catch an `async` one. The check is on the stage's result, so a
-  Promise nested inside it (say, one slice of `SanitizeInputsSlices`)
-  isn't caught.
+  don't catch an `async` one. The helpers that store a value under a
+  key are checked the same way: the projector of `ExtractAmbientTo`,
+  `ExtractInputsTo`, `SanitizeInputsTo`, `RedactResponseTo` and their
+  `FromTo` variants, and each slice sanitizer of `SanitizeInputsSlices`.
+  A Promise nested anywhere else in a stage's result, such as a key of
+  an object you built yourself, isn't caught: the check doesn't walk the
+  result.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the

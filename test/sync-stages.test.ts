@@ -11,6 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authorizationPassed,
   executeHipthrustable,
+  ExtractAmbientFromTo,
+  ExtractAmbientTo,
+  ExtractInputsFromTo,
+  ExtractInputsTo,
   finishPipe,
   FinalAuthorizeFromTo,
   FinalAuthorizeTo,
@@ -20,7 +24,12 @@ import {
   PreAuthorize,
   PreAuthorizeFromTo,
   PreAuthorizeTo,
+  RedactResponseFromTo,
+  RedactResponseTo,
   SanitizeInputs,
+  SanitizeInputsFromTo,
+  SanitizeInputsSlices,
+  SanitizeInputsTo,
   withDefaultImplementations,
 } from '../src/index.js';
 import { defineExpressHandler, toExpressHandler } from '../src/express.js';
@@ -335,6 +344,198 @@ describe('the other sync stages reject a Promise too', () => {
       })
     );
     expectInternal(error, 'redactResponse returned a Promise');
+  });
+});
+
+describe("a Promise nested in a sync stage helper's result is caught", () => {
+  // These helpers store the projector's (or slice sanitizer's) result under a
+  // key, so the check on the stage's own result can't see a Promise there:
+  // it would be stored as the value, and a rejecting one would go unhandled.
+  type Helper = [
+    string,
+    'extractAmbient' | 'extractInputs' | 'sanitizeInputs' | 'redactResponse',
+    (projector: (value: any) => any) => any,
+  ];
+  const helpers: Helper[] = [
+    ['ExtractAmbientTo', 'extractAmbient', (p) => ExtractAmbientTo(p, 'out')],
+    [
+      'ExtractAmbientFromTo',
+      'extractAmbient',
+      (p) => ExtractAmbientFromTo('x', p, 'out'),
+    ],
+    ['ExtractInputsTo', 'extractInputs', (p) => ExtractInputsTo(p, 'out')],
+    [
+      'ExtractInputsFromTo',
+      'extractInputs',
+      (p) => ExtractInputsFromTo('x', p, 'out'),
+    ],
+    ['SanitizeInputsTo', 'sanitizeInputs', (p) => SanitizeInputsTo(p, 'out')],
+    [
+      'SanitizeInputsFromTo',
+      'sanitizeInputs',
+      (p) => SanitizeInputsFromTo('x', p, 'out'),
+    ],
+    [
+      'SanitizeInputsSlices (only slice)',
+      'sanitizeInputs',
+      (p) => SanitizeInputsSlices({ body: p }),
+    ],
+    [
+      'SanitizeInputsSlices (one of two slices)',
+      'sanitizeInputs',
+      (p) => SanitizeInputsSlices({ query: (q: any) => q, body: p }),
+    ],
+    ['RedactResponseTo', 'redactResponse', (p) => RedactResponseTo(p, 'out')],
+    [
+      'RedactResponseFromTo',
+      'redactResponse',
+      (p) => RedactResponseFromTo('x', p, 'out'),
+    ],
+  ];
+
+  // The helper's fragment replaces the config's own stage.
+  const handlerWith = (stage: string, fragment: any) =>
+    HTPipe(fragment, config({ [stage]: undefined }));
+
+  for (const [name, stage, build] of helpers) {
+    it(`${name}: a resolving Promise is a 500`, async () => {
+      const execute = vi.fn(() => SECRET);
+      const error = await runCore(
+        HTPipe(
+          build(async () => ({ resolved: true })),
+          config({ [stage]: undefined, execute })
+        )
+      );
+      expectInternal(error, `${stage} returned a Promise`);
+      if (stage !== 'redactResponse') {
+        expect(execute).not.toHaveBeenCalled();
+      }
+    });
+
+    it(`${name}: a rejecting Promise is a 500 and leaves no unhandled rejection`, async () => {
+      const error = await runCore(
+        handlerWith(
+          stage,
+          build(async () => {
+            throw new Error('boom');
+          })
+        )
+      );
+      expectInternal(error, `${stage} returned a Promise`);
+    });
+
+    it(`${name}: a lazy thenable is a 500 and is not started`, async () => {
+      const run = vi.fn();
+      const error = await runCore(
+        handlerWith(
+          stage,
+          build(() => ({ then: run, exec: run }))
+        )
+      );
+      expectInternal(error, `${stage} returned a Promise`);
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it(`${name}: a synchronous projector's value is stored as before`, async () => {
+      let seen: any;
+      const result = await executeHipthrustable(
+        withDefaultImplementations(
+          HTPipe(
+            build(() => ({ ok: true })),
+            config({
+              [stage]: undefined,
+              execute: (ctx: any) => {
+                seen = ctx;
+                return SECRET;
+              },
+            })
+          )
+        ),
+        {}
+      );
+      const key = name.startsWith('SanitizeInputsSlices') ? 'body' : 'out';
+      // execute sees ambient under `ambient` and sanitized inputs (the
+      // config's sanitizeInputs passes extracted inputs through) under
+      // `inputs`; a redactor's output is the response.
+      const holder =
+        stage === 'redactResponse'
+          ? result.response
+          : stage === 'extractAmbient'
+            ? seen.ambient
+            : seen.inputs;
+      expect((holder as any)[key]).toEqual({ ok: true });
+    });
+  }
+
+  it('SanitizeInputsSlices stops at the first Promise-returning slice', async () => {
+    const later = vi.fn((q: any) => q);
+    const error = await runCore(
+      handlerWith(
+        'sanitizeInputs',
+        SanitizeInputsSlices({
+          body: async () => {
+            throw new Error('boom');
+          },
+          query: later,
+        })
+      )
+    );
+    expectInternal(error, 'sanitizeInputs returned a Promise');
+    expect(later).not.toHaveBeenCalled();
+  });
+
+  it('a chained SanitizeInputsSlices fragment is checked too', async () => {
+    const error = await runCore(
+      HTPipe(
+        SanitizeInputsSlices({ query: (q: any) => q }),
+        SanitizeInputsSlices({
+          body: async () => {
+            throw new Error('boom');
+          },
+        }),
+        config({ sanitizeInputs: undefined })
+      )
+    );
+    expectInternal(error, 'sanitizeInputs returned a Promise');
+  });
+
+  it('SanitizeInputsSlices with an async slice answers 500 over real HTTP (express)', async () => {
+    const onError = vi.fn();
+    const app = express();
+    app.use(express.json());
+    app.post(
+      '/x',
+      toExpressHandler(
+        handlerWith(
+          'sanitizeInputs',
+          SanitizeInputsSlices({
+            body: async () => {
+              throw new Error('boom');
+            },
+          })
+        ),
+        { onError }
+      )
+    );
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/x`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ a: 1 }),
+      });
+      expect(response.status).toBe(500);
+      expect(await response.json()).not.toEqual(SECRET);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expectInternal(
+        onError.mock.calls[0][0],
+        'sanitizeInputs returned a Promise'
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 
