@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`HTPipe`: a stage function with no context parameter no longer breaks
+  the piped handler's types.** Piping `{ preAuthorize: () => true }` (or
+  `NoopPreAuth()`, `NoopFinalAuth()`, a `finalAuthorize: () => true` no-op
+  fragment) ahead of another `preAuthorize` typed the merged stage's context
+  as `never`, so every adapter rejected the handler with `TS2345`, while the
+  same fragment written `(ctx: {}) => true` compiled. The merge read the
+  context from `Parameters<stage>[0]`, which is `undefined` for a
+  zero-parameter function, and intersecting `undefined` into the context
+  collapsed it. The same happened for `finalAuthorize`, `loadResources`,
+  `extractInputs` and `extractAmbient`. With 3 or more fragments, a
+  zero-parameter `sanitizeInputs`, `execute` or `redactResponse` after another
+  one of the same stage was also rejected, because it was read as accepting
+  only `undefined`. A stage that declares no parameter now counts as reading
+  nothing from the context. Type-level only; runtime is unchanged.
+
 ## [1.4.0] - 2026-12-14
 
 An error can now be a `429` and carry response
