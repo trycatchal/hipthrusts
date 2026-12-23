@@ -8,24 +8,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A minor release (1.5.0): a security fix for applications that misuse
+`preAuthorize` by making it `async`. `preAuthorize` must be synchronous,
+but nothing enforced that, and an async one failed open. Applications whose
+`preAuthorize` functions are all synchronous are not affected. Read
+**Changed** for the new compile errors and runtime `500`s, all of which
+reject handlers that were already unsafe.
+
 ### Security
 
-- **An `async` `preAuthorize` no longer passes authorization.** The
-  lifecycle never awaited `preAuthorize`, and an authorization stage
-  passes with any object, so a Promise passed. `preAuthorize: async () =>
-  false` answered `200` with the response body, through every adapter,
-  `define*Handler`, `PreAuthorize(…)` in an `HTPipe`, and an `HTPipe` of
-  two preAuthorize fragments. `preAuthorize: async () => { throw new
-  HipForbidden() }` left an unhandled rejection, which terminates a Node
-  process by default. Now a sync stage (`extractAmbient`, `extractInputs`,
-  `sanitizeInputs`, `preAuthorize`, `redactResponse`) that returns a
-  Promise, or any thenable, fails the request with a `500`
-  (`HipInternal`, the stage named in `detail.reason`). Its rejection is
-  marked handled first. This also covers the merged stages of `HTPipe`
-  and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo` /
-  `FinalAuthorizeFromTo` helpers. Before this fix, a Promise from
-  `redactResponse` became an empty `{}` response, and one from
-  `sanitizeInputs` reached later stages as `ctx.inputs`.
+- **An `async` (Promise-returning) `preAuthorize` no longer passes
+  authorization.** Writing one is a misuse of the API: the docs list
+  `preAuthorize` as synchronous, and async checks belong in
+  `finalAuthorize`. But in 1.4.0 and earlier the misuse compiled cleanly
+  and failed open. The lifecycle never awaited `preAuthorize`, and an
+  authorization stage passes with any object, so the Promise counted as
+  a pass. `preAuthorize: async () => false` answered `200` with the
+  response body, through every adapter, `define*Handler`,
+  `PreAuthorize(…)` in an `HTPipe`, and an `HTPipe` of two preAuthorize
+  fragments. `preAuthorize: async () => { throw new HipForbidden() }`
+  left an unhandled rejection, which terminates a Node process by
+  default. Now such a handler is a compile error, and at runtime the
+  request fails with a `500` (`HipInternal`) after the Promise's
+  rejection is marked handled. **Workaround for older versions:** make
+  `preAuthorize` synchronous and move async checks to `finalAuthorize`.
+
+### Changed
+
 - **A Promise-returning `preAuthorize` is a compile error.** Adapters
   reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
   `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and
@@ -35,6 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it too, as does `finishPipe` for the trailing handler's preAuthorize
   or the pipe's own. The error names the new exported marker type
   `HipPreAuthorizeMustBeSync`.
+- **Every sync stage that returns a Promise fails the request with a
+  `500`.** The stages are `extractAmbient`, `extractInputs`,
+  `sanitizeInputs`, `preAuthorize` and `redactResponse`. The check covers
+  any thenable, the merged stages of `HTPipe`, and the
+  `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo` /
+  `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
+  `detail.reason` (for `onError`; the response body stays generic). None
+  of these handlers worked before: a Promise from `redactResponse` became
+  an empty `{}` response, and one from `sanitizeInputs` reached later
+  stages as `ctx.inputs`. Only `preAuthorize` is also checked at compile
+  time.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library
