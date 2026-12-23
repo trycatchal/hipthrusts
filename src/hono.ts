@@ -31,6 +31,7 @@ import {
   PreAuthorizeDepsMet,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  SyncStagesAreSync,
 } from './types.js';
 
 // The raw envelope a hono handler receives: the hono Context plus the values
@@ -96,6 +97,7 @@ export function toHonoHandler<
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
     ReservedKeysUnshadowed<TConf> &
+    SyncStagesAreSync<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
   const fullHipthrustable = composeHttpHipthrustable<HonoRaw>(
@@ -211,6 +213,7 @@ export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
       ExecuteDepsMet<TConf> &
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
+      SyncStagesAreSync<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
     return toHonoHandler(handlingStrategy, { ...defaults, ...options });

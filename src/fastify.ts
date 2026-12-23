@@ -31,6 +31,7 @@ import {
   PreAuthorizeDepsMet,
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
+  SyncStagesAreSync,
 } from './types.js';
 
 // The raw envelope a fastify handler receives. Fastify parses params/query/body
@@ -87,6 +88,7 @@ export function toFastifyHandler<
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
     ReservedKeysUnshadowed<TConf> &
+    SyncStagesAreSync<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
@@ -207,6 +209,7 @@ export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
       ExecuteDepsMet<TConf> &
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
+      SyncStagesAreSync<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
     return toFastifyHandler(handlingStrategy, { ...defaults, ...options });

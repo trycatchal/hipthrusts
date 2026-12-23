@@ -262,6 +262,44 @@ export type PreAuthorizeOutIsSync<TOut> =
 export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
   PreAuthorizeOutIsSync<ReturnType<T['preAuthorize']>>;
 
+// The other stages the lifecycle doesn't await. A Promise from one of them is
+// a runtime 500; these make it a compile error too, naming the stage.
+export type SyncNonAuthStageKey =
+  | 'extractAmbient'
+  | 'extractInputs'
+  | 'sanitizeInputs'
+  | 'redactResponse';
+
+export interface HipStageMustBeSync<TStage extends string> {
+  __hipStageMustBeSync: [TStage, 'must be synchronous: it returned a Promise'];
+}
+
+// `{}`, or the HipStageMustBeSync marker under the stage's key when the stage
+// output type TOut includes a Promise (for the define* helpers).
+export type StageOutIsSync<TStage extends SyncNonAuthStageKey, TOut> =
+  ReturnsPromiseLike<TOut> extends true
+    ? Record<TStage, HipStageMustBeSync<TStage>>
+    : {};
+
+// The stage's raw (not awaited) return type, or never when T lacks it.
+type RawStageReturnOf<T, K extends SyncNonAuthStageKey> =
+  T extends Record<K, (...args: any[]) => infer R> ? R : never;
+
+// Tuple-wrapped like StageUnshadowed: a bare conditional on T here makes
+// the adapters' TConf constraint circular.
+type StageIsSync<T, K extends SyncNonAuthStageKey> = [
+  ReturnsPromiseLike<RawStageReturnOf<T, K>>,
+] extends [true]
+  ? Record<K, HipStageMustBeSync<K>>
+  : {};
+
+// Every non-authorization sync stage a config declares returns no Promise.
+// (preAuthorize is checked by PreAuthorizeDepsMet.)
+export type SyncStagesAreSync<T> = StageIsSync<T, 'extractAmbient'> &
+  StageIsSync<T, 'extractInputs'> &
+  StageIsSync<T, 'sanitizeInputs'> &
+  StageIsSync<T, 'redactResponse'>;
+
 // What a synchronous authorization stage may return: a boolean or an object
 // that is not a Promise. A constraint, not a conditional type, so it keeps
 // inference intact (PreAuthorize(...) and friends).

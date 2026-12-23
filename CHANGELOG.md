@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 A minor release (1.5.0): a security fix for applications that misuse
 `preAuthorize` by making it `async`. `preAuthorize` must be synchronous,
 but nothing enforced that, and an async one failed open. Applications whose
-`preAuthorize` functions are all synchronous are not affected. Read
-**Changed** for the new compile errors and runtime `500`s, all of which
-reject handlers that were already unsafe.
+`preAuthorize` functions are all synchronous are not affected by the
+vulnerability. Read **Changed** before upgrading: the fix makes every
+synchronous stage reject a Promise, at compile time and at runtime, and
+one fragile pattern that used to work now fails to compile.
 
 ### Security
 
@@ -44,41 +45,54 @@ reject handlers that were already unsafe.
   it too, as does `finishPipe` for the trailing handler's preAuthorize
   or the pipe's own. The error names the new exported marker type
   `HipPreAuthorizeMustBeSync`.
+- **A Promise-returning `extractAmbient`, `extractInputs`,
+  `sanitizeInputs` or `redactResponse` is a compile error**, through the
+  adapters (the new `SyncStagesAreSync` constraint), the `define*`
+  helpers, and `finishPipe` for a trailing `redactResponse`. The error
+  names the stage, as `HipStageMustBeSync<'sanitizeInputs'>`. **This can
+  break code that worked:** an `async` `extractAmbient` or
+  `sanitizeInputs` (e.g. a zod `parseAsync`) whose later stages `await
+  ctx.ambient` / `ctx.inputs` answered correctly in 1.4.0. It was
+  fragile: `preAuthorize` saw a Promise instead of the inputs, a
+  validation failure became a `500` instead of a `422`, and a rejection
+  after an early deny went unhandled. Migrate by making the stage
+  synchronous and moving the async work to `loadResources`,
+  `finalAuthorize` or `execute`.
 - **Every sync stage that returns a Promise fails the request with a
-  `500`.** The stages are `extractAmbient`, `extractInputs`,
-  `sanitizeInputs`, `preAuthorize` and `redactResponse`. The check covers
-  any thenable, the merged stages of `HTPipe`, a handler `extractInputs`
-  chained after an adapter's own, and the
-  `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo` /
-  `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
+  `500` at runtime**, for code that gets past the types (`any`, plain
+  JavaScript). The check covers any thenable, the merged stages of
+  `HTPipe`, a handler `extractInputs` chained after an adapter's own,
+  and the `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo`
+  / `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
   `detail.reason` (for `onError`; the response body stays generic). A
-  real Promise has its rejection marked handled; a lazy thenable (a
+  native Promise has its rejection marked handled; a lazy thenable (a
   Mongoose `Query`, a Knex builder) is not started, so a query a stage
-  returned by mistake never runs. None
-  of these handlers worked before: a Promise from `redactResponse` became
-  an empty `{}` response, and one from `sanitizeInputs` reached later
-  stages as `ctx.inputs`. Only `preAuthorize` is also checked at compile
-  time.
+  returned by mistake never runs.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library
   `Effect` value) or an `Error` (returned instead of thrown), the request
   fails with a `500`. Before, each of these passed. Other objects,
-  including class instances, still pass as before. The `PreAuthorizeTo` /
-  `FinalAuthorizeTo` helpers and their `From` variants store the
-  projector's value under a key instead of spreading it, so there an
-  array, `Map` or `Set` still passes; only a returned `Error` is a `500`.
+  including class instances, still pass as before. `PreAuthorizeTo`,
+  `PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
+  store the projector's value under a key instead of spreading it, so
+  there an array, `Map` or `Set` still passes; only a returned `Error`
+  is a `500`. (`PreAuthorizeFrom` / `FinalAuthorizeFrom` return the
+  projector's value as the stage result, so the rule applies to them.)
+- **`authorizationPassed` can throw.** The exported helper now throws
+  `HipInternal` for a thenable, an iterable or an `Error`, where it used
+  to return `true` for the objects among them.
 
 ### Added
 
 - `authorizationPassed` takes an optional second argument naming the
   stage (`'preAuthorize' | 'finalAuthorize'`), used in the `HipInternal`
   reason.
-- Types `HipPreAuthorizeMustBeSync`, `PreAuthorizeIsSync`,
-  `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
-  `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
-  from `hipthrusts/types`. `HipPreAuthorizeMustBeSync` is also exported
-  from `hipthrusts`.
+- Types `HipPreAuthorizeMustBeSync` and `HipStageMustBeSync` (also
+  exported from `hipthrusts`), and `PreAuthorizeIsSync`,
+  `PreAuthorizeOutIsSync`, `ReturnsPromiseLike`, `SyncAuthorizeResult`
+  (the new output constraint of `PreAuthorize`), `SyncStagesAreSync`,
+  `StageOutIsSync` and `SyncNonAuthStageKey`, from `hipthrusts/types`.
 
 ## [1.4.0] - 2026-12-14
 

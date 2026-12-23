@@ -228,3 +228,103 @@ describe('an async preAuthorize is a compile error', () => {
     );
   });
 });
+
+describe('the other sync stages returning a Promise are compile errors too', () => {
+  const sync = { ...rest, preAuthorize: () => true };
+
+  it('in a plain config passed to an adapter', () => {
+    toHonoHandler({
+      ...sync,
+      // @ts-expect-error - extractAmbient must be synchronous
+      extractAmbient: async () => ({ user: 'a' }),
+    });
+    toNextHandler({
+      ...sync,
+      // @ts-expect-error - extractInputs must be synchronous
+      extractInputs: async () => ({ extra: 1 }),
+    });
+    toExpressHandler({
+      ...sync,
+      // @ts-expect-error - sanitizeInputs must be synchronous
+      sanitizeInputs: async (u: any) => u,
+    });
+    toFastifyHandler({
+      ...sync,
+      // @ts-expect-error - redactResponse must be synchronous
+      redactResponse: async (u: { ok: boolean }) => u,
+    });
+    toTrpcProcedure({
+      ...sync,
+      // @ts-expect-error - sanitizeInputs must be synchronous
+      sanitizeInputs: async (u: any) => u,
+    });
+  });
+
+  it('in each define helper', () => {
+    defineExpressHandler({
+      ...sync,
+      // @ts-expect-error - sanitizeInputs must be synchronous
+      sanitizeInputs: async (u: any) => u,
+    });
+    defineHonoHandler({
+      ...sync,
+      // @ts-expect-error - extractAmbient must be synchronous
+      extractAmbient: async () => ({ user: 'a' }),
+    });
+    defineNextHandler({
+      ...sync,
+      // @ts-expect-error - redactResponse must be synchronous
+      redactResponse: async (u) => u,
+    });
+    defineFastifyHandler({
+      ...sync,
+      // @ts-expect-error - extractInputs must be synchronous
+      extractInputs: async () => ({ extra: 1 }),
+    });
+    defineTrpcProcedure({
+      ...sync,
+      // @ts-expect-error - sanitizeInputs must be synchronous
+      sanitizeInputs: async (u: any) => u,
+    });
+  });
+
+  it('through HTPipe and finishPipe', () => {
+    toNextHandler(
+      // @ts-expect-error - sanitizeInputs must be synchronous
+      HTPipe(
+        SanitizeInputs(async (u: any) => ({ id: String(u.params?.id) })),
+        {
+          preAuthorize: () => true,
+          finalAuthorize: () => true,
+          execute: () => ({ ok: true }),
+          redactResponse: (u: { ok: boolean }) => u,
+        }
+      )
+    );
+    const pipe = HTPipe(
+      SanitizeInputs((u: any) => ({ id: String(u.params?.id) })),
+      { preAuthorize: () => true }
+    );
+    finishPipe(pipe, {
+      finalAuthorize: () => true,
+      execute: () => ({ ok: true }),
+      // @ts-expect-error - redactResponse must be synchronous
+      redactResponse: async (unsafe: { ok: boolean }) => unsafe,
+    });
+  });
+
+  it('while synchronous stages still compile', () => {
+    expectTypeOf(
+      toHonoHandler({
+        ...sync,
+        extractAmbient: () => ({ user: 'a' }),
+        extractInputs: () => ({ extra: 1 }),
+      })
+    ).toBeFunction();
+    expectTypeOf(
+      toNextHandler(
+        defineNextHandler({ ...sync, sanitizeInputs: (u: any): any => u })
+      )
+    ).toBeFunction();
+  });
+});

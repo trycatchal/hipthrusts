@@ -81,26 +81,32 @@ finalAuthorize: (ctx) =>
 
 #### Sync stages must stay synchronous
 
-The lifecycle does not await the stages marked *sync* in the table above:
+The lifecycle does not await the stages marked *sync* in the stage table
+above:
 `extractAmbient`, `extractInputs`, `sanitizeInputs`, `preAuthorize` and
 `redactResponse`. Don't make them `async`. Do async work in
 `loadResources`, `finalAuthorize` or `execute`.
 
 This matters most for `preAuthorize`. A Promise is an object, so in
 1.4.0 and earlier an `async` preAuthorize *passed* even when it resolved
-to `false`.
-If it rejected, the rejection went unhandled, which terminates a Node
-process by default. Now:
+to `false`. If it rejected, the rejection went unhandled, which
+terminates a Node process by default. Now:
 
 - A Promise-returning `preAuthorize` is a compile error on every
   authoring path (a plain config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
   `finishPipe`). The error names `HipPreAuthorizeMustBeSync`.
+- A Promise-returning `extractAmbient`, `extractInputs`,
+  `sanitizeInputs` or `redactResponse` is a compile error too, through
+  the adapters and the `define*Handler` helpers (and `finishPipe`, for a
+  trailing `redactResponse`). The error names
+  `HipStageMustBeSync<'sanitizeInputs'>` and so on.
 - At runtime, any sync stage that returns a Promise (or any thenable)
   fails the request with a `500` (`HipInternal`, with the stage named in
-  `detail.reason` for `onError`). A Promise's rejection is marked handled
-  first, so it can't crash the process. A lazy thenable, such as a
-  Mongoose `Query`, is not started.
+  `detail.reason` for `onError`). A native Promise's rejection, which is
+  what an `async` function returns, is marked handled first, so it can't
+  crash the process. A lazy thenable, such as a Mongoose `Query`, is not
+  started.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
@@ -113,8 +119,10 @@ request with a `500`:
 
 Any other object still passes and contributes its keys, including a
 class instance or a null-prototype object. `PreAuthorizeTo`,
-`FinalAuthorizeTo` and their `From` variants store the projector's value
-under a key instead of spreading it, so a collection is fine there:
+`PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
+store the projector's value under a key instead of spreading it, so a
+collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
+return it as the stage result, so the rule above applies):
 `PreAuthorizeTo((ctx) => ctx.ambient.user.roles, 'roles')` passes with
 the roles array. A returned `Error` is still a `500`.
 

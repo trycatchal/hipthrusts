@@ -39,6 +39,8 @@ import {
   RedactResponseDepsMet,
   ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
+  SyncStagesAreSync,
+  StageOutIsSync,
 } from './types.js';
 
 // Canonical input shape produced by the express adapter baseline extractInputs.
@@ -118,7 +120,11 @@ type ExpressHandlerConfig<
   ) => PromiseOrSync<ETagResult>;
   responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
   // preAuthorize is synchronous: a Promise-returning one is a compile error.
-} & PreAuthorizeOutIsSync<TPreAuthOut>;
+} & PreAuthorizeOutIsSync<TPreAuthOut> &
+  StageOutIsSync<'extractAmbient', TAmbient> &
+  StageOutIsSync<'extractInputs', TInputs> &
+  StageOutIsSync<'sanitizeInputs', TSafeInputs> &
+  StageOutIsSync<'redactResponse', TResponse>;
 
 type InferredHandlerConfig = OptionalStagesShape &
   HasRequiredStages &
@@ -166,6 +172,7 @@ export function toExpressHandler<
     ExecuteDepsMet<TConf> &
     RedactResponseDepsMet<TConf> &
     ReservedKeysUnshadowed<TConf> &
+    SyncStagesAreSync<TConf> &
     HasResponseMeta,
 >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
   assertHipthrustable(handlingStrategy);
@@ -316,6 +323,7 @@ export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
       ExecuteDepsMet<TConf> &
       RedactResponseDepsMet<TConf> &
       ReservedKeysUnshadowed<TConf> &
+      SyncStagesAreSync<TConf> &
       HasResponseMeta,
   >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
     return toExpressHandler(handlingStrategy, { ...defaults, ...options });
