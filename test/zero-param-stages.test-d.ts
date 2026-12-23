@@ -135,7 +135,7 @@ describe('zero-parameter stages in HTPipe', () => {
     );
   });
 
-  it('chained stages accept a zero-param stage on the right (3+ fragments)', () => {
+  it('sanitize/execute/redact clash checks accept a zero-param stage on the right (3+ fragments)', () => {
     const End = { redactResponse: (x: number) => x };
     HTPipe({ sanitizeInputs: () => ({}) }, { sanitizeInputs: () => ({}) }, End);
     HTPipe({ execute: () => 1 }, { execute: () => 2 }, End);

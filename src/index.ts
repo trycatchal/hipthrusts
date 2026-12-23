@@ -507,10 +507,13 @@ export function RedactResponseFromTo<
 // from the context, so it takes `unknown` (the identity of `&`, and accepts
 // any upstream output) rather than `Parameters<F>[0]`, which is `undefined`
 // there: intersected into a merged context it collapsed that to `never`, and
-// as a chained stage's input it rejected every upstream output. Only a stage
-// whose every member takes no parameter reads as `unknown`: for a union with
-// one zero-parameter member, `unknown | X` would collapse to `unknown` and
-// drop X's context requirement, so it reads as `Parameters<F>[0]` does.
+// as the input the Clashless checks compare a left stage's output against
+// (sanitizeInputs, execute, redactResponse) it rejected every output. (At
+// runtime execute isn't chained: both get the same context. The check
+// predates this helper.) Only a stage whose every member takes no parameter
+// reads as `unknown`: for a union with one zero-parameter member,
+// `unknown | X` would collapse to `unknown` and drop X's context
+// requirement, so it reads as `Parameters<F>[0]` does.
 type StageParams<F> = F extends (...args: infer P) => any ? P : never;
 type StageContextIn<F> = [F] extends [never]
   ? never
