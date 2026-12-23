@@ -138,10 +138,12 @@ compiling.
   while `HTPipe(a, b, c)` and `HTPipe(HTPipe(a, c), b)` did, and an adapter
   rejected `HTPipe(x)` itself whenever `x` left out a stage such as
   `extractAmbient`. The one-argument overload now returns exactly the type
-  of `HTPipe(x, {})`. Types only; runtime behaviour is unchanged. One
-  type-level difference: code generic over the fragment (`function f<T>(x:
-  T) { HTPipe(x) }`) can no longer read stages off `HTPipe(x)` before `T`
-  is known, the same as with `HTPipe(x, {})`.
+  of `HTPipe(x, {})`. Types only; runtime behaviour is unchanged. Two
+  type-level differences, both matching `HTPipe(x, {})`: reading a stage
+  `x` doesn't have (`HTPipe({ preAuthorize }).execute`) is now a compile
+  error instead of `unknown`, and code generic over the fragment
+  (`function f<T>(x: T) { HTPipe(x) }`) can no longer read stages off
+  `HTPipe(x)` before `T` is known.
 - **`HTPipe`: a stage function with no context parameter no longer breaks
   the piped handler's types.** Piping a no-op fragment such as
   `{ preAuthorize: () => true }` ahead of another `preAuthorize` typed the

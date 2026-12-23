@@ -171,7 +171,7 @@ describe('zero-parameter stages in HTPipe', () => {
     );
   });
 
-  it("a union stage with one zero-param member keeps the other member's requirement", () => {
+  it("a union stage with one zero-param member, on the left of a merge, keeps the other member's requirement", () => {
     const pre = (() => true) as
       | (() => boolean)
       | ((c: { ambient: { u: string } }) => boolean);
