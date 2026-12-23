@@ -29,9 +29,9 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - the exported `authorizationPassed` can throw.
 
 It also fixes two `HTPipe` type bugs that rejected valid compositions
-(see **Fixed**). Those change types only, but the second also reports
-missing dependencies it used to hide, so code that never worked can stop
-compiling.
+(see **Fixed**). Those change types only, but both can stop some code
+compiling: the first rejects reading a stage a one-argument `HTPipe(x)`
+lacks, and the second reports missing dependencies it used to hide.
 
 ### Security
 
