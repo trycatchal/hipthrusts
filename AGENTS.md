@@ -1,0 +1,92 @@
+# HipThrusTS: notes for coding agents and AI reviewers
+
+HipThrusTS is a TypeScript library of secure-by-default request handlers for
+Node.js APIs (Express, Fastify, Hono, Next.js App Router, tRPC; Zod and
+Mongoose helpers). Its whole purpose, per [`SECURITY.md`](./SECURITY.md), is
+that an insecure handler **fails to compile**, and that anything the type
+system can't catch **fails closed** at run time.
+
+## Commands
+
+pnpm only (via corepack), Node >= 20.
+
+| Command | What it does |
+| ------- | ------------ |
+| `pnpm install --frozen-lockfile` | install |
+| `pnpm typecheck` | type-check src, tests and examples (includes the `*.test-d.ts` type-level tests) |
+| `pnpm test` | vitest suite |
+| `pnpm lint` / `pnpm format:check` | ESLint / Prettier |
+| `pnpm build` | dual ESM + CJS build to `dist/` via tshy |
+| `pnpm check:exports` / `pnpm smoke` | exports resolve; every subpath loads from the build |
+
+CI (`.github/workflows/ci.yml`) runs all of these. More in
+[`CONTRIBUTING.md`](./CONTRIBUTING.md); architecture in [`docs/`](./docs).
+
+## Layout
+
+- `src/index.ts`: `HTPipe` overloads and the lifecycle-stage helpers.
+- `src/types.ts`: the type machinery, which is the product.
+- `src/core.ts`, `src/finish-pipe.ts`, `src/lifecycle-functions.ts`: runtime pipeline.
+- `src/errors.ts`: `HipError` and its subclasses; adapters map them to HTTP.
+- `src/http-adapter.ts` plus one file per framework (`express.ts`, `fastify.ts`,
+  `hono.ts`, `next.ts`, `trpc.ts`), and per ODM/validator (`mongoose.ts`, `zod.ts`).
+- `test/*.test.ts` run under vitest; `test/*.test-d.ts` are compile-time tests
+  (`@ts-expect-error` marks what must NOT compile).
+
+## Rules for changes
+
+- Keep the required-stage guarantee: nothing may make a handler runnable
+  without `sanitizeInputs`, `preAuthorize`, `finalAuthorize`, `execute` and
+  `redactResponse`.
+- Changes to `src/types.ts` or the `HTPipe` overloads need type-level tests,
+  including negative ones (`@ts-expect-error`).
+- New adapters: own `src/<name>.ts`, a subpath in `tshy.exports`, an optional
+  peer dependency, tests, and an example in `examples/`.
+- Relative imports in `src/` use explicit `.js` extensions.
+- Security reports go through `SECURITY.md`, never public issues or PR comments.
+
+## Code Review Rules
+
+Every AI reviewer reads this section: the Claude reviewer
+(`.claude/skills/pr-review/SKILL.md`, run by
+`.github/workflows/claude-code-review.yml`) and Codex (`@codex review`).
+
+**Focus: correctness and security.** A missed security bug matters more here
+than in most code, because users rely on this library to make security
+review mechanical.
+
+- **Review only what the PR introduces or touches.** Label a real bug the PR
+  didn't cause as pre-existing; it never blocks.
+- **Blocking** means one of these:
+  - a **lifecycle bypass**: a handler that compiles, or runs, without one of
+    the required stages actually executing, or with a stage's result ignored
+    (for example an authorizer's `false` or a thrown error not stopping the
+    request, or a falsy-but-not-`false` value treated as allowed);
+  - a **fail-open path**: an error, a rejected promise, a missing value or an
+    unexpected type that lets the request continue instead of failing closed;
+  - **unvalidated data** reaching `ctx.inputs` or a query: a Zod or Mongoose
+    helper letting through unknown keys, operator objects (`$where`, `$ne`, …),
+    prototype keys (`__proto__`, `constructor`) or the wrong type;
+  - **redaction gaps**: a response, error body or header that can carry
+    fields `redactResponse` didn't produce, or internal details (stack
+    traces, messages of non-`HipError` errors) leaking to the client;
+  - a **type-level hole**: a change to `src/types.ts` or the `HTPipe`
+    overloads that widens what compiles (missing required stage, unmet
+    dependency no longer a `HipDepNotMet` error) without a test proving it
+    still fails;
+  - a **correctness bug** in runtime behavior, a broken public API or
+    subpath export, or a CJS/ESM build break CI wouldn't catch.
+- Everything else is a nit. Post at most five nits.
+- **Skip what CI enforces:** formatting, lint, type errors, failing tests.
+- **Cite `path:line` and evidence** for every finding: the code, or the
+  handler or input that breaks it. A short snippet that compiles when it
+  shouldn't is the best evidence for a type-level finding.
+- **Report a bug class once, listing every instance in the PR.**
+- **Don't repeat** a finding already raised on the PR, by you or another
+  reviewer, open or resolved, unless a later commit brought the defect back.
+- **Not findings:** use of `any` / `{}` at inference boundaries (allowed by the
+  ESLint config on purpose); escape hatches the docs already warn about
+  (`NoopPreAuth`, `NoopFinalAuth`) used where the docs allow them; missing
+  tests for docs-only or workflow-only changes.
+- Never put exploit details for an unreleased vulnerability in a public
+  comment beyond what is needed to fix it; point to `SECURITY.md` instead.

@@ -1,0 +1,109 @@
+name: Claude PR Review
+
+# Claude reviews a PR for correctness and security when someone with write
+# access comments `@claude /pr-review` on it, or by hand (Actions → Claude PR
+# Review → Run workflow). Not on every push: the review costs a few minutes
+# and some usage per run, so it runs when asked. claude.yml skips comments
+# that start with the same phrase.
+#
+# The reviewer's instructions: .claude/skills/pr-review/SKILL.md, plus the
+# `## Code Review Rules` in AGENTS.md (which Codex reads too). It posts one
+# COMMENT review through scripts/pr-review.mjs and never approves, requests
+# changes, edits or pushes.
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+jobs:
+  claude-review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '@claude /pr-review'))
+    # One review per PR at a time; a second trigger waits rather than
+    # cancelling a run that is about to post. Job level, so unrelated PR
+    # comments (which skip this job) don't take the group.
+    concurrency:
+      group: claude-pr-review-${{ github.event.issue.number || inputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # review only: the reviewer can't push
+      pull-requests: write # post the review
+
+    steps:
+      # Only someone who can push may start a review (and spend the token).
+      # Checked against repository permissions, not author_association, which
+      # reads CONTRIBUTOR for an org member whose membership is private. A
+      # manual run already needs write access.
+      - name: Check the commenter can write to the repository
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.event.comment.user.login }}
+        run: |
+          perm=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$LOGIN/permission" --jq .permission) || perm=unknown
+          case "$perm" in
+            admin|maintain|write) echo "$LOGIN has $perm access" ;;
+            *) echo "::error::$LOGIN has $perm access; starting a Claude review needs write access"; exit 1 ;;
+          esac
+
+      - name: Validate the PR number
+        env:
+          PR: ${{ github.event.issue.number || inputs.pr }}
+        run: case "$PR" in (''|*[!0-9]*) echo "::error::pr must be a number"; exit 1;; esac
+
+      # Nothing from the PR runs. scripts/pr-review.mjs, the skill and the
+      # AGENTS.md rules come from this run's own revision (main for a
+      # comment). The PR is checked out under pr/ only as data. Neither
+      # checkout keeps a token in .git/config.
+      - name: Checkout this workflow's revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout the PR head as data, under pr/
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number || inputs.pr }}/head
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Claude Code loads a CLAUDE.md as instructions when it reads a file
+      # beside it, so a PR could otherwise instruct its own reviewer. The
+      # changes to these files still show in `git -C pr diff`, as data.
+      - name: Leave the PR's CLAUDE.md, AGENTS.md and .claude/ out of pr/
+        run: git -C pr sparse-checkout set --no-cone '/*' '!**/CLAUDE.md' '!**/CLAUDE.local.md' '!**/AGENTS.md' '!**/.claude/'
+
+      - name: Run the Claude reviewer
+        uses: anthropics/claude-code-action@v1
+        env:
+          # scripts/pr-review.mjs reads it.
+          GH_TOKEN: ${{ github.token }}
+          # A headless run ends with Claude's turn, killing background
+          # subagents before the review is posted.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The run's own token, not the Claude app's, so a PR that changes
+          # this file can still be reviewed. Reviews post as
+          # github-actions[bot].
+          github_token: ${{ github.token }}
+          show_full_output: true
+          prompt: |
+            Read .claude/skills/pr-review/SKILL.md and follow it.
+            Repository: ${{ github.repository }}
+            Pull request: ${{ github.event.issue.number || inputs.pr }}
+            The PR's code is checked out under pr/ with full history: run git as
+            `git -C pr ...` and read its files under pr/. Never run anything from pr/.
+          # Read-only tools; GitHub only through scripts/pr-review.mjs, which
+          # posts COMMENT reviews only. No gh, no Edit or Write.
+          claude_args: |
+            --allowedTools "Read,Glob,Grep,Agent,Bash(git -C pr diff:*),Bash(git -C pr log:*),Bash(git -C pr show:*),Bash(git -C pr merge-base:*),Bash(git -C pr rev-parse:*),Bash(node scripts/pr-review.mjs info:*),Bash(node scripts/pr-review.mjs review:*)"
