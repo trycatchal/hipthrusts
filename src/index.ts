@@ -20,7 +20,10 @@ import {
   RedactResponse,
   SanitizeInputs,
 } from './lifecycle-functions.js';
-import { assertNotThenable } from './stage-results.js';
+import {
+  assertNotThenable,
+  projectedAuthorizationPassed,
+} from './stage-results.js';
 import {
   AllStageKeys,
   AllStagesOptionalShape,
@@ -306,7 +309,7 @@ export function PreAuthorizeTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx);
-    return authorizationPassed(preAuthorizeResult, 'preAuthorize')
+    return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? {
           [whereToStore]: preAuthorizeResult,
         }
@@ -326,7 +329,7 @@ export function PreAuthorizeFromTo<
 ) {
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx[whereToLook]);
-    return authorizationPassed(preAuthorizeResult, 'preAuthorize')
+    return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? { [whereToStore]: preAuthorizeResult }
       : false;
   });
@@ -390,7 +393,7 @@ export function FinalAuthorizeTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return FinalAuthorize(async (htCtx: TContextIn) => {
     const finalAuthorizeResult = await Promise.resolve(projector(htCtx));
-    return authorizationPassed(finalAuthorizeResult, 'finalAuthorize')
+    return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? { [whereToStore]: finalAuthorizeResult }
       : false;
   });
@@ -410,7 +413,7 @@ export function FinalAuthorizeFromTo<
     const finalAuthorizeResult = await Promise.resolve(
       projector(htCtx[whereToLook])
     );
-    return authorizationPassed(finalAuthorizeResult, 'finalAuthorize')
+    return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? { [whereToStore]: finalAuthorizeResult }
       : false;
   });

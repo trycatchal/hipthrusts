@@ -8,6 +8,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
+import { assertNotThenable } from './stage-results.js';
 import {
   HIP_ERROR_STATUS,
   HipCustomError,
@@ -433,7 +434,10 @@ export function composeHttpHipthrustable<TRaw>(
   const composedExtractInputs = handlerExtract
     ? (raw: TRaw) => {
         const canonical = baselineExtractInputs(raw);
-        const additions = handlerExtract(canonical) || {};
+        const extracted = handlerExtract(canonical);
+        // Checked here: spreading a Promise below would hide it from core.
+        assertNotThenable(extracted, 'extractInputs');
+        const additions = extracted || {};
         return { ...canonical, ...additions };
       }
     : baselineExtractInputs;

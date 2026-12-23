@@ -12,6 +12,8 @@ import {
   authorizationPassed,
   executeHipthrustable,
   finishPipe,
+  FinalAuthorizeFromTo,
+  FinalAuthorizeTo,
   HipForbidden,
   HipInternal,
   HTPipe,
@@ -428,9 +430,226 @@ describe('authorizationPassed', () => {
     ).toThrow(HipInternal);
   });
 
-  it('throws HipInternal for a non-Promise thenable', () => {
+  it('throws HipInternal for a lazy (non-Promise) thenable without starting it', () => {
     const then = vi.fn();
     expect(() => authorizationPassed({ then } as any)).toThrow(HipInternal);
-    expect(then).toHaveBeenCalledTimes(1);
+    expect(then).not.toHaveBeenCalled();
   });
+
+  it('names finalAuthorize as an authorization stage, not as a sync one', () => {
+    let error: unknown;
+    try {
+      authorizationPassed(Promise.resolve(true) as any, 'finalAuthorize');
+    } catch (e) {
+      error = e;
+    }
+    expectInternal(
+      error,
+      /^an authorization stage returned a Promise; preAuthorize must be synchronous$/
+    );
+  });
+});
+
+describe('a lazy thenable from a sync stage is not started', () => {
+  // A Mongoose Query or Knex builder runs when its `then` is called. A sync
+  // stage that returns one by mistake gets a 500 without the query running.
+  for (const stage of [
+    'sanitizeInputs',
+    'preAuthorize',
+    'redactResponse',
+  ] as const) {
+    it(`${stage}`, async () => {
+      const run = vi.fn();
+      const lazyQuery = { then: run, exec: run };
+      const error = await runCore(config({ [stage]: () => lazyQuery }));
+      expectInternal(error, `returned a Promise`);
+      expect(run).not.toHaveBeenCalled();
+    });
+  }
+
+  it('in a PreAuthorizeTo projector', async () => {
+    const run = vi.fn();
+    const error = await runCore(
+      HTPipe(
+        PreAuthorizeTo(() => ({ then: run }) as any, 'auth'),
+        config({ preAuthorize: undefined })
+      )
+    );
+    expectInternal(error, 'preAuthorize returned a Promise');
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the *To helpers store a projected value, so collections still pass', () => {
+  const values: Array<[string, () => unknown]> = [
+    ['a non-empty array', () => ['admin']],
+    ['an empty array', () => []],
+    ['a Set', () => new Set(['org1'])],
+    ['a Map', () => new Map([['org1', 'owner']])],
+  ];
+
+  for (const [name, value] of values) {
+    it(`PreAuthorizeTo / PreAuthorizeFromTo with ${name}`, async () => {
+      for (const fragment of [
+        PreAuthorizeTo(() => value() as any, 'auth'),
+        PreAuthorizeFromTo('inputs', () => value() as any, 'auth'),
+      ]) {
+        let seen: unknown;
+        await executeHipthrustable(
+          withDefaultImplementations(
+            HTPipe(
+              fragment,
+              config({
+                preAuthorize: undefined,
+                execute: (ctx: any) => {
+                  seen = ctx.auth;
+                  return SECRET;
+                },
+              })
+            ) as any
+          ),
+          {}
+        );
+        expect(seen).toEqual(value());
+      }
+    });
+
+    it(`FinalAuthorizeTo / FinalAuthorizeFromTo with ${name}`, async () => {
+      for (const fragment of [
+        FinalAuthorizeTo(async () => value() as any, 'auth'),
+        FinalAuthorizeFromTo('inputs', async () => value() as any, 'auth'),
+      ]) {
+        let seen: unknown;
+        await executeHipthrustable(
+          withDefaultImplementations(
+            HTPipe(
+              fragment,
+              config({
+                finalAuthorize: undefined,
+                execute: (ctx: any) => {
+                  seen = ctx.auth;
+                  return SECRET;
+                },
+              })
+            ) as any
+          ),
+          {}
+        );
+        expect(seen).toEqual(value());
+      }
+    });
+  }
+
+  it('a false projector still denies with 403, and a returned Error is a 500', async () => {
+    const fragments = [
+      ['preAuthorize', PreAuthorizeTo(() => false, 'auth')],
+      ['preAuthorize', PreAuthorizeFromTo('inputs', () => false, 'auth')],
+      ['finalAuthorize', FinalAuthorizeTo(async () => false, 'auth')],
+      [
+        'finalAuthorize',
+        FinalAuthorizeFromTo('inputs', async () => false, 'auth'),
+      ],
+    ] as const;
+    for (const [stage, fragment] of fragments) {
+      const error = await runCore(
+        HTPipe(fragment, config({ [stage]: undefined }))
+      );
+      expect(error).toBeInstanceOf(HipForbidden);
+    }
+    const returnedError = await runCore(
+      HTPipe(
+        FinalAuthorizeTo(async () => new HipForbidden() as any, 'auth'),
+        config({ finalAuthorize: undefined })
+      )
+    );
+    expectInternal(returnedError, 'finalAuthorize returned an Error');
+  });
+});
+
+describe('an async handler extractInputs answers 500 through every adapter', () => {
+  // Each adapter chains the handler's extractInputs after its own baseline
+  // and spreads the result, which would hide a Promise from core.
+  const stages = {
+    resolving: async () => ({ extra: true }),
+    rejecting: async () => {
+      throw new Error('boom');
+    },
+  };
+
+  for (const [name, extractInputs] of Object.entries(stages)) {
+    it(`express (${name}), over real HTTP`, async () => {
+      const app = express();
+      app.get('/x', toExpressHandler(config({ extractInputs })));
+      const server = app.listen(0);
+      await new Promise((resolve) => server.once('listening', resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        const response = await fetch(`http://127.0.0.1:${port}/x`);
+        expect(response.status).toBe(500);
+        expect(await response.json()).not.toEqual(SECRET);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+
+    it(`hono (${name})`, async () => {
+      const handler = toHonoHandler(config({ extractInputs }));
+      const calls: any = {};
+      await handler({
+        req: {
+          method: 'GET',
+          param: () => ({}),
+          query: () => ({}),
+          header: () => ({}),
+          text: async () => '',
+        },
+        header() {},
+        json(body: unknown, status?: number) {
+          calls.json = { body, status };
+          return calls.json;
+        },
+      } as any);
+      expect(calls.json.status).toBe(500);
+    });
+
+    it(`fastify (${name})`, async () => {
+      const handler = toFastifyHandler(config({ extractInputs }));
+      const reply: any = {
+        statusCode: 200,
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        send(payload: unknown) {
+          this.sent = payload;
+          return this;
+        },
+        header() {
+          return this;
+        },
+      };
+      await handler(
+        { params: {}, query: {}, body: {}, headers: {} } as any,
+        reply
+      );
+      expect(reply.statusCode).toBe(500);
+    });
+
+    it(`next (${name})`, async () => {
+      const handler = toNextHandler(config({ extractInputs }));
+      const response = await handler(new NextRequest('http://localhost/x'), {
+        params: Promise.resolve({}),
+      } as any);
+      expect(response.status).toBe(500);
+    });
+
+    it(`trpc (${name})`, async () => {
+      const procedure = toTrpcProcedure(config({ extractInputs }));
+      const error = await procedure({ ctx: {}, input: {} }).then(
+        () => undefined,
+        (e: unknown) => e
+      );
+      expectInternal(error, 'extractInputs returned a Promise');
+    });
+  }
 });

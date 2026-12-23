@@ -4,6 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
+import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
   FinallyInfo,
@@ -148,7 +149,10 @@ export function toTrpcProcedure<
   const composedExtractInputs = handlerExtract
     ? (raw: TrpcRaw) => {
         const canonical = trpcBaselineExtractInputs(raw);
-        const additions = handlerExtract(canonical) || {};
+        const extracted = handlerExtract(canonical);
+        // Checked here: spreading a Promise below would hide it from core.
+        assertNotThenable(extracted, 'extractInputs');
+        const additions = extracted || {};
         if (
           canonical !== null &&
           typeof canonical === 'object' &&

@@ -98,8 +98,9 @@ process by default. Now:
   `finishPipe`). The error names `HipPreAuthorizeMustBeSync`.
 - At runtime, any sync stage that returns a Promise (or any thenable)
   fails the request with a `500` (`HipInternal`, with the stage named in
-  `detail.reason` for `onError`). The Promise's rejection is marked
-  handled first, so it can't crash the process.
+  `detail.reason` for `onError`). A Promise's rejection is marked handled
+  first, so it can't crash the process. A lazy thenable, such as a
+  Mongoose `Query`, is not started.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
@@ -111,7 +112,11 @@ request with a `500`:
 - an `Error`, returned instead of thrown. Throw it to deny.
 
 Any other object still passes and contributes its keys, including a
-class instance or a null-prototype object.
+class instance or a null-prototype object. `PreAuthorizeTo`,
+`FinalAuthorizeTo` and their `From` variants store the projector's value
+under a key instead of spreading it, so a collection is fine there:
+`PreAuthorizeTo((ctx) => ctx.ambient.user.roles, 'roles')` passes with
+the roles array. A returned `Error` is still a `500`.
 
 `redactResponse` optionally takes the final context as a second
 argument, so redaction can depend on the caller — no need to smuggle

@@ -47,10 +47,14 @@ reject handlers that were already unsafe.
 - **Every sync stage that returns a Promise fails the request with a
   `500`.** The stages are `extractAmbient`, `extractInputs`,
   `sanitizeInputs`, `preAuthorize` and `redactResponse`. The check covers
-  any thenable, the merged stages of `HTPipe`, and the
+  any thenable, the merged stages of `HTPipe`, a handler `extractInputs`
+  chained after an adapter's own, and the
   `PreAuthorizeTo` / `PreAuthorizeFromTo` / `FinalAuthorizeTo` /
   `FinalAuthorizeFromTo` helpers. The `HipInternal` names the stage in
-  `detail.reason` (for `onError`; the response body stays generic). None
+  `detail.reason` (for `onError`; the response body stays generic). A
+  real Promise has its rejection marked handled; a lazy thenable (a
+  Mongoose `Query`, a Knex builder) is not started, so a query a stage
+  returned by mistake never runs. None
   of these handlers worked before: a Promise from `redactResponse` became
   an empty `{}` response, and one from `sanitizeInputs` reached later
   stages as `ctx.inputs`. Only `preAuthorize` is also checked at compile
@@ -60,7 +64,10 @@ reject handlers that were already unsafe.
   an empty one; a `Map` or `Set`; a generator object; an effect-library
   `Effect` value) or an `Error` (returned instead of thrown), the request
   fails with a `500`. Before, each of these passed. Other objects,
-  including class instances, still pass as before.
+  including class instances, still pass as before. The `PreAuthorizeTo` /
+  `FinalAuthorizeTo` helpers and their `From` variants store the
+  projector's value under a key instead of spreading it, so there an
+  array, `Map` or `Set` still passes; only a returned `Error` is a `500`.
 
 ### Added
 

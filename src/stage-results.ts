@@ -29,6 +29,10 @@ function thenOf(value: unknown): ((...args: any[]) => unknown) | undefined {
 // an object, so an authorization stage would PASS), and a later rejection
 // would be unhandled, which terminates a Node process by default. So: mark
 // the rejection handled, then fail the request with a 500.
+// Only a real Promise gets a rejection handler: it is already running, so
+// attaching one changes nothing else. Calling `then` on a LAZY thenable (a
+// Mongoose Query, a Knex builder) would start it, e.g. run a write the stage
+// returned by mistake, so a lazy thenable just gets the 500.
 export function assertNotThenable(
   value: unknown,
   stage: SyncStageName | undefined
@@ -37,17 +41,46 @@ export function assertNotThenable(
   if (!then) {
     return;
   }
-  try {
-    then.call(value, undefined, () => {});
-  } catch {
-    // A broken `then` is still a thenable; the 500 below covers it.
+  if (Object.prototype.toString.call(value) === '[object Promise]') {
+    try {
+      then.call(value, undefined, () => {});
+    } catch {
+      // A broken `then` is still a thenable; the 500 below covers it.
+    }
   }
-  const name = stage ?? 'preAuthorize';
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
     reason: stage
-      ? `${name} returned a Promise; ${name} must be synchronous`
+      ? `${stage} returned a Promise; ${stage} must be synchronous`
       : 'an authorization stage returned a Promise; preAuthorize must be synchronous',
   });
+}
+
+// What the PreAuthorizeTo / FinalAuthorizeTo helpers (and their From
+// variants) decide from a projector's result. The value is stored under a
+// key, not spread into the context, so any truthy value passes as before,
+// arrays and other collections included. A Promise (never a pass for a sync
+// stage) and a returned Error (a deny that was returned instead of thrown)
+// still fail with a 500.
+export function projectedAuthorizationPassed(
+  value: unknown,
+  stage: 'preAuthorize' | 'finalAuthorize'
+): boolean {
+  assertNotThenable(value, stage === 'preAuthorize' ? stage : undefined);
+  if (value !== null && typeof value === 'object') {
+    assertNotError(value, stage);
+  }
+  return value === true || (!!value && typeof value === 'object');
+}
+
+function assertNotError(value: object, name: string): void {
+  if (
+    value instanceof Error ||
+    Object.prototype.toString.call(value) === '[object Error]'
+  ) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: `${name} returned an Error; throw it to deny the request`,
+    });
+  }
 }
 
 // An authorization stage passes with `true` or an object of context keys. Some
@@ -75,12 +108,5 @@ export function assertAuthorizationContribution(
       reason: `${name} returned an iterable (an array, Map, Set, generator or effect value); return true, false or an object of context keys`,
     });
   }
-  if (
-    value instanceof Error ||
-    Object.prototype.toString.call(value) === '[object Error]'
-  ) {
-    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-      reason: `${name} returned an Error; throw it to deny the request`,
-    });
-  }
+  assertNotError(value, name);
 }

@@ -136,7 +136,10 @@ export function authorizationPassed<TAuthOut extends boolean | object>(
   authOut: TAuthOut,
   stage?: 'preAuthorize' | 'finalAuthorize'
 ) {
-  assertNotThenable(authOut, undefined);
+  assertNotThenable(
+    authOut,
+    stage === 'preAuthorize' ? 'preAuthorize' : undefined
+  );
   if (authOut === true) {
     return true;
   }
