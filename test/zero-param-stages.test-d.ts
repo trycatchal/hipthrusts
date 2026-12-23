@@ -135,6 +135,28 @@ describe('zero-parameter stages in HTPipe', () => {
     );
   });
 
+  it('a chain led by a zero-param stage accepts further stages (4+ fragments, nested)', () => {
+    const S = { sanitizeInputs: () => ({}) };
+    const E = { execute: () => 1 };
+    const R = { redactResponse: () => 1 };
+    const End = { redactResponse: (x: number) => x };
+    HTPipe(S, S, S, End);
+    HTPipe(E, E, E, End);
+    HTPipe(R, R, R, {});
+    HTPipe(S, HTPipe(S, S), End);
+    HTPipe(E, HTPipe(E, E), End);
+  });
+
+  it('an async preAuthorize after zero-param ones is still rejected', () => {
+    const Z = { preAuthorize: () => true };
+    toExpressHandler(HTPipe(Z, Z, { preAuthorize: () => false }, Tail));
+    toExpressHandler(
+      // @ts-expect-error - HipPreAuthorizeMustBeSync: the collapsed context
+      // used to make the merge drop this stage, so it compiled
+      HTPipe(Z, Z, { preAuthorize: async () => false }, Tail)
+    );
+  });
+
   it('a later stage still needs its keys provided', () => {
     toExpressHandler(
       HTPipe(

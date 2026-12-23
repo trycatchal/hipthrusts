@@ -36,6 +36,18 @@ describe('HTPipe with one argument', () => {
     expectTypeOf(toExpressHandler(HTPipe(HTPipe(F1), F2, Tail))).toBeFunction();
   });
 
+  it('a complete one-argument handler is accepted by an adapter', () => {
+    expectTypeOf(
+      toExpressHandler(
+        HTPipe({
+          sanitizeInputs: () => ({}),
+          preAuthorize: () => true,
+          ...Tail,
+        })
+      )
+    ).toBeFunction();
+  });
+
   it('has the same type as HTPipe(x, {})', () => {
     expectTypeOf(HTPipe(F1)).toEqualTypeOf(HTPipe(F1, {}));
     expectTypeOf(HTPipe(F2)).toEqualTypeOf(HTPipe(F2, {}));

@@ -528,7 +528,7 @@ type ExtractInputsReturn<T extends HasExtractInputs<any, any>> = ReturnType<
 >;
 
 type SanitizeInputsContextIn<T extends HasSanitizeInputs<any, any>> =
-  Parameters<T['sanitizeInputs']>[0];
+  StageContextIn<T['sanitizeInputs']>;
 type SanitizeInputsReturn<T extends HasSanitizeInputs<any, any>> = ReturnType<
   T['sanitizeInputs']
 >;
@@ -558,15 +558,15 @@ type FinalAuthorizeContextOut<T extends HasFinalAuthorize<any, any>> = object &
 type FinalAuthorizeContextOutFalseCase<T extends HasFinalAuthorize<any, any>> =
   false & PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
 
-type ExecuteContextIn<T extends HasExecute<any, any>> = Parameters<
+type ExecuteContextIn<T extends HasExecute<any, any>> = StageContextIn<
   T['execute']
->[0];
+>;
 type ExecuteReturn<T extends HasExecute<any, any>> = PromiseResolveOrSync<
   ReturnType<T['execute']>
 >;
 
 type RedactResponseContextIn<T extends HasRedactResponse<any, any>> =
-  Parameters<T['redactResponse']>[0];
+  StageContextIn<T['redactResponse']>;
 type RedactResponseReturn<T extends HasRedactResponse<any, any>> = ReturnType<
   T['redactResponse']
 >;
