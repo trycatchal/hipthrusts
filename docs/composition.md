@@ -82,7 +82,10 @@ the same context, and keeps the right result.
 ### How many arguments
 
 `HTPipe` takes any number of arguments, and the types check every one of
-them. Inline context inference covers the first 16 arguments. Past the
+them. (Not an array spread, `HTPipe(a, ...rest)`, whose element count the
+types can't know: that's a compile error. Pass the fragments as separate
+arguments, or spread a tuple, `...([x, y] as const)`.) Inline context
+inference covers the first 16 arguments. Past the
 16th, an unannotated inline stage's `ctx` is a named empty type, so
 reading from it is a compile error that says what to do:
 
@@ -287,6 +290,9 @@ declared type), don't `as any` the handler. The sentences:
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
+| `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
+| `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | `HTPipe(a, ...rest)` with `rest` an array |
+| `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
 
 What counts as provided matches the runtime: a stage sees only what the
@@ -297,7 +303,13 @@ always `undefined` at runtime). An index-signature context
 (`Record<string, unknown>`) or an `any` context requires nothing. Piped
 `execute`s all get the same context, so a second `execute` can't read the
 first one's result. A stage typed as a union of functions needs what every
-member needs.
+member needs. A union-typed handler or fragment (`flag ? a : b`) is checked
+member by member and passes only if every member does; the sentence is a
+failing member's. A possibly-`undefined` `HTPipe` argument is an error at
+the `HTPipe` call (it throws at runtime). An `HTPipe` result keeps its
+checks through a spread (`{ ...pipe }`); once its stages are changed
+afterwards (`{ ...pipe, execute }`, `Object.assign`), it's checked from the
+stage types it then has.
 
 A **hand-written** config (not an `HTPipe` result) is checked by the
 per-stage `*DepsMet` types instead, and the error names a branded marker:
