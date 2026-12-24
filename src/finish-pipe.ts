@@ -336,6 +336,25 @@ type HandlerMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag> = ([
   ([TETag] extends [never]
     ? {}
     : { etag: (context: CtxForExecute<TPipe, TPre, TLoad, TFinal>) => TETag });
+// What the stages before a trailing stage contributed (its context minus
+// the lifecycle's own ambient / inputs / defer).
+type ContribBeforeLoad<TPipe, TPre> = PipePre<TPipe> &
+  AuthContrib<TPre> &
+  PipeLoad<TPipe>;
+type ContribBeforeFinal<TPipe, TPre, TLoad> = ContribBeforeLoad<TPipe, TPre> &
+  ObjOr<Awaited<TLoad>> &
+  PipeFinal<TPipe>;
+type ContribBeforeExec<TPipe, TPre, TLoad, TFinal> = ContribBeforeFinal<
+  TPipe,
+  TPre,
+  TLoad
+> &
+  AuthContrib<TFinal>;
+type TrailingNeed<
+  Stage extends string,
+  Has extends string,
+  Ctx,
+> = Stage extends Has ? Ctx : {};
 type HandlerState<
   TPipe,
   TPre,
@@ -346,6 +365,7 @@ type HandlerState<
   TMeta,
   TETag,
   TKeys,
+  TKeysOf extends string = HandlerHas<TPre, TLoad, TFinal, TExec, TResp, TKeys>,
 > = {
   ambient: {};
   ex: {};
@@ -355,17 +375,32 @@ type HandlerState<
   final: AuthContrib<TFinal>;
   out: Awaited<TExec>;
   resp: TResp;
-  has: HandlerHas<TPre, TLoad, TFinal, TExec, TResp, TKeys>;
+  has: TKeysOf;
   preAsync: false;
   iRaw: unknown;
   iEx: unknown;
   iUnsafe: unknown;
-  iPre: {};
-  iLoad: {};
-  iFinal: {};
-  iExec: {};
+  // A trailing stage may read anything stages contributed before it, so
+  // (as for an inline HTPipe stage) its need is all of that: if the
+  // result's stages are changed afterwards, those keys are re-checked.
+  iPre: TrailingNeed<'preAuthorize', TKeysOf, PipePre<TPipe>>;
+  iLoad: TrailingNeed<'loadResources', TKeysOf, ContribBeforeLoad<TPipe, TPre>>;
+  iFinal: TrailingNeed<
+    'finalAuthorize',
+    TKeysOf,
+    ContribBeforeFinal<TPipe, TPre, TLoad>
+  >;
+  iExec: TrailingNeed<
+    'execute',
+    TKeysOf,
+    ContribBeforeExec<TPipe, TPre, TLoad, TFinal>
+  >;
   iRedIn: UnsafeForRedact<TPipe, TExec>;
-  iRedCtx: {};
+  iRedCtx: TrailingNeed<
+    'redactResponse',
+    TKeysOf,
+    ContribBeforeExec<TPipe, TPre, TLoad, TFinal>
+  >;
   meta: HandlerMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag>;
   problem: never;
 };

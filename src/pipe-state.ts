@@ -328,8 +328,16 @@ type FromObj<T> = Flat<{
   iRedIn: P0<Get<T, 'redactResponse'>>;
   iRedCtx: Need<P1<Get<T, 'redactResponse'>>>;
   meta: NonStageKeys<T>;
-  problem: NeverStageMsg<T>;
+  problem: FirstStr<[PhantomProblem<T>, NeverStageMsg<T>]>;
 }>;
+// A problem an HTPipe result's state recorded while folding (a chained
+// stage that can't take the previous one's output, ...), kept when the
+// result's stages are re-read from its members (see StateOf).
+type PhantomProblem<T> = T extends {
+  readonly '~hipState': { problem: infer P extends string };
+}
+  ? P
+  : never;
 
 // ---- G's stages run after S's ---------------------------------------------
 type Both<S extends St, G extends St, K extends string> = [
@@ -403,7 +411,14 @@ type JoinProblem<S extends St, G extends St> = FirstStr<
     G['problem'],
   ]
 >;
-export type Join<S extends St, G extends St> = Flat<{
+// Distributes: a union state (from a union-typed argument) folds member by
+// member, so every member is checked on its own.
+export type Join<S extends St, G extends St> = S extends unknown
+  ? G extends unknown
+    ? JoinOne<S, G>
+    : never
+  : never;
+type JoinOne<S extends St, G extends St> = Flat<{
   ambient: RW<S['ambient'], G['ambient']>;
   ex: RW<S['ex'], G['ex']>;
   san: Both<S, G, 'sanitizeInputs'> extends [true, true]
@@ -445,22 +460,69 @@ export type Join<S extends St, G extends St> = Flat<{
 }>;
 
 // ---- the phantom ----------------------------------------------------------
-// A class METHOD, so object spread drops it: `{ ...pipe, execute }` no longer
-// claims the old state and falls back to reading the stage function types.
+// A type-only property (nothing at runtime), so `{ ...pipe }` keeps it.
 export declare class HipPipeState<S> {
   private constructor();
-  '~hipState'(): S;
+  readonly '~hipState': S;
 }
+// A union argument is a union of states (distributive). An HTPipe result's
+// phantom state is used only while its members are still exactly the ones
+// that state describes; once a spread override, Object.assign or an
+// intersection changed them, the state is re-read from the members (whose
+// types carry everything the checks need), keeping the phantom's recorded
+// problem.
 export type StateOf<T> =
-  T extends HipPipeState<infer S extends St> ? S : FromObj<T>;
+  T extends HipPipeState<infer S extends St>
+    ? [T] extends [PipeResult<S>]
+      ? [PipeResult<S>] extends [T]
+        ? S
+        : FromObj<T>
+      : FromObj<T>
+    : FromObj<T>;
+// A state that only carries a problem.
+type ProblemState<M extends string> = HTPipeState<
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  {},
+  never,
+  never,
+  never,
+  false,
+  unknown,
+  unknown,
+  unknown,
+  {},
+  {},
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  M
+>;
+// The state of HTPipe's argument N. A `never` argument (HTPipe throws on
+// whatever value it really holds) would make the whole result `never`,
+// which every adapter accepts. (An `undefined` / `null` argument, or a
+// union member that is, is rejected by the overloads' parameter types.)
+type ArgState<T, N extends number> = [T] extends [never]
+  ? ProblemState<`argument ${N} is typed never, so it is not a fragment`>
+  : StateOf<T>;
+type ArraySpreadMsg =
+  "HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple";
 export type FoldAll<
   Ts extends readonly unknown[],
   S extends St = Init,
-> = Ts extends readonly [infer H, ...infer R]
-  ? Join<S, StateOf<H>> extends infer N extends St
-    ? FoldAll<R, N>
-    : never
-  : S;
+  I extends 0[] = [0],
+> = Ts extends readonly []
+  ? S
+  : Ts extends readonly [infer H, ...infer R]
+    ? Join<S, ArgState<H, I['length']>> extends infer N extends St
+      ? FoldAll<R, N, [...I, 0]>
+      : never
+    : Join<S, ProblemState<ArraySpreadMsg>>;
 
 // ---- what an HTPipe result looks like -------------------------------------
 type PreOut<S extends St> =
@@ -479,11 +541,16 @@ interface StageFns<S extends St> {
   extractAmbient: (...raw: Arg<S['iRaw']>) => S['ambient'];
   extractInputs: (...canonical: Arg<S['iEx']>) => S['ex'];
   sanitizeInputs: (...unsafeInputs: Arg<S['iUnsafe']>) => S['san'];
-  preAuthorize: (...context: Arg<S['iPre']>) => PreOut<S>;
+  preAuthorize: (
+    ...context: Arg<S['iPre']>
+  ) => S['preAsync'] extends true ? PreOut<S> | Promise<PreOut<S>> : PreOut<S>;
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
   execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
-  redactResponse: (unsafe: S['iRedIn'], context?: any) => S['resp'];
+  redactResponse: (
+    unsafe: S['iRedIn'],
+    ...context: Arg<S['iRedCtx']>
+  ) => S['resp'];
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
@@ -503,14 +570,18 @@ type Base<S extends St> = (In<'extractAmbient', S['has']> extends true
     : {}) &
   HasDefer;
 // Contextual view (finishPipe trailing stages, inline arguments): an `any`
-// sanitizer output gives ctx.inputs `{}`.
-export type CtxBase<S extends St> = (In<'extractAmbient', S['has']> extends true
-  ? { ambient: S['ambient'] }
-  : {}) &
-  (In<'sanitizeInputs', S['has']> extends true
-    ? { inputs: IsAny<S['san']> extends true ? {} : InputsOf<S['san']> }
-    : {}) &
-  HasDefer;
+// sanitizer output gives ctx.inputs `{}`. A union state (a union-typed pipe)
+// gives a union of contexts, so a stage can only read what every member
+// provides.
+export type CtxBase<S extends St> = S extends unknown
+  ? (In<'extractAmbient', S['has']> extends true
+      ? { ambient: S['ambient'] }
+      : {}) &
+      (In<'sanitizeInputs', S['has']> extends true
+        ? { inputs: IsAny<S['san']> extends true ? {} : InputsOf<S['san']> }
+        : {}) &
+      HasDefer
+  : never;
 type BeforeLoad<S extends St> = Base<S> & S['pre'];
 type BeforeFinal<S extends St> = BeforeLoad<S> & S['load'];
 type BeforeExec<S extends St> = BeforeFinal<S> & S['final'];
@@ -749,16 +820,19 @@ export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 
 // The FIRST problem of a complete handler's state, as a sentence (never
-// when the handler is valid).
-type StateMessage<S extends St> = FirstStr<
+// when the handler is valid). Per member of a union state.
+type StateMessage<S extends St> = S extends unknown
+  ? StateMessageOne<S>
+  : never;
+type StateMessageOne<S extends St> = FirstStr<
   [
+    S['problem'],
     [FirstMissing<S['has']>] extends [never]
       ? never
       : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
     S['preAsync'] extends true
       ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
       : never,
-    S['problem'],
     ShadowMsg<'preAuthorize', S['pre']>,
     ShadowMsg<'loadResources', S['load']>,
     ShadowMsg<'finalAuthorize', S['final']>,
@@ -787,23 +861,42 @@ export interface HipFinishPipeError<M extends string> {
   __hipFinishPipeError: M;
 }
 
+// The problem of one member of an adapter's argument, as a sentence (never
+// for a valid HTPipe / finishPipe result, and for a hand-written config,
+// which the per-stage deps-met checks below cover).
+type MemberMsg<T> = T extends null | undefined
+  ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
+  : T extends HipPipeState<any>
+    ? StateMessage<StateOf<T>>
+    : T extends HipTrailingDepNotMet<infer Stage, infer Keys>
+      ? TrailingMsg<Stage, Keys>
+      : T extends HipFinishPipeError<infer M>
+        ? M
+        : never;
+// A union-typed handler (`flag ? a : b`) passes only if every member does.
+// (Distributes over an inferred copy of TConf: distributing over TConf
+// itself would make the adapters' `TConf extends HipAdapterGate<TConf, …>`
+// constraint circular.)
+type GateMsg<TConf> = [TConf] extends [infer U] ? OneOf<MemberMsg<U>> : never;
+
 // What every adapter requires of its argument. For an HTPipe / finishPipe
 // result: `Shape` when the handler is valid, else ONLY the sentence object
 // (so tsc's message is the sentence). For a hand-written config: `Shape` and
 // the per-stage deps-met checks. Generic wrappers that forward a TConf with
 // the same constraint still compile.
-export type HipAdapterGate<TConf, Shape> = [TConf] extends [
-  HipPipeState<infer S extends St>,
-]
-  ? [StateMessage<S>] extends [never]
+export type HipAdapterGate<TConf, Shape> = [GateMsg<TConf>] extends [never]
+  ? [TConf] extends [HipPipeState<any>]
     ? Shape & HipPipeState<any>
-    : HipError<StateMessage<S>>
-  : [TConf] extends [HipTrailingDepNotMet<infer Stage, infer Keys>]
-    ? HipError<TrailingMsg<Stage, Keys>>
-    : [TConf] extends [HipFinishPipeError<infer M>]
-      ? HipError<M>
-      : Shape & HasRequiredStages & HandWrittenDepsMet<TConf>;
+    : Shape & HasRequiredStages & HandWrittenDepsMet<NonPipe<TConf>>
+  : HipError<GateMsg<TConf>>;
 
+// The members of TConf that aren't HTPipe / finishPipe results (see GateMsg
+// on why it doesn't distribute over TConf directly).
+type NonPipe<TConf> = [TConf] extends [infer U]
+  ? U extends HipPipeState<any>
+    ? never
+    : U
+  : never;
 type HandWrittenDepsMet<TConf> = [TConf] extends [HasRequiredStages]
   ? PreAuthorizeDepsMet<TConf> &
       LoadResourcesDepsMet<TConf> &
@@ -815,13 +908,11 @@ type HandWrittenDepsMet<TConf> = [TConf] extends [HasRequiredStages]
 
 // The same check for the core entry points (executeHipthrustable,
 // withDefaultImplementations), as an intersection with their own shape.
-export type ConfigDepsMet<TConf> = [TConf] extends [
-  HipPipeState<infer S extends St>,
-]
-  ? [StateMessage<S>] extends [never]
+export type ConfigDepsMet<TConf> = [GateMsg<TConf>] extends [never]
+  ? [TConf] extends [HipPipeState<any>]
     ? {}
-    : HipError<StateMessage<S>>
-  : HandWrittenDepsMet<TConf>;
+    : HandWrittenDepsMet<NonPipe<TConf>>
+  : HipError<GateMsg<TConf>>;
 
 // ---- contextual typing of inline HTPipe arguments --------------------------
 // One positional template per argument: per-stage RETURN type params (so a
@@ -840,7 +931,7 @@ export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   execute?: (context: CE) => E;
   redactResponse?: (unsafe: CU, context: CR) => unknown;
 }
-type WithAZ<S extends St, A, Z> = Join<
+type WithAZ<S extends St, A, Z> = JoinOne<
   S,
   Flat<
     Init extends infer I extends St
@@ -881,10 +972,12 @@ type UnsafeAt<S extends St, E> =
       ? PipeExec<S>
       : Awaited<E>;
 
-// Chained-state helpers for the generated overload: each position's "state
+// Chained-state helpers for the generated overloads: each position's "state
 // so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
 // position k reuses position k-1's state instead of re-folding the prefix.
-export type Step<S, T> = S extends St ? Join<S, StateOf<T>> : never;
+export type Step<S, T, N extends number> = S extends St
+  ? Join<S, ArgState<T, N>>
+  : never;
 export type CPreAt<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
 export type CLoadAt<S, A, Z, P> = S extends St ? AvLoadAt<S, A, Z, P> : never;
 export type CFinalAt<S, A, Z, P, L> = S extends St
@@ -894,6 +987,6 @@ export type CExecAt<S, A, Z, P, L, F> = S extends St
   ? AvExecAt<S, A, Z, P, L, F>
   : never;
 export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
-export type CResult<S, T> = S extends St
-  ? PipeResult<Join<S, StateOf<T>>>
+export type CResult<S, T, N extends number> = S extends St
+  ? PipeResult<Join<S, ArgState<T, N>>>
   : never;

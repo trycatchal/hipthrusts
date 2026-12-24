@@ -294,3 +294,37 @@ describe("a pre-built finishPipe stage whose declared context the pipe doesn't p
     >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type'>();
   });
 });
+
+describe('arguments that are not fragments', () => {
+  it('a never-typed argument', () => {
+    const pipe = HTPipe(Sanitize, Pre, null as never, Tail);
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<'hipthrusts: argument 3 is typed never, so it is not a fragment'>();
+  });
+
+  it('an array spread', () => {
+    const extras: Array<{ preAuthorize: () => boolean }> = [];
+    const pipe = HTPipe(Sanitize, Tail, ...extras);
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<"hipthrusts: HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple">();
+  });
+});
+
+describe('a union-typed handler', () => {
+  it("reports a failing member's sentence", () => {
+    const good = HTPipe(Sanitize, Pre, Tail);
+    const noPre = HTPipe(Sanitize, Tail);
+    expectTypeOf<
+      Msg<typeof good | typeof noPre>
+    >().toEqualTypeOf<'hipthrusts: the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)'>();
+  });
+
+  it('that may be undefined', () => {
+    const good = HTPipe(Sanitize, Pre, Tail);
+    expectTypeOf<
+      Msg<typeof good | undefined>
+    >().toEqualTypeOf<'hipthrusts: the handler may be undefined'>();
+  });
+});
