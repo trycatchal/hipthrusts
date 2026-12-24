@@ -1,0 +1,882 @@
+// The type model behind HTPipe and finishPipe: the "pipe state".
+//
+// Each HTPipe argument is converted ON ITS OWN into a flat state record
+// (FromObj): what each stage contributes, and what each stage's context
+// annotation requires. A pipe's state is the left fold of its arguments'
+// states (Join). An HTPipe result carries its state as a phantom
+// (HipPipeState), so piping it again reuses that state instead of re-deriving
+// it from the stage function types. The adapters check a pipe through
+// HipAdapterGate, which reports its first problem as a sentence.
+//
+// Type-only module: nothing here exists at runtime.
+import type {
+  AllStageKeys,
+  ExecuteDepsMet,
+  FinalAuthorizeDepsMet,
+  HasDefer,
+  HasRequiredStages,
+  LoadResourcesDepsMet,
+  PreAuthorizeDepsMet,
+  PromiseOrSync,
+  RedactResponseDepsMet,
+  ReservedContextKey,
+  ReservedKeysUnshadowed,
+  ReturnsPromiseLike,
+  UNSAFE_SLICES,
+} from './types.js';
+
+// ---- the state ------------------------------------------------------------
+// A positional interface, so hovers and errors print it as
+// `HTPipeState<…>` (type arguments only) instead of a record whose field
+// names leak into every message.
+export interface HTPipeState<
+  ambient,
+  ex,
+  san,
+  pre extends object,
+  load extends object,
+  final extends object,
+  out,
+  resp,
+  has extends string,
+  preAsync extends boolean,
+  iRaw,
+  iEx,
+  iUnsafe,
+  iPre extends object,
+  iLoad extends object,
+  iFinal extends object,
+  iExec extends object,
+  iRedIn,
+  iRedCtx extends object,
+  meta extends object,
+  problem extends string,
+> {
+  // what the pipe produces, per stage
+  ambient: ambient; // extractAmbient output (merged, right wins)
+  ex: ex; // extractInputs output (merged, right wins)
+  san: san; // sanitizeInputs output (chained), incl. the UNSAFE_SLICES carrier
+  pre: pre; // preAuthorize contributions (object returns, merged, right wins)
+  load: load;
+  final: final;
+  out: out; // execute output (the last execute's)
+  resp: resp; // redactResponse output (chained: the last redactor's)
+  has: has; // the stage keys present
+  preAsync: preAsync; // some preAuthorize returns a PromiseLike
+  // what the pipe's stages declare they read (minus what an earlier stage
+  // of the same kind already provides)
+  iRaw: iRaw; // extractAmbient's raw input
+  iEx: iEx; // extractInputs' input
+  iUnsafe: iUnsafe; // the first sanitizer's input
+  iPre: iPre;
+  iLoad: iLoad;
+  iFinal: iFinal;
+  iExec: iExec; // every execute's (they all get the same context)
+  iRedIn: iRedIn; // the first redactor's `unsafe` input
+  iRedCtx: iRedCtx; // the redactors' declared context
+  meta: meta; // non-stage keys (responseMeta, etag, ...), right wins
+  // the first problem found while folding (a chained stage that can't take
+  // the previous one's output, a stage typed `never`), as a sentence
+  problem: problem;
+}
+export type St = HTPipeState<
+  unknown,
+  unknown,
+  unknown,
+  object,
+  object,
+  object,
+  unknown,
+  unknown,
+  string,
+  boolean,
+  unknown,
+  unknown,
+  unknown,
+  object,
+  object,
+  object,
+  object,
+  unknown,
+  object,
+  object,
+  string
+>;
+
+export type Init = HTPipeState<
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  {},
+  never,
+  never,
+  never,
+  false,
+  unknown,
+  unknown,
+  unknown,
+  {},
+  {},
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  never
+>;
+
+// Forces every field NOW (a conditional's check type is evaluated eagerly),
+// so a chain of folds doesn't leave a chain of lazy property types behind.
+// Each element is wrapped in { v } so one generic field (e.g. zod's
+// output<S> inside a generic factory) doesn't defer the whole check.
+// prettier-ignore
+type Flat<T extends Record<keyof St, unknown>> = [{ v: T['ambient'] }, { v: T['ex'] }, { v: T['san'] }, { v: T['pre'] }, { v: T['load'] }, { v: T['final'] }, { v: T['out'] }, { v: T['resp'] }, { v: T['has'] }, { v: T['preAsync'] }, { v: T['iRaw'] }, { v: T['iEx'] }, { v: T['iUnsafe'] }, { v: T['iPre'] }, { v: T['iLoad'] }, { v: T['iFinal'] }, { v: T['iExec'] }, { v: T['iRedIn'] }, { v: T['iRedCtx'] }, { v: T['meta'] }, { v: T['problem'] }] extends [{ v: infer ambient }, { v: infer ex }, { v: infer san }, { v: infer pre extends object }, { v: infer load extends object }, { v: infer final extends object }, { v: infer out }, { v: infer resp }, { v: infer has extends string }, { v: infer preAsync extends boolean }, { v: infer iRaw }, { v: infer iEx }, { v: infer iUnsafe }, { v: infer iPre extends object }, { v: infer iLoad extends object }, { v: infer iFinal extends object }, { v: infer iExec extends object }, { v: infer iRedIn }, { v: infer iRedCtx extends object }, { v: infer meta extends object }, { v: infer problem extends string }]
+  ? HTPipeState<ambient, ex, san, pre, load, final, out, resp, has, preAsync, iRaw, iEx, iUnsafe, iPre, iLoad, iFinal, iExec, iRedIn, iRedCtx, meta, problem>
+  : never;
+
+// ---- small helpers --------------------------------------------------------
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type Fn = (...args: any[]) => any;
+type UnionToIntersection<U> = (
+  U extends unknown ? (u: U) => void : never
+) extends (i: infer I) => void
+  ? I
+  : never;
+type IsUnion<T> = [T] extends [UnionToIntersection<T>] ? false : true;
+// One member of a union (stable for a given program).
+type OneOf<U> =
+  UnionToIntersection<U extends unknown ? () => U : never> extends () => infer L
+    ? L
+    : never;
+
+type ParamAt<F, I extends 0 | 1> = I extends 0
+  ? F extends (a: infer A, ...r: any[]) => any
+    ? A
+    : unknown
+  : F extends (a: any, b: infer B, ...r: any[]) => any
+    ? B
+    : unknown;
+// The parameter at index I a stage function declares. A stage typed as a
+// union of functions may be any of them, so it needs what ALL of them
+// need: the intersection over the members (a member that declares no
+// parameter, or `any`, adds no requirement).
+type ParamOf<F, I extends 0 | 1> = [F] extends [never]
+  ? unknown
+  : IsUnion<F> extends false
+    ? ParamAt<F, I>
+    : UnionToIntersection<
+          F extends unknown
+            ? [IsAny<ParamAt<F, I>> extends true ? unknown : ParamAt<F, I>]
+            : never
+        > extends { 0: infer A }
+      ? A
+      : unknown;
+type P0<F> = ParamOf<F, 0>;
+type P1<F> = ParamOf<F, 1>;
+type Ret<F> = F extends (...a: any[]) => infer O ? O : never;
+// A declared context requirement: `any` / `unknown` / non-objects require nothing.
+type Need<C> =
+  IsAny<C> extends true
+    ? {}
+    : unknown extends C
+      ? {}
+      : C extends object
+        ? C
+        : {};
+// never / boolean-only / non-object → {} (one never would annihilate a
+// context intersection)
+export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
+export type AuthContrib<T> = ObjOr<Exclude<Awaited<T>, boolean>>;
+// `never` is not empty: a contradictory requirement must survive the fold.
+type IsEmpty<T> = [T] extends [never]
+  ? false
+  : [
+        T extends unknown ? (keyof T extends never ? true : false) : never,
+      ] extends [true]
+    ? true
+    : false;
+// Right-wins merge of two contribution types (left keys a right key shadows
+// are dropped).
+type RW<A, B> =
+  IsEmpty<B> extends true
+    ? A
+    : IsEmpty<A> extends true
+      ? B
+      : [keyof A & keyof B] extends [never]
+        ? A & B
+        : Omit<A, keyof B> & B;
+type And<A, B> =
+  IsEmpty<B> extends true ? A : IsEmpty<A> extends true ? B : A & B;
+type KnownKeys<T> = {
+  [K in keyof T as string extends K
+    ? never
+    : number extends K
+      ? never
+      : symbol extends K
+        ? never
+        : K]: T[K];
+};
+type IsIndexKey<K> = string extends K
+  ? true
+  : number extends K
+    ? true
+    : symbol extends K
+      ? true
+      : false;
+// The part of a later stage's need C that the earlier same-kind
+// contributions Av don't provide with a compatible type.
+type Missing<C, Av> =
+  IsAny<C> extends true
+    ? {}
+    : [Av] extends [Required<C>]
+      ? {}
+      : {
+          [K in keyof C as K extends keyof Av
+            ? [Av[K]] extends [C[K]]
+              ? never
+              : K
+            : K]: C[K];
+        };
+type In<K extends string, H extends string> = K extends H ? true : false;
+type FirstStr<T extends string[]> = T extends [
+  infer H extends string,
+  ...infer R extends string[],
+]
+  ? [H] extends [never]
+    ? FirstStr<R>
+    : H
+  : never;
+
+// Sanitizers CHAIN (right consumes left's output): slice style keeps the
+// left's named slices, full-replace style replaces them.
+type ChainedSanitize<L, R> = typeof UNSAFE_SLICES extends keyof R
+  ? R & Omit<KnownKeys<Omit<L, typeof UNSAFE_SLICES>>, keyof KnownKeys<R>>
+  : R;
+// What downstream stages see as ctx.inputs.
+export type InputsOf<San> =
+  IsAny<San> extends true
+    ? any
+    : Expand<KnownKeys<Omit<Awaited<San>, typeof UNSAFE_SLICES>>>;
+type Expand<T> = { [K in keyof T]: T[K] } & {};
+type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys | '~hipState'>;
+
+// ---- one fragment → state -------------------------------------------------
+type Get<T, K extends string> = T extends { [P in K]: infer F extends Fn }
+  ? F
+  : never;
+type HasK<T, K extends string> = [Get<T, K>] extends [never] ? never : K;
+// Stage keys a fragment has but typed `never` (not a function at all).
+type NeverStageKeys<T> = {
+  [K in keyof T & AllStageKeys]-?: [T[K]] extends [never] ? K : never;
+}[keyof T & AllStageKeys];
+type NeverStageMsg<T> = [NeverStageKeys<T>] extends [never]
+  ? never
+  : `${NeverStageKeys<T> & string} is typed never, so it is not a stage function`;
+export type FromObj<T> = Flat<{
+  ambient: [Get<T, 'extractAmbient'>] extends [never]
+    ? {}
+    : Ret<Get<T, 'extractAmbient'>>;
+  ex: [Get<T, 'extractInputs'>] extends [never]
+    ? {}
+    : Ret<Get<T, 'extractInputs'>>;
+  san: [Get<T, 'sanitizeInputs'>] extends [never]
+    ? unknown
+    : Ret<Get<T, 'sanitizeInputs'>>;
+  pre: AuthContrib<Ret<Get<T, 'preAuthorize'>>>;
+  load: ObjOr<Awaited<Ret<Get<T, 'loadResources'>>>>;
+  final: AuthContrib<Ret<Get<T, 'finalAuthorize'>>>;
+  out: [Get<T, 'execute'>] extends [never]
+    ? never
+    : Awaited<Ret<Get<T, 'execute'>>>;
+  resp: [Get<T, 'redactResponse'>] extends [never]
+    ? never
+    : Ret<Get<T, 'redactResponse'>>;
+  has:
+    | HasK<T, 'extractAmbient'>
+    | HasK<T, 'extractInputs'>
+    | HasK<T, 'sanitizeInputs'>
+    | HasK<T, 'preAuthorize'>
+    | HasK<T, 'loadResources'>
+    | HasK<T, 'finalAuthorize'>
+    | HasK<T, 'execute'>
+    | HasK<T, 'redactResponse'>;
+  preAsync: ReturnsPromiseLike<Ret<Get<T, 'preAuthorize'>>>;
+  iRaw: P0<Get<T, 'extractAmbient'>>;
+  iEx: P0<Get<T, 'extractInputs'>>;
+  iUnsafe: P0<Get<T, 'sanitizeInputs'>>;
+  iPre: Need<P0<Get<T, 'preAuthorize'>>>;
+  iLoad: Need<P0<Get<T, 'loadResources'>>>;
+  iFinal: Need<P0<Get<T, 'finalAuthorize'>>>;
+  iExec: Need<P0<Get<T, 'execute'>>>;
+  iRedIn: P0<Get<T, 'redactResponse'>>;
+  iRedCtx: Need<P1<Get<T, 'redactResponse'>>>;
+  meta: NonStageKeys<T>;
+  problem: NeverStageMsg<T>;
+}>;
+
+// ---- G's stages run after S's ---------------------------------------------
+type Both<S extends St, G extends St, K extends string> = [
+  In<K, S['has']>,
+  In<K, G['has']>,
+];
+// A chained stage (sanitizeInputs, redactResponse) takes the previous one's
+// output: its declared input must accept it.
+type ChainMsg<Stage extends string, Root extends string, Need, Got> =
+  IsAny<Need> extends true
+    ? never
+    : unknown extends Need
+      ? never
+      : IsAny<Got> extends true
+        ? never
+        : [Got] extends [Need]
+          ? never
+          : [PlainObj<Need>, PlainObj<Got>] extends [true, true]
+            ? Explain<Need, Got, Root> extends infer E
+              ? E extends ['missing', infer Path extends string]
+                ? `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
+                : E extends [
+                      'type',
+                      infer Path extends string,
+                      infer N,
+                      infer P,
+                    ]
+                  ? `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
+                  : never
+              : never
+            : `${Stage} takes ${Root} as ${TName<Need>}, but the ${Stage} before it returns ${TName<Got>}`;
+// A later stage of the same kind sees an earlier one's contribution in place
+// of whatever else provided that key, so a key the earlier one provides with
+// an incompatible type is a problem even when another stage provides it right.
+type SameKindKeys<Need, Av> = {
+  [K in keyof Need & keyof Av]-?: [Av[K]] extends [Need[K]] ? never : K;
+}[keyof Need & keyof Av];
+type SameKindMsg<Stage extends string, Need, Av> =
+  IsAny<Need> extends true
+    ? never
+    : [SameKindKeys<Need, Av>] extends [never]
+      ? never
+      : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need &
+            keyof Av
+        ? Explain<Need[K], Av[K], Str<K>> extends infer E
+          ? E extends ['missing', infer Path extends string]
+            ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
+            : E extends ['type', infer Path extends string, infer N, infer P]
+              ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the ${Stage} before it provides it as ${TName<P>}`
+              : never
+          : never
+        : never;
+type JoinProblem<S extends St, G extends St> = FirstStr<
+  [
+    S['problem'],
+    Both<S, G, 'preAuthorize'> extends [true, true]
+      ? SameKindMsg<'preAuthorize', G['iPre'], S['pre']>
+      : never,
+    Both<S, G, 'loadResources'> extends [true, true]
+      ? SameKindMsg<'loadResources', G['iLoad'], S['load']>
+      : never,
+    Both<S, G, 'finalAuthorize'> extends [true, true]
+      ? SameKindMsg<'finalAuthorize', G['iFinal'], S['final']>
+      : never,
+    Both<S, G, 'sanitizeInputs'> extends [true, true]
+      ? ChainMsg<'sanitizeInputs', 'unsafeInputs', G['iUnsafe'], S['san']>
+      : never,
+    Both<S, G, 'redactResponse'> extends [true, true]
+      ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
+      : never,
+    G['problem'],
+  ]
+>;
+export type Join<S extends St, G extends St> = Flat<{
+  ambient: RW<S['ambient'], G['ambient']>;
+  ex: RW<S['ex'], G['ex']>;
+  san: Both<S, G, 'sanitizeInputs'> extends [true, true]
+    ? ChainedSanitize<S['san'], G['san']>
+    : In<'sanitizeInputs', S['has']> extends true
+      ? S['san']
+      : G['san'];
+  pre: RW<S['pre'], G['pre']>;
+  load: RW<S['load'], G['load']>;
+  final: RW<S['final'], G['final']>;
+  out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
+  resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
+  has: S['has'] | G['has'];
+  preAsync: S['preAsync'] extends true ? true : G['preAsync'];
+  // a later extractor sees `{ ...raw, ...earlierOut }`
+  iRaw: Both<S, G, 'extractAmbient'> extends [true, true]
+    ? S['iRaw'] & Omit<G['iRaw'], keyof S['ambient']>
+    : In<'extractAmbient', S['has']> extends true
+      ? S['iRaw']
+      : G['iRaw'];
+  iEx: Both<S, G, 'extractInputs'> extends [true, true]
+    ? S['iEx'] & Omit<G['iEx'], keyof S['ex']>
+    : In<'extractInputs', S['has']> extends true
+      ? S['iEx']
+      : G['iEx'];
+  iUnsafe: In<'sanitizeInputs', S['has']> extends true
+    ? S['iUnsafe']
+    : G['iUnsafe'];
+  iPre: And<S['iPre'], Missing<G['iPre'], S['pre']>>;
+  iLoad: And<S['iLoad'], Missing<G['iLoad'], S['load']>>;
+  iFinal: And<S['iFinal'], Missing<G['iFinal'], S['final']>>;
+  iExec: And<S['iExec'], G['iExec']>;
+  iRedIn: In<'redactResponse', S['has']> extends true
+    ? S['iRedIn']
+    : G['iRedIn'];
+  iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
+  meta: RW<S['meta'], G['meta']>;
+  problem: JoinProblem<S, G>;
+}>;
+
+// ---- the phantom ----------------------------------------------------------
+// A class METHOD, so object spread drops it: `{ ...pipe, execute }` no longer
+// claims the old state and falls back to reading the stage function types.
+export declare class HipPipeState<S> {
+  private constructor();
+  '~hipState'(): S;
+}
+export type StateOf<T> =
+  T extends HipPipeState<infer S extends St> ? S : FromObj<T>;
+export type FoldAll<
+  Ts extends readonly unknown[],
+  S extends St = Init,
+> = Ts extends readonly [infer H, ...infer R]
+  ? Join<S, StateOf<H>> extends infer N extends St
+    ? FoldAll<R, N>
+    : never
+  : S;
+
+// ---- what an HTPipe result looks like -------------------------------------
+type PreOut<S extends St> =
+  IsEmpty<S['pre']> extends true ? boolean : S['pre'] | false;
+type FinalOut<S extends St> =
+  IsEmpty<S['final']> extends true ? boolean : S['final'] | false;
+// A stage that requires nothing may be called with no argument (as the
+// zero-parameter functions it came from could) or with a context (as the
+// lifecycle calls it).
+type Arg<N> = unknown extends N
+  ? [arg?: unknown]
+  : {} extends N
+    ? [context?: N]
+    : [context: N];
+interface StageFns<S extends St> {
+  extractAmbient: (...raw: Arg<S['iRaw']>) => S['ambient'];
+  extractInputs: (...canonical: Arg<S['iEx']>) => S['ex'];
+  sanitizeInputs: (...unsafeInputs: Arg<S['iUnsafe']>) => S['san'];
+  preAuthorize: (...context: Arg<S['iPre']>) => PreOut<S>;
+  loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
+  finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
+  execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
+  redactResponse: (unsafe: S['iRedIn'], context?: any) => S['resp'];
+}
+// Resolved through a conditional so the result carries no alias: it prints
+// as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
+// hand-written handler would, with the opaque phantom last.
+export type PipeResult<S extends St> = S extends unknown
+  ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
+      HipPipeState<S>
+  : never;
+
+// ---- what each stage sees -------------------------------------------------
+// Gate view: an `any` sanitizer output satisfies any `inputs` need.
+type Base<S extends St> = (In<'extractAmbient', S['has']> extends true
+  ? { ambient: S['ambient'] }
+  : {}) &
+  (In<'sanitizeInputs', S['has']> extends true
+    ? { inputs: InputsOf<S['san']> }
+    : {}) &
+  HasDefer;
+// Contextual view (finishPipe trailing stages, inline arguments): an `any`
+// sanitizer output gives ctx.inputs `{}`.
+export type CtxBase<S extends St> = (In<'extractAmbient', S['has']> extends true
+  ? { ambient: S['ambient'] }
+  : {}) &
+  (In<'sanitizeInputs', S['has']> extends true
+    ? { inputs: IsAny<S['san']> extends true ? {} : InputsOf<S['san']> }
+    : {}) &
+  HasDefer;
+type BeforeLoad<S extends St> = Base<S> & S['pre'];
+type BeforeFinal<S extends St> = BeforeLoad<S> & S['load'];
+type BeforeExec<S extends St> = BeforeFinal<S> & S['final'];
+export type PipeExec<S extends St> =
+  In<'execute', S['has']> extends true ? S['out'] : never;
+export type PipeRedacted<S extends St> =
+  In<'redactResponse', S['has']> extends true ? S['resp'] : never;
+
+// ---- the adapter gate: a handler's first problem, as a sentence ------------
+// The adapters' argument constraint (HipAdapterGate below) is, for an HTPipe
+// / finishPipe result with a problem, ONLY this object, so tsc reports
+//   Argument of type '<the pipe>' is not assignable to parameter of type
+//   '{ hipthrusts_error: "hipthrusts: <sentence>"; }'.
+export type HipError<M extends string> = M extends unknown
+  ? { hipthrusts_error: `hipthrusts: ${M}` }
+  : never;
+
+type Str<K> = K extends string | number ? `${K}` : 'symbol';
+
+// A short human name for a type, for messages (template literals can't
+// print object types).
+type TName<T> =
+  IsAny<T> extends true
+    ? 'any'
+    : [T] extends [never]
+      ? 'never'
+      : [T] extends [string]
+        ? string extends T
+          ? 'string'
+          : IsUnion<T> extends true
+            ? LitUnion<T>
+            : `'${T & string}'`
+        : [T] extends [number]
+          ? number extends T
+            ? 'number'
+            : IsUnion<T> extends true
+              ? LitUnion<T>
+              : `${T & number}`
+          : [T] extends [boolean]
+            ? boolean extends T
+              ? 'boolean'
+              : `${T & boolean}`
+            : [T] extends [bigint]
+              ? 'bigint'
+              : [T] extends [null]
+                ? 'null'
+                : [T] extends [undefined]
+                  ? 'undefined'
+                  : [T] extends [symbol]
+                    ? 'symbol'
+                    : [T] extends [Fn]
+                      ? 'a function'
+                      : [T] extends [readonly unknown[]]
+                        ? 'an array'
+                        : [T] extends [object]
+                          ? 'an object'
+                          : [Exclude<T, null | undefined>] extends [never]
+                            ? 'null | undefined'
+                            : [T] extends [Exclude<T, null | undefined>]
+                              ? 'a union'
+                              : `${TName<Exclude<T, null | undefined>>} | ${TName<Extract<T, null | undefined>>}`;
+
+// "a" | "b" | "c" (up to 4 members, else a summary).
+type LitUnion<T, D extends 0[] = []> = D['length'] extends 4
+  ? 'a literal union'
+  : IsUnion<T> extends false
+    ? TName<T>
+    : OneOf<T> extends infer L
+      ? `${LitUnion<Exclude<T, L>, [...D, 0]>} | ${TName<L>}`
+      : never;
+
+// The members of B that have key K, at K (never when none has it).
+type At<B, K extends PropertyKey> = B extends unknown
+  ? K extends keyof B
+    ? B[K]
+    : never
+  : never;
+type PlainObj<T> =
+  IsAny<T> extends true
+    ? false
+    : [T] extends [Fn]
+      ? false
+      : [T] extends [readonly unknown[]]
+        ? false
+        : [T] extends [object]
+          ? true
+          : false;
+// Keys of Need that no member of B provides with an assignable type
+// (plain assignability: optional and `any` keys are met; used below the top
+// level of a context).
+type BadKeys<Need, B> = keyof {
+  [K in keyof Need as IsAny<Need[K]> extends true
+    ? never
+    : {} extends Pick<Need, K>
+      ? never
+      : [Extract<B, { [P in K]: Need[K] }>] extends [never]
+        ? K
+        : never]: 0;
+};
+// Does some member of B have key K, with a type assignable to V?
+type HasKeyOf<B, K extends PropertyKey, V> =
+  IsAny<B> extends true
+    ? true
+    : true extends (
+          B extends unknown
+            ? K extends keyof B
+              ? [B[K]] extends [V]
+                ? true
+                : false
+              : false
+            : never
+        )
+      ? true
+      : false;
+// The top-level keys of a stage's context need that what runs before it (B)
+// doesn't provide. B may be a union (a stage that returns `{} | { doc }`):
+// some member must provide the key. Index signatures require no particular
+// key. Any other key nothing provides is unmet whatever its declared type,
+// optional, `any` or `unknown`: at runtime it is always undefined.
+export type UnmetKeys<Need, B> = keyof {
+  [K in keyof Need as IsIndexKey<K> extends true
+    ? never
+    : IsAny<Need[K]> extends true
+      ? HasKeyOf<B, K, any> extends true
+        ? never
+        : K
+      : {} extends Pick<Need, K>
+        ? HasKeyOf<B, K, Need[K]> extends true
+          ? never
+          : K
+        : [Extract<B, { [P in K]: Need[K] }>] extends [never]
+          ? K
+          : never]: 0;
+};
+// Walk down to the first segment that's missing or mismatched:
+// ['missing', path] | ['type', path, need, provided].
+type Explain<N, P, Path extends string, D extends 0[] = []> =
+  IsAny<N> extends true
+    ? never
+    : IsAny<P> extends true
+      ? never
+      : D['length'] extends 6
+        ? ['type', Path, N, P]
+        : [P] extends [never]
+          ? ['missing', Path]
+          : [PlainObj<N>, PlainObj<P>] extends [true, true]
+            ? [BadKeys<N, P>] extends [never]
+              ? ['type', Path, N, P]
+              : OneOf<BadKeys<N, P>> extends infer K extends keyof N
+                ? Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
+                : ['type', Path, N, P]
+            : ['type', Path, N, P];
+
+type DepMsg<Stage extends string, Need, Before> = [Need] extends [never]
+  ? `the ${Stage} stages declare context types that contradict each other, so no context satisfies them all`
+  : [UnmetKeys<Need, Before>] extends [never]
+    ? never
+    : OneOf<UnmetKeys<Need, Before>> extends infer K extends keyof Need
+      ? [At<Before, K>] extends [never]
+        ? `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it`
+        : Explain<Need[K], At<Before, K>, Str<K>> extends [
+              'type',
+              infer Path extends string,
+              infer N,
+              infer P,
+            ]
+          ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+          : Explain<Need[K], At<Before, K>, Str<K>> extends [
+                'missing',
+                infer Path extends string,
+              ]
+            ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
+            : `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
+      : never;
+
+// The first redactor's `unsafe` input must accept the execute output.
+type RedInMsg<S extends St> =
+  In<'redactResponse', S['has']> extends false
+    ? never
+    : In<'execute', S['has']> extends false
+      ? never
+      : IsAny<S['iRedIn']> extends true
+        ? never
+        : unknown extends S['iRedIn']
+          ? never
+          : IsAny<S['out']> extends true
+            ? never
+            : [S['out']] extends [S['iRedIn']]
+              ? never
+              : [Extract<S['out'], S['iRedIn']>] extends [never]
+                ? [PlainObj<S['iRedIn']>, PlainObj<S['out']>] extends [
+                    true,
+                    true,
+                  ]
+                  ? Explain<S['iRedIn'], S['out'], 'unsafe'> extends infer E
+                    ? E extends ['missing', infer Path extends string]
+                      ? `redactResponse reads ${Path}, but the execute result has no such key`
+                      : E extends [
+                            'type',
+                            infer Path extends string,
+                            infer N,
+                            infer P,
+                          ]
+                        ? `redactResponse reads ${Path} as ${TName<N>}, but execute returns it as ${TName<P>}`
+                        : never
+                    : never
+                  : `redactResponse takes unsafe as ${TName<S['iRedIn']>}, but execute returns ${TName<S['out']>}`
+                : never;
+
+type FirstMissing<
+  Has extends string,
+  L extends string[] = [
+    'sanitizeInputs',
+    'preAuthorize',
+    'finalAuthorize',
+    'execute',
+    'redactResponse',
+  ],
+> = L extends [infer H extends string, ...infer R extends string[]]
+  ? H extends Has
+    ? FirstMissing<Has, R>
+    : H
+  : never;
+type Shadow<T> =
+  IsAny<T> extends true
+    ? never
+    : T extends object
+      ? keyof T & ReservedContextKey
+      : never;
+export type ShadowMsg<Stage extends string, T> = [Shadow<T>] extends [never]
+  ? never
+  : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`;
+export type PreAuthorizeAsyncMsg<Which extends string> =
+  `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
+
+// The FIRST problem of a complete handler's state, as a sentence (never
+// when the handler is valid).
+export type StateMessage<S extends St> = FirstStr<
+  [
+    [FirstMissing<S['has']>] extends [never]
+      ? never
+      : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
+    S['preAsync'] extends true
+      ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
+      : never,
+    S['problem'],
+    ShadowMsg<'preAuthorize', S['pre']>,
+    ShadowMsg<'loadResources', S['load']>,
+    ShadowMsg<'finalAuthorize', S['final']>,
+    DepMsg<'preAuthorize', S['iPre'], Base<S>>,
+    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>>,
+    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>>,
+    DepMsg<'execute', S['iExec'], BeforeExec<S>>,
+    RedInMsg<S>,
+    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>>,
+  ]
+>;
+
+// finishPipe's return when a pre-built trailing stage declares a context
+// requirement the computed context doesn't satisfy.
+export interface HipTrailingDepNotMet<TStage extends string, TKeys> {
+  __hipTrailingDepNotMet: [TStage, TKeys];
+}
+type TrailingMsg<
+  Stage extends string,
+  Keys,
+> = `${Stage} reads ctx.${Str<OneOf<Keys>>}, but no stage that runs before ${Stage} provides it with a compatible type`;
+
+// finishPipe's return when its trailing handler has a stage-local problem
+// (already reported at the finishPipe call): the adapter repeats the sentence.
+export interface HipFinishPipeError<M extends string> {
+  __hipFinishPipeError: M;
+}
+
+// What every adapter requires of its argument. For an HTPipe / finishPipe
+// result: `Shape` when the handler is valid, else ONLY the sentence object
+// (so tsc's message is the sentence). For a hand-written config: `Shape` and
+// the per-stage deps-met checks. Generic wrappers that forward a TConf with
+// the same constraint still compile.
+export type HipAdapterGate<TConf, Shape> = [TConf] extends [
+  HipPipeState<infer S extends St>,
+]
+  ? [StateMessage<S>] extends [never]
+    ? Shape & HipPipeState<any>
+    : HipError<StateMessage<S>>
+  : [TConf] extends [HipTrailingDepNotMet<infer Stage, infer Keys>]
+    ? HipError<TrailingMsg<Stage, Keys>>
+    : [TConf] extends [HipFinishPipeError<infer M>]
+      ? HipError<M>
+      : Shape & HasRequiredStages & HandWrittenDepsMet<TConf>;
+
+type HandWrittenDepsMet<TConf> = [TConf] extends [HasRequiredStages]
+  ? PreAuthorizeDepsMet<TConf> &
+      LoadResourcesDepsMet<TConf> &
+      FinalAuthorizeDepsMet<TConf> &
+      ExecuteDepsMet<TConf> &
+      RedactResponseDepsMet<TConf> &
+      ReservedKeysUnshadowed<TConf>
+  : {};
+
+// The same check for the core entry points (executeHipthrustable,
+// withDefaultImplementations), as an intersection with their own shape.
+export type ConfigDepsMet<TConf> = [TConf] extends [
+  HipPipeState<infer S extends St>,
+]
+  ? [StateMessage<S>] extends [never]
+    ? {}
+    : HipError<StateMessage<S>>
+  : HandWrittenDepsMet<TConf>;
+
+// ---- contextual typing of inline HTPipe arguments --------------------------
+// One positional template per argument: per-stage RETURN type params (so a
+// fragment's own earlier stages feed its later ones) and per-stage CONTEXT
+// type params whose DEFAULT is what's available at that point (so an
+// unannotated stage sees it, and an annotated one just records what it reads).
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
+  extractAmbient?: (raw: any) => A;
+  extractInputs?: (canonical: any) => unknown;
+  sanitizeInputs?: (unsafeInputs: any) => Z;
+  preAuthorize?: (context: CP) => P;
+  loadResources?: (context: CL) => L;
+  finalAuthorize?: (context: CF) => F;
+  etag?: (context: CT) => unknown;
+  execute?: (context: CE) => E;
+  redactResponse?: (unsafe: CU, context: CR) => unknown;
+}
+type WithAZ<S extends St, A, Z> = Join<
+  S,
+  Flat<
+    Init extends infer I extends St
+      ? {
+          [K in keyof St]: K extends 'ambient'
+            ? [A] extends [never]
+              ? {}
+              : A
+            : K extends 'san'
+              ? [Z] extends [never]
+                ? unknown
+                : Z
+              : K extends 'has'
+                ?
+                    | ([A] extends [never] ? never : 'extractAmbient')
+                    | ([Z] extends [never] ? never : 'sanitizeInputs')
+                : I[K];
+        }
+      : never
+  >
+>;
+type AvPreAt<S extends St, A, Z> = Simplify<
+  CtxBase<WithAZ<S, A, Z>> & S['pre']
+>;
+type AvLoadAt<S extends St, A, Z, P> = Simplify<
+  AvPreAt<S, A, Z> & AuthContrib<P> & S['load']
+>;
+type AvFinalAt<S extends St, A, Z, P, L> = Simplify<
+  AvLoadAt<S, A, Z, P> & ObjOr<Awaited<L>> & S['final']
+>;
+type AvExecAt<S extends St, A, Z, P, L, F> = Simplify<
+  AvFinalAt<S, A, Z, P, L> & AuthContrib<F>
+>;
+type UnsafeAt<S extends St, E> =
+  In<'redactResponse', S['has']> extends true
+    ? S['resp']
+    : [E] extends [never]
+      ? PipeExec<S>
+      : Awaited<E>;
+
+// Chained-state helpers for the generated overload: each position's "state
+// so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
+// position k reuses position k-1's state instead of re-folding the prefix.
+export type Step<S, T> = S extends St ? Join<S, StateOf<T>> : never;
+export type CPreAt<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
+export type CLoadAt<S, A, Z, P> = S extends St ? AvLoadAt<S, A, Z, P> : never;
+export type CFinalAt<S, A, Z, P, L> = S extends St
+  ? AvFinalAt<S, A, Z, P, L>
+  : never;
+export type CExecAt<S, A, Z, P, L, F> = S extends St
+  ? AvExecAt<S, A, Z, P, L, F>
+  : never;
+export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
+export type CResult<S, T> = S extends St
+  ? PipeResult<Join<S, StateOf<T>>>
+  : never;

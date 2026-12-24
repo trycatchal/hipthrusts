@@ -105,13 +105,13 @@ describe('ctx.defer', () => {
   });
 
   it('is reserved: a trailing stage returning `defer` is a compile error', () => {
+    // @ts-expect-error - `defer` is a reserved context key (reported on the finishPipe call)
     finishPipe(Pipe, {
-      // @ts-expect-error - `defer` is a reserved context key
       loadResources: () => ({ defer: 'mine' }),
       execute: () => ({}),
     });
+    // @ts-expect-error - `defer` is a reserved context key (reported on the finishPipe call)
     finishPipe(Pipe, {
-      // @ts-expect-error - `defer` is a reserved context key
       finalAuthorize: () => ({ defer: 1 }),
       execute: () => ({}),
     });

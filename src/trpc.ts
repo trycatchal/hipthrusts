@@ -4,6 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
+import type { HipAdapterGate } from './pipe-state.js';
 import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
@@ -12,16 +13,10 @@ import {
   makeAfterResponseRunner,
 } from './http-adapter.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasRequiredStages,
-  LoadResourcesDepsMet,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
   HasDefer,
   PromiseOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
 } from './types.js';
 
@@ -137,15 +132,17 @@ export interface TrpcProcedureOptions {
 }
 
 export function toTrpcProcedure<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf>,
->(handlingStrategy: TConf, options: TrpcProcedureOptions = {}) {
+  TConf extends HipAdapterGate<TConf, OptionalStagesShape>,
+>(
+  handlingStrategy: TConf,
+  options?: TrpcProcedureOptions
+): <TCtx, TInput>(opts: { ctx: TCtx; input: TInput }) => Promise<unknown>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toTrpcProcedure(
+  handlingStrategy: OptionalStagesShape & HasRequiredStages,
+  options: TrpcProcedureOptions = {}
+) {
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = (handlingStrategy as any).extractInputs;

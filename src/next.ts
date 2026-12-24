@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server.js';
+import type { HipAdapterGate } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -23,14 +24,8 @@ import {
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasRequiredStages,
-  LoadResourcesDepsMet,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
 } from './types.js';
 
@@ -103,16 +98,17 @@ export const defineNextHandler = <
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toNextHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+>(
+  handlingStrategy: TConf,
+  options?: HipNextHandlerOptions
+): (req: NextRequest, routeContext?: NextRouteContext) => Promise<NextResponse>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toNextHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipNextHandlerOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
     handlingStrategy,
     nextBaselineExtractInputs
@@ -252,15 +248,7 @@ async function scheduleAfterResponse(
 // Per-call options merge OVER the defaults.
 export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
   return function toNextHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
+    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
   >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
     return toNextHandler(handlingStrategy, { ...defaults, ...options });
   };

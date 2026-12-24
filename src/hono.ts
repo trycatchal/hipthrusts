@@ -1,4 +1,5 @@
 import { Context } from 'hono';
+import type { HipAdapterGate } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -23,14 +24,8 @@ import {
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasRequiredStages,
-  LoadResourcesDepsMet,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
 } from './types.js';
 
@@ -92,16 +87,17 @@ export const defineHonoHandler = <
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toHonoHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
+  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+>(
+  handlingStrategy: TConf,
+  options?: HipHonoHandlerOptions
+): (c: Context) => Promise<Response>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toHonoHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipHonoHandlerOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<HonoRaw>(
     handlingStrategy,
     honoBaselineExtractInputs
@@ -207,15 +203,7 @@ export function toHonoHandler<
 // the defaults.
 export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
   return function toHonoHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
+    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
   >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
     return toHonoHandler(handlingStrategy, { ...defaults, ...options });
   };

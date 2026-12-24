@@ -26,29 +26,27 @@ import {
 } from './stage-results.js';
 import {
   AllStageKeys,
-  AllStagesOptionalShape,
-  HasExecute,
   HasUnsafeSlices,
-  HasExtractAmbient,
-  HasExtractInputs,
-  HasFinalAuthorize,
-  HasLoadResources,
-  HasPreAuthorize,
   HasRedactResponse,
   HasSanitizeInputs,
-  OptionallyHasExecute,
-  OptionallyHasExtractAmbient,
-  OptionallyHasExtractInputs,
-  OptionallyHasFinalAuthorize,
-  OptionallyHasLoadResources,
-  OptionallyHasPreAuthorize,
   NestedPathReq,
-  OptionallyHasRedactResponse,
-  OptionallyHasSanitizeInputs,
   PromiseResolveOrSync,
   UNSAFE_SLICES,
   SyncAuthorizeResult,
 } from './types.js';
+import type {
+  CExecAt,
+  CFinalAt,
+  CLoadAt,
+  CPreAt,
+  CResult,
+  CUnsafeAt,
+  FoldAll,
+  Init,
+  PipeResult,
+  Step,
+  Tpl,
+} from './pipe-state.js';
 
 type FunctionTaking<TIn> = (param: TIn) => any;
 
@@ -502,370 +500,28 @@ export function RedactResponseFromTo<
   });
 }
 
-type ExtractAmbientIn<T extends HasExtractAmbient<any, any>> = Parameters<
-  T['extractAmbient']
->[0];
-type ExtractAmbientReturn<T extends HasExtractAmbient<any, any>> = ReturnType<
-  T['extractAmbient']
->;
+// The context an unannotated inline stage gets past the 16th argument: an
+// empty type whose name says what to do, so reading anything from it is an
+// error that explains itself.
+export interface HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe {}
+type NestCtx =
+  HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe;
+interface PastInlineLimitShape {
+  extractAmbient?(raw: any): unknown;
+  extractInputs?(canonical: any): unknown;
+  sanitizeInputs?(unsafeInputs: any): unknown;
+  preAuthorize?(context: NestCtx): unknown;
+  loadResources?(context: NestCtx): unknown;
+  finalAuthorize?(context: NestCtx): unknown;
+  etag?(context: NestCtx): unknown;
+  execute?(context: NestCtx): unknown;
+  redactResponse?(unsafe: NestCtx, context: NestCtx): unknown;
+}
 
-type ExtractInputsContextIn<T extends HasExtractInputs<any, any>> = Parameters<
-  T['extractInputs']
->[0];
-type ExtractInputsReturn<T extends HasExtractInputs<any, any>> = ReturnType<
-  T['extractInputs']
->;
-
-type SanitizeInputsContextIn<T extends HasSanitizeInputs<any, any>> =
-  Parameters<T['sanitizeInputs']>[0];
-type SanitizeInputsReturn<T extends HasSanitizeInputs<any, any>> = ReturnType<
-  T['sanitizeInputs']
->;
-
-type PreAuthorizeContextIn<T extends HasPreAuthorize<any, any>> = Parameters<
-  T['preAuthorize']
->[0];
-type PreAuthorizeReturn<T extends HasPreAuthorize<any, any>> = ReturnType<
-  T['preAuthorize']
->;
-type PreAuthorizeContextOut<T extends HasPreAuthorize<any, any>> = object &
-  ReturnType<T['preAuthorize']>;
-type PreAuthorizeContextOutFalseCase<T extends HasPreAuthorize<any, any>> =
-  false & ReturnType<T['preAuthorize']>;
-
-type LoadResourcesIn<T extends HasLoadResources<any, any>> = Parameters<
-  T['loadResources']
->[0];
-type LoadResourcesReturn<T extends HasLoadResources<any, any>> =
-  PromiseResolveOrSync<ReturnType<T['loadResources']>>;
-
-type FinalAuthorizeContextIn<T extends HasFinalAuthorize<any, any>> =
-  Parameters<T['finalAuthorize']>[0];
-type FinalAuthorizeReturn<T extends HasFinalAuthorize<any, any>> =
-  PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
-type FinalAuthorizeContextOut<T extends HasFinalAuthorize<any, any>> = object &
-  PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
-type FinalAuthorizeContextOutFalseCase<T extends HasFinalAuthorize<any, any>> =
-  false & PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
-
-type ExecuteContextIn<T extends HasExecute<any, any>> = Parameters<
-  T['execute']
->[0];
-type ExecuteReturn<T extends HasExecute<any, any>> = PromiseResolveOrSync<
-  ReturnType<T['execute']>
->;
-
-type RedactResponseContextIn<T extends HasRedactResponse<any, any>> =
-  Parameters<T['redactResponse']>[0];
-type RedactResponseReturn<T extends HasRedactResponse<any, any>> = ReturnType<
-  T['redactResponse']
->;
-
-// @note must wrap types with arrays to avoid distribution over naked type conditionals blowing up exponentially - see
-// https://github.com/Microsoft/TypeScript/issues/29368#issuecomment-453529532
-type PipedExtractAmbient<TLeft, TRight> = [TLeft] extends [
-  HasExtractAmbient<any, any>,
-]
-  ? [TRight] extends [HasExtractAmbient<any, any>]
-    ? HasExtractAmbient<
-        ExtractAmbientIn<TLeft> &
-          Omit<ExtractAmbientIn<TRight>, keyof ExtractAmbientReturn<TLeft>>,
-        ExtractAmbientReturn<TRight> &
-          Omit<ExtractAmbientReturn<TLeft>, keyof ExtractAmbientReturn<TRight>>
-      >
-    : { extractAmbient: TLeft['extractAmbient'] }
-  : [TRight] extends [HasExtractAmbient<any, any>]
-    ? { extractAmbient: TRight['extractAmbient'] }
-    : {};
-
-type PipedExtractInputs<TLeft, TRight> = [TLeft] extends [
-  HasExtractInputs<any, any>,
-]
-  ? [TRight] extends [HasExtractInputs<any, any>]
-    ? HasExtractInputs<
-        ExtractInputsContextIn<TLeft> &
-          Omit<
-            ExtractInputsContextIn<TRight>,
-            keyof ExtractInputsReturn<TLeft>
-          >,
-        ExtractInputsReturn<TRight> &
-          Omit<ExtractInputsReturn<TLeft>, keyof ExtractInputsReturn<TRight>>
-      >
-    : { extractInputs: TLeft['extractInputs'] }
-  : [TRight] extends [HasExtractInputs<any, any>]
-    ? { extractInputs: TRight['extractInputs'] }
-    : {};
-
-// Strips index signatures, keeping only statically-known keys, so merging a
-// legacy `X & Record<string, any>`-shaped return can't omit everything.
-type KnownKeys<T> = {
-  [K in keyof T as string extends K
-    ? never
-    : number extends K
-      ? never
-      : symbol extends K
-        ? never
-        : K]: T[K];
-};
-
-// Sanitize stages CHAIN (the right one consumes the left one's output), so the
-// composed return type depends on the right fragment's style:
-// - slice style (carries the UNSAFE_SLICES raw-remainder channel, i.e.
-//   SanitizeInputsSlices): the left fragment's named slices survive — merge
-//   them in (right wins on clashes).
-// - full-replace style (no UNSAFE_SLICES key): the right return describes the
-//   entire output; the left's keys are gone.
-type ChainedSanitizeReturn<TLeftReturn, TRightReturn> =
-  typeof UNSAFE_SLICES extends keyof TRightReturn
-    ? TRightReturn &
-        Omit<
-          KnownKeys<Omit<TLeftReturn, typeof UNSAFE_SLICES>>,
-          keyof KnownKeys<TRightReturn>
-        >
-    : TRightReturn;
-
-type PipedSanitizeInputs<TLeft, TRight> = [TLeft] extends [
-  HasSanitizeInputs<any, any>,
-]
-  ? [TRight] extends [HasSanitizeInputs<any, any>]
-    ? HasSanitizeInputs<
-        SanitizeInputsContextIn<TLeft>,
-        ChainedSanitizeReturn<
-          SanitizeInputsReturn<TLeft>,
-          SanitizeInputsReturn<TRight>
-        >
-      >
-    : { sanitizeInputs: TLeft['sanitizeInputs'] }
-  : [TRight] extends [HasSanitizeInputs<any, any>]
-    ? { sanitizeInputs: TRight['sanitizeInputs'] }
-    : {};
-
-type PipedPreAuthorize<TLeft, TRight> = [TLeft] extends [
-  HasPreAuthorize<any, any>,
-]
-  ? [TRight] extends [HasPreAuthorize<any, any>]
-    ? HasPreAuthorize<
-        PreAuthorizeContextIn<TLeft> &
-          Omit<
-            PreAuthorizeContextIn<TRight>,
-            PreAuthorizeReturn<TLeft> extends boolean
-              ? keyof {}
-              : keyof PreAuthorizeReturn<TLeft>
-          >,
-        PreAuthorizeReturn<TLeft> extends boolean
-          ? PreAuthorizeReturn<TRight> extends boolean
-            ? boolean
-            :
-                | PreAuthorizeContextOut<TRight>
-                | (PreAuthorizeContextOutFalseCase<TLeft> & false)
-                | (PreAuthorizeContextOutFalseCase<TRight> & false)
-          : PreAuthorizeReturn<TRight> extends boolean
-            ?
-                | PreAuthorizeContextOut<TLeft>
-                | (PreAuthorizeContextOutFalseCase<TLeft> & false)
-                | (PreAuthorizeContextOutFalseCase<TRight> & false)
-            :
-                | (PreAuthorizeContextOut<TRight> &
-                    Omit<
-                      PreAuthorizeContextOut<TLeft>,
-                      keyof PreAuthorizeContextOut<TRight>
-                    >)
-                | (PreAuthorizeContextOutFalseCase<TLeft> & false)
-                | (PreAuthorizeContextOutFalseCase<TRight> & false)
-      >
-    : { preAuthorize: TLeft['preAuthorize'] }
-  : [TRight] extends [HasPreAuthorize<any, any>]
-    ? { preAuthorize: TRight['preAuthorize'] }
-    : {};
-
-type PipedLoadResources<TLeft, TRight> = [TLeft] extends [
-  HasLoadResources<any, any>,
-]
-  ? [TRight] extends [HasLoadResources<any, any>]
-    ? HasLoadResources<
-        LoadResourcesIn<TLeft> &
-          Omit<LoadResourcesIn<TRight>, keyof LoadResourcesReturn<TLeft>>,
-        LoadResourcesReturn<TRight> &
-          Omit<LoadResourcesReturn<TLeft>, keyof LoadResourcesReturn<TRight>>
-      >
-    : { loadResources: TLeft['loadResources'] }
-  : [TRight] extends [HasLoadResources<any, any>]
-    ? { loadResources: TRight['loadResources'] }
-    : {};
-
-type PipedFinalAuthorize<TLeft, TRight> = [TLeft] extends [
-  HasFinalAuthorize<any, any>,
-]
-  ? [TRight] extends [HasFinalAuthorize<any, any>]
-    ? HasFinalAuthorize<
-        FinalAuthorizeContextIn<TLeft> &
-          Omit<
-            FinalAuthorizeContextIn<TRight>,
-            FinalAuthorizeReturn<TLeft> extends boolean
-              ? keyof {}
-              : keyof FinalAuthorizeReturn<TLeft>
-          >,
-        FinalAuthorizeReturn<TLeft> extends boolean
-          ? FinalAuthorizeReturn<TRight> extends boolean
-            ? boolean
-            :
-                | FinalAuthorizeContextOut<TRight>
-                | (FinalAuthorizeContextOutFalseCase<TLeft> & false)
-                | (FinalAuthorizeContextOutFalseCase<TRight> & false)
-          : FinalAuthorizeReturn<TRight> extends boolean
-            ?
-                | FinalAuthorizeContextOut<TLeft>
-                | (FinalAuthorizeContextOutFalseCase<TLeft> & false)
-                | (FinalAuthorizeContextOutFalseCase<TRight> & false)
-            :
-                | (FinalAuthorizeContextOut<TRight> &
-                    Omit<
-                      FinalAuthorizeContextOut<TLeft>,
-                      keyof FinalAuthorizeContextOut<TRight>
-                    >)
-                | (FinalAuthorizeContextOutFalseCase<TLeft> & false)
-                | (FinalAuthorizeContextOutFalseCase<TRight> & false)
-      >
-    : { finalAuthorize: TLeft['finalAuthorize'] }
-  : [TRight] extends [HasFinalAuthorize<any, any>]
-    ? { finalAuthorize: TRight['finalAuthorize'] }
-    : {};
-
-type PipedExecute<TLeft, TRight> = [TLeft] extends [HasExecute<any, any>]
-  ? [TRight] extends [HasExecute<any, any>]
-    ? HasExecute<ExecuteContextIn<TLeft>, ExecuteReturn<TRight>>
-    : { execute: TLeft['execute'] }
-  : [TRight] extends [HasExecute<any, any>]
-    ? { execute: TRight['execute'] }
-    : {};
-
-type PipedRedactResponse<TLeft, TRight> = [TLeft] extends [
-  HasRedactResponse<any, any>,
-]
-  ? [TRight] extends [HasRedactResponse<any, any>]
-    ? HasRedactResponse<
-        RedactResponseContextIn<TLeft>,
-        RedactResponseReturn<TRight>
-      >
-    : { redactResponse: TLeft['redactResponse'] }
-  : [TRight] extends [HasRedactResponse<any, any>]
-    ? { redactResponse: TRight['redactResponse'] }
-    : {};
-
-type ClashlessExtractAmbient<TLeft, TRight> = OptionallyHasExtractAmbient<
-  any,
-  TRight extends HasExtractAmbient<any, any>
-    ? Pick<
-        Parameters<TRight['extractAmbient']>[0],
-        keyof ReturnType<
-          TLeft extends HasExtractAmbient<any, any>
-            ? TLeft['extractAmbient']
-            : () => {}
-        >
-      >
-    : any
->;
-
-type ClashlessExtractInputs<TLeft, TRight> = OptionallyHasExtractInputs<
-  any,
-  TRight extends HasExtractInputs<any, any>
-    ? Pick<
-        Parameters<TRight['extractInputs']>[0],
-        keyof ReturnType<
-          TLeft extends HasExtractInputs<any, any>
-            ? TLeft['extractInputs']
-            : () => {}
-        >
-      >
-    : any
->;
-
-type ClashlessSanitizeInputs<_TLeft, TRight> = OptionallyHasSanitizeInputs<
-  any,
-  TRight extends HasSanitizeInputs<any, any>
-    ? Parameters<TRight['sanitizeInputs']>[0]
-    : any
->;
-
-type ClashlessPreAuthorize<TLeft, TRight> = OptionallyHasPreAuthorize<
-  any,
-  | boolean
-  | (TRight extends HasPreAuthorize<any, any>
-      ? Pick<
-          Parameters<TRight['preAuthorize']>[0],
-          keyof ReturnType<
-            TLeft extends HasPreAuthorize<any, any>
-              ? TLeft['preAuthorize']
-              : () => {}
-          >
-        >
-      : any)
->;
-
-type ClashlessLoadResources<TLeft, TRight> = OptionallyHasLoadResources<
-  any,
-  TRight extends HasLoadResources<any, any>
-    ? Pick<
-        Parameters<TRight['loadResources']>[0],
-        keyof PromiseResolveOrSync<
-          ReturnType<
-            TLeft extends HasLoadResources<any, any>
-              ? TLeft['loadResources']
-              : () => {}
-          >
-        >
-      >
-    : any
->;
-
-type ClashlessFinalAuthorize<TLeft, TRight> = OptionallyHasFinalAuthorize<
-  any,
-  | boolean
-  | (TRight extends HasFinalAuthorize<any, any>
-      ? Pick<
-          Parameters<TRight['finalAuthorize']>[0],
-          keyof PromiseResolveOrSync<
-            ReturnType<
-              TLeft extends HasFinalAuthorize<any, any>
-                ? TLeft['finalAuthorize']
-                : () => {}
-            >
-          >
-        >
-      : any)
->;
-
-type ClashlessExecute<_TLeft, TRight> = OptionallyHasExecute<
-  any,
-  TRight extends HasExecute<any, any> ? Parameters<TRight['execute']>[0] : any
->;
-
-type ClashlessRedactResponse<_TLeft, TRight> = OptionallyHasRedactResponse<
-  any,
-  TRight extends HasRedactResponse<any, any>
-    ? Parameters<TRight['redactResponse']>[0]
-    : any
->;
-
-// Non-stage keys (e.g. the HTTP adapters' `responseMeta`) pass through HTPipe
-// untouched with right-wins semantics, so adapter-level configuration can live
-// on any fragment. Core stays ignorant of what the keys mean.
-type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys>;
-type PipedPassthrough<TLeft, TRight> = NonStageKeys<TRight> &
-  Omit<NonStageKeys<TLeft>, keyof NonStageKeys<TRight>>;
-
-// Flat variant for the 5+-arity overloads: folds right-wins passthrough over
-// the raw fragment tuple (first fragment = leftmost = lowest precedence).
-// Operating on plain fragments instead of nested PipedAll folds keeps the
-// mapped-type instantiation cost linear.
-type PipedPassthroughAll<Ts extends readonly any[]> = Ts extends [
-  infer THead,
-  ...infer TRest,
-]
-  ? TRest extends []
-    ? NonStageKeys<THead>
-    : PipedPassthrough<THead, PipedPassthroughAll<TRest>>
-  : {};
+// Internal calls skip the overloads (resolving the 16-position overload with
+// `any` arguments is expensive: TS2590).
+const pipeAny = (...objs: any[]): any =>
+  (HTPipe as (...objs: any[]) => any)(...objs);
 
 const ALL_STAGE_KEYS: AllStageKeys[] = [
   'extractAmbient',
@@ -878,17 +534,6 @@ const ALL_STAGE_KEYS: AllStageKeys[] = [
   'redactResponse',
 ];
 
-// Compact aliases for the higher arities: the intersection composes the same
-// way per-stage folds do, because each PipedX contributes a disjoint key.
-type PipedAll<TLeft, TRight> = PipedExtractAmbient<TLeft, TRight> &
-  PipedExtractInputs<TLeft, TRight> &
-  PipedSanitizeInputs<TLeft, TRight> &
-  PipedPreAuthorize<TLeft, TRight> &
-  PipedLoadResources<TLeft, TRight> &
-  PipedFinalAuthorize<TLeft, TRight> &
-  PipedExecute<TLeft, TRight> &
-  PipedRedactResponse<TLeft, TRight>;
-
 function nonStageKeysOf(obj: Record<string, any>) {
   const out: Record<string, any> = {};
   for (const key of Object.keys(obj)) {
@@ -899,321 +544,113 @@ function nonStageKeysOf(obj: Record<string, any>) {
   return out;
 }
 
-// no parameter - returns empty object
+// Each argument is converted to a pipe state on its own (or reuses the
+// phantom state of an HTPipe result); the result's state is the left fold of
+// those states, and its stage functions are typed from that state (see
+// pipe-state.ts). Up to 16 arguments, an inline stage's context is inferred
+// from the arguments before it; past that, use nested HTPipe calls.
 export function HTPipe(): {};
-
-// one parameter - returns a new object with all the valid lifecycle stages of the parameter
+// GEN-BEGIN (scripts/gen-htpipe-overload.mjs 16)
+// Up to 16 arguments, each inline stage contextually typed from the
+// arguments before it (and its own fragment's earlier stages).
+// prettier-ignore
 export function HTPipe<
-  T extends OptionallyHasExtractAmbient<any, any> &
-    OptionallyHasExtractInputs<any, any> &
-    OptionallyHasSanitizeInputs<any, any> &
-    OptionallyHasPreAuthorize<any, any> &
-    OptionallyHasLoadResources<any, any> &
-    OptionallyHasFinalAuthorize<any, any> &
-    OptionallyHasExecute<any, any> &
-    OptionallyHasRedactResponse<any, any>,
->(obj: T): Pick<T, AllStageKeys> & NonStageKeys<T>;
-
-// two parameters with automatic type guessing of right - all or nothing!
-export function HTPipe<
-  TLeft extends OptionallyHasExtractAmbient<any, any> &
-    OptionallyHasExtractInputs<any, any> &
-    OptionallyHasSanitizeInputs<any, any> &
-    OptionallyHasPreAuthorize<any, any> &
-    OptionallyHasLoadResources<any, any> &
-    OptionallyHasFinalAuthorize<any, any> &
-    OptionallyHasExecute<any, any> &
-    OptionallyHasRedactResponse<any, any>,
-  TRight extends (TLeft extends HasExtractAmbient<any, any>
-    ? OptionallyHasExtractAmbient<ReturnType<TLeft['extractAmbient']>, any>
-    : {}) &
-    (TLeft extends HasExtractInputs<any, any>
-      ? OptionallyHasExtractInputs<ReturnType<TLeft['extractInputs']>, any>
-      : {}) &
-    (TLeft extends HasSanitizeInputs<any, any>
-      ? OptionallyHasSanitizeInputs<ReturnType<TLeft['sanitizeInputs']>, any>
-      : {}) &
-    (TLeft extends HasPreAuthorize<any, any>
-      ? OptionallyHasPreAuthorize<ReturnType<TLeft['preAuthorize']>, any>
-      : {}) &
-    (TLeft extends HasLoadResources<any, any>
-      ? OptionallyHasLoadResources<
-          PromiseResolveOrSync<ReturnType<TLeft['loadResources']>>,
-          any
-        >
-      : {}) &
-    (TLeft extends HasFinalAuthorize<any, any>
-      ? OptionallyHasFinalAuthorize<
-          PromiseResolveOrSync<ReturnType<TLeft['finalAuthorize']>>,
-          any
-        >
-      : {}) &
-    (TLeft extends HasExecute<any, any>
-      ? OptionallyHasExecute<
-          PromiseResolveOrSync<ReturnType<TLeft['execute']>>,
-          any
-        >
-      : {}) &
-    (TLeft extends HasRedactResponse<any, any>
-      ? OptionallyHasRedactResponse<ReturnType<TLeft['redactResponse']>, any>
-      : {}),
+  T1 = {}, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
+  S1 = Init,
+  CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
+  CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
+  T2 = {}, A2 = never, Z2 = never, P2 = never, L2 = never, F2 = never, E2 = never,
+  S2 = Step<S1, T1>,
+  CP2 = CPreAt<S2, A2, Z2>, CL2 = CLoadAt<S2, A2, Z2, P2>, CF2 = CFinalAt<S2, A2, Z2, P2, L2>,
+  CE2 = CExecAt<S2, A2, Z2, P2, L2, F2>, CR2 = CE2, CU2 = CUnsafeAt<S2, E2>, CT2 = CE2,
+  T3 = {}, A3 = never, Z3 = never, P3 = never, L3 = never, F3 = never, E3 = never,
+  S3 = Step<S2, T2>,
+  CP3 = CPreAt<S3, A3, Z3>, CL3 = CLoadAt<S3, A3, Z3, P3>, CF3 = CFinalAt<S3, A3, Z3, P3, L3>,
+  CE3 = CExecAt<S3, A3, Z3, P3, L3, F3>, CR3 = CE3, CU3 = CUnsafeAt<S3, E3>, CT3 = CE3,
+  T4 = {}, A4 = never, Z4 = never, P4 = never, L4 = never, F4 = never, E4 = never,
+  S4 = Step<S3, T3>,
+  CP4 = CPreAt<S4, A4, Z4>, CL4 = CLoadAt<S4, A4, Z4, P4>, CF4 = CFinalAt<S4, A4, Z4, P4, L4>,
+  CE4 = CExecAt<S4, A4, Z4, P4, L4, F4>, CR4 = CE4, CU4 = CUnsafeAt<S4, E4>, CT4 = CE4,
+  T5 = {}, A5 = never, Z5 = never, P5 = never, L5 = never, F5 = never, E5 = never,
+  S5 = Step<S4, T4>,
+  CP5 = CPreAt<S5, A5, Z5>, CL5 = CLoadAt<S5, A5, Z5, P5>, CF5 = CFinalAt<S5, A5, Z5, P5, L5>,
+  CE5 = CExecAt<S5, A5, Z5, P5, L5, F5>, CR5 = CE5, CU5 = CUnsafeAt<S5, E5>, CT5 = CE5,
+  T6 = {}, A6 = never, Z6 = never, P6 = never, L6 = never, F6 = never, E6 = never,
+  S6 = Step<S5, T5>,
+  CP6 = CPreAt<S6, A6, Z6>, CL6 = CLoadAt<S6, A6, Z6, P6>, CF6 = CFinalAt<S6, A6, Z6, P6, L6>,
+  CE6 = CExecAt<S6, A6, Z6, P6, L6, F6>, CR6 = CE6, CU6 = CUnsafeAt<S6, E6>, CT6 = CE6,
+  T7 = {}, A7 = never, Z7 = never, P7 = never, L7 = never, F7 = never, E7 = never,
+  S7 = Step<S6, T6>,
+  CP7 = CPreAt<S7, A7, Z7>, CL7 = CLoadAt<S7, A7, Z7, P7>, CF7 = CFinalAt<S7, A7, Z7, P7, L7>,
+  CE7 = CExecAt<S7, A7, Z7, P7, L7, F7>, CR7 = CE7, CU7 = CUnsafeAt<S7, E7>, CT7 = CE7,
+  T8 = {}, A8 = never, Z8 = never, P8 = never, L8 = never, F8 = never, E8 = never,
+  S8 = Step<S7, T7>,
+  CP8 = CPreAt<S8, A8, Z8>, CL8 = CLoadAt<S8, A8, Z8, P8>, CF8 = CFinalAt<S8, A8, Z8, P8, L8>,
+  CE8 = CExecAt<S8, A8, Z8, P8, L8, F8>, CR8 = CE8, CU8 = CUnsafeAt<S8, E8>, CT8 = CE8,
+  T9 = {}, A9 = never, Z9 = never, P9 = never, L9 = never, F9 = never, E9 = never,
+  S9 = Step<S8, T8>,
+  CP9 = CPreAt<S9, A9, Z9>, CL9 = CLoadAt<S9, A9, Z9, P9>, CF9 = CFinalAt<S9, A9, Z9, P9, L9>,
+  CE9 = CExecAt<S9, A9, Z9, P9, L9, F9>, CR9 = CE9, CU9 = CUnsafeAt<S9, E9>, CT9 = CE9,
+  T10 = {}, A10 = never, Z10 = never, P10 = never, L10 = never, F10 = never, E10 = never,
+  S10 = Step<S9, T9>,
+  CP10 = CPreAt<S10, A10, Z10>, CL10 = CLoadAt<S10, A10, Z10, P10>, CF10 = CFinalAt<S10, A10, Z10, P10, L10>,
+  CE10 = CExecAt<S10, A10, Z10, P10, L10, F10>, CR10 = CE10, CU10 = CUnsafeAt<S10, E10>, CT10 = CE10,
+  T11 = {}, A11 = never, Z11 = never, P11 = never, L11 = never, F11 = never, E11 = never,
+  S11 = Step<S10, T10>,
+  CP11 = CPreAt<S11, A11, Z11>, CL11 = CLoadAt<S11, A11, Z11, P11>, CF11 = CFinalAt<S11, A11, Z11, P11, L11>,
+  CE11 = CExecAt<S11, A11, Z11, P11, L11, F11>, CR11 = CE11, CU11 = CUnsafeAt<S11, E11>, CT11 = CE11,
+  T12 = {}, A12 = never, Z12 = never, P12 = never, L12 = never, F12 = never, E12 = never,
+  S12 = Step<S11, T11>,
+  CP12 = CPreAt<S12, A12, Z12>, CL12 = CLoadAt<S12, A12, Z12, P12>, CF12 = CFinalAt<S12, A12, Z12, P12, L12>,
+  CE12 = CExecAt<S12, A12, Z12, P12, L12, F12>, CR12 = CE12, CU12 = CUnsafeAt<S12, E12>, CT12 = CE12,
+  T13 = {}, A13 = never, Z13 = never, P13 = never, L13 = never, F13 = never, E13 = never,
+  S13 = Step<S12, T12>,
+  CP13 = CPreAt<S13, A13, Z13>, CL13 = CLoadAt<S13, A13, Z13, P13>, CF13 = CFinalAt<S13, A13, Z13, P13, L13>,
+  CE13 = CExecAt<S13, A13, Z13, P13, L13, F13>, CR13 = CE13, CU13 = CUnsafeAt<S13, E13>, CT13 = CE13,
+  T14 = {}, A14 = never, Z14 = never, P14 = never, L14 = never, F14 = never, E14 = never,
+  S14 = Step<S13, T13>,
+  CP14 = CPreAt<S14, A14, Z14>, CL14 = CLoadAt<S14, A14, Z14, P14>, CF14 = CFinalAt<S14, A14, Z14, P14, L14>,
+  CE14 = CExecAt<S14, A14, Z14, P14, L14, F14>, CR14 = CE14, CU14 = CUnsafeAt<S14, E14>, CT14 = CE14,
+  T15 = {}, A15 = never, Z15 = never, P15 = never, L15 = never, F15 = never, E15 = never,
+  S15 = Step<S14, T14>,
+  CP15 = CPreAt<S15, A15, Z15>, CL15 = CLoadAt<S15, A15, Z15, P15>, CF15 = CFinalAt<S15, A15, Z15, P15, L15>,
+  CE15 = CExecAt<S15, A15, Z15, P15, L15, F15>, CR15 = CE15, CU15 = CUnsafeAt<S15, E15>, CT15 = CE15,
+  T16 = {}, A16 = never, Z16 = never, P16 = never, L16 = never, F16 = never, E16 = never,
+  S16 = Step<S15, T15>,
+  CP16 = CPreAt<S16, A16, Z16>, CL16 = CLoadAt<S16, A16, Z16, P16>, CF16 = CFinalAt<S16, A16, Z16, P16, L16>,
+  CE16 = CExecAt<S16, A16, Z16, P16, L16, F16>, CR16 = CE16, CU16 = CUnsafeAt<S16, E16>, CT16 = CE16,
 >(
-  left: TLeft,
-  right: TRight
-): PipedExtractAmbient<TLeft, TRight> &
-  PipedExtractInputs<TLeft, TRight> &
-  PipedSanitizeInputs<TLeft, TRight> &
-  PipedPreAuthorize<TLeft, TRight> &
-  PipedLoadResources<TLeft, TRight> &
-  PipedFinalAuthorize<TLeft, TRight> &
-  PipedExecute<TLeft, TRight> &
-  PipedRedactResponse<TLeft, TRight> &
-  PipedPassthrough<TLeft, TRight>;
-
-// two parameters with possibly added inputs
-export function HTPipe<
-  TLeft extends ClashlessExtractAmbient<TLeft, TRight> &
-    ClashlessExtractInputs<TLeft, TRight> &
-    ClashlessSanitizeInputs<TLeft, TRight> &
-    ClashlessPreAuthorize<TLeft, TRight> &
-    ClashlessLoadResources<TLeft, TRight> &
-    ClashlessFinalAuthorize<TLeft, TRight> &
-    ClashlessExecute<TLeft, TRight> &
-    ClashlessRedactResponse<TLeft, TRight>,
-  TRight extends OptionallyHasExtractAmbient<any, any> &
-    OptionallyHasExtractInputs<any, any> &
-    OptionallyHasSanitizeInputs<any, any> &
-    OptionallyHasPreAuthorize<any, any> &
-    OptionallyHasLoadResources<any, any> &
-    OptionallyHasFinalAuthorize<any, any> &
-    OptionallyHasExecute<any, any> &
-    OptionallyHasRedactResponse<any, any>,
->(
-  left: TLeft,
-  right: TRight
-): PipedExtractAmbient<TLeft, TRight> &
-  PipedExtractInputs<TLeft, TRight> &
-  PipedSanitizeInputs<TLeft, TRight> &
-  PipedPreAuthorize<TLeft, TRight> &
-  PipedLoadResources<TLeft, TRight> &
-  PipedFinalAuthorize<TLeft, TRight> &
-  PipedExecute<TLeft, TRight> &
-  PipedRedactResponse<TLeft, TRight> &
-  PipedPassthrough<TLeft, TRight>;
-
-// three parameters with possibly added inputs
-export function HTPipe<
-  T3 extends ClashlessExtractAmbient<T3, PipedExtractAmbient<T2, T1>> &
-    ClashlessExtractInputs<T3, PipedExtractInputs<T2, T1>> &
-    ClashlessSanitizeInputs<T3, PipedSanitizeInputs<T2, T1>> &
-    ClashlessPreAuthorize<T3, PipedPreAuthorize<T2, T1>> &
-    ClashlessLoadResources<T3, PipedLoadResources<T2, T1>> &
-    ClashlessFinalAuthorize<T3, PipedFinalAuthorize<T2, T1>> &
-    ClashlessExecute<T3, PipedExecute<T2, T1>> &
-    ClashlessRedactResponse<T3, PipedRedactResponse<T2, T1>>,
-  T2 extends ClashlessExtractAmbient<T2, T1> &
-    ClashlessExtractInputs<T2, T1> &
-    ClashlessSanitizeInputs<T2, T1> &
-    ClashlessPreAuthorize<T2, T1> &
-    ClashlessLoadResources<T2, T1> &
-    ClashlessFinalAuthorize<T2, T1> &
-    ClashlessExecute<T2, T1> &
-    ClashlessRedactResponse<T2, T1>,
-  T1 extends OptionallyHasExtractAmbient<any, any> &
-    OptionallyHasExtractInputs<any, any> &
-    OptionallyHasSanitizeInputs<any, any> &
-    OptionallyHasPreAuthorize<any, any> &
-    OptionallyHasLoadResources<any, any> &
-    OptionallyHasFinalAuthorize<any, any> &
-    OptionallyHasExecute<any, any> &
-    OptionallyHasRedactResponse<any, any>,
->(
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedExtractAmbient<T3, PipedExtractAmbient<T2, T1>> &
-  PipedExtractInputs<T3, PipedExtractInputs<T2, T1>> &
-  PipedSanitizeInputs<T3, PipedSanitizeInputs<T2, T1>> &
-  PipedPreAuthorize<T3, PipedPreAuthorize<T2, T1>> &
-  PipedLoadResources<T3, PipedLoadResources<T2, T1>> &
-  PipedFinalAuthorize<T3, PipedFinalAuthorize<T2, T1>> &
-  PipedExecute<T3, PipedExecute<T2, T1>> &
-  PipedRedactResponse<T3, PipedRedactResponse<T2, T1>> &
-  PipedPassthrough<T3, PipedPassthrough<T2, T1>>;
-
-// four parameters with possibly added inputs
-export function HTPipe<
-  T4 extends ClashlessExtractAmbient<
-    T4,
-    PipedExtractAmbient<T3, PipedExtractAmbient<T2, T1>>
-  > &
-    ClashlessExtractInputs<
-      T4,
-      PipedExtractInputs<T3, PipedExtractInputs<T2, T1>>
-    > &
-    ClashlessSanitizeInputs<
-      T4,
-      PipedSanitizeInputs<T3, PipedSanitizeInputs<T2, T1>>
-    > &
-    ClashlessPreAuthorize<
-      T4,
-      PipedPreAuthorize<T3, PipedPreAuthorize<T2, T1>>
-    > &
-    ClashlessLoadResources<
-      T4,
-      PipedLoadResources<T3, PipedLoadResources<T2, T1>>
-    > &
-    ClashlessFinalAuthorize<
-      T4,
-      PipedFinalAuthorize<T3, PipedFinalAuthorize<T2, T1>>
-    > &
-    ClashlessExecute<T4, PipedExecute<T3, PipedExecute<T2, T1>>> &
-    ClashlessRedactResponse<
-      T4,
-      PipedRedactResponse<T3, PipedRedactResponse<T2, T1>>
-    >,
-  T3 extends ClashlessExtractAmbient<T3, PipedExtractAmbient<T2, T1>> &
-    ClashlessExtractInputs<T3, PipedExtractInputs<T2, T1>> &
-    ClashlessSanitizeInputs<T3, PipedSanitizeInputs<T2, T1>> &
-    ClashlessPreAuthorize<T3, PipedPreAuthorize<T2, T1>> &
-    ClashlessLoadResources<T3, PipedLoadResources<T2, T1>> &
-    ClashlessFinalAuthorize<T3, PipedFinalAuthorize<T2, T1>> &
-    ClashlessExecute<T3, PipedExecute<T2, T1>> &
-    ClashlessRedactResponse<T3, PipedRedactResponse<T2, T1>>,
-  T2 extends ClashlessExtractAmbient<T2, T1> &
-    ClashlessExtractInputs<T2, T1> &
-    ClashlessSanitizeInputs<T2, T1> &
-    ClashlessPreAuthorize<T2, T1> &
-    ClashlessLoadResources<T2, T1> &
-    ClashlessFinalAuthorize<T2, T1> &
-    ClashlessExecute<T2, T1> &
-    ClashlessRedactResponse<T2, T1>,
-  T1 extends OptionallyHasExtractAmbient<any, any> &
-    OptionallyHasExtractInputs<any, any> &
-    OptionallyHasSanitizeInputs<any, any> &
-    OptionallyHasPreAuthorize<any, any> &
-    OptionallyHasLoadResources<any, any> &
-    OptionallyHasFinalAuthorize<any, any> &
-    OptionallyHasExecute<any, any> &
-    OptionallyHasRedactResponse<any, any>,
->(
-  obj4: T4,
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedExtractAmbient<
-  T4,
-  PipedExtractAmbient<T3, PipedExtractAmbient<T2, T1>>
-> &
-  PipedExtractInputs<T4, PipedExtractInputs<T3, PipedExtractInputs<T2, T1>>> &
-  PipedSanitizeInputs<
-    T4,
-    PipedSanitizeInputs<T3, PipedSanitizeInputs<T2, T1>>
-  > &
-  PipedPreAuthorize<T4, PipedPreAuthorize<T3, PipedPreAuthorize<T2, T1>>> &
-  PipedLoadResources<T4, PipedLoadResources<T3, PipedLoadResources<T2, T1>>> &
-  PipedFinalAuthorize<
-    T4,
-    PipedFinalAuthorize<T3, PipedFinalAuthorize<T2, T1>>
-  > &
-  PipedExecute<T4, PipedExecute<T3, PipedExecute<T2, T1>>> &
-  PipedRedactResponse<
-    T4,
-    PipedRedactResponse<T3, PipedRedactResponse<T2, T1>>
-  > &
-  PipedPassthrough<T4, PipedPassthrough<T3, PipedPassthrough<T2, T1>>>;
-
-// five parameters with possibly added inputs
-export function HTPipe<
-  T5 extends AllStagesOptionalShape,
-  T4 extends AllStagesOptionalShape,
-  T3 extends AllStagesOptionalShape,
-  T2 extends AllStagesOptionalShape,
-  T1 extends AllStagesOptionalShape,
->(
-  obj5: T5,
-  obj4: T4,
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedAll<T5, PipedAll<T4, PipedAll<T3, PipedAll<T2, T1>>>> &
-  PipedPassthroughAll<[T5, T4, T3, T2, T1]>;
-
-// six parameters with possibly added inputs
-export function HTPipe<
-  T6 extends AllStagesOptionalShape,
-  T5 extends AllStagesOptionalShape,
-  T4 extends AllStagesOptionalShape,
-  T3 extends AllStagesOptionalShape,
-  T2 extends AllStagesOptionalShape,
-  T1 extends AllStagesOptionalShape,
->(
-  obj6: T6,
-  obj5: T5,
-  obj4: T4,
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedAll<T6, PipedAll<T5, PipedAll<T4, PipedAll<T3, PipedAll<T2, T1>>>>> &
-  PipedPassthroughAll<[T6, T5, T4, T3, T2, T1]>;
-
-// seven parameters with possibly added inputs
-export function HTPipe<
-  T7 extends AllStagesOptionalShape,
-  T6 extends AllStagesOptionalShape,
-  T5 extends AllStagesOptionalShape,
-  T4 extends AllStagesOptionalShape,
-  T3 extends AllStagesOptionalShape,
-  T2 extends AllStagesOptionalShape,
-  T1 extends AllStagesOptionalShape,
->(
-  obj7: T7,
-  obj6: T6,
-  obj5: T5,
-  obj4: T4,
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedAll<
-  T7,
-  PipedAll<T6, PipedAll<T5, PipedAll<T4, PipedAll<T3, PipedAll<T2, T1>>>>>
-> &
-  PipedPassthroughAll<[T7, T6, T5, T4, T3, T2, T1]>;
-
-// eight parameters with possibly added inputs
-export function HTPipe<
-  T8 extends AllStagesOptionalShape,
-  T7 extends AllStagesOptionalShape,
-  T6 extends AllStagesOptionalShape,
-  T5 extends AllStagesOptionalShape,
-  T4 extends AllStagesOptionalShape,
-  T3 extends AllStagesOptionalShape,
-  T2 extends AllStagesOptionalShape,
-  T1 extends AllStagesOptionalShape,
->(
-  obj8: T8,
-  obj7: T7,
-  obj6: T6,
-  obj5: T5,
-  obj4: T4,
-  obj3: T3,
-  obj2: T2,
-  obj1: T1
-): PipedAll<
-  T8,
-  PipedAll<
-    T7,
-    PipedAll<T6, PipedAll<T5, PipedAll<T4, PipedAll<T3, PipedAll<T2, T1>>>>>
-  >
-> &
-  PipedPassthroughAll<[T8, T7, T6, T5, T4, T3, T2, T1]>;
-
+  obj1?: T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2?: T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3?: T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4?: T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5?: T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6?: T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7?: T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8?: T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9?: T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10?: T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11?: T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12?: T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
+  obj13?: T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
+  obj14?: T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
+  obj15?: T15 & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>,
+  obj16?: T16 & Tpl<A16, Z16, P16, L16, F16, E16, CP16, CL16, CF16, CE16, CR16, CU16, CT16>
+): CResult<S16, T16>;
+// GEN-END
+// Past the inline limit: pre-typed fragments still fold exactly, but an
+// inline, unannotated stage's `ctx` is this named, empty type, so reading
+// anything from it is an error whose text says what to do (it was `any`).
+// Method syntax keeps parameters bivariant, so annotated stages still fit.
+export function HTPipe<Ts extends PastInlineLimitShape[]>(
+  ...objs: Ts
+): PipeResult<FoldAll<Ts>>;
 export function HTPipe(...objs: any[]) {
   if (objs.length === 0) {
     return {};
   }
   if (objs.length === 1) {
-    return HTPipe(objs[0], {});
+    return pipeAny(objs[0], {});
   }
   if (objs.length === 2) {
     const left = objs[0];
@@ -1244,7 +681,7 @@ export function HTPipe(...objs: any[]) {
           ? { extractAmbient: left.extractAmbient }
           : isHasExtractAmbient(right)
             ? { extractAmbient: right.extractAmbient }
-            : {}) as PipedExtractAmbient<any, any>),
+            : {}) as {}),
       ...((isHasExtractInputs(left) && isHasExtractInputs(right)
         ? {
             extractInputs: (context: any) => {
@@ -1266,7 +703,7 @@ export function HTPipe(...objs: any[]) {
           ? { extractInputs: left.extractInputs }
           : isHasExtractInputs(right)
             ? { extractInputs: right.extractInputs }
-            : {}) as PipedExtractInputs<any, any>),
+            : {}) as {}),
       ...((isHasSanitizeInputs(left) && isHasSanitizeInputs(right)
         ? {
             sanitizeInputs: (context: any) => {
@@ -1282,7 +719,7 @@ export function HTPipe(...objs: any[]) {
           ? { sanitizeInputs: left.sanitizeInputs }
           : isHasSanitizeInputs(right)
             ? { sanitizeInputs: right.sanitizeInputs }
-            : {}) as PipedSanitizeInputs<any, any>),
+            : {}) as {}),
       ...((isHasPreAuthorize(left) && isHasPreAuthorize(right)
         ? {
             preAuthorize: (context: any) => {
@@ -1323,7 +760,7 @@ export function HTPipe(...objs: any[]) {
           ? { preAuthorize: left.preAuthorize }
           : isHasPreAuthorize(right)
             ? { preAuthorize: right.preAuthorize }
-            : {}) as PipedPreAuthorize<any, any>),
+            : {}) as {}),
       ...((isHasLoadResources(left) && isHasLoadResources(right)
         ? {
             loadResources: async (context: any) => {
@@ -1345,7 +782,7 @@ export function HTPipe(...objs: any[]) {
           ? { loadResources: left.loadResources }
           : isHasLoadResources(right)
             ? { loadResources: right.loadResources }
-            : {}) as PipedLoadResources<any, any>),
+            : {}) as {}),
       ...((isHasFinalAuthorize(left) && isHasFinalAuthorize(right)
         ? {
             finalAuthorize: async (context: any) => {
@@ -1390,7 +827,7 @@ export function HTPipe(...objs: any[]) {
           ? { finalAuthorize: left.finalAuthorize }
           : isHasFinalAuthorize(right)
             ? { finalAuthorize: right.finalAuthorize }
-            : {}) as PipedFinalAuthorize<any, any>),
+            : {}) as {}),
       ...((isHasExecute(left) && isHasExecute(right)
         ? {
             execute: async (context: any) => {
@@ -1402,7 +839,7 @@ export function HTPipe(...objs: any[]) {
           ? { execute: left.execute }
           : isHasExecute(right)
             ? { execute: right.execute }
-            : {}) as PipedExecute<any, any>),
+            : {}) as {}),
       ...((isHasRedactResponse(left) && isHasRedactResponse(right)
         ? {
             redactResponse: (unsafeResponse: any, context: any) => {
@@ -1418,14 +855,22 @@ export function HTPipe(...objs: any[]) {
           ? { redactResponse: left.redactResponse }
           : isHasRedactResponse(right)
             ? { redactResponse: right.redactResponse }
-            : {}) as PipedRedactResponse<any, any>),
+            : {}) as {}),
     };
   }
 
-  return objs.reduce((prev: any, curr: any) => HTPipe(prev, curr), {});
+  return objs.reduce((prev: any, curr: any) => pipeAny(prev, curr), {});
 }
 
 export { UNSAFE_SLICES } from './types.js';
+// The pipe-state types that appear in HTPipe / finishPipe results and the
+// adapters' signatures, so a consumer's declaration emit can name them.
+export type {
+  HipAdapterGate,
+  HipPipeState,
+  HTPipeState,
+  PipeResult,
+} from './pipe-state.js';
 export type {
   Defer,
   DeferredTask,

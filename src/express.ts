@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import type { HipAdapterGate } from './pipe-state.js';
 import {
   assertHipthrustable,
   executeHipthrustable,
@@ -26,18 +27,12 @@ import {
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasRequiredStages,
-  LoadResourcesDepsMet,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
   ETagResult,
   HasDefer,
   PromiseOrSync,
   PromiseResolveOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
 } from './types.js';
 
@@ -160,16 +155,17 @@ function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
 }
 
 export function toExpressHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+>(
+  handlingStrategy: TConf,
+  options?: HipExpressHandlerOptions
+): (req: Request, res: Response, next: NextFunction) => Promise<void>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toExpressHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipExpressHandlerOptions = {}
+) {
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.
@@ -310,15 +306,7 @@ export function toExpressHandler<
 // the defaults.
 export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
   return function toExpressHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
+    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
   >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
     return toExpressHandler(handlingStrategy, { ...defaults, ...options });
   };

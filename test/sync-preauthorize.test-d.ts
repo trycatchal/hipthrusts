@@ -208,8 +208,8 @@ describe('an async preAuthorize is a compile error', () => {
       SanitizeInputs((unsafe: any) => ({ id: String(unsafe.params?.id) })),
       { preAuthorize: () => ({ me: 'x' }) }
     );
+    // @ts-expect-error - preAuthorize must be synchronous (reported on the finishPipe call)
     finishPipe(pipe, {
-      // @ts-expect-error - preAuthorize must be synchronous
       preAuthorize: async () => false,
       finalAuthorize: () => true,
       execute: () => ({ ok: true }),

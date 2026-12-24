@@ -7,9 +7,8 @@ import {
   INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
+import type { ConfigDepsMet } from './pipe-state.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasAllStagesDefined,
   HasExecute,
   HasExtractAmbient,
@@ -20,7 +19,6 @@ import {
   HasRedactResponse,
   HasRequiredStages,
   HasSanitizeInputs,
-  LoadResourcesDepsMet,
   OptionallyHasExecute,
   OptionallyHasExtractAmbient,
   OptionallyHasExtractInputs,
@@ -30,11 +28,8 @@ import {
   OptionallyHasRedactResponse,
   OptionallyHasSanitizeInputs,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
   PromiseOrSync,
   PromiseResolveOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   DeferredTask,
   ETagResult,
   ReservedContextKey,
@@ -49,12 +44,7 @@ import {
 export function withDefaultImplementations<
   TStrategy extends OptionalStagesShape &
     HasRequiredStages &
-    PreAuthorizeDepsMet<TStrategy> &
-    LoadResourcesDepsMet<TStrategy> &
-    FinalAuthorizeDepsMet<TStrategy> &
-    ExecuteDepsMet<TStrategy> &
-    RedactResponseDepsMet<TStrategy> &
-    ReservedKeysUnshadowed<TStrategy>,
+    ConfigDepsMet<TStrategy>,
 >(strategy: TStrategy): HasAllStagesDefined {
   return {
     ...(strategy as any),
@@ -283,13 +273,7 @@ export type LifecycleResult =
 // context is transport-agnostic; adapters use it to derive their own response
 // metadata (e.g. HTTP status/headers via `responseMeta`).
 export async function executeHipthrustable<
-  TConf extends HasAllStagesDefined &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf>,
+  TConf extends HasAllStagesDefined & ConfigDepsMet<TConf>,
   TRaw,
 >(
   requestHandler: TConf,

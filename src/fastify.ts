@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import type { HipAdapterGate } from './pipe-state.js';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
@@ -23,14 +24,8 @@ import {
   withKnownErrorKind,
 } from './http-adapter.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasRequiredStages,
-  LoadResourcesDepsMet,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   PreAuthorizeOutIsSync,
 } from './types.js';
 
@@ -83,16 +78,17 @@ export const defineFastifyHandler = <
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toFastifyHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+>(
+  handlingStrategy: TConf,
+  options?: HttpAdapterOptions
+): (req: FastifyRequest, reply: FastifyReply) => Promise<never>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toFastifyHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HttpAdapterOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
     handlingStrategy,
     fastifyBaselineExtractInputs
@@ -203,15 +199,7 @@ export function toFastifyHandler<
 // the defaults.
 export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
   return function toFastifyHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
+    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
   >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
     return toFastifyHandler(handlingStrategy, { ...defaults, ...options });
   };
