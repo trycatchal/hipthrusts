@@ -79,7 +79,7 @@ export interface HTPipeState<
   // the previous one's output, a stage typed `never`), as a sentence
   problem: problem;
 }
-export type St = HTPipeState<
+type St = HTPipeState<
   unknown,
   unknown,
   unknown,
@@ -161,18 +161,33 @@ type ParamAt<F, I extends 0 | 1> = I extends 0
 // The parameter at index I a stage function declares. A stage typed as a
 // union of functions may be any of them, so it needs what ALL of them
 // need: the intersection over the members (a member that declares no
-// parameter, or `any`, adds no requirement).
+// parameter adds no requirement). Inferring from the whole union at once
+// (not distributed) gives that intersection, except that one `any` member
+// makes it `any`; only then are the members walked one by one, with `any`
+// adding no requirement. (Union detection by assignability can't tell
+// `((c: any) => R) | ((c: X) => R)` from one function, so none is used.)
+type ParamWhole<F, I extends 0 | 1> = I extends 0
+  ? [F] extends [(a: infer A, ...r: any[]) => any]
+    ? A
+    : unknown
+  : [F] extends [(a: any, b: infer B, ...r: any[]) => any]
+    ? B
+    : unknown;
+type ParamEach<F, I extends 0 | 1> =
+  UnionToIntersection<
+    F extends unknown
+      ? [IsAny<ParamAt<F, I>> extends true ? unknown : ParamAt<F, I>]
+      : never
+  > extends { 0: infer A }
+    ? A
+    : unknown;
 type ParamOf<F, I extends 0 | 1> = [F] extends [never]
   ? unknown
-  : IsUnion<F> extends false
-    ? ParamAt<F, I>
-    : UnionToIntersection<
-          F extends unknown
-            ? [IsAny<ParamAt<F, I>> extends true ? unknown : ParamAt<F, I>]
-            : never
-        > extends { 0: infer A }
-      ? A
-      : unknown;
+  : IsAny<ParamWhole<F, I>> extends false
+    ? ParamWhole<F, I>
+    : unknown extends ParamEach<F, I>
+      ? any
+      : ParamEach<F, I>;
 type P0<F> = ParamOf<F, 0>;
 type P1<F> = ParamOf<F, 1>;
 type Ret<F> = F extends (...a: any[]) => infer O ? O : never;
@@ -255,7 +270,7 @@ type ChainedSanitize<L, R> = typeof UNSAFE_SLICES extends keyof R
   ? R & Omit<KnownKeys<Omit<L, typeof UNSAFE_SLICES>>, keyof KnownKeys<R>>
   : R;
 // What downstream stages see as ctx.inputs.
-export type InputsOf<San> =
+type InputsOf<San> =
   IsAny<San> extends true
     ? any
     : Expand<KnownKeys<Omit<Awaited<San>, typeof UNSAFE_SLICES>>>;
@@ -274,7 +289,7 @@ type NeverStageKeys<T> = {
 type NeverStageMsg<T> = [NeverStageKeys<T>] extends [never]
   ? never
   : `${NeverStageKeys<T> & string} is typed never, so it is not a stage function`;
-export type FromObj<T> = Flat<{
+type FromObj<T> = Flat<{
   ambient: [Get<T, 'extractAmbient'>] extends [never]
     ? {}
     : Ret<Get<T, 'extractAmbient'>>;
@@ -668,7 +683,9 @@ type DepMsg<Stage extends string, Need, Before> = [Need] extends [never]
                 infer Path extends string,
               ]
             ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
-            : `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
+            : // not expected (Explain names every flagged key); never let a
+              // flagged key pass silently
+              `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
 // The first redactor's `unsafe` input must accept the execute output.
@@ -733,7 +750,7 @@ export type PreAuthorizeAsyncMsg<Which extends string> =
 
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid).
-export type StateMessage<S extends St> = FirstStr<
+type StateMessage<S extends St> = FirstStr<
   [
     [FirstMissing<S['has']>] extends [never]
       ? never

@@ -866,6 +866,7 @@ export { UNSAFE_SLICES } from './types.js';
 // The pipe-state types that appear in HTPipe / finishPipe results and the
 // adapters' signatures, so a consumer's declaration emit can name them.
 export type {
+  ConfigDepsMet,
   HipAdapterGate,
   HipPipeState,
   HTPipeState,

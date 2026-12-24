@@ -350,6 +350,14 @@ describe('a stage typed as a union of functions needs what every member needs', 
     );
   });
 
+  it('a member that takes `any` does not hide the others', () => {
+    const anyMember = ((c: any) => !!c) as
+      | ((c: any) => boolean)
+      | ((c: { missing: number }) => boolean);
+    // @ts-expect-error - nothing provides `missing`
+    toExpressHandler(HTPipe({ preAuthorize: anyMember }, Tail));
+  });
+
   it('on either side of a merge', () => {
     // @ts-expect-error - nothing provides `missing`
     toExpressHandler(HTPipe({ preAuthorize: pre }, Z, Tail));
