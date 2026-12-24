@@ -100,9 +100,12 @@ fragment that declares it, and the composed result is itself a fragment:
 ![A single request sweeps the whole pipe once per lifecycle stage; each merged stage's typed context output is exposed for further composition](./docs/img/htpipe-composition.svg)
 
 A stage that consumes a context key nothing upstream provides is a
-**compile error** (a named `HipDepNotMet<'stage', 'key'>` marker), so a
-pipe can't silently lose its auth or its data. Full details, including
-shared partial pipelines and the zero-annotation `finishPipe` helper:
+**compile error** that names the stage and the key (for an `HTPipe`,
+`hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before
+finalAuthorize provides it`), so a pipe can't silently lose its auth or
+its data. Inline stages in `HTPipe` arguments need no annotations: each
+one's `ctx` is inferred from the arguments before it. Full details,
+including shared partial pipelines and the `finishPipe` helper:
 [docs/composition.md](./docs/composition.md).
 
 ## Install

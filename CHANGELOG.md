@@ -28,6 +28,12 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   isn't `undefined`;
 - the exported `authorizationPassed` can throw.
 
+It also re-types `HTPipe` and `finishPipe` (types only; runtime is
+unchanged): no argument limit, inline stages inferred without
+annotations, and a one-sentence error at the adapter. The new checks
+match what the lifecycle does at runtime, but each can stop code that
+compiled in 1.4.0 from compiling; see **Changed**.
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -56,7 +62,9 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject
   it too, as does `finishPipe` for the trailing handler's preAuthorize
   or the pipe's own. The error names the new exported marker type
-  `HipPreAuthorizeMustBeSync`, except through `PreAuthorize(…)` and its
+  `HipPreAuthorizeMustBeSync` (for an `HTPipe` or `finishPipe` result,
+  the adapter reports it as a sentence; see below), except through
+  `PreAuthorize(…)` and its
   `From` / `To` / `FromTo` variants, where it says the Promise is not
   assignable to `SyncAuthorizeResult`. (That constraint also rejects an
   object type whose `then` member isn't `undefined`.) A projector whose
@@ -112,12 +120,115 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - **`authorizationPassed` can throw.** The exported helper now throws
   `HipInternal` for a thenable, an iterable or an `Error`, where it used
   to return `true` for the objects among them.
+- **`HTPipe` and `finishPipe` are re-typed on a flat "pipe state".**
+  Types only; runtime is unchanged. Each `HTPipe` argument is converted
+  on its own into a record of what each stage contributes and what each
+  stage's context annotation requires, and a pipe's type is the left fold
+  of those records. An `HTPipe` / `finishPipe` result carries it as a
+  phantom type (`HipPipeState`), so piping a result again reuses it. This
+  replaces the pairwise merge types and the fixed overloads, which typed
+  at most 8 arguments:
+  - **No argument limit.** `HTPipe` takes any number of arguments and
+    checks all of them.
+  - **Inline stages are inferred.** An unannotated stage in an `HTPipe`
+    argument gets its `ctx` from the arguments before it (and its own
+    fragment's earlier stages), up to 16 arguments; `finishPipe` is no
+    longer the only way to get zero-annotation stages. Past the 16th
+    argument, an inline `ctx` is the empty type
+    `HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe`,
+    so reading from it is an error that says to nest `HTPipe` calls.
+  - **One-sentence errors.** For an `HTPipe` / `finishPipe` result, the
+    adapters (and `executeHipthrustable` / `withDefaultImplementations`)
+    report the handler's first problem as a sentence, e.g.
+    `Argument of type '…' is not assignable to parameter of type
+    '{ hipthrusts_error: "hipthrusts: finalAuthorize reads ctx.doc, but
+    no stage that runs before finalAuthorize provides it"; }'`, where they
+    reported `HipDepNotMet<'finalAuthorize', 'doc'>` (or an unreadable
+    `never`). The other sentences: `the handler has no execute stage (…)`;
+    `preAuthorize must be synchronous (…)`; `finalAuthorize reads ctx.count
+    as number, but the stages before finalAuthorize provide it as string`;
+    `loadResources reads ctx.count as number, but the loadResources before
+    it provides it as string`; `the preAuthorize stages declare context
+    types that contradict each other, so no context satisfies them all`;
+    `redactResponse reads unsafe.body, but the execute result has no such
+    key` (and `… as string, but execute returns it as number`,
+    `redactResponse takes unsafe as string, but execute returns number`);
+    the same forms for a chained `redactResponse` or `sanitizeInputs`
+    (`… but the sanitizeInputs before it returns no such key`);
+    `loadResources contributes ctx.defer, but that key is reserved by the
+    lifecycle; rename it`; `preAuthorize is typed never, so it is not a
+    stage function`; and, for a pre-built `finishPipe` trailing stage,
+    `finalAuthorize reads ctx.principal, but no stage that runs before
+    finalAuthorize provides it with a compatible type`. The full list is
+    in [docs/composition.md](./docs/composition.md#type-troubleshooting).
+    A hand-written config (not an `HTPipe` result) is checked as before,
+    with the `HipDepNotMet` / `HipReservedContextKey` markers.
+  - **Stricter checks, each matching runtime** (each can stop code that
+    compiled from compiling):
+    - a stage reading a key only a *later* stage of its kind contributes:
+      `HTPipe({ preAuthorize: (c: { user: User }) => !!c.user }, { preAuthorize: () => ({ user }) }, …)`;
+    - a key nothing provides, whatever its declared type (optional, `any`
+      or `unknown`; it is always `undefined` at runtime):
+      `HTPipe({ preAuthorize: (c: { revoked?: boolean }) => !c.revoked }, …)`;
+      in a pre-built `finishPipe` trailing stage too;
+    - a key an earlier stage of the same kind provides with an
+      incompatible type (that stage's value is what the later one sees):
+      `HTPipe(…, { loadResources: () => ({ n: 'one' }) }, { loadResources: (c: { n: number }) => … }, …)`;
+    - a second `execute`'s needs (piped `execute`s all get the same
+      context, so the second can't read the first's result):
+      `HTPipe(…, { execute: () => ({ id: 1 }) }, { execute: (c: { id: number }) => c.id, … })`;
+    - a chained `redactResponse` whose input doesn't accept the previous
+      one's output, in any arrangement (the old types missed it across
+      5 fragments):
+      `HTPipe(s, p, f, { execute: () => 1 }, { redactResponse: (x: number) => String(x) }, { redactResponse: (y: number) => y })`
+      (`redactResponse`'s input vs `execute`'s output is checked as
+      before);
+    - a stage typed as a union of functions needs what every member needs
+      (a zero-parameter member used to hide the others' requirements):
+      `{ loadResources: load as (() => R) | ((c: { id: string }) => R) }`;
+    - an `async` `preAuthorize` piped after stages whose context types
+      contradict each other is still rejected:
+      `HTPipe(…, { preAuthorize: (c: { kind: 'a' }) => … }, { preAuthorize: async (c: { kind: 'b' }) => … }, …)`.
+  - **Fixed along the way** (they rejected valid compositions): a stage
+    with no context parameter (`{ preAuthorize: () => true }`) piped
+    before another of its kind no longer collapses the merged context to
+    `never`; a one-argument `HTPipe(x)` composes exactly like
+    `HTPipe(x, {})`; piping `{ execute: () => 1 }` before
+    `{ execute: (c: { inputs: {} }) => 2 }` compiles (the old types
+    compared the first's output to the second's context); a `finishPipe`
+    trailing stage that always throws (returns `never`) still counts as
+    present.
+  - **Other type differences.** A stage function on an `HTPipe` result
+    that requires nothing takes an optional argument
+    (`(context?: {}) => …`) where a zero-parameter stage used to stay
+    `() => …`. Results print as their stage functions plus
+    `HipPipeState<HTPipeState<…>>`; spreading a result (`{ ...pipe }`)
+    drops the phantom, so the spread object is checked from its stage
+    function types. `finishPipe`'s own stage-local errors (an `async`
+    trailing `preAuthorize`, a trailing contribution shadowing `defer`)
+    are now reported on the `finishPipe` call rather than on the stage.
+    The adapters' type parameter is now constrained by
+    `HipAdapterGate<TConf, Shape>`, and the core entry points' by
+    `ConfigDepsMet<TConf>`: a generic wrapper that forwarded its config to
+    an adapter with the old `PreAuthorizeDepsMet<T> & … & HasResponseMeta`
+    constraint no longer compiles; constrain it with
+    `HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>` (both
+    exported from `hipthrusts`). No exported type was removed or renamed;
+    `HipTrailingDepNotMet` is still exported from the same places.
+  - Type-check cost on a large application: about 24% fewer types and
+    about as many instantiations as with 1.4.0's types.
 
 ### Added
 
 - `authorizationPassed` takes an optional second argument naming the
   stage (`'preAuthorize' | 'finalAuthorize'`), used in the `HipInternal`
   reason.
+- Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
+  `HTPipeState`, `PipeResult` and
+  `HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe`,
+  from `hipthrusts`: the types behind `HTPipe` results and the adapters'
+  checks, exported so declaration emit can name them. Their names may
+  still change.
 - Types `HipPreAuthorizeMustBeSync` (also exported from `hipthrusts`),
   `PreAuthorizeIsSync`, `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
   `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),

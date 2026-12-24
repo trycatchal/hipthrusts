@@ -53,8 +53,11 @@ app.put('/things/:id', toExpressHandler(HTPipe(
 ```
 
 `HTPipe` walks each stage left-to-right, threading the context through
-and intersecting types so an `execute` written here knows it can reach
+and accumulating types so an `execute` written here knows it can reach
 `ctx.thing`, `ctx.ambient.user`, `ctx.inputs.params.id`, and `ctx.isOwner`.
+The inline stages need no annotations: an unannotated stage in an `HTPipe`
+argument gets its `ctx` type from the arguments before it (and from its own
+fragment's earlier stages).
 
 The merge is **stage by stage, not end to end**: at runtime, each
 lifecycle stage sweeps left-to-right across every fragment that declares
@@ -70,9 +73,26 @@ composed handler a fragment like any other: an `HTPipe` result can be an
 input to another `HTPipe`.
 
 Per-stage chaining rules, for the curious: `sanitizeInputs` and
-`redactResponse` chain output→input (so redactors stack); loaders and
-authorizers merge their object contributions (right wins on a key
-clash); `execute` runs both and keeps the right result.
+`redactResponse` chain output→input (so redactors stack, and each one's
+input must accept the previous one's output); loaders and authorizers
+merge their object contributions (right wins on a key clash), and each one
+sees what the earlier ones of its kind returned; `execute` runs both, with
+the same context, and keeps the right result.
+
+### How many arguments
+
+`HTPipe` takes any number of arguments, and the types check every one of
+them. Inline context inference covers the first 16 arguments. Past the
+16th, an unannotated inline stage's `ctx` is a named empty type, so
+reading from it is a compile error that says what to do:
+
+```
+Property 'principal' does not exist on type 'HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe'.
+```
+
+Annotate that stage, or nest: `HTPipe(Authed, HTPipe(a, b, c), { … })`
+counts the nested pipe as one argument, and an `HTPipe` result carries its
+types along.
 
 ### A small routes file
 
@@ -156,12 +176,13 @@ export const Authed = HTPipe(WithMaybePrincipal, RequireAuthenticated);
 
 ### finishPipe: an inferred trailing handler
 
-Stage callbacks inside `HTPipe` fragments must declare the context they
-consume — `HTPipe` infers its types FROM the fragments, so contextual
-typing can't flow INTO them. For the dominant authoring shape — a shared
-partial pipeline plus ONE endpoint-specific trailing handler — use
-`finishPipe`: it computes the pipe's accumulated context from the pipe's
-*type*, so the trailing stages need **zero annotations**:
+For the dominant authoring shape — a shared partial pipeline plus ONE
+endpoint-specific trailing handler — `finishPipe` computes the pipe's
+accumulated context from the pipe's *type*, so the trailing stages need
+**zero annotations**. (Inline stages in `HTPipe` arguments are inferred
+the same way, up to 16 arguments. `finishPipe` adds the trailing-handler
+rules below: only trailing stages, a typed functional `responseMeta`, and
+a named error for a pre-built stage the pipe doesn't satisfy.)
 
 ```ts
 import { finishPipe } from 'hipthrusts';
@@ -181,7 +202,7 @@ export const GET = toNextHandler(finishPipe(
 
 Consuming a context key nothing provides is a compile error, and
 pipe-internal requirements (like the scoped finders' `queryScope`) still
-surface as `HipDepNotMet` at the adapter boundary. Runtime is literally
+surface at the adapter boundary. Runtime is literally
 `HTPipe(pipe, handler)`.
 
 Limitations, by design: the trailing handler may only declare
@@ -217,8 +238,9 @@ a `RedactResponseSwitch`, a shared `FinalAuthorize((ctx: { doc: Doc }) =>
 …)` — neither erases the other stages' contexts nor escapes checking:
 the context it *declares* is checked against the context it will really
 get once every stage's return is known. When nothing provides a key it
-needs, `finishPipe` returns a branded `HipTrailingDepNotMet<stage, keys>`
-instead of a pipe, and handing that to an adapter is the compile error.
+needs (an optional or `any`-typed key included), `finishPipe` returns a
+branded `HipTrailingDepNotMet<stage, keys>` instead of a pipe, and handing
+that to an adapter is the compile error.
 (Before 1.3.0, a spread redactor whose context parameter was `any` —
 every `RedactResponseWithZod` — silently turned every trailing stage's
 `ctx` into `any`.)
@@ -239,23 +261,49 @@ supply a declared key is rejected at compile time:
 
 ![Side by side: a pipe whose loadResources provides ctx.thing compiles; the same finalAuthorize without any loadResources is a type error](./img/stage-dep-typing.svg)
 
-When that happens the compiler error names the stage and key via a
-branded type:
+For an `HTPipe` or `finishPipe` result, the adapter reports the handler's
+**first** problem as one sentence:
+
+```
+Argument of type '…' is not assignable to parameter of type
+'{ hipthrusts_error: "hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it"; }'.
+```
+
+That means: `finalAuthorize` declares `ctx.doc`, and no stage that runs
+before it (`preAuthorize` / `loadResources`, or an earlier
+`finalAuthorize`) returns an object with a `doc`. Fix the provider (or the
+declared type), don't `as any` the handler. The sentences:
+
+| Sentence | Means |
+| --- | --- |
+| `the handler has no execute stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)` | a required stage is missing |
+| `preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize` | an `async` `preAuthorize` (in `finishPipe`'s trailing handler: `… but this preAuthorize returns a Promise …`, reported on the `finishPipe` call) |
+| `loadResources reads ctx.principal, but no stage that runs before loadResources provides it` | nothing earlier provides the key (nested paths are named too: `ctx.inputs.slug`) |
+| `finalAuthorize reads ctx.count as number, but the stages before finalAuthorize provide it as string` | provided, with an incompatible type |
+| `loadResources reads ctx.count as number, but the loadResources before it provides it as string` | an earlier stage of the same kind provides it, with an incompatible type (its value is what this stage sees) |
+| `the preAuthorize stages declare context types that contradict each other, so no context satisfies them all` | e.g. `{ kind: 'a' }` and `{ kind: 'b' }` |
+| `redactResponse reads unsafe.body, but the execute result has no such key` / `redactResponse reads unsafe.title as string, but execute returns it as number` / `redactResponse takes unsafe as string, but execute returns number` | the first redactor can't take `execute`'s output |
+| `redactResponse takes unsafe as number, but the redactResponse before it returns string` (and the `reads …` forms) | a chained redactor can't take the previous one's output |
+| `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
+| `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
+| `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
+| `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
+
+What counts as provided matches the runtime: a stage sees only what the
+stages *before* it returned, so reading a key only a later stage of the
+same kind contributes is an error, and a key nothing provides is an error
+whatever its declared type — optional, `any` or `unknown` included (it's
+always `undefined` at runtime). An index-signature context
+(`Record<string, unknown>`) or an `any` context requires nothing. Piped
+`execute`s all get the same context, so a second `execute` can't read the
+first one's result. A stage typed as a union of functions needs what every
+member needs.
+
+A **hand-written** config (not an `HTPipe` result) is checked by the
+per-stage `*DepsMet` types instead, and the error names a branded marker:
 
 ```
 ... is not assignable to ... HipDepNotMet<"finalAuthorize", "doc">
-```
-
-That means: `finalAuthorize` declares `ctx.doc`, and no earlier stage
-(`preAuthorize` / `loadResources`) returns an object with a compatible
-`doc`. Fix the provider (or the declared type), don't `as any` the
-handler.
-
-The `finishPipe` flavor of the same message names a pre-built stage
-spread into the trailing handler:
-
-```
-Argument of type 'HipTrailingDepNotMet<"redactResponse", "isAdmin">' is not assignable to ...
 ```
 
 A stage returning an object with a key the lifecycle reserves (`defer`)
@@ -272,6 +320,6 @@ A few patterns to know:
 - **Conditional loads are fine.** `if (!doc) return {}; return { doc }`
   (a union return) counts as providing `doc`. If the consuming stage
   must handle the missing case, declare it optional/nullable there.
-- **`any`-typed context keys are tolerated,** but you lose the
-  guarantee that anything provides them — prefer real types.
-
+- **`any`-typed context keys** still have to be provided by an earlier
+  stage in an `HTPipe`; a hand-written config tolerates them. Either way
+  you lose the type of the value — prefer real types.

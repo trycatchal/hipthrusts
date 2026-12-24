@@ -96,7 +96,10 @@ terminates a Node process by default. Now:
   authoring path (a plain config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
   `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
-  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`. The types
+  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`; for an
+  `HTPipe` or `finishPipe` result it reads `hipthrusts: preAuthorize must
+  be synchronous (the lifecycle does not await it), but a preAuthorize
+  stage returns a Promise; move async checks to finalAuthorize`. The types
   can't see a Promise that was erased first: an `any` return, a generic
   type parameter, or a return type widened to `boolean | object`. The
   runtime check below covers those.
