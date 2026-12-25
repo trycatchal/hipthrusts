@@ -22,8 +22,9 @@ import {
 } from './lifecycle-functions.js';
 import {
   assertNotThenable,
+  assertStoredValueNotPromise,
   projectedAuthorizationPassed,
-  type SyncStageName,
+  type StoredValueSource,
 } from './stage-results.js';
 import {
   AllStageKeys,
@@ -51,13 +52,13 @@ import {
   SyncAuthorizeResult,
 } from './types.js';
 
-// The sync-stage helpers below nest a projector's (or a slice sanitizer's)
+// The sync-stage helpers below store a projector's (or a slice sanitizer's)
 // result under a key, where the lifecycle's own check on the stage's result
-// can't see it. A Promise there would be stored as the value, and a rejecting
-// one would go unhandled. So each nested value gets the same check: a 500,
-// a native Promise's rejection marked handled, a lazy thenable not started.
-function notThenable<T>(value: T, stage: SyncStageName): T {
-  assertNotThenable(value, stage);
+// can't see it. A native Promise there is a 500, its rejection marked
+// handled; any other value, a lazy thenable included, is stored unchanged.
+// See assertStoredValueNotPromise.
+function notPromise<T>(value: T, source: StoredValueSource): T {
+  assertStoredValueNotPromise(value, source);
   return value;
 }
 
@@ -103,7 +104,12 @@ export function ExtractAmbientTo<
   TContextOut extends object,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return ExtractAmbient((htCtx: TContextIn) => {
-    return { [whereToStore]: notThenable(projector(htCtx), 'extractAmbient') };
+    return {
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'extractAmbient',
+        helper: 'ExtractAmbientTo',
+      }),
+    };
   });
 }
 
@@ -119,10 +125,10 @@ export function ExtractAmbientFromTo<
 ) {
   return ExtractAmbient((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(
-        projector(htCtx[whereToLook]),
-        'extractAmbient'
-      ),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'extractAmbient',
+        helper: 'ExtractAmbientFromTo',
+      }),
     };
   });
 }
@@ -144,7 +150,12 @@ export function ExtractInputsTo<
   TContextOut extends object,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return ExtractInputs((htCtx: TContextIn) => {
-    return { [whereToStore]: notThenable(projector(htCtx), 'extractInputs') };
+    return {
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'extractInputs',
+        helper: 'ExtractInputsTo',
+      }),
+    };
   });
 }
 
@@ -160,10 +171,10 @@ export function ExtractInputsFromTo<
 ) {
   return ExtractInputs((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(
-        projector(htCtx[whereToLook]),
-        'extractInputs'
-      ),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'extractInputs',
+        helper: 'ExtractInputsFromTo',
+      }),
     };
   });
 }
@@ -186,7 +197,10 @@ export function SanitizeInputsTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return SanitizeInputs((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(projector(htCtx), 'sanitizeInputs'),
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'sanitizeInputs',
+        helper: 'SanitizeInputsTo',
+      }),
     };
   });
 }
@@ -203,10 +217,10 @@ export function SanitizeInputsFromTo<
 ) {
   return SanitizeInputs((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(
-        projector(htCtx[whereToLook]),
-        'sanitizeInputs'
-      ),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'sanitizeInputs',
+        helper: 'SanitizeInputsFromTo',
+      }),
     };
   });
 }
@@ -239,9 +253,9 @@ export function SanitizeInputsSlices<
         : unsafeInputs;
       const out: Record<PropertyKey, any> = chained ? { ...unsafeInputs } : {};
       for (const sliceName of Object.keys(sanitizers)) {
-        out[sliceName] = notThenable(
+        out[sliceName] = notPromise(
           sanitizers[sliceName](rawSlices[sliceName]),
-          'sanitizeInputs'
+          { stage: 'sanitizeInputs', slice: sliceName }
         );
       }
       out[UNSAFE_SLICES] = rawSlices;
@@ -507,7 +521,10 @@ export function RedactResponseTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return RedactResponse((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(projector(htCtx), 'redactResponse'),
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'redactResponse',
+        helper: 'RedactResponseTo',
+      }),
     };
   });
 }
@@ -524,10 +541,10 @@ export function RedactResponseFromTo<
 ) {
   return RedactResponse((htCtx: TContextIn) => {
     return {
-      [whereToStore]: notThenable(
-        projector(htCtx[whereToLook]),
-        'redactResponse'
-      ),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'redactResponse',
+        helper: 'RedactResponseFromTo',
+      }),
     };
   });
 }

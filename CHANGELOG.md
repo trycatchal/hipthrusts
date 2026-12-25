@@ -102,14 +102,32 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   Promise there. It was stored as the value, and a rejecting one went
   unhandled:
   `SanitizeInputsSlices({ body: async () => { throw new Error() } })`
-  answered `200` and left an unhandled rejection. Now each stored value
-  gets the same check (`detail.reason` names the stage), with the same
-  handling of native Promises and lazy thenables. **This can break code
-  that worked, with no compile error:** an `async` projector whose
-  stored Promise later stages awaited now fails with a `500`; migrate it
-  the same way as an `async` stage. A Promise nested anywhere else in a
-  stage's result, such as a key of an object a stage built itself, is
-  still not caught: the check doesn't walk the result.
+  answered `200` and left an unhandled rejection. Now a stored value that
+  is a native Promise (what an `async` function returns, including a
+  Promise subclass or one from another realm) has its rejection marked
+  handled and fails the request with a `500`. The `HipInternal`'s
+  `detail.reason` names the stage and where the Promise came from:
+  `extractAmbient projector returned a Promise (ExtractAmbientTo);
+  projectors must be synchronous` (likewise for each helper), or
+  `sanitizeInputs slice "body" returned a Promise; slices must be
+  synchronous`. Only native Promises are rejected here: any other
+  thenable stored under a key, such as Fastify's `reply` or a Mongoose
+  `Query`, is stored unchanged as in 1.4.0, and its `then` is never
+  called. A value whose type can't be read without a throw (a revoked
+  `Proxy`, a `Proxy` that throws on unknown keys) isn't a Promise either,
+  and is stored unchanged too. **This can break code that worked, with
+  no compile error:** an `async` projector whose stored Promise later
+  stages awaited now fails with a `500`; migrate it the same way as an
+  `async` stage. Two gaps remain,
+  because the check reads only the stored value itself:
+  - a Promise nested deeper, such as
+    `ExtractAmbientTo(() => ({ p: fetchUser() }), 'user')` or a key of an
+    object a stage built itself, isn't caught. It's stored as is, and if
+    it rejects the rejection is unhandled, which crashes a Node process
+    under the default `--unhandled-rejections=throw`;
+  - a non-native eager thenable, such as a Bluebird promise, isn't
+    rejected, and its rejection isn't marked handled: telling an eager
+    thenable from a lazy one would mean calling its `then`.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library

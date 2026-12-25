@@ -56,6 +56,78 @@ export function assertNotThenable(
   });
 }
 
+// Where a sync stage helper got a value it stores under a key: a `*To` /
+// `*FromTo` helper's projector, or one slice sanitizer of
+// SanitizeInputsSlices. Named in the 500's reason.
+export type StoredValueSource =
+  | { stage: SyncStageName; helper: string }
+  | { stage: 'sanitizeInputs'; slice: string };
+
+// The sync stage helpers store a projector's (or a slice sanitizer's) result
+// under a key, where assertNotThenable on the stage's own result can't see
+// it. A native Promise there is an `async` projector or slice: it would be
+// stored as the value, and a rejecting one would go unhandled, which
+// terminates a Node process by default. So a native Promise (a subclass or
+// one from another realm too) has its rejection marked handled and fails the
+// request with a 500.
+// Unlike a stage's result, a value stored under a key can be a legitimate
+// thenable that isn't a Promise: Fastify's `reply` (its `then` resolves when
+// the response finishes), a Mongoose `Query`. Telling one from a mistake
+// would mean calling `then`, which starts a lazy one, so any non-Promise
+// thenable is stored unchanged and its `then` is never read.
+// The rejection handler goes through Promise.prototype.then, not the value's
+// own `then`, so an override (a lazy Promise subclass such as p-lazy) isn't
+// called either.
+// Reading the value's type can throw (a revoked Proxy, a "strict" Proxy
+// whose `get` throws on unknown keys, a throwing Symbol.toStringTag getter).
+// Such a value isn't a native Promise of any realm, so it is stored
+// unchanged, as before this check; letting the throw out would turn it into
+// a 422 for the input stages.
+export function assertStoredValueNotPromise(
+  value: unknown,
+  source: StoredValueSource
+): void {
+  if (
+    value === null ||
+    (typeof value !== 'object' && typeof value !== 'function')
+  ) {
+    return;
+  }
+  if (!isNativePromise(value)) {
+    return;
+  }
+  try {
+    Promise.prototype.then.call(value, undefined, () => {});
+  } catch {
+    // Not a real Promise (a Symbol.toStringTag of 'Promise'), or a broken
+    // one; the 500 below covers it either way.
+  }
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason:
+      'slice' in source
+        ? `${source.stage} slice ${JSON.stringify(source.slice)} returned a Promise; slices must be synchronous`
+        : `${source.stage} projector returned a Promise (${source.helper}); projectors must be synchronous`,
+  });
+}
+
+// `instanceof` for this realm's Promises (subclasses included), then the
+// brand tag, which also reports a Promise from another realm. Either read
+// can throw on a Proxy; a value that throws is treated as not a Promise.
+function isNativePromise(value: object): boolean {
+  try {
+    if (value instanceof Promise) {
+      return true;
+    }
+  } catch {
+    // e.g. a revoked Proxy (its getPrototypeOf throws)
+  }
+  try {
+    return Object.prototype.toString.call(value) === '[object Promise]';
+  } catch {
+    return false;
+  }
+}
+
 // What the PreAuthorizeTo / FinalAuthorizeTo helpers (and their From
 // variants) decide from a projector's result. The value is stored under a
 // key, not spread into the context, so `true` and any object pass as before,

@@ -107,13 +107,32 @@ terminates a Node process by default. Now:
   crash the process. A lazy thenable, such as a Mongoose `Query`, is not
   started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
   `redactResponse` this runtime `500` is the only check: the types
-  don't catch an `async` one. The helpers that store a value under a
-  key are checked the same way: the projector of `ExtractAmbientTo`,
-  `ExtractInputsTo`, `SanitizeInputsTo`, `RedactResponseTo` and their
-  `FromTo` variants, and each slice sanitizer of `SanitizeInputsSlices`.
-  A Promise nested anywhere else in a stage's result, such as a key of
-  an object you built yourself, isn't caught: the check doesn't walk the
-  result.
+  don't catch an `async` one.
+- The helpers that store a value under a key check that value too: the
+  projector of `ExtractAmbientTo`, `ExtractInputsTo`, `SanitizeInputsTo`,
+  `RedactResponseTo` and their `FromTo` variants, and each slice
+  sanitizer of `SanitizeInputsSlices`. A native Promise there (including
+  a Promise subclass or one from another realm) has its rejection marked
+  handled and fails the request with a `500`. `detail.reason` names the
+  stage and the helper or slice, for example `extractAmbient projector
+  returned a Promise (ExtractAmbientTo); projectors must be synchronous`
+  or `sanitizeInputs slice "body" returned a Promise; slices must be
+  synchronous`. Only native Promises are rejected here. Any other
+  thenable you store under a key, such as Fastify's `reply` or a
+  Mongoose `Query`, is stored unchanged, and its `then` is never called,
+  so `ExtractAmbientTo((raw) => raw.reply, 'reply')` still lets
+  `execute` set a header. A value whose type can't be read without a
+  throw, such as a revoked `Proxy` or a `Proxy` that throws on unknown
+  keys, isn't a Promise either, and is stored unchanged too.
+- Neither check walks a value. A Promise nested deeper, such as
+  `ExtractAmbientTo(() => ({ p: fetchUser() }), 'user')` or a key of an
+  object your stage built itself, isn't caught: it's stored as is, and
+  if it rejects, the rejection is unhandled, which crashes a Node
+  process under the default `--unhandled-rejections=throw`.
+- A non-native eager thenable stored by a helper, such as a Bluebird
+  promise, isn't rejected either, and its rejection isn't marked
+  handled: telling an eager thenable from a lazy one would mean calling
+  its `then`.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
