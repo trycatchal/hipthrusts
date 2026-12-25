@@ -39,6 +39,7 @@ import { toFastifyHandler } from '../src/fastify.js';
 import { toHonoHandler } from '../src/hono.js';
 import { toNextHandler } from '../src/next.js';
 import { toTrpcProcedure } from '../src/trpc.js';
+import { storedPromiseCheck } from '../src/stage-results.js';
 
 const asyncFalse = async () => false;
 const asyncThrow = async () => {
@@ -555,6 +556,54 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
     ],
   ];
 
+  // Real Promises whose prototype has a broken `constructor` or species.
+  // The built-in `then` throws on them, so their rejection can't be marked
+  // handled; each is handled here before its prototype is swapped, which
+  // keeps the unhandled-rejection check above quiet.
+  const handledWithPrototype = (message: string, prototype: object) => {
+    const promise = Promise.reject(new Error(message));
+    promise.catch(() => {});
+    return Object.setPrototypeOf(promise, prototype);
+  };
+  const brokenSpecies: Array<[string, () => unknown]> = [
+    [
+      'a Promise whose prototype has a non-object constructor',
+      () => handledWithPrototype('constructor', { constructor: 1 }),
+    ],
+    [
+      'a Promise whose species getter throws',
+      () =>
+        handledWithPrototype('species getter', {
+          constructor: {
+            get [Symbol.species]() {
+              throw new Error('species');
+            },
+          },
+        }),
+    ],
+    [
+      'a Promise whose species is not a constructor',
+      () =>
+        handledWithPrototype('species', {
+          constructor: { [Symbol.species]: 5 },
+        }),
+    ],
+  ];
+
+  // Node 20.16+ and 22.3+ have process.getBuiltinModule, so the check is
+  // node:util's types.isPromise; older ones use the fallback (see
+  // stored-promise-fallback.test.ts), which can't see through a replaced
+  // prototype.
+  const hasBrandCheck = typeof process.getBuiltinModule === 'function';
+  const needsBrandCheck = new Set([
+    'a rejecting Promise with a null prototype',
+    'a rejecting Promise from another realm with a plain prototype',
+  ]);
+
+  it('uses the engine brand check (util.types.isPromise) where Node has it', () => {
+    expect(storedPromiseCheck).toBe(hasBrandCheck ? 'brand' : 'fallback');
+  });
+
   for (const [name, stage, build, reason] of helpers) {
     const promiseReason = `${reason.replace('%s', 'a Promise')}; ${
       name.startsWith('SanitizeInputsSlices') ? 'slices' : 'projectors'
@@ -565,16 +614,19 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
     };
 
     for (const [label, make] of promises) {
-      it(`${name}: ${label} is a 500 and leaves no unhandled rejection`, async () => {
-        const execute = vi.fn(() => SECRET);
-        const error = await runCore(
-          HTPipe(build(make), config({ [stage]: undefined, execute }))
-        );
-        expectReason(error, promiseReason);
-        if (stage !== 'redactResponse') {
-          expect(execute).not.toHaveBeenCalled();
+      it.skipIf(needsBrandCheck.has(label) && !hasBrandCheck)(
+        `${name}: ${label} is a 500 and leaves no unhandled rejection`,
+        async () => {
+          const execute = vi.fn(() => SECRET);
+          const error = await runCore(
+            HTPipe(build(make), config({ [stage]: undefined, execute }))
+          );
+          expectReason(error, promiseReason);
+          if (stage !== 'redactResponse') {
+            expect(execute).not.toHaveBeenCalled();
+          }
         }
-      });
+      );
     }
 
     for (const [label, make] of fakes) {
@@ -661,6 +713,50 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
         ).toBe(value);
       });
     }
+
+    for (const [label, make] of brokenSpecies) {
+      it.skipIf(!hasBrandCheck)(`${name}: ${label} is a 500`, async () => {
+        const error = await runCore(handlerWith(stage, build(make)));
+        expectReason(error, promiseReason);
+      });
+    }
+
+    it(`${name}: Promise.prototype.then never runs on a stored non-Promise`, async () => {
+      // An older check called Promise.prototype.then on every stored object
+      // as a brand check: a thrown and caught TypeError per call, and, with
+      // zone.js or Bluebird as the global, the replacement's own code.
+      class Principal {}
+      const values: unknown[] = [
+        { a: 1 },
+        new Principal(),
+        () => 1,
+        { then: vi.fn() },
+      ];
+      const calledOn: unknown[] = [];
+      const then = Promise.prototype.then;
+      Promise.prototype.then = function (this: unknown, ...args: any[]) {
+        if (values.includes(this)) {
+          calledOn.push(this);
+        }
+        return then.apply(this as Promise<unknown>, args as any);
+      } as typeof then;
+      try {
+        for (const value of values) {
+          expect(
+            (
+              await storedBy(
+                name,
+                stage,
+                build(() => value)
+              )
+            ).stored
+          ).toBe(value);
+        }
+      } finally {
+        Promise.prototype.then = then;
+      }
+      expect(calledOn).toEqual([]);
+    });
 
     it(`${name}: a synchronous projector's value is stored as before`, async () => {
       expect(

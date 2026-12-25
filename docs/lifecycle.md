@@ -1,12 +1,12 @@
 # The lifecycle, in detail
 
-_Part of the [HipThrusTS docs](./README.md) · [← back to the overview](../README.md)_
+*Part of the [HipThrusTS docs](./README.md) · [← back to the overview](../README.md)*
 
 Every handler is the same eight stages (five required, three optional),
 run in a fixed order by the adapter — plus one optional HTTP-only stage,
 [`etag`](#conditional-get-the-etag-stage), between `finalAuthorize` and
 `execute`. Authorization stages return `true`
-to pass, `false` to deny, or an **object** to pass _and_ contribute that
+to pass, `false` to deny, or an **object** to pass *and* contribute that
 object's keys to the shared context.
 
 ```mermaid
@@ -47,17 +47,17 @@ are optional. Each method receives a `context` that accumulates as the
 request progresses, so a later stage sees everything earlier stages
 returned.
 
-| Stage            | Req? | Async? | Receives                       | Use this for…                                             |
-| ---------------- | ---- | ------ | ------------------------------ | --------------------------------------------------------- |
-| `extractAmbient` | no   | sync   | raw request                    | lift trusted ambient (auth principal, request ID, locale) |
-| `extractInputs`  | no   | sync   | adapter-canonical raw inputs   | adapter-specific input shaping (rarely needed)            |
-| `sanitizeInputs` | yes  | sync   | unsafe inputs                  | validate untrusted user input against your schema         |
-| `preAuthorize`   | yes  | sync   | `{ inputs, ambient }`          | cheap check before touching the database                  |
-| `loadResources`  | no   | async  | everything so far              | fetch the resource the request is about                   |
-| `finalAuthorize` | yes  | async  | everything so far              | ownership/permission check with the resource in hand      |
-| `etag`           | no   | async  | everything so far              | HTTP GET/HEAD only: a version tag → `304` on a match      |
-| `execute`        | yes  | async  | everything so far              | the actual work (mutate, compute, save)                   |
-| `redactResponse` | yes  | sync   | unsafe response, final context | strip secrets/internal fields before sending              |
+| Stage             | Req? | Async? | Receives                       | Use this for…                                              |
+|-------------------|------|--------|--------------------------------|------------------------------------------------------------|
+| `extractAmbient`  | no   | sync   | raw request                    | lift trusted ambient (auth principal, request ID, locale)  |
+| `extractInputs`   | no   | sync   | adapter-canonical raw inputs   | adapter-specific input shaping (rarely needed)             |
+| `sanitizeInputs`  | yes  | sync   | unsafe inputs                  | validate untrusted user input against your schema          |
+| `preAuthorize`    | yes  | sync   | `{ inputs, ambient }`          | cheap check before touching the database                   |
+| `loadResources`   | no   | async  | everything so far              | fetch the resource the request is about                    |
+| `finalAuthorize`  | yes  | async  | everything so far              | ownership/permission check with the resource in hand       |
+| `etag`            | no   | async  | everything so far              | HTTP GET/HEAD only: a version tag → `304` on a match       |
+| `execute`         | yes  | async  | everything so far              | the actual work (mutate, compute, save)                    |
+| `redactResponse`  | yes  | sync   | unsafe response, final context | strip secrets/internal fields before sending               |
 
 `extractAmbient`'s output lives at `ctx.ambient`. `sanitizeInputs`'s output
 lives at `ctx.inputs`. Outputs from `preAuthorize` / `loadResources` /
@@ -66,7 +66,7 @@ on, `ctx.defer` is there too ([post-response work](#post-response-work-ctxdefer)
 the name is reserved, so a stage may not return a `defer` key.
 
 Authorization stages return `true` to pass, `false` to deny, or an
-**object** to pass _and_ contribute that object to the context. So
+**object** to pass *and* contribute that object to the context. So
 `finalAuthorize` can do its check and produce the resource role at the
 same time:
 
@@ -81,14 +81,14 @@ finalAuthorize: (ctx) =>
 
 #### Sync stages must stay synchronous
 
-The lifecycle does not await the stages marked _sync_ in the stage table
+The lifecycle does not await the stages marked *sync* in the stage table
 above:
 `extractAmbient`, `extractInputs`, `sanitizeInputs`, `preAuthorize` and
 `redactResponse`. Don't make them `async`. Do async work in
 `loadResources`, `finalAuthorize` or `execute`.
 
 This matters most for `preAuthorize`. A Promise is an object, so in
-1.4.0 and earlier an `async` preAuthorize _passed_ even when it resolved
+1.4.0 and earlier an `async` preAuthorize *passed* even when it resolved
 to `false`. If it rejected, the rejection went unhandled, which
 terminates a Node process by default. Now:
 
@@ -115,27 +115,68 @@ terminates a Node process by default. Now:
   a Promise subclass or one from another realm) has its rejection marked
   handled and fails the request with a `500`. `detail.reason` names the
   stage and the helper or slice, for example `extractAmbient projector
-returned a Promise (ExtractAmbientTo); projectors must be synchronous`
+  returned a Promise (ExtractAmbientTo); projectors must be synchronous`
   or `sanitizeInputs slice "body" returned a Promise; slices must be
-synchronous`. A native Promise is recognized by its internal brand,
-  whatever its prototype, and an object that presents itself as a
-  Promise (it inherits `Promise.prototype`, or its `Symbol.toStringTag`
-  is `'Promise'`) is rejected too. Only those are rejected here. Any other
-  thenable you store under a key, such as Fastify's `reply` or a
-  Mongoose `Query`, is stored unchanged, and its `then` is never called,
-  so `ExtractAmbientTo((raw) => raw.reply, 'reply')` still lets
-  `execute` set a header. A value whose type can't be read without a
-  throw, such as a revoked `Proxy` or a `Proxy` that throws on unknown
-  keys, isn't a Promise either, and is stored unchanged too.
+  synchronous`. A native Promise is recognized by the engine's own
+  check, `util.types.isPromise`, where the runtime has
+  `process.getBuiltinModule` to load it (Node 20.16+ and 22.3+, Bun,
+  Deno). That check runs none of the value's code and holds whatever the
+  value's realm or prototype, even when your app has replaced the global
+  `Promise` (zone.js, Bluebird) before or after the library loads, and
+  when your bundler compiles `async` functions to generators that call
+  the global `new Promise` (esbuild's
+  `supported: { 'async-await': false }`, Babel's
+  `transform-async-to-generator`, TypeScript below ES2017, Angular's
+  build for zone.js apps). The rejection is marked handled
+  through the built-in `Promise.prototype.then`, not the value's own
+  `then`, so a lazy Promise subclass such as p-lazy isn't started. That
+  `then` is taken from a Promise the runtime's own `node:util` made, or
+  from an `async` function only where that function is the engine's
+  own, never from the global `Promise`. A Promise whose
+  prototype has a broken `constructor` or `Symbol.species` still fails
+  with a `500`, but its rejection can't be marked handled.
+- An object that presents itself as a Promise (it is an `instanceof` the
+  global `Promise`, or its `Symbol.toStringTag` is `'Promise'`) is
+  rejected too, failing closed. Telling that reads its prototype chain
+  and its `Symbol.toStringTag`, so a tag getter or a `Proxy` trap it
+  defines runs, but none of its methods is called, its `then` and its
+  `constructor` included, so a rejection it carries isn't marked
+  handled. The exception is an instance of a Promise library installed
+  as the global (zone.js's `ZoneAwarePromise`, Bluebird as
+  `global.Promise`), which is what `() => new Promise(…)` returns there:
+  it is marked handled through that library's own
+  `Promise.prototype.then`, because the library reports an unhandled
+  rejection to your `process.on('unhandledRejection')` listeners itself.
+  That library's own `then` is called on nothing else.
+- Without `process.getBuiltinModule` (Node 20.0–20.15, 21, 22.0–22.2, or
+  a runtime without Node APIs) only this second check runs: a native
+  Promise is still a `500` with its rejection marked handled, but one
+  whose prototype was replaced (`null`, `Object.prototype`) doesn't
+  present as a Promise and is stored unchanged. If your build there also
+  compiles `async` functions to generators, the built-in
+  `Promise.prototype.then` can't be told from a replacement's, so it
+  isn't used: every stored Promise is still a `500`, but only an
+  instance of the global `Promise`, as it is or as it was when the
+  library loaded, has its rejection marked handled. A native Promise
+  from another realm, and one from `fs.promises` if your app replaced
+  the global before the library loaded, stays unhandled and crashes the
+  process under the default `--unhandled-rejections=throw`.
+- Only those are rejected here. Any other thenable you store under a
+  key, such as Fastify's `reply` or a Mongoose `Query`, is stored
+  unchanged, and its `then` is never called, so
+  `ExtractAmbientTo((raw) => raw.reply, 'reply')` still lets `execute`
+  set a header. A value whose type can't be read without a throw, such
+  as a revoked `Proxy` or a `Proxy` that throws on unknown keys, isn't a
+  Promise either, and is stored unchanged too.
 - Neither check walks a value. A Promise nested deeper, such as
   `ExtractAmbientTo(() => ({ p: fetchUser() }), 'user')` or a key of an
   object your stage built itself, isn't caught: it's stored as is, and
   if it rejects, the rejection is unhandled, which crashes a Node
   process under the default `--unhandled-rejections=throw`.
 - A non-native eager thenable stored by a helper, such as a Bluebird
-  promise, isn't rejected either, and its rejection isn't marked
-  handled: telling an eager thenable from a lazy one would mean calling
-  its `then`.
+  promise, isn't rejected either unless it presents itself as a Promise,
+  and its rejection isn't marked handled: telling an eager thenable from
+  a lazy one would mean calling its `then`.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
@@ -168,7 +209,7 @@ redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
 
 ### Post-response work: `ctx.defer`
 
-Some work belongs _after_ the response: an audit-log write, a cache
+Some work belongs *after* the response: an audit-log write, a cache
 refresh, a notification. Any stage from `preAuthorize` through `execute`
 (and `redactResponse`) can schedule it:
 
@@ -187,7 +228,7 @@ execute: async (ctx) => {
 ```
 
 Deferring is safe from any of those stages — a task runs only after a
-successful response, so a denied caller's tasks are dropped. The _inline_
+successful response, so a denied caller's tasks are dropped. The *inline*
 work around the `defer` call is a different matter: `loadResources` runs
 **before** `finalAuthorize`, so anything it does synchronously (taking a
 lease, writing a header) happens for callers who are about to be denied.
@@ -220,29 +261,22 @@ option.
 
 ### Conditional GET: the `etag` stage
 
-An endpoint whose response is expensive to build but cheap to _version_
+An endpoint whose response is expensive to build but cheap to *version*
 can answer a revalidation with a bodiless `304 Not Modified` without
 building it. Declare an `etag` stage:
 
 ```ts
 finishPipe(
-  HTPipe(
-    RequireAuthenticated,
-    SanitizeInputsSlicesWithZod({ params }),
-    AuthorizeAnalyticsReader
-  ),
+  HTPipe(RequireAuthenticated, SanitizeInputsSlicesWithZod({ params }), AuthorizeAnalyticsReader),
   {
-    loadResources: async (ctx) => ({
-      header: await rollups.header(ctx.inputs.params.id),
-    }),
-    etag: (ctx) =>
-      ctx.header.computedAt
-        ? `analytics-${ctx.header.schemaVersion}-${ctx.header.computedAt.getTime()}`
-        : null,
-    execute: (ctx) => assembleRollup(ctx), // the expensive part — skipped on a match
+    loadResources: async (ctx) => ({ header: await rollups.header(ctx.inputs.params.id) }),
+    etag:    (ctx) => ctx.header.computedAt
+      ? `analytics-${ctx.header.schemaVersion}-${ctx.header.computedAt.getTime()}`
+      : null,
+    execute: (ctx) => assembleRollup(ctx),   // the expensive part — skipped on a match
     ...RedactResponseWithZod(RollupResponse),
     responseMeta: { headers: { 'Cache-Control': 'private, no-cache' } },
-  }
+  },
 );
 ```
 
@@ -254,7 +288,7 @@ finishPipe(
 - **`null`** means "no validator for this response": the request runs
   normally and no `ETag` is sent.
 - **Placement is the security property.** The stage runs only after
-  `preAuthorize` _and_ `finalAuthorize` passed, and it sees
+  `preAuthorize` *and* `finalAuthorize` passed, and it sees
   `finalAuthorize`'s contributions. A denied or not-found caller gets
   their `403` / `404` — never a `304` that would confirm "this exists and
   is unchanged".
@@ -262,12 +296,12 @@ finishPipe(
   tag computed before `execute` would describe the pre-mutation state).
   tRPC never runs it.
 - **On a match** with the request's `If-None-Match` (RFC 9110 §13.1.2: a
-  comma-separated list or `*`, compared _weakly_ — `W/` is ignored on both
+  comma-separated list or `*`, compared *weakly* — `W/` is ignored on both
   sides), `execute` and `redactResponse` are skipped and the adapter sends
   `304` with no body, the `ETag` header, and `responseMeta`'s headers.
   `responseMeta`'s status is ignored; deferred tasks, `afterResponse` and
   `finally` run as for any success. A functional `responseMeta` receives
-  the context _without_ `response` — the `finishPipe` type makes
+  the context *without* `response` — the `finishPipe` type makes
   `response` optional whenever an `etag` stage exists.
 - **On a miss** the request proceeds as usual and the adapter adds the
   `ETag` header to the response (the stage's tag wins over a hand-set
@@ -288,19 +322,20 @@ feed it the canonical `{ params, query, body, headers }` object, and
 ```ts
 SanitizeInputsSlices({
   params: (p) => ParamsSchema.parse(p),
-  body: (b) => BodySchema.parse(b),
-});
+  body:   (b) => BodySchema.parse(b),
+})
 ```
 
 **Only slices you explicitly sanitize survive the stage.** Chained
 sanitize fragments hand the raw remainder to each other under the
 `UNSAFE_SLICES` symbol, and core deletes that channel once the stage
 completes — so an unsanitized `query` never reaches `preAuthorize` or
-anything after it, at runtime _or_ in the types (consuming it downstream
+anything after it, at runtime *or* in the types (consuming it downstream
 is a compile error). Want a raw slice through? Say so explicitly:
 `{ query: (q) => q }`. A plain whole-object sanitizer
 (`sanitizeInputs: (i) => …`) is likewise an explicit mapping — whatever
 it returns is, by definition, sanitized.
+
 
 ### From raw request to initial context, visually
 
