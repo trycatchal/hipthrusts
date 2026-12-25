@@ -10,20 +10,25 @@ import {
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
+  HipInternal,
   HipRedirect,
+  INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
 import {
+  assertSendableHeaders,
   FinallyInfo,
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
+  INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
   makeSentStatusAwareRunner,
   ResponseMeta,
   responseHeaders,
   safeInvokeOnError,
   withKnownErrorKind,
+  withSendableHeaders,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -230,6 +235,28 @@ export function toExpressHandler<
       res.on('close', once);
     };
     const sentStatus = () => (res.headersSent ? res.statusCode : undefined);
+    // Every header this handler set, with the value it replaced, so an error
+    // response can take them back (a success responseMeta's Set-Cookie or
+    // Cache-Control must never ride on a 500).
+    const applied: Array<[string, unknown]> = [];
+    const setHeaders = (headers: Record<string, string>) => {
+      for (const headerName of Object.keys(headers)) {
+        applied.push([headerName, res.getHeader?.(headerName)]);
+        res.setHeader(headerName, headers[headerName]);
+      }
+    };
+    const restoreHeaders = () => {
+      if (res.headersSent) {
+        return;
+      }
+      for (const [headerName, prior] of applied.splice(0).reverse()) {
+        if (prior === undefined) {
+          res.removeHeader?.(headerName);
+        } else {
+          res.setHeader(headerName, prior as string);
+        }
+      }
+    };
     const finallyInfo = (): FinallyInfo =>
       info.status !== undefined
         ? info
@@ -240,14 +267,21 @@ export function toExpressHandler<
         raw,
         httpLifecycleOptions(req.method, req.headers)
       );
+      if (res.headersSent) {
+        // A stage answered through res itself. Nothing more is written
+        // (not even res.status(), which would change the status finally
+        // reports); the error path reports it.
+        throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+          reason: SENT_BY_STAGE,
+        });
+      }
       const meta: ResponseMeta =
         typeof responseMeta === 'function'
           ? responseMeta(lifecycle.context)
           : responseMeta || {};
       const headers = responseHeaders(meta.headers, lifecycle.etag);
-      for (const headerName of Object.keys(headers)) {
-        res.setHeader(headerName, headers[headerName]);
-      }
+      assertSendableHeaders(headers, 'responseMeta');
+      setHeaders(headers);
       info = lifecycle.notModified
         ? { raw, outcome: 'not-modified', status: 304 }
         : { raw, outcome: 'success', status: meta.status || 200 };
@@ -265,18 +299,39 @@ export function toExpressHandler<
         })
       );
     } catch (thrown) {
-      // Under delegateErrors your middleware translates the error as thrown.
-      const exception = options.delegateErrors
-        ? thrown
-        : withKnownErrorKind(thrown);
-      if (!(exception instanceof HipRedirect)) {
-        safeInvokeOnError(options.onError, exception, { raw });
-      }
-      info =
-        exception instanceof HipRedirect
-          ? { raw, outcome: 'redirect', status: exception.redirectCode }
-          : options.delegateErrors
-            ? { raw, outcome: 'error', error: exception }
+      // A failure after the success headers were set (an unserializable
+      // body) must not send them with the error.
+      restoreHeaders();
+      // Under delegateErrors your middleware translates the error as thrown;
+      // a redirect is still the adapter's to send, so its URL and code are
+      // checked (an invalid one becomes the HipInternal your middleware gets).
+      // Once a stage has sent the response, there's no redirect left to
+      // send: a HipRedirect is an error like any other.
+      const sent = res.headersSent;
+      const redirectToSend = thrown instanceof HipRedirect && !sent;
+      const exception =
+        options.delegateErrors && !redirectToSend
+          ? thrown
+          : withSendableHeaders(withKnownErrorKind(thrown));
+      const delegated =
+        options.delegateErrors && !(exception instanceof HipRedirect && !sent);
+      if (sent && !delegated) {
+        // A stage already answered through res. That response stands, and
+        // nothing is written (it could only fail with a spurious
+        // ERR_HTTP_HEADERS_SENT, after changing res.statusCode): onError
+        // gets the error, a redirect included, and finally reports it with
+        // the status that went out.
+        const error = exception instanceof HipRedirect ? thrown : exception;
+        safeInvokeOnError(options.onError, error, { raw });
+        info = { raw, outcome: 'error', status: res.statusCode, error };
+      } else {
+        if (delegated || !(exception instanceof HipRedirect)) {
+          safeInvokeOnError(options.onError, exception, { raw });
+        }
+        info = delegated
+          ? { raw, outcome: 'error', error: exception }
+          : exception instanceof HipRedirect
+            ? { raw, outcome: 'redirect', status: exception.redirectCode }
             : {
                 raw,
                 outcome: 'error',
@@ -285,25 +340,40 @@ export function toExpressHandler<
                   : 500,
                 error: exception,
               };
-      if (exception instanceof HipRedirect) {
-        res.redirect(exception.redirectCode, exception.redirectUrl);
-      } else if (options.delegateErrors) {
-        next(exception);
-      } else if (isHipError(exception)) {
-        // The error's own headers only: success responseMeta never ran.
-        const errorHeaders = hipErrorToHeaders(exception);
-        for (const headerName of Object.keys(errorHeaders)) {
-          res.setHeader(headerName, errorHeaders[headerName]);
+        try {
+          if (delegated) {
+            next(exception);
+          } else if (exception instanceof HipRedirect) {
+            res.redirect(exception.redirectCode, exception.redirectUrl);
+          } else if (isHipError(exception)) {
+            // The error's own headers only: success responseMeta never ran.
+            setHeaders(hipErrorToHeaders(exception));
+            res
+              .status(hipErrorToStatus(exception))
+              .json(hipErrorToBody(exception));
+          } else {
+            res.status(500).json(INTERNAL_ERROR_BODY);
+          }
+        } catch (failure) {
+          // Writing the error response failed (an exposed detail that can't
+          // be serialized, a header express refused): answer the generic
+          // 500 rather than let express's own error page through.
+          safeInvokeOnError(options.onError, failure, { raw });
+          info = { raw, outcome: 'error', status: 500, error: failure };
+          restoreHeaders();
+          if (!res.headersSent) {
+            res.status(500).json(INTERNAL_ERROR_BODY);
+          }
         }
-        res.status(hipErrorToStatus(exception)).json(hipErrorToBody(exception));
-      } else {
-        res.status(500).json({ error: 'Internal server error' });
       }
       // Only finally runs for a failed request; deferred tasks are dropped.
       schedule(makeAfterResponseRunner(options, { raw, info: finallyInfo }));
     }
   };
 }
+
+const SENT_BY_STAGE =
+  'A stage sent the response itself (through res), so the adapter sent nothing';
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER

@@ -9,6 +9,7 @@ import {
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
+  assertSendableHeaders,
   composeHttpHipthrustable,
   FinallyInfo,
   HasResponseMeta,
@@ -16,11 +17,13 @@ import {
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
+  INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
   withKnownErrorKind,
+  withSendableHeaders,
 } from './http-adapter.js';
 import {
   ExecuteDepsMet,
@@ -143,40 +146,48 @@ export function toHonoHandler<
       );
       const meta = resolveResponseMeta(responseMeta, lifecycle.context);
       const headers = responseHeaders(meta.headers, lifecycle.etag);
-      for (const headerName of Object.keys(headers)) {
-        c.header(headerName, headers[headerName]);
-      }
+      assertSendableHeaders(headers, 'responseMeta');
+      // Passed with the body rather than set on the context first: c.json
+      // serializes before it applies them, so an unserializable body leaves
+      // no success header behind for the error response.
+      const headersOut = honoHeaders(headers);
       if (lifecycle.notModified) {
-        response = c.body(null, 304);
+        response = c.body(null, 304, headersOut);
         info = { raw, outcome: 'not-modified', status: 304 };
       } else {
         const status = meta.status || 200;
-        response = c.json(lifecycle.response, status as any);
+        response = c.json(lifecycle.response, status as any, headersOut);
         info = { raw, outcome: 'success', status };
       }
     } catch (thrown) {
-      const exception = withKnownErrorKind(thrown);
+      const exception = withSendableHeaders(withKnownErrorKind(thrown));
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
-      if (exception instanceof HipRedirect) {
-        response = c.redirect(
-          exception.redirectUrl,
-          exception.redirectCode as any
-        );
-        info = { raw, outcome: 'redirect', status: response.status };
-      } else if (isHipError(exception)) {
-        const status = hipErrorToStatus(exception);
-        const errorHeaders = hipErrorToHeaders(exception);
-        for (const headerName of Object.keys(errorHeaders)) {
-          c.header(headerName, errorHeaders[headerName]);
+      try {
+        if (exception instanceof HipRedirect) {
+          response = c.redirect(exception.redirectUrl, exception.redirectCode);
+          info = { raw, outcome: 'redirect', status: response.status };
+        } else if (isHipError(exception)) {
+          const status = hipErrorToStatus(exception);
+          response = c.json(
+            hipErrorToBody(exception) as any,
+            status as any,
+            honoHeaders(hipErrorToHeaders(exception))
+          );
+          info = { raw, outcome: 'error', status, error: exception };
+        } else {
+          response = c.json(INTERNAL_ERROR_BODY, 500);
+          info = { raw, outcome: 'error', status: 500, error: exception };
         }
-        response = c.json(hipErrorToBody(exception) as any, status as any);
-        info = { raw, outcome: 'error', status, error: exception };
-      } else {
-        response = c.json({ error: 'Internal server error' }, 500);
-        info = { raw, outcome: 'error', status: 500, error: exception };
+      } catch (failure) {
+        // Building the error response failed (an exposed detail that can't
+        // be serialized): answer the generic 500 rather than let it escape
+        // to hono's own error handler.
+        safeInvokeOnError(options.onError, failure, { raw });
+        response = c.json(INTERNAL_ERROR_BODY, 500);
+        info = { raw, outcome: 'error', status: 500, error: failure };
       }
     }
     const run = makeAfterResponseRunner(options, {
@@ -200,6 +211,16 @@ export function toHonoHandler<
     }
     return response;
   };
+}
+
+// Header values as strings, as c.header() coerced them (c.json's headers
+// argument treats any non-string as a list of values).
+function honoHeaders(headers: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    out[name] = String(value);
+  }
+  return out;
 }
 
 // Adapter preset factory: bakes shared options into a reusable handler

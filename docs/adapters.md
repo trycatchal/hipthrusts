@@ -67,6 +67,101 @@ status (reported to `onError` as a `HipInternal`). Under Express's `delegateErro
 adapter sets nothing: your error middleware calls `hipErrorToHeaders`
 itself. See [Error response headers](./errors.md#error-response-headers).
 
+A failure while writing a response is the generic 500 too
+(`{ "error": "Internal server error" }`), on every HTTP adapter:
+
+- **A body that can't be serialized** (a `toJSON` that throws, a
+  `BigInt`). The failure is reported to `onError`, but its message never
+  reaches the client: on Fastify, which serializes after the handler
+  returns, the adapter guards the reply's serializer. It serializes as
+  the running Fastify 5 version would (a per-reply or instance
+  serializer, else the route's response schema for the status, including
+  one keyed by content type, else `JSON.stringify`), after any
+  `preSerialization` hooks, and sets the `Content-Type` that version
+  would. A body Fastify refuses (an object whose content type it doesn't
+  take for JSON) is left to Fastify. Where Fastify 5 versions read the
+  `Content-Type` differently (from 5.10, parameters outside the plain
+  `name=value` and `name="value"` form), or Fastify would throw picking a
+  schema keyed by content type, the request is the generic 500. So is a
+  JSON body whose `Content-Type` a hook before the handler set to
+  something other than a string (an array or a number), on every 5.x,
+  unless a serializer is set on the reply: one set with
+  `reply.serializer()` before the handler makes the response what plain
+  Fastify sends (on 5.10+ with a number, Fastify's own 500 with its
+  error's message), and one a later hook sets runs instead of the
+  adapter's, so the response goes out without a `Content-Type`.
+  The version is read from `fastify.version`. If it can't be read as 5.x
+  (missing, unparseable, another major), then unless the reply has a
+  serializer of its own, a JSON body is the generic 500 when the reply
+  already has a `Content-Type` as it's sent, or when the route's schema
+  for the status is keyed by content type and no instance reply
+  serializer is set; Fastify serializes the rest as usual. A 5.x newer than 5.12 gets the 5.10+
+  rules; CI's matrix of Fastify versions is what checks them.
+- **A header that can't be sent**: a name that isn't a token, or a value
+  with CR, LF, another C0 control character but HTAB, DEL, or a character
+  above U+00FF, in `responseMeta` or an error's headers. The adapter
+  checks before setting any.
+- **A `HipRedirect` that can't be sent** (see [Redirects](#redirects)).
+
+The 500 carries none of the headers the handler set for the failed
+response: a success `responseMeta`'s `Set-Cookie` or `Cache-Control`
+is removed, and one an earlier middleware or hook set keeps its value.
+`finally` still runs, with outcome `'error'` and
+status `500`.
+
+## Redirects
+
+Throw `new HipRedirect(url, code?)` from any stage to redirect. The code
+is `302` by default, or one of `301`, `303`, `307` and `308` (the type
+`HipRedirectCode`); any other value is a compile error, and at runtime the
+constructor throws a `RangeError`, so the request is the generic 500.
+Next.js needs an absolute URL (a relative one is the generic 500); the
+other adapters take a relative one too.
+
+Before sending, every HTTP adapter (Express under `delegateErrors` too)
+checks the URL and builds the `Location` value itself:
+
+- A URL with a control character (U+0000–U+001F, HTAB included, or
+  U+007F) is the generic 500, with no `Location`. `onError` gets a
+  `HipInternal` whose `cause` is the `HipRedirect` (under `delegateErrors`,
+  that `HipInternal` goes to your error middleware). So is an object that
+  passes `instanceof HipRedirect` with a code other than the five, which
+  only happens past the constructor.
+- Every character above U+007E is percent-encoded as UTF-8; an existing
+  `%XX` escape and the rest of the URL are left as they are, and a lone
+  surrogate is encoded as U+FFFD. So `new HipRedirect('/search?q=日本')`
+  sends `Location: /search?q=%E6%97%A5%E6%9C%AC` on every adapter
+  (Next.js: the absolute URL); every adapter encodes non-ASCII
+  characters in the path, query and fragment the same way. A non-ASCII
+  host differs: Next.js IDNA-encodes it (`https://日本.jp/x` sends
+  `https://xn--wgv71a.jp/x`), while Express, Fastify and Hono send
+  `https://%E6%97%A5%E6%9C%AC.jp/x`. An ASCII character that is unsafe in a URL,
+  such as a space, is not encoded by the adapter: the framework handles it
+  (Express and Next.js encode a space as `%20`; Fastify and Hono send it
+  as it is).
+
+A redirect is not reported to `onError`, and `finally` gets outcome
+`'redirect'` with the code. The exception is Express when a stage
+already sent the response through `res`: the adapter writes nothing
+more, and a `HipRedirect` thrown after it is reported like any other
+error (`onError` once, `finally` with outcome `'error'` and the status
+that went out, and under `delegateErrors` your error middleware gets
+it). Under `delegateErrors`, if the error reaches Express's final
+handler (you have no error middleware, or yours calls `next(err)`),
+Express destroys the socket because the headers were sent, which cuts
+off a body that is still being written. To keep that response, have
+your error middleware check `res.headersSent` and return without
+calling `next(err)`:
+
+```ts
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return; // the response is already out: log err, don't forward it
+  }
+  // ... translate err into a response
+});
+```
+
 ## Adapter options
 
 Every HTTP adapter (`toExpressHandler`, `toHonoHandler`,
@@ -78,7 +173,8 @@ toNextHandler(handler, {
   // Called with every error the adapter converts to an error response
   // (redirects excluded). For unexpected failures, error.cause carries
   // the original underlying error. A throwing hook never affects the
-  // response. Errors thrown from afterResponse also land here, tagged
+  // response, and an async one that rejects never leaves an unhandled
+  // rejection behind. Errors thrown from afterResponse also land here, tagged
   // with info.phase === 'afterResponse' — a failed audit write is
   // observable even though the response was already sent.
   onError: (error, { raw, phase }) => logger.error({ err: error, phase }),

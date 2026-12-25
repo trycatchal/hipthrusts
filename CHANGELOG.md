@@ -39,6 +39,13 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
 It also narrows the `mongoose` peer range to `>=8 <10`: mongoose 5, 6
 and 7 are no longer supported (see **Changed**).
 
+The HTTP adapters' error path is hardened too, which can also turn a
+response that went out in 1.4.0 into a `500`: a header value with a
+control character such as U+0001 (on Hono and Next.js), a `HipRedirect`
+URL with a control character, HTAB included, or a `HipRedirect` code
+other than `301`, `302`, `303`, `307` and `308` (now also a compile
+error). See **Changed**.
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -56,7 +63,92 @@ and 7 are no longer supported (see **Changed**).
   request fails with a `500` (`HipInternal`) after the Promise's
   rejection is marked handled. **Workaround for older versions:** make
   `preAuthorize` synchronous and move async checks to `finalAuthorize`.
-
+- **An async `onError` that rejects no longer crashes the process.** The
+  adapters swallowed a synchronous throw from `onError`, but an `async`
+  `onError` whose Promise rejected (a logger that can't reach its sink)
+  left an unhandled rejection, which terminates a Node process by
+  default. This affected every adapter (Express, Fastify, Hono, Next.js,
+  and tRPC's post-response `onError`), for request errors and for the
+  `defer` / `afterResponse` / `finally` phases. Now the rejection is
+  swallowed like a throw. As for a value a sync stage helper stores (see
+  **Changed**), only a Promise gets the handler, and through the built-in
+  `Promise.prototype.then`, so one whose own `then` is overridden is
+  marked too, and a lazy thenable that `onError` returns is not started.
+  The same limit applies as there: without `process.getBuiltinModule`,
+  in a build that compiles `async` functions to generators, only an
+  instance of the global `Promise` is marked, so catch inside an
+  `onError` that may return another realm's or a library's native
+  Promise. **Workaround for older versions:** catch inside
+  `onError` (`async (e) => { try { … } catch {} }`).
+- **Fastify no longer sends a serialization error's message to the
+  client.** When a response body failed to serialize (a `toJSON` that
+  throws, a `BigInt`), Fastify answered with its own error handler, whose
+  body carries the error's message, e.g. a `toJSON` failing with
+  `SECRET db://user:pw@host`. Now the adapter guards the reply's
+  serializer and answers the generic `500`
+  `{ "error": "Internal server error" }`. The error goes to `onError`,
+  and `finally` gets outcome `'error'` with that error. The adapter
+  serializes as the running Fastify 5 version would: the reply's or the
+  instance's serializer, else the route's response schema for the status
+  (one keyed by content type included, picked by the reply's media type
+  as that version reads it), else `JSON.stringify`, after any
+  `preSerialization` hooks (a body those hooks make unserializable is
+  caught too), and with the `Content-Type` that version sets (from 5.10,
+  `application/json;x=y` goes out as
+  `application/json; x="y"; charset=utf-8`). Bodies Fastify doesn't
+  serialize are left to Fastify: a string, a `Buffer`, a stream, and an
+  object whose content type Fastify doesn't take for JSON, which Fastify
+  refuses, so the request is a `500` (from 5.10, that is a content type
+  whose media type doesn't contain `json`, such as
+  `text/plain; profile=json`). The adapter answers the generic `500` for
+  a JSON body whose `Content-Type` a hook before the handler set to
+  something other than a string (an array, which Fastify 5 versions read
+  differently, or a number, which makes Fastify 5.10+ answer with its
+  error's message), unless a serializer is set on the reply (with
+  `reply.serializer()` before the handler, the response is what plain
+  Fastify sends; set by a later hook, it runs instead of the adapter's
+  and the response goes out without a `Content-Type`); from 5.10, for one with parameters outside the plain
+  `name=value` and `name="value"` form, which Fastify 5 versions read
+  differently (a parameter without `=`, a space around `=` or before a
+  `;`, a `\` or `;` inside a quoted value); and for one that gives no
+  media type to pick a schema keyed by content type by, where Fastify
+  throws. The version is read from `fastify.version`. If it can't be
+  read as 5.x (missing, unparseable, or another major), the adapter
+  doesn't guess the rules. Unless the reply has a serializer of its own,
+  a JSON body is the generic `500` when the reply already has a
+  `Content-Type` as it's sent, or when the route's response schema for
+  the status is keyed by content type and no instance reply serializer
+  is set. Otherwise Fastify serializes it as usual. A 5.x newer than
+  5.12 gets the 5.10+ rules above; CI runs the Fastify tests on 5.0.0,
+  5.8.5, 5.9.0, 5.10.0, 5.11.3, 5.12.8, 5.12.10 and the dev dependency's
+  version, and a version that changes the rules again has to be added
+  there. The same guard covers an error body (an `expose`d `detail`
+  that can't be serialized).
+- **A 500 after a failed body write no longer carries the success
+  headers.** On Express, Hono and Fastify, the `responseMeta` headers
+  (`Set-Cookie`, `Cache-Control`, …) were already set when the body
+  failed to serialize, so the `500` went out with them: a session cookie
+  on an error, or a `Cache-Control: public` that let a shared cache store
+  the `500`. Now they are removed, and a header that an earlier middleware
+  or hook had set gets its value back (on Fastify, an earlier hook's
+  `Set-Cookie` goes out once, as it was set). (Next.js was not affected.)
+- **A header with CR / LF can no longer escape the adapter's error
+  handling.** An error header value with a CR or LF (e.g. a
+  `WWW-Authenticate` built from request data) made the framework throw
+  while the adapter wrote the error response. The throw escaped the
+  adapter: Express answered with its own HTML error page (a stack trace
+  outside production), Hono with its plain-text 500 and Next.js with a
+  rejected route handler. Fastify dropped every header and answered the
+  error's own status (e.g. `409`). None of them ran `finally`. Now
+  the adapters check each header name and value before setting any, and
+  an invalid one answers the generic `500` with none of the error's
+  headers. `onError` gets a `HipInternal` whose `cause` is the original
+  error, and `finally` runs. The same check covers `responseMeta` headers
+  (an invalid one no longer leaves the headers before it set on the
+  `500`), and a `HipRedirect` URL with a control character is the
+  generic `500` too (see **Changed**). Any other failure while writing the
+  error response, such as an exposed `detail` that can't be serialized,
+  also answers the generic `500` now, instead of escaping.
 - **`findByIdRequired` no longer accepts an operator object as the id.**
   `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
   and returned the first document. It, `LoadByIdRequiredTo` and
@@ -303,6 +395,8 @@ and 7 are no longer supported (see **Changed**).
     `fs.promises` where the app replaced the global before the library
     loaded, stays unhandled and crashes the process under the default
     `--unhandled-rejections=throw`.
+  - A global `Promise` whose getter throws doesn't change this: a value
+    that presents as a Promise still fails with a `500`.
 
   Only those are rejected here: any other thenable stored under a key,
   such as Fastify's `reply` or a Mongoose `Query`, is stored unchanged as
@@ -339,6 +433,80 @@ and 7 are no longer supported (see **Changed**).
 - **`authorizationPassed` can throw.** The exported helper now throws
   `HipInternal` for a thenable, an iterable or an `Error`, where it used
   to return `true` for the objects among them.
+- **Header names and values are checked before they're sent**, so a few
+  responses that went out in 1.4.0 are now a `500`. Every HTTP adapter
+  now requires a header name to be an RFC 9110 token, and a value to
+  hold only HTAB, U+0020–U+007E and U+0080–U+00FF (no CR, LF, other C0
+  control character or DEL). That applies to `responseMeta` and error
+  headers alike. Express and Fastify enforced this already (through
+  Node). What's new: on Hono and Next.js, a value with a control
+  character other than CR, LF or NUL (e.g. U+0001) now fails, where the
+  `Headers` class let it through.
+- **The adapters check a `HipRedirect` URL and encode it themselves.**
+  Every HTTP adapter (Express under `delegateErrors` too) now builds the
+  `Location` value:
+  - A URL with a control character (U+0000–U+001F, HTAB included, or
+    U+007F) is the generic `500` with no `Location`, and `onError` gets a
+    `HipInternal` whose `cause` is the `HipRedirect` (under
+    `delegateErrors`, your error middleware gets it). In 1.4.0 Express
+    percent-encoded such a character, Next.js encoded it or (CR, LF,
+    HTAB) stripped it, Hono sent HTAB, U+0001 or DEL as it was and
+    answered CR, LF or NUL with its plain-text `500`, and Fastify sent HTAB
+    and answered the others with a `500` carrying Node's
+    `ERR_INVALID_CHAR` message.
+  - Every character above U+007E is percent-encoded as UTF-8 (a lone
+    surrogate as U+FFFD), and the rest of the URL, an existing `%XX`
+    escape included, is left as it is. So every adapter sends the same
+    `Location` for those characters in the path, query and fragment:
+    `new HipRedirect('/search?q=日本')` sends
+    `/search?q=%E6%97%A5%E6%9C%AC`, as Express, Hono and Next.js did in
+    1.4.0. A non-ASCII host differs: Next.js IDNA-encodes it
+    (`https://日本.jp/x` sends `https://xn--wgv71a.jp/x`), while Express,
+    Fastify and Hono send `https://%E6%97%A5%E6%9C%AC.jp/x`. What
+    changes: Fastify and Hono sent a Latin-1
+    character such as the `é` of `/café` as a raw byte, and now send
+    `/caf%C3%A9`, and Hono no longer encodes an existing escape again
+    (`/a%20b/日本` was sent as `/a%2520b/%E6%97%A5%E6%9C%AC`). Fastify's
+    `500` for a character above U+00FF is under **Fixed**.
+- **`HipRedirect` takes only `301`, `302`, `303`, `307` and `308`.** Its
+  `redirectCode` parameter and property are typed with the new
+  `HipRedirectCode` (`301 | 302 | 303 | 307 | 308`), so passing another
+  number literal, or a value typed `number`, is a compile error. At
+  runtime the constructor throws a `RangeError` for any other value, so
+  a stage that builds one fails with the generic `500` and no `Location`,
+  on every adapter. So does an object that passes `instanceof
+  HipRedirect` with another code, which only happens past the
+  constructor (`onError` gets a `HipInternal`). In 1.4.0 the code wasn't
+  checked: Express sent the code as given (`300`, `304`, even `999`),
+  Fastify and Hono sent `300` or `304` as given and answered `999` with a
+  `500` that still carried the `Location`, and Next.js redirected with
+  `302` instead of any code other than the five.
+- **Hono: a `Content-Type` in `responseMeta` now wins over
+  `application/json`**, as on Express and Next.js. In 1.4.0 Hono's JSON
+  body went out as `application/json` whatever `responseMeta` set.
+
+### Fixed
+
+- **Fastify: a `HipRedirect` URL with a character above U+00FF** (e.g.
+  `/search?q=日本`, or an emoji) answered a `500` whose body carried
+  Node's `ERR_INVALID_CHAR` message instead of redirecting. It now
+  redirects, with the URL percent-encoded as on the other adapters.
+- **Express: a stage that already sent the response through `res`.**
+  The adapter wrote its own response anyway: the success response when
+  no later stage threw (`onError` got `ERR_HTTP_HEADERS_SENT`), the
+  error response or the redirect when one did. The resulting
+  `ERR_HTTP_HEADERS_SENT` escaped to Express's error handling, so
+  `finally` never ran. Now the response that went out stands and
+  nothing more is written. `onError` is called once: with the thrown
+  error (a `HipRedirect` included), or, when no stage threw, with a
+  `HipInternal` whose `reason` says a stage sent the response itself.
+  `finally` gets outcome `'error'` with that error and the status that
+  was sent. Under `delegateErrors`, the error, a `HipRedirect` and that
+  `HipInternal` included, goes to your error middleware as any error
+  after the headers were sent does. If it reaches Express's final
+  handler (no error middleware, or one that calls `next(err)`), Express
+  destroys the socket, which cuts off a body still being written; an
+  error middleware that returns when `res.headersSent` keeps it.
 
 ### Added
 
@@ -349,6 +517,26 @@ and 7 are no longer supported (see **Changed**).
   `PreAuthorizeIsSync`, `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
   `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
   from `hipthrusts/types`.
+- Type `HipRedirectCode` (`301 | 302 | 303 | 307 | 308`), from
+  `hipthrusts` and `hipthrusts/errors`.
+- For custom adapters, from `hipthrusts/http-adapter`:
+  - `assertSendableHeaders(headers, source)` throws a `HipInternal` (the
+    generic message, with `detail.reason` naming `source` and the problem)
+    unless every header name is an RFC 9110 token and every value passes
+    the header check described under **Changed**. A value may be a
+    string, a number or an array of them.
+  - `withSendableHeaders(error)` returns the error to answer with: a
+    `HipError` whose headers fail that check (or throw when read), or a
+    `HipRedirect` whose URL has a control character or whose code isn't
+    a `HipRedirectCode`, becomes a `HipInternal` with it as `cause`; a
+    valid `HipRedirect` comes back as a new one whose URL is the encoded
+    `Location` value. Apply it after `withKnownErrorKind`.
+  - `INTERNAL_ERROR_BODY`, the frozen generic `500` body
+    `{ error: 'Internal server error' }`.
+  - `makeSentStatusAwareRunner` takes an optional `sentError` function
+    next to `sentStatus`: the error behind an error status the adapter
+    sent itself after handing the response over, which `finally` then
+    gets as `error`.
 
 ## [1.4.0] - 2026-12-14
 
