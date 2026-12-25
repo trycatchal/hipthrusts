@@ -784,11 +784,25 @@ export function htMongooseFactory(mongoose: any) {
   // (the shape of a mongoose version this code doesn't know).
   // `implicitMixed`: an inner type (a union member, a Map's values, an
   // array's elements) that mongoose made `Mixed`, which takes any fields
-  // whatever `strict` says, from a definition that isn't an explicit
-  // `Mixed` (see mixedProblem).
+  // whatever `strict` says, from a definition that isn't positively an
+  // explicit `Mixed` (see checkImplicitMixed). `where` names the member
+  // of the union it sits in, if any, and the part of the container.
   interface Refusals {
     opaque(schemaType: any, kind: string): void;
-    implicitMixed(schemaType: any, part: string, problem: string): void;
+    implicitMixed(
+      schemaType: any,
+      where: MixedWhere,
+      refusal: MixedRefusal
+    ): void;
+  }
+  interface MixedWhere {
+    member?: number;
+    part?: string;
+  }
+  // `advice` replaces the default (declare a strict Schema, or Mixed).
+  interface MixedRefusal {
+    problem: string;
+    advice?: string;
   }
 
   function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -883,8 +897,8 @@ export function htMongooseFactory(mongoose: any) {
     return `is a ${definition?.constructor?.name || 'non-plain object'}`;
   }
 
-  function typeKeyOf(schemaType: any): string {
-    return schemaType.parentSchema?.options?.typeKey ?? 'type';
+  function typeKeyOf(schemaType: any, fallback: string): string {
+    return schemaType.parentSchema?.options?.typeKey ?? fallback;
   }
 
   function innerTypeOf(schemaType: any): any {
@@ -893,34 +907,151 @@ export function htMongooseFactory(mongoose: any) {
     );
   }
 
-  // What the caller gave as an array's element type, the way mongoose's
-  // `interpretAsType` reads it: `[X]` or `{ type: [X] }`, else `cast` or
-  // `of` beside `type: Array`. `{ none: true }` when no element type was
-  // given at all (`[]`, `Array`), which is an explicit array of `Mixed`.
-  function arrayElementDefinition(
-    schemaType: any
-  ): { none: true } | { none: false; definition: unknown } {
-    const options = schemaType.options ?? {};
-    const type = options[typeKeyOf(schemaType)];
-    if (Array.isArray(type)) {
-      return type.length === 0
-        ? { none: true }
-        : { none: false, definition: type[0] };
-    }
-    if (!Object.hasOwn(options, 'cast') && !Object.hasOwn(options, 'of')) {
-      return { none: true };
-    }
-    return { none: false, definition: options.cast || options.of };
+  function asRefusal(problem: string | undefined): MixedRefusal | undefined {
+    return problem === undefined ? undefined : { problem };
   }
 
-  // Each inner type mongoose made `Mixed`, checked against the definition
-  // the caller gave for it: a union's members against the union's `of`, a
-  // Map's values against its `of` (none given, `{ type: Map }`, is an
-  // explicit Map of `Mixed`) and an array's elements against its element
-  // type. A union whose `of` can't be matched to its members counts as
-  // opaque: a `Mixed` member can't be checked without its definition.
-  function checkImplicitMixed(schemaType: any, refuse: Refusals) {
-    const typeKey = typeKeyOf(schemaType);
+  // How to write a definition back inside `[…]`, for advice.
+  function sketch(definition: unknown): string {
+    if (typeof definition === 'function' && definition.name) {
+      return definition.name;
+    }
+    if (typeof definition === 'string') {
+      return JSON.stringify(definition);
+    }
+    if (isSchema(definition)) {
+      return 'yourSchema';
+    }
+    return '…';
+  }
+
+  // The definition of an array's element type, as options: what
+  // arrayElementRefusal reads, written as `{ [typeKey]: X }` when it is a
+  // bare type. Mongoose builds the element type of `[Map]` or `[Array]`
+  // with empty options, so its own options can't be read for it.
+  function elementDefinition(options: any, typeKey: string): unknown {
+    if (options === null || typeof options !== 'object') {
+      return undefined;
+    }
+    const type = options[typeKey];
+    const element = Array.isArray(type)
+      ? type[0]
+      : type === Array || type === 'array'
+        ? options.cast || options.of
+        : undefined;
+    if (element === undefined) {
+      return undefined;
+    }
+    return isPlainObject(element) ||
+      element instanceof mongoose.SchemaTypeOptions
+      ? element
+      : { [typeKey]: element };
+  }
+
+  const unreadableArray: MixedRefusal = {
+    problem:
+      'has no definition hipthrusts can read (mongoose builds one like ' +
+      "this for `type: 'Array'`, which it reads as an array of arrays, " +
+      'ignoring `of`)',
+    advice:
+      'Write the array as `[X]`, `{ type: [X] }` or `{ type: Array, of: X }`, ' +
+      'with X its element type.',
+  };
+
+  // An array's element type comes from `[X]` (or `{ type: [X] }`), or
+  // from `cast` / `of` beside `type: Array` or `type: 'array'`, the way
+  // mongoose's `interpretAsType` reads it. Beside `type:
+  // Schema.Types.Array` or `type: []`, mongoose ignores `cast` and `of`.
+  // `[]`, `Array`, `'array'` and `Schema.Types.Array` with no element type
+  // are an explicit array of `Mixed`. Any other options (mongoose builds
+  // an array of arrays whose inner options are a Schema for `type:
+  // 'Array'`, for one) can't be read, so they are refused too.
+  function arrayElementRefusal(
+    options: any,
+    typeKey: string
+  ): MixedRefusal | undefined {
+    if (options === null || typeof options !== 'object') {
+      return unreadableArray;
+    }
+    const type = options[typeKey];
+    const elementKey = options.cast
+      ? 'cast'
+      : Object.hasOwn(options, 'of')
+        ? 'of'
+        : Object.hasOwn(options, 'cast')
+          ? 'cast'
+          : undefined;
+    const element = elementKey === undefined ? undefined : options[elementKey];
+    const ignored = (label: string): MixedRefusal => ({
+      problem:
+        `comes from \`${elementKey}\`, which mongoose ignores beside ` +
+        `\`${typeKey}: ${label}\``,
+      advice:
+        'Write the element type inside the array instead: ' +
+        `\`${typeKey}: [${sketch(element)}]\`.`,
+    });
+    if (Array.isArray(type)) {
+      if (type.length > 0) {
+        return asRefusal(mixedProblem(type[0], typeKey, true));
+      }
+      return elementKey === undefined ? undefined : ignored('[]');
+    }
+    if (type === Array || type === 'array') {
+      return elementKey === undefined
+        ? undefined
+        : asRefusal(mixedProblem(element, typeKey, true));
+    }
+    if (type === mongoose.Schema.Types.Array) {
+      return elementKey === undefined
+        ? undefined
+        : ignored('Schema.Types.Array');
+    }
+    return unreadableArray;
+  }
+
+  // A Map's value type comes from its `of`. With no `of`, `{ type: Map }`
+  // (also `Schema.Types.Map`, `'Map'` or `'map'`) is an explicit Map of
+  // `Mixed`; any other options can't be read, so they are refused.
+  function mapValueRefusal(
+    options: any,
+    typeKey: string
+  ): MixedRefusal | undefined {
+    if (options !== null && typeof options === 'object') {
+      if (Object.hasOwn(options, 'of')) {
+        return asRefusal(mixedProblem(options.of, typeKey));
+      }
+      const type = options[typeKey];
+      if (
+        type === Map ||
+        type === mongoose.Schema.Types.Map ||
+        type === 'Map' ||
+        type === 'map'
+      ) {
+        return undefined;
+      }
+    }
+    return {
+      problem: 'has no definition hipthrusts can read',
+      advice:
+        'Write the Map as `{ type: Map, of: X }`, with X its value type, ' +
+        'or as `{ type: Map }` if any value is meant.',
+    };
+  }
+
+  // Each inner type mongoose made `Mixed`, accepted only when the
+  // definition the caller gave for it is positively an explicit `Mixed`:
+  // a union's members against the union's `of`, a Map's values against
+  // its `of` and an array's elements against its element type (see
+  // mapValueRefusal and arrayElementRefusal). A union whose `of` can't be
+  // matched to its members counts as opaque: a `Mixed` member can't be
+  // checked without its definition.
+  function checkImplicitMixed(
+    schemaType: any,
+    definition: any,
+    refuse: Refusals,
+    fallbackTypeKey: string
+  ) {
+    const typeKey = typeKeyOf(schemaType, fallbackTypeKey);
     if (Array.isArray(schemaType.schemaTypes)) {
       const members: any[] = schemaType.schemaTypes;
       const definitions = schemaType.options?.of;
@@ -935,13 +1066,9 @@ export function htMongooseFactory(mongoose: any) {
           refuse.opaque(schemaType, 'union');
           return;
         }
-        const problem = mixedProblem(definitions[index], typeKey);
-        if (problem !== undefined) {
-          refuse.implicitMixed(
-            schemaType,
-            `member ${index + 1} of the union`,
-            problem
-          );
+        const refusal = asRefusal(mixedProblem(definitions[index], typeKey));
+        if (refusal !== undefined) {
+          refuse.implicitMixed(schemaType, { member: index + 1 }, refusal);
         }
       });
       return;
@@ -953,27 +1080,36 @@ export function htMongooseFactory(mongoose: any) {
     ) {
       return;
     }
-    const options = schemaType.options ?? {};
-    let problem: string | undefined;
-    if (kind === 'Map') {
-      problem = Object.hasOwn(options, 'of')
-        ? mixedProblem(options.of, typeKey)
-        : undefined;
-    } else {
-      const element = arrayElementDefinition(schemaType);
-      problem = element.none
-        ? undefined
-        : mixedProblem(element.definition, typeKey, true);
-    }
-    if (problem !== undefined) {
+    const refusal =
+      kind === 'Map'
+        ? mapValueRefusal(definition, typeKey)
+        : arrayElementRefusal(definition, typeKey);
+    if (refusal !== undefined) {
       refuse.implicitMixed(
         schemaType,
-        kind === 'Map'
-          ? 'the value type of the Map'
-          : 'the element type of the array',
-        problem
+        {
+          part:
+            kind === 'Map'
+              ? 'the value type of the Map'
+              : 'the element type of the array',
+        },
+        refusal
       );
     }
+  }
+
+  // `refuse` for the types inside member `member` of a union, so a
+  // refusal there names the member (the innermost union's, if nested).
+  function inUnionMember(refuse: Refusals, member: number): Refusals {
+    return {
+      opaque: (schemaType, kind) => refuse.opaque(schemaType, kind),
+      implicitMixed: (schemaType, where, refusal) =>
+        refuse.implicitMixed(
+          schemaType,
+          where.member === undefined ? { ...where, member } : where,
+          refusal
+        ),
+    };
   }
 
   // Calls `visit` with each sub-schema a schema type holds, through every
@@ -981,11 +1117,17 @@ export function htMongooseFactory(mongoose: any) {
   // (`schema`), an array's element type, a Map's value type and a union's
   // members (`schemaTypes`). Shapes it can't vouch for go to `refuse` (see
   // Refusals), so the caller can fail closed rather than skip them.
+  // `typeKey` is the owning schema's, for a type mongoose built without
+  // a `parentSchema`. `definition` is what the caller wrote for this type:
+  // its options, unless it is an array's element type, whose definition
+  // comes from the array's.
   function forEachSchemaIn(
     schemaType: any,
     visit: (schema: any, path: string) => void,
     seenTypes: Set<any>,
-    refuse?: Refusals
+    refuse?: Refusals,
+    typeKey = 'type',
+    definition: unknown = schemaType.options
   ) {
     if (seenTypes.has(schemaType)) {
       return;
@@ -996,24 +1138,41 @@ export function htMongooseFactory(mongoose: any) {
       foundInner = true;
       visit(schemaType.schema, schemaType.path);
     }
-    const inner = [
-      ...INNER_TYPE_KEYS.map((key) => schemaType[key]),
-      ...(Array.isArray(schemaType.schemaTypes) ? schemaType.schemaTypes : []),
-    ];
-    for (const type of inner) {
+    const kind = containerKind(schemaType);
+    for (const type of INNER_TYPE_KEYS.map((key) => schemaType[key])) {
       if (type instanceof mongoose.SchemaType) {
         foundInner = true;
-        forEachSchemaIn(type, visit, seenTypes, refuse);
+        const element =
+          kind === 'array'
+            ? elementDefinition(definition, typeKeyOf(schemaType, typeKey))
+            : undefined;
+        forEachSchemaIn(
+          type,
+          visit,
+          seenTypes,
+          refuse,
+          typeKey,
+          element ?? type.options
+        );
       }
     }
+    const members = Array.isArray(schemaType.schemaTypes)
+      ? schemaType.schemaTypes
+      : [];
+    members.forEach((type: any, index: number) => {
+      if (type instanceof mongoose.SchemaType) {
+        foundInner = true;
+        const memberRefuse = refuse && inUnionMember(refuse, index + 1);
+        forEachSchemaIn(type, visit, seenTypes, memberRefuse, typeKey);
+      }
+    });
     if (!refuse) {
       return;
     }
-    const kind = foundInner ? undefined : containerKind(schemaType);
-    if (kind !== undefined) {
+    if (!foundInner && kind !== undefined) {
       refuse.opaque(schemaType, kind);
     }
-    checkImplicitMixed(schemaType, refuse);
+    checkImplicitMixed(schemaType, definition, refuse, typeKey);
   }
 
   // Each schema one level below `schema`: through each of its paths, and
@@ -1025,8 +1184,9 @@ export function htMongooseFactory(mongoose: any) {
     refuse?: Refusals
   ) {
     const seenTypes = new Set<any>();
+    const typeKey = schema.options?.typeKey ?? 'type';
     schema.eachPath((_path: string, schemaType: any) =>
-      forEachSchemaIn(schemaType, visit, seenTypes, refuse)
+      forEachSchemaIn(schemaType, visit, seenTypes, refuse, typeKey)
     );
     for (const discriminator of Object.values(schema.discriminators ?? {})) {
       if (isSchema(discriminator)) {
@@ -1100,13 +1260,19 @@ export function htMongooseFactory(mongoose: any) {
               'hipthrusts/mongoose supports mongoose 8 and 9.'
           );
         },
-        implicitMixed(schemaType, part, problem) {
+        implicitMixed(schemaType, where, refusal) {
+          const at = `at "${join(label, schemaType.path)}"`;
+          const subject =
+            where.member === undefined
+              ? `${where.part} ${at}`
+              : `member ${where.member} of the union ${at}` +
+                (where.part ? `: ${where.part}` : '');
           throw new TypeError(
-            `hipthrusts/mongoose: ${part} at ` +
-              `"${join(label, schemaType.path)}" ${problem}. Mongoose makes ` +
-              'it Mixed, so unknown fields would pass through it. Declare ' +
-              'it as new Schema({ … }, { strict: true }), or as ' +
-              'Schema.Types.Mixed if any value is meant.'
+            `hipthrusts/mongoose: ${subject} ${refusal.problem}. Mongoose ` +
+              'makes it Mixed, so unknown fields would pass through it. ' +
+              (refusal.advice ??
+                'Declare it as new Schema({ … }, { strict: true }), or as ' +
+                  'Schema.Types.Mixed if any value is meant.')
           );
         },
       };

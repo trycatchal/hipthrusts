@@ -1126,12 +1126,48 @@ describe('security: a type mongoose makes Mixed by fallback is refused', () => {
   const undefinedHint =
     ', which is what an import cycle or a name that does not exist leaves ' +
     'where a schema or type was meant';
-  const refusal = (part: string, path: string, problem: string) =>
+  const strictAdvice =
+    'Declare it as new Schema({ … }, { strict: true }), or as ' +
+    'Schema.Types.Mixed if any value is meant.';
+  const message = (subject: string, problem: string, advice = strictAdvice) =>
     new TypeError(
-      `hipthrusts/mongoose: ${part} at "${path}" ${problem}. Mongoose ` +
-        'makes it Mixed, so unknown fields would pass through it. Declare ' +
-        'it as new Schema({ … }, { strict: true }), or as ' +
-        'Schema.Types.Mixed if any value is meant.'
+      `hipthrusts/mongoose: ${subject} ${problem}. Mongoose makes it ` +
+        `Mixed, so unknown fields would pass through it. ${advice}`
+    );
+  const refusal = (part: string, path: string, problem: string) =>
+    message(`${part} at "${path}"`, problem);
+  // A container that is itself member `index` of the union at `path`.
+  const inMember = (
+    index: number,
+    path: string,
+    part: string,
+    problem: string,
+    advice?: string
+  ) =>
+    message(
+      `member ${index} of the union at "${path}": ${part}`,
+      problem,
+      advice
+    );
+  const ignoredOf = (
+    path: string,
+    beside: string,
+    sketch: string,
+    key = 'type'
+  ) =>
+    message(
+      `the element type of the array at "${path}"`,
+      `comes from \`of\`, which mongoose ignores beside \`${key}: ${beside}\``,
+      `Write the element type inside the array instead: \`${key}: [${sketch}]\`.`
+    );
+  const unreadableArray = (subject: string) =>
+    message(
+      subject,
+      'has no definition hipthrusts can read (mongoose builds one like ' +
+        "this for `type: 'Array'`, which it reads as an array of arrays, " +
+        'ignoring `of`)',
+      'Write the array as `[X]`, `{ type: [X] }` or ' +
+        '`{ type: Array, of: X }`, with X its element type.'
     );
   const member = (index: number) => `member ${index} of the union`;
   const mapValue = 'the value type of the Map';
@@ -1222,15 +1258,226 @@ describe('security: a type mongoose makes Mixed by fallback is refused', () => {
     }
   });
 
-  it('refuses an array whose element type mongoose ignores', () => {
-    // `Schema.Types.Array` reads its element type from `[X]` only, so a
-    // strict Schema in `of` gives an array of Mixed.
+  it('refuses an array whose element type mongoose ignores, and says where to put it', () => {
+    // `Schema.Types.Array` and `type: []` read their element type from
+    // `[X]` only, so an `of` beside them gives an array of Mixed.
+    const T = mongoose.Schema.Types;
+    const cases: [object, TypeError][] = [
+      [
+        { a: { type: T.Array, of: Sub } },
+        ignoredOf('a', 'Schema.Types.Array', 'yourSchema'),
+      ],
+      [
+        { a: { type: T.Array, of: String } },
+        ignoredOf('a', 'Schema.Types.Array', 'String'),
+      ],
+      [{ a: { type: [], of: String } }, ignoredOf('a', '[]', 'String')],
+      [
+        { u: { type: Union, of: [Number, { type: T.Array, of: String }] } },
+        inMember(
+          2,
+          'u',
+          element,
+          'comes from `of`, which mongoose ignores beside `type: Schema.Types.Array`',
+          'Write the element type inside the array instead: `type: [String]`.'
+        ),
+      ],
+      [
+        {
+          o: strictSchema(
+            { a: { $type: T.Array, of: String } },
+            { typeKey: '$type' }
+          ),
+        },
+        ignoredOf('o.a', 'Schema.Types.Array', 'String', '$type'),
+      ],
+    ];
+    for (const [config, error] of cases) {
+      for (const factory of factories) {
+        expect(() => factory(config)).toThrow(error);
+      }
+    }
+  });
+
+  it("refuses `type: 'Array'`, which mongoose reads as an array of arrays", () => {
+    // Mongoose matches only lowercase 'array'; 'Array' builds an array of
+    // arrays of Mixed, ignoring `of`, whose inner options are a Schema.
+    const cases: [object, TypeError][] = [
+      [
+        { a: { type: 'Array', of: String } },
+        unreadableArray(`${element} at "a"`),
+      ],
+      [
+        { a: { type: 'Array', of: 'String' } },
+        unreadableArray(`${element} at "a"`),
+      ],
+      [{ a: { type: 'Array', of: Sub } }, unreadableArray(`${element} at "a"`)],
+      [
+        { a: { type: 'Array', of: { h: String } } },
+        unreadableArray(`${element} at "a"`),
+      ],
+      [{ a: { type: 'Array' } }, unreadableArray(`${element} at "a"`)],
+      [{ a: 'Array' }, unreadableArray(`${element} at "a"`)],
+      [{ a: ['Array'] }, unreadableArray(`${element} at "a"`)],
+      [
+        { m: { type: Map, of: 'Array' } },
+        unreadableArray(`${element} at "m.$*"`),
+      ],
+      [
+        { m: { type: Map, of: { type: 'Array', of: String } } },
+        unreadableArray(`${element} at "m.$*"`),
+      ],
+      [
+        { u: { type: Union, of: [Number, { type: 'Array', of: String }] } },
+        unreadableArray(`member 2 of the union at "u": ${element}`),
+      ],
+      [
+        { o: strictSchema({ a: { type: 'Array', of: Sub } }) },
+        unreadableArray(`${element} at "o.a"`),
+      ],
+      [
+        {
+          o: strictSchema(
+            { a: { $type: 'Array', of: String } },
+            { typeKey: '$type' }
+          ),
+        },
+        unreadableArray(`${element} at "o.a"`),
+      ],
+    ];
+    for (const [config, error] of cases) {
+      for (const factory of factories) {
+        expect(() => factory(config)).toThrow(error);
+      }
+    }
+    // The redactor would have returned the field it is meant to drop.
     expect(() =>
-      ht.documentFactoryFromForRequest({
-        a: { type: mongoose.Schema.Types.Array, of: Sub },
+      ht.documentFactoryFromForResponse({
+        addrs: {
+          type: 'Array',
+          of: strictSchema({ city: String }),
+        },
       })
-    ).toThrow(
-      refusal(element, 'a', 'is a Schema that mongoose does not use here')
+    ).toThrow(unreadableArray(`${element} at "addrs"`));
+  });
+
+  it('refuses a Map or array that is the element of an array by its definition there', () => {
+    // Mongoose builds the element type of `[{ type: Map, … }]` with empty
+    // options, so its `of` is read from the array's definition.
+    const cases: [object, TypeError][] = [
+      [
+        { a: [{ type: Map, of: { type: undefined } }] },
+        refusal(mapValue, 'a', `is \`{ type: undefined }\`${undefinedHint}`),
+      ],
+      [
+        { a: [{ type: Map, of: {} }] },
+        refusal(mapValue, 'a', 'is a plain object'),
+      ],
+      [
+        { a: [[{ type: Map, of: undefined }]] },
+        refusal(mapValue, 'a', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        { a: [{ type: Array, of: undefined }] },
+        refusal(element, 'a', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        {
+          o: strictSchema(
+            { a: [{ $type: Map, of: { $type: undefined } }] },
+            { typeKey: '$type' }
+          ),
+        },
+        refusal(mapValue, 'o.a', `is \`{ $type: undefined }\`${undefinedHint}`),
+      ],
+    ];
+    for (const [config, error] of cases) {
+      for (const factory of factories) {
+        expect(() => factory(config)).toThrow(error);
+      }
+    }
+  });
+
+  it("refuses a Map of Mixed whose options it can't read", () => {
+    // A mongoose whose Maps keep no `type` in their options once built.
+    class Bare extends mongoose.Schema {
+      constructor(definition?: any, options?: any) {
+        super(definition, options);
+        this.eachPath((_path: string, schemaType: any) => {
+          if (schemaType.instance === 'Map') {
+            delete schemaType.options.type;
+          }
+        });
+      }
+    }
+    const bare = htMongooseFactory(
+      Object.create(mongoose, { Schema: { value: Bare } })
+    );
+    for (const factory of [
+      bare.documentFactoryFromForRequest,
+      bare.documentFactoryFromForResponse,
+    ]) {
+      expect(() => factory({ m: { type: Map } })).toThrow(
+        message(
+          `${mapValue} at "m"`,
+          'has no definition hipthrusts can read',
+          'Write the Map as `{ type: Map, of: X }`, with X its value type, ' +
+            'or as `{ type: Map }` if any value is meant.'
+        )
+      );
+      expect(() => factory({ m: { type: Map, of: String } })).not.toThrow();
+    }
+  });
+
+  it('accepts the other type names and aliases mongoose resolves correctly', () => {
+    const T = mongoose.Schema.Types;
+    const config = {
+      mapName: 'Map',
+      mapName2: { type: 'map' },
+      mapNameOf: { type: 'Map', of: String },
+      mapNameOfSub: { type: 'Map', of: Sub },
+      arrName: 'array',
+      arrNameOf: { type: 'array', of: Sub },
+      arrOfMap: [Map],
+      arrOfMapName: ['Map'],
+      arrOfMapObj: [{ type: Map }],
+      arrOfTMap: [T.Map],
+      arrOfArr: [Array],
+      arrOfArrName: ['array'],
+      arrOfTArr: [T.Array],
+      arrOfArrObj: [{ type: Array }],
+      mapOfArr: { type: Map, of: Array },
+      mapOfArrName: { type: Map, of: 'array' },
+      buf: 'Buffer',
+      bufs: ['buffer'],
+      oid: 'ObjectId',
+      oids: ['ObjectID'],
+      uOfArr: { type: Union, of: [Number, Array, [Map]] },
+    };
+    for (const factory of factories) {
+      expect(() => factory(config)).not.toThrow();
+    }
+    const sanitized: any = ht
+      .SanitizeInputsWithMongoose(
+        ht.documentFactoryFromForRequest({
+          m: { type: 'Map', of: Sub },
+          a: { type: 'array', of: Sub },
+        })
+      )
+      .sanitizeInputs({
+        m: { k: { h: 'h', isAdmin: true } },
+        a: [{ h: 'h', isAdmin: true }],
+      } as any);
+    expect(plainMapValue(sanitized.m, 'k')).toEqual({ h: 'h' });
+    expect(sanitized.a.map((item: any) => item.toObject?.() ?? item)).toEqual([
+      { h: 'h' },
+    ]);
+    // Mongoose itself refuses these names.
+    for (const name of ['DocumentArray', 'Subdocument', 'Embedded', 'Union']) {
+      expect(() => ht.documentFactoryFromForRequest({ a: name })).toThrow();
+    }
+    expect(() => ht.documentFactoryFromForRequest({ a: ['Embedded'] })).toThrow(
+      refusal(element, 'a', 'is `"Embedded"`')
     );
   });
 
@@ -1250,7 +1497,11 @@ describe('security: a type mongoose makes Mixed by fallback is refused', () => {
       ],
       [
         { u: { type: Union, of: [Number, [undefined]] } },
-        refusal(element, 'u', `is \`undefined\`${undefinedHint}`),
+        inMember(2, 'u', element, `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        { u: { type: Union, of: [Number, { type: Map, of: undefined }] } },
+        inMember(2, 'u', mapValue, `is \`undefined\`${undefinedHint}`),
       ],
       [
         { a: [{ type: Union, of: [Number, { type: undefined }] }] },

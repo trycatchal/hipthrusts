@@ -135,19 +135,27 @@ and 7 are no longer supported (see **Changed**).
   `{ type: Map, of: { type: AddressSchema } }` or
   `{ type: [AddressSchema] }`; on a plain path mongoose throws for it,
   but not there. The same goes for a Map's `of: {}` or
-  `of: { type: { h: String } }`, and for an element type mongoose
-  ignores (`of` beside `type: Schema.Types.Array`). The factories now
-  throw a `TypeError` at definition time for each of these, in the
-  config or inside a caller's `Schema`, naming the path and what was
-  given. An explicit `Mixed` is still accepted: `Schema.Types.Mixed`,
-  `Object`, `'Mixed'`, `'mixed'`, `'Object'`, `'object'`, a `Mixed`
-  SchemaType instance, one of those as the `type`, a Map with no `of`,
-  and an array with no element type or with `[{}]`. This predates the
+  `of: { type: { h: String } }`, for an element type mongoose ignores
+  (`of` beside `type: Schema.Types.Array` or `type: []`), and for
+  `type: 'Array'`, capitalized (also `['Array']` or a Map's
+  `of: 'Array'`), which mongoose reads as an array of arrays of `Mixed`,
+  ignoring `of`: only `'array'` is recognized. The factories now throw a
+  `TypeError` at definition time for each of these, and for any array
+  or Map of `Mixed` whose definition they can't read, in the config or
+  inside a caller's `Schema`, naming the path, the union member if it
+  sits in one, and what was given. An explicit `Mixed` is still
+  accepted: `Schema.Types.Mixed`, `Object`, `'Mixed'`, `'mixed'`,
+  `'Object'`, `'object'`, a `Mixed` SchemaType instance, one of those
+  as the `type`, a Map with no `of` (`Map`, `Schema.Types.Map`, `'Map'`
+  or `'map'`), and an array with no element type (`[]`, `Array`,
+  `'array'` or `Schema.Types.Array`) or with `[{}]`. This predates the
   release. **Workaround for older versions:** declare each union member,
   Map value and array element as a strict `Schema`
   (`new Schema({ … }, { strict: true })`) or as an explicit `Mixed`;
-  don't put a plain object in a union's `of`, and check that every
-  schema or type you import there is defined where you use it.
+  don't put a plain object in a union's `of`, write an array's element
+  type inside the array (`type: [X]`) rather than beside
+  `type: 'Array'` or `Schema.Types.Array`, and check that every schema
+  or type you import there is defined where you use it.
 
 ### Changed
 

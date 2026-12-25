@@ -53,19 +53,27 @@ whatever `strict` says:
   `of: [Number, { type: AddressSchema }]`, `{ type: Map, of: { type:
   AddressSchema } }` or `{ type: [AddressSchema] }`; on a plain path
   mongoose throws for it itself, but not there;
-- a Map's `of: {}` or `of: { type: { h: String } }`, and an element type
-  that mongoose ignores, such as the `of` beside
-  `type: Schema.Types.Array`.
+- a Map's `of: {}` or `of: { type: { h: String } }`;
+- an element type that mongoose ignores: an `of` beside
+  `type: Schema.Types.Array` or `type: []`. Write it inside the array
+  instead (`type: [String]`);
+- an array or Map whose definition hipthrusts can't read. One is
+  `type: 'Array'`, capitalized: mongoose only recognizes `'array'`, and
+  reads `'Array'` (also `['Array']`, or a Map's `of: 'Array'`) as an
+  array of arrays of `Mixed`, ignoring `of`. Write `[X]`,
+  `{ type: [X] }` or `{ type: Array, of: X }`.
 
 Declare such a member, value or element as
 `new Schema({ … }, { strict: true })`, and fix the import if it was
-`undefined`. An explicit `Mixed` is your choice of "any value" and is
+`undefined`. When it sits in a union, the error names the member. An explicit `Mixed` is your choice of "any value" and is
 accepted, like a `Mixed` path anywhere else: `Schema.Types.Mixed` (or
 `mongoose.Mixed`), `Object`, `'Mixed'`, `'mixed'`, `'Object'`,
 `'object'`, a `Mixed` SchemaType instance, or one of those as the
 `type` (`{ type: Mixed, default: null }`). So are a Map with no `of`
-(`{ type: Map }`) and an array with no element type (`[]`, `Array`) or
-with `[{}]`, the ways mongoose documents a Map or array of `Mixed`.
+(`{ type: Map }`, also `Schema.Types.Map`, `'Map'` or `'map'`, and
+`[Map]`) and an array with no element type (`[]`, `Array`, `'array'`
+or `Schema.Types.Array`, and `[Array]`) or with `[{}]`, the ways
+mongoose documents a Map or array of `Mixed`.
 
 Inside your own `Schema`, a Map's `of: { … }`
 took the global `strict` when mongoose built your schema, so if that was
