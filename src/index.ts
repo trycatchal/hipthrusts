@@ -549,29 +549,46 @@ export function RedactResponseFromTo<
   });
 }
 
-type ExtractAmbientIn<T extends HasExtractAmbient<any, any>> = Parameters<
+// A stage's context-in type, as the PipedX folds and Clashless constraints
+// below read it. A stage function that declares no parameter reads nothing
+// from the context, so it takes `unknown` (the identity of `&`, and accepts
+// any upstream output) rather than `Parameters<F>[0]`, which is `undefined`
+// there: intersected into a merged context it collapsed that to `never`, and
+// as the input the Clashless checks compare a left stage's output against
+// (sanitizeInputs, execute, redactResponse) it rejected every output. (At
+// runtime execute isn't chained: both get the same context. The check
+// predates this helper.) Only a stage whose every member takes no parameter
+// reads as `unknown`: for a union with one zero-parameter member,
+// `unknown | X` would collapse to `unknown` and drop X's context
+// requirement, so it reads as `Parameters<F>[0]` does.
+type StageParams<F> = F extends (...args: infer P) => any ? P : never;
+type StageContextIn<F> = [F] extends [never]
+  ? never
+  : [StageParams<F>] extends [[]]
+    ? unknown
+    : StageParams<F>[0];
+
+type ExtractAmbientIn<T extends HasExtractAmbient<any, any>> = StageContextIn<
   T['extractAmbient']
->[0];
+>;
 type ExtractAmbientReturn<T extends HasExtractAmbient<any, any>> = ReturnType<
   T['extractAmbient']
 >;
 
-type ExtractInputsContextIn<T extends HasExtractInputs<any, any>> = Parameters<
-  T['extractInputs']
->[0];
+type ExtractInputsContextIn<T extends HasExtractInputs<any, any>> =
+  StageContextIn<T['extractInputs']>;
 type ExtractInputsReturn<T extends HasExtractInputs<any, any>> = ReturnType<
   T['extractInputs']
 >;
 
 type SanitizeInputsContextIn<T extends HasSanitizeInputs<any, any>> =
-  Parameters<T['sanitizeInputs']>[0];
+  StageContextIn<T['sanitizeInputs']>;
 type SanitizeInputsReturn<T extends HasSanitizeInputs<any, any>> = ReturnType<
   T['sanitizeInputs']
 >;
 
-type PreAuthorizeContextIn<T extends HasPreAuthorize<any, any>> = Parameters<
-  T['preAuthorize']
->[0];
+type PreAuthorizeContextIn<T extends HasPreAuthorize<any, any>> =
+  StageContextIn<T['preAuthorize']>;
 type PreAuthorizeReturn<T extends HasPreAuthorize<any, any>> = ReturnType<
   T['preAuthorize']
 >;
@@ -580,14 +597,14 @@ type PreAuthorizeContextOut<T extends HasPreAuthorize<any, any>> = object &
 type PreAuthorizeContextOutFalseCase<T extends HasPreAuthorize<any, any>> =
   false & ReturnType<T['preAuthorize']>;
 
-type LoadResourcesIn<T extends HasLoadResources<any, any>> = Parameters<
+type LoadResourcesIn<T extends HasLoadResources<any, any>> = StageContextIn<
   T['loadResources']
->[0];
+>;
 type LoadResourcesReturn<T extends HasLoadResources<any, any>> =
   PromiseResolveOrSync<ReturnType<T['loadResources']>>;
 
 type FinalAuthorizeContextIn<T extends HasFinalAuthorize<any, any>> =
-  Parameters<T['finalAuthorize']>[0];
+  StageContextIn<T['finalAuthorize']>;
 type FinalAuthorizeReturn<T extends HasFinalAuthorize<any, any>> =
   PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
 type FinalAuthorizeContextOut<T extends HasFinalAuthorize<any, any>> = object &
@@ -595,15 +612,15 @@ type FinalAuthorizeContextOut<T extends HasFinalAuthorize<any, any>> = object &
 type FinalAuthorizeContextOutFalseCase<T extends HasFinalAuthorize<any, any>> =
   false & PromiseResolveOrSync<ReturnType<T['finalAuthorize']>>;
 
-type ExecuteContextIn<T extends HasExecute<any, any>> = Parameters<
+type ExecuteContextIn<T extends HasExecute<any, any>> = StageContextIn<
   T['execute']
->[0];
+>;
 type ExecuteReturn<T extends HasExecute<any, any>> = PromiseResolveOrSync<
   ReturnType<T['execute']>
 >;
 
 type RedactResponseContextIn<T extends HasRedactResponse<any, any>> =
-  Parameters<T['redactResponse']>[0];
+  StageContextIn<T['redactResponse']>;
 type RedactResponseReturn<T extends HasRedactResponse<any, any>> = ReturnType<
   T['redactResponse']
 >;
@@ -830,7 +847,7 @@ type ClashlessExtractInputs<TLeft, TRight> = OptionallyHasExtractInputs<
 type ClashlessSanitizeInputs<_TLeft, TRight> = OptionallyHasSanitizeInputs<
   any,
   TRight extends HasSanitizeInputs<any, any>
-    ? Parameters<TRight['sanitizeInputs']>[0]
+    ? StageContextIn<TRight['sanitizeInputs']>
     : any
 >;
 
@@ -884,13 +901,13 @@ type ClashlessFinalAuthorize<TLeft, TRight> = OptionallyHasFinalAuthorize<
 
 type ClashlessExecute<_TLeft, TRight> = OptionallyHasExecute<
   any,
-  TRight extends HasExecute<any, any> ? Parameters<TRight['execute']>[0] : any
+  TRight extends HasExecute<any, any> ? StageContextIn<TRight['execute']> : any
 >;
 
 type ClashlessRedactResponse<_TLeft, TRight> = OptionallyHasRedactResponse<
   any,
   TRight extends HasRedactResponse<any, any>
-    ? Parameters<TRight['redactResponse']>[0]
+    ? StageContextIn<TRight['redactResponse']>
     : any
 >;
 
@@ -949,7 +966,9 @@ function nonStageKeysOf(obj: Record<string, any>) {
 // no parameter - returns empty object
 export function HTPipe(): {};
 
-// one parameter - returns a new object with all the valid lifecycle stages of the parameter
+// one parameter - returns a new object with all the valid lifecycle stages of
+// the parameter. Typed exactly as HTPipe(obj, {}), which is what it runs as,
+// so a one-argument partial composes like any other piped fragment.
 export function HTPipe<
   T extends OptionallyHasExtractAmbient<any, any> &
     OptionallyHasExtractInputs<any, any> &
@@ -959,7 +978,7 @@ export function HTPipe<
     OptionallyHasFinalAuthorize<any, any> &
     OptionallyHasExecute<any, any> &
     OptionallyHasRedactResponse<any, any>,
->(obj: T): Pick<T, AllStageKeys> & NonStageKeys<T>;
+>(obj: T): PipedAll<T, {}> & PipedPassthrough<T, {}>;
 
 // two parameters with automatic type guessing of right - all or nothing!
 export function HTPipe<

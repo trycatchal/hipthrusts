@@ -46,6 +46,11 @@ URL with a control character, HTAB included, or a `HipRedirect` code
 other than `301`, `302`, `303`, `307` and `308` (now also a compile
 error). See **Changed**.
 
+It also fixes two `HTPipe` type bugs that rejected valid compositions
+(see **Fixed**). Those change types only, but both can stop some code
+compiling: the first rejects reading a stage a one-argument `HTPipe(x)`
+lacks, and the second reports missing dependencies it used to hide.
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -537,6 +542,50 @@ error). See **Changed**.
     next to `sentStatus`: the error behind an error status the adapter
     sent itself after handing the response over, which `finally` then
     gets as `error`.
+
+### Fixed
+
+- **`HTPipe` with one argument now composes like any other fragment.**
+  `HTPipe(x)` runs as `HTPipe(x, {})`, but its type was
+  `Pick<T, AllStageKeys> & NonStageKeys<T>`, which gave every stage `x`
+  lacks the type `unknown`. Passing such a partial to a later `HTPipe` then
+  failed the stage-clash checks, so `HTPipe(HTPipe(a), b, c)` didn't compile
+  while `HTPipe(a, b, c)` and `HTPipe(HTPipe(a, c), b)` did, and an adapter
+  rejected `HTPipe(x)` itself whenever `x` left out a stage such as
+  `extractAmbient`. The one-argument overload now returns exactly the type
+  of `HTPipe(x, {})`. Types only; runtime behaviour is unchanged. Two
+  type-level differences, both matching `HTPipe(x, {})`: reading a stage
+  `x` doesn't have (`HTPipe({ preAuthorize }).execute`) is now a compile
+  error instead of `unknown`, and code generic over the fragment
+  (`function f<T extends AllStagesOptionalShape>(x: T)`, with the type
+  from `hipthrusts/types`) can no longer read stages off `HTPipe(x)`
+  before `T` is known.
+- **`HTPipe`: a stage function with no context parameter no longer breaks
+  the piped handler's types.** Piping a no-op fragment such as
+  `{ preAuthorize: () => true }` ahead of another `preAuthorize` typed the
+  merged stage's context as `never`, so every adapter rejected the handler
+  with `TS2345`, while the same fragment written `(ctx: {}) => true`
+  compiled. The merge read the
+  context from `Parameters<stage>[0]`, which is `undefined` for a
+  zero-parameter function, and intersecting `undefined` into the context
+  collapsed it. The same happened for `finalAuthorize`, `loadResources`,
+  `extractInputs` and `extractAmbient`. A zero-parameter `sanitizeInputs`,
+  `execute` or `redactResponse` was likewise read as accepting only
+  `undefined`, so in a pipe of 3 or 4 fragments it was rejected after
+  another stage of the same kind (`HTPipe(s, s, end)`, `HTPipe(s, s, s,
+  end)`, `HTPipe(s, HTPipe(s, s), end)`). A
+  stage that declares no parameter now counts as reading nothing from the
+  context. This also closes a gap in the async-`preAuthorize` compile error
+  above: `HTPipe(z, z, { preAuthorize: async () => false }, tail)`, with
+  `z` a zero-parameter `preAuthorize`, compiled, because the collapsed
+  context made the merge drop the async stage. It still failed with a `500`
+  at runtime. The collapse hid missing dependencies the same way: a stage
+  piped after two zero-parameter stages of its kind wasn't checked, so
+  `HTPipe(z, z, { preAuthorize: (c: { ambient: … }) => … }, tail)` compiled
+  with nothing providing `ambient`. Such code now fails to compile, with
+  `HipDepNotMet` or a missing `extractAmbient`; the
+  error is correct, and the handler couldn't have read that key at
+  runtime. Type-level only; runtime is unchanged.
 
 ## [1.4.0] - 2026-12-14
 
