@@ -81,15 +81,27 @@ error). See **Changed**.
   `SECRET db://user:pw@host`. Now the adapter guards the reply's
   serializer and answers the generic `500`
   `{ "error": "Internal server error" }`. The error goes to `onError`,
-  and `finally` gets outcome `'error'` with that error. Fastify still
-  does the serializing: the instance's or the reply's serializer, else
-  the route's response schema for the status (one keyed by content type
-  included, picked by the reply's media type), after any
+  and `finally` gets outcome `'error'` with that error. The adapter
+  serializes as the running Fastify 5 version would: the reply's or the
+  instance's serializer, else the route's response schema for the status
+  (one keyed by content type included, picked by the reply's media type
+  as that version reads it), else `JSON.stringify`, after any
   `preSerialization` hooks (a body those hooks make unserializable is
-  caught too). Bodies Fastify doesn't
-  serialize (a string, a `Buffer`, a stream) are left alone. The same
-  guard covers an error body (an `expose`d `detail` that can't be
-  serialized).
+  caught too), and with the `Content-Type` that version sets (from 5.10,
+  `application/json;x=y` goes out as
+  `application/json; x="y"; charset=utf-8`). Bodies Fastify doesn't
+  serialize are left to Fastify: a string, a `Buffer`, a stream, and an
+  object whose content type Fastify doesn't take for JSON, which Fastify
+  refuses, so the request is a `500` (from 5.10, that is a content type
+  whose media type doesn't contain `json`, such as
+  `text/plain; profile=json`). The adapter answers the generic `500` for
+  a JSON body whose `Content-Type` a hook set to an array, which Fastify
+  5 versions read differently; from 5.10, for one with parameters outside the plain `name=value` and `name="value"`
+  form, which Fastify 5 versions read differently (a parameter without
+  `=`, a space around `=` or before a `;`, a `\` or `;` inside a quoted
+  value); and for one that gives no media type to pick a schema keyed by
+  content type by, where Fastify throws. The same guard covers an error
+  body (an `expose`d `detail` that can't be serialized).
 - **A 500 after a failed body write no longer carries the success
   headers.** On Express, Hono and Fastify, the `responseMeta` headers
   (`Set-Cookie`, `Cache-Control`, …) were already set when the body
@@ -423,9 +435,13 @@ error). See **Changed**.
   - Every character above U+007E is percent-encoded as UTF-8 (a lone
     surrogate as U+FFFD), and the rest of the URL, an existing `%XX`
     escape included, is left as it is. So every adapter sends the same
-    `Location` for those characters: `new HipRedirect('/search?q=日本')`
-    sends `/search?q=%E6%97%A5%E6%9C%AC`, as Express, Hono and Next.js
-    did in 1.4.0. What changes: Fastify and Hono sent a Latin-1
+    `Location` for those characters in the path, query and fragment:
+    `new HipRedirect('/search?q=日本')` sends
+    `/search?q=%E6%97%A5%E6%9C%AC`, as Express, Hono and Next.js did in
+    1.4.0. A non-ASCII host differs: Next.js IDNA-encodes it
+    (`https://日本.jp/x` sends `https://xn--wgv71a.jp/x`), while Express,
+    Fastify and Hono send `https://%E6%97%A5%E6%9C%AC.jp/x`. What
+    changes: Fastify and Hono sent a Latin-1
     character such as the `é` of `/café` as a raw byte, and now send
     `/caf%C3%A9`, and Hono no longer encodes an existing escape again
     (`/a%20b/日本` was sent as `/a%2520b/%E6%97%A5%E6%9C%AC`). Fastify's
@@ -453,13 +469,18 @@ error). See **Changed**.
   `/search?q=日本`, or an emoji) answered a `500` whose body carried
   Node's `ERR_INVALID_CHAR` message instead of redirecting. It now
   redirects, with the URL percent-encoded as on the other adapters.
-- **Express: a stage that already sent the response through `res`,
-  followed by a stage that throws.** The adapter tried to write the
-  error response anyway, and the resulting `ERR_HTTP_HEADERS_SENT`
-  escaped to Express's error handling, so `finally` never ran. Now the
-  response that went out stands: `onError` gets just the thrown error,
-  and `finally` gets outcome `'error'` with that error and the status
-  that was sent.
+- **Express: a stage that already sent the response through `res`.**
+  The adapter wrote its own response anyway: the success response when
+  no later stage threw (`onError` got `ERR_HTTP_HEADERS_SENT`), the
+  error response or the redirect when one did. The resulting
+  `ERR_HTTP_HEADERS_SENT` escaped to Express's error handling, so
+  `finally` never ran. Now the response that went out stands and
+  nothing more is written. `onError` is called once: with the thrown
+  error (a `HipRedirect` included), or, when no stage threw, with a
+  `HipInternal` whose `reason` says a stage sent the response itself.
+  `finally` gets outcome `'error'` with that error and the status that
+  was sent. Under `delegateErrors`, the error, that `HipInternal`
+  included, goes to your error middleware.
 
 ### Added
 

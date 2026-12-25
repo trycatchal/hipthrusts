@@ -766,45 +766,94 @@ describe('restoring headers set before the adapter', () => {
 });
 
 describe('express when a stage already sent the response', () => {
-  it('finally reports the status that went out, and onError is called once', async () => {
-    const { options, onError, finallyHook, settle } = observed();
-    const forbidden = new HipForbidden();
-    const app = express();
-    app.get(
-      PATH,
-      toExpressHandler(
-        {
-          ...okStages,
-          extractAmbient: ({ res }: { res: express.Response }) => {
-            res.status(200).end('early');
-            return {};
-          },
-          loadResources: () => {
-            throw forbidden;
-          },
-        },
-        options
-      )
+  // A stage answers through res itself (status 403 here), then the request
+  // either completes or a later stage throws. The response that went out
+  // stands; onError is told once, and finally reports outcome 'error' with
+  // the status that went out.
+  const sendEarly = ({ res }: { res: express.Response }) => {
+    res.status(403).end('early');
+    return {};
+  };
+  const forbidden = new HipForbidden();
+  const redirect = new HipRedirect('/elsewhere');
+  const sentBySelf = (error: unknown) =>
+    error instanceof HipInternal &&
+    /a stage sent the response itself/i.test(
+      String((error.detail as { reason?: unknown } | undefined)?.reason)
     );
+  const cases: Array<{
+    name: string;
+    stages: Record<string, unknown>;
+    reported: (error: unknown) => boolean;
+  }> = [
+    {
+      name: 'no later stage throws',
+      stages: { extractAmbient: sendEarly },
+      reported: sentBySelf,
+    },
+    {
+      name: 'no later stage throws, responseMeta sets a status',
+      stages: { extractAmbient: sendEarly, responseMeta: { status: 201 } },
+      reported: sentBySelf,
+    },
+    {
+      name: 'no later stage throws, responseMeta sets a header',
+      stages: {
+        extractAmbient: sendEarly,
+        responseMeta: { headers: { 'X-Late': '1' } },
+      },
+      reported: sentBySelf,
+    },
+    {
+      name: 'a later stage throws a HipError',
+      stages: {
+        extractAmbient: sendEarly,
+        loadResources: () => {
+          throw forbidden;
+        },
+      },
+      reported: (error) => error === forbidden,
+    },
+    {
+      name: 'a later stage throws a HipRedirect',
+      stages: {
+        extractAmbient: sendEarly,
+        loadResources: () => {
+          throw redirect;
+        },
+      },
+      reported: (error) => error === redirect,
+    },
+  ];
+
+  it.each(cases)('$name', async ({ stages, reported }) => {
+    const { options, onError, finallyHook, settle } = observed();
+    const app = express();
+    app.get(PATH, toExpressHandler({ ...okStages, ...stages } as any, options));
     const server = app.listen(0);
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const { port } = server.address() as AddressInfo;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
-      expect(res.status).toBe(200);
+      const res = await fetch(`http://127.0.0.1:${port}${PATH}`, {
+        redirect: 'manual',
+      });
+      expect(res.status).toBe(403);
+      expect(res.headers.get('x-late')).toBeNull();
+      expect(res.headers.get('location')).toBeNull();
       expect(await res.text()).toBe('early');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
     await settle();
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][0]).toBe(forbidden);
+    const error = onError.mock.calls[0][0];
+    expect(reported(error)).toBe(true);
     expect(finallyHook).toHaveBeenCalledTimes(1);
     expect(finallyHook.mock.calls[0][0]).toMatchObject({
       outcome: 'error',
-      status: 200,
-      error: forbidden,
+      status: 403,
     });
+    expect(finallyHook.mock.calls[0][0].error).toBe(error);
   });
 });
 
@@ -889,6 +938,21 @@ describe('fastify serialization guard keeps fastify serializing', () => {
     expect(res.json()).toEqual({ ok: true });
   });
 
+  // Fastify up to 5.9 takes an array for JSON only if an element is
+  // exactly "json" (here it refuses the body); 5.10 on reads it as no
+  // content type and sends JSON.
+  it('answers the generic 500 for a Content-Type a hook set to an array', async () => {
+    const res = await serve(
+      (app) =>
+        app.addHook('preHandler', async (_req, reply) => {
+          reply.header('content-type', ['application/json', 'text/plain']);
+        }),
+      returning({ ok: true })
+    );
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual(GENERIC_500_BODY);
+  });
+
   describe('a response schema keyed by content type', () => {
     const okSchema = {
       type: 'object',
@@ -964,6 +1028,49 @@ describe('fastify serialization guard keeps fastify serializing', () => {
       );
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: 'Resource not found' });
+    });
+
+    it('picks the schema by a content type a preSerialization hook set', async () => {
+      const res = await serve(
+        (app) =>
+          app.addHook('preSerialization', async (_req, reply, payload) => {
+            reply.header('content-type', 'application/vnd.api+json');
+            return payload;
+          }),
+        returning({ ok: true, secret: 'x' }),
+        {
+          schema: {
+            response: {
+              200: {
+                content: {
+                  'application/json': { schema: { type: 'object' } },
+                  'application/vnd.api+json': { schema: okSchema },
+                },
+              },
+            },
+          },
+        }
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ ok: true });
+    });
+
+    // Fastify can't pick a schema by an empty content type: it calls the
+    // keyed map itself and throws. The adapter answers the generic 500
+    // instead of sending the body unfiltered.
+    it('answers the generic 500 when a hook empties the content type', async () => {
+      const res = await serve(
+        (app) =>
+          app.addHook('preSerialization', async (_req, reply, payload) => {
+            reply.header('content-type', '');
+            return payload;
+          }),
+        returning({ ok: true, secret: 'x' }),
+        { schema: { response: { 200: keyed(okSchema) } } }
+      );
+      expect(res.statusCode).toBe(500);
+      expect(res.body).not.toContain('secret');
+      expect(res.json()).toEqual(GENERIC_500_BODY);
     });
 
     it("lets the instance's reply serializer win, as fastify does", async () => {

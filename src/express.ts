@@ -10,7 +10,9 @@ import {
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
+  HipInternal,
   HipRedirect,
+  INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
 import {
@@ -265,6 +267,14 @@ export function toExpressHandler<
         raw,
         httpLifecycleOptions(req.method, req.headers)
       );
+      if (res.headersSent) {
+        // A stage answered through res itself. Nothing more is written
+        // (not even res.status(), which would change the status finally
+        // reports); the error path reports it.
+        throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+          reason: SENT_BY_STAGE,
+        });
+      }
       const meta: ResponseMeta =
         typeof responseMeta === 'function'
           ? responseMeta(lifecycle.context)
@@ -301,29 +311,32 @@ export function toExpressHandler<
           : withSendableHeaders(withKnownErrorKind(thrown));
       const delegated =
         options.delegateErrors && !(exception instanceof HipRedirect);
-      if (!(exception instanceof HipRedirect)) {
-        safeInvokeOnError(options.onError, exception, { raw });
-      }
-      info =
-        exception instanceof HipRedirect
-          ? { raw, outcome: 'redirect', status: exception.redirectCode }
-          : delegated
-            ? { raw, outcome: 'error', error: exception }
-            : {
-                raw,
-                outcome: 'error',
-                status: isHipError(exception)
-                  ? hipErrorToStatus(exception)
-                  : 500,
-                error: exception,
-              };
       if (res.headersSent && !delegated) {
-        // A stage already answered through the raw response, and a later
-        // one threw. That response stands: finally reports the status it
-        // went out with, and no write is tried (it could only fail with a
-        // spurious ERR_HTTP_HEADERS_SENT, after changing res.statusCode).
-        info = { ...info, status: res.statusCode };
+        // A stage already answered through res. That response stands, and
+        // nothing is written (it could only fail with a spurious
+        // ERR_HTTP_HEADERS_SENT, after changing res.statusCode): onError
+        // gets the error, a redirect included, and finally reports it with
+        // the status that went out.
+        const error = exception instanceof HipRedirect ? thrown : exception;
+        safeInvokeOnError(options.onError, error, { raw });
+        info = { raw, outcome: 'error', status: res.statusCode, error };
       } else {
+        if (!(exception instanceof HipRedirect)) {
+          safeInvokeOnError(options.onError, exception, { raw });
+        }
+        info =
+          exception instanceof HipRedirect
+            ? { raw, outcome: 'redirect', status: exception.redirectCode }
+            : delegated
+              ? { raw, outcome: 'error', error: exception }
+              : {
+                  raw,
+                  outcome: 'error',
+                  status: isHipError(exception)
+                    ? hipErrorToStatus(exception)
+                    : 500,
+                  error: exception,
+                };
         try {
           if (exception instanceof HipRedirect) {
             res.redirect(exception.redirectCode, exception.redirectUrl);
@@ -355,6 +368,9 @@ export function toExpressHandler<
     }
   };
 }
+
+const SENT_BY_STAGE =
+  'A stage sent the response itself (through res), so the adapter sent nothing';
 
 // Adapter preset factory: bakes shared options into a reusable handler
 // converter (mirrors makeNextHandlerFactory); per-call options merge OVER

@@ -4,7 +4,9 @@ import {
   hipErrorToBody,
   hipErrorToHeaders,
   hipErrorToStatus,
+  HipInternal,
   HipRedirect,
+  INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
 import {
@@ -258,6 +260,11 @@ export function toFastifyHandler<
 // fastify would do, but a failure calls `onFailure` and answers the generic
 // 500 instead. A body fastify would not serialize (a string, a Buffer, a
 // stream, a non-JSON content type) is left alone, as is a stubbed reply.
+//
+// A reply serializer makes fastify skip its own content-type handling, so
+// the adapter does that part as the running fastify would (see jsonPlan and
+// keyedSchemaSerializer): it never sends a body fastify would refuse, nor
+// skips a response schema fastify would apply.
 function guardSerialization(
   reply: FastifyReply,
   payload: unknown,
@@ -269,19 +276,24 @@ function guardSerialization(
   ) {
     return;
   }
-  // A serializer set on this reply earlier (in a hook) is honored, wrapped.
+  // A serializer set on this reply earlier (in a hook) is honored, wrapped:
+  // fastify calls it whatever the content type.
   const prior = ownReplySerializer(reply);
+  const minor = fastifyMinor(reply);
+  let failClosed: string | undefined;
   if (!prior) {
-    if (!serializedAsJson(reply, payload)) {
+    if (!serializableAsJson(payload)) {
       return;
     }
-    // A reply serializer bypasses fastify's JSON content-type defaulting, so
-    // apply it here, as send() would.
-    const contentType = reply.getHeader('content-type');
-    if (contentType === undefined) {
-      reply.type('application/json; charset=utf-8');
-    } else if (!/;\s*charset=/i.test(String(contentType))) {
-      reply.type(`${String(contentType)}; charset=utf-8`);
+    const plan = jsonPlan(reply.getHeader('content-type'), minor);
+    if (plan === 'not-json') {
+      // Fastify refuses an object body with a content type that isn't JSON.
+      return;
+    }
+    if ('failClosed' in plan) {
+      failClosed = plan.failClosed;
+    } else {
+      reply.type(plan.contentType);
     }
   }
   const guarded = (body: unknown): string => {
@@ -289,8 +301,11 @@ function guardSerialization(
       if (prior) {
         return prior(body);
       }
+      if (failClosed !== undefined) {
+        throw new HipInternal(INTERNAL_ERROR_MESSAGE, { reason: failClosed });
+      }
       reply.serializer(null as unknown as (body: unknown) => string);
-      return serializeAsFastify(reply, body);
+      return serializeAsFastify(reply, body, minor);
     } catch (error) {
       onFailure(error);
       reply.code(500);
@@ -301,13 +316,178 @@ function guardSerialization(
   reply.serializer(guarded);
 }
 
+// The minor version of the fastify 5 serving this reply (fastify.version),
+// or Infinity (the latest behaviour) when it can't be read.
+function fastifyMinor(reply: FastifyReply): number {
+  const version: unknown = (reply.server as { version?: unknown } | undefined)
+    ?.version;
+  const match =
+    typeof version === 'string' ? /^5\.(\d+)\./.exec(version) : null;
+  return match ? Number(match[1]) : Infinity;
+}
+
+const DEFAULT_JSON_TYPE = 'application/json; charset=utf-8';
+
+// Fastify's JSON decision in send() and the content type it sets then
+// (lib/reply.js, Reply.prototype.send), which changed in 5.10:
+// - up to 5.9: JSON when the header is unset or contains "json" anywhere
+//   (case-sensitive); unless the header contains "charset", it becomes
+//   the trimmed header plus `; charset=utf-8`;
+// - 5.10 on: the header is parsed (lib/content-type.js); JSON when it is
+//   unset, doesn't parse (it then becomes application/json) or its media
+//   type contains "json"; unless it has a charset parameter, it becomes
+//   the normalized header plus `; charset=utf-8`.
+// 5.10, 5.11 and 5.12.9 each read parameters differently, so from 5.10 a
+// header with parameters outside the form they all read alike fails
+// closed (see plainParameters).
+function jsonPlan(
+  header: unknown,
+  minor: number
+): { contentType: string } | { failClosed: string } | 'not-json' {
+  if (header === undefined) {
+    return { contentType: DEFAULT_JSON_TYPE };
+  }
+  if (typeof header !== 'string') {
+    return { failClosed: 'The Content-Type header is not a string' };
+  }
+  if (minor <= 9) {
+    if (!header.includes('json')) {
+      return 'not-json';
+    }
+    if (header.includes('charset')) {
+      return { contentType: header };
+    }
+    const trimmed = header.trim();
+    return {
+      contentType: trimmed.endsWith(';')
+        ? `${trimmed} charset=utf-8`
+        : `${trimmed}; charset=utf-8`,
+    };
+  }
+  const parsed = parseMediaType(header);
+  if (parsed === undefined) {
+    return { contentType: DEFAULT_JSON_TYPE };
+  }
+  const parameters = plainParameters(parsed.parameters);
+  if (parameters === undefined) {
+    return { failClosed: UNCLEAR_PARAMETERS };
+  }
+  if (!parsed.mediaType.includes('json')) {
+    return 'not-json';
+  }
+  if (parameters.has('charset')) {
+    return { contentType: header };
+  }
+  const normalized = [
+    parsed.mediaType,
+    ...[...parameters].map(([name, value]) => `${name}="${value}"`),
+  ].join('; ');
+  return { contentType: `${normalized}; charset=utf-8` };
+}
+
+const UNCLEAR_PARAMETERS =
+  'The Content-Type has parameters that fastify versions read differently';
+
+// A content type's media type as fastify's ContentType (lib/content-type.js,
+// 5.9 on) reads it: type/subtype lower-cased, and the rest after the first
+// ';' (trimmed), unparsed. Undefined when it doesn't parse, which fastify
+// treats as no content type at all.
+function parseMediaType(
+  header: string
+): { mediaType: string; parameters: string } | undefined {
+  if (header === '' || header === 'undefined') {
+    return undefined;
+  }
+  let separator = header.indexOf(';');
+  let type: string;
+  let subtype: string;
+  let parameters = '';
+  if (separator === -1) {
+    separator = header.indexOf('/');
+    if (separator === -1) {
+      return undefined;
+    }
+    type = header.slice(0, separator).trimStart().toLowerCase();
+    subtype = header
+      .slice(separator + 1)
+      .trimEnd()
+      .toLowerCase();
+  } else {
+    const mediaType = header.slice(0, separator).toLowerCase();
+    parameters = header.slice(separator + 1).trim();
+    const slash = mediaType.indexOf('/');
+    if (slash === -1) {
+      return undefined;
+    }
+    type = mediaType.slice(0, slash).trimStart();
+    subtype = mediaType.slice(slash + 1).trimEnd();
+  }
+  if (!TYPE_NAME.test(type) || !SUBTYPE_NAME.test(subtype)) {
+    return undefined;
+  }
+  return { mediaType: `${type}/${subtype}`, parameters };
+}
+
+// The parameters (names lower-cased) of a content type, when they are in
+// the form fastify 5.10, 5.11 and 5.12.9+ all read alike: `name=token` or
+// `name="text"` (no `\`, `;` or `"` inside), with no space before a `;`.
+// Undefined otherwise: 5.12.9 then reads the whole header as unset where
+// earlier versions keep its media type, or the versions read different
+// values.
+function plainParameters(list: string): Map<string, string> | undefined {
+  const parameters = new Map<string, string>();
+  PLAIN_PARAMETER.lastIndex = 0;
+  while (PLAIN_PARAMETER.lastIndex < list.length) {
+    const match = PLAIN_PARAMETER.exec(list);
+    if (match === null) {
+      return undefined;
+    }
+    if (match[1] !== undefined) {
+      const value = match[2];
+      parameters.set(
+        match[1].toLowerCase(),
+        value.startsWith('"') ? value.slice(1, -1) : value
+      );
+    }
+  }
+  return parameters;
+}
+
+// fastify's typeNameReg and subtypeNameReg, and a stricter form of its
+// parameter grammar (lib/content-type.js).
+const TYPE_NAME = /^[\w!#$%&'*+.^`|~-]+$/;
+const SUBTYPE_NAME = /^[\w!#$%&'*+.^`|~-]+\s*$/;
+const PLAIN_PARAMETER =
+  /[ \t]*(?:([\w!#$%&'*+.^`|~-]+)=([\w!#$%&'*+.^`|~-]+|"[\t\u0020\u0021\u0023-\u003a\u003c-\u005b\u005d-\u007e\u0080-\u00ff]*"))?(?:;|$)/uy;
+
+// Would fastify's send() consider serializing this payload at all, before
+// it looks at the content type? Mirrors its checks in fastify 5: not
+// undefined, a string, a stream, a web stream, a Response or binary.
+function serializableAsJson(payload: unknown): boolean {
+  if (payload === undefined || typeof payload === 'string') {
+    return false;
+  }
+  const value = payload as any;
+  return !(
+    value !== null &&
+    (typeof value.pipe === 'function' ||
+      typeof value.getReader === 'function' ||
+      Object.prototype.toString.call(value) === '[object Response]' ||
+      value.buffer instanceof ArrayBuffer)
+  );
+}
+
 // What fastify itself does with a JSON body when no reply serializer is set
-// (fastify 5, lib/reply.js preSerializationHookEnd): the instance's reply
-// serializer, else the route's response schema for the status and the
-// reply's content type, else JSON.stringify. reply.serialize() takes the same
-// path but passes no content type, so the adapter picks the serializer of a
-// response schema keyed by content type itself.
-function serializeAsFastify(reply: FastifyReply, body: unknown): string {
+// (lib/reply.js preSerializationHookEnd): the instance's reply serializer,
+// else the route's response schema for the status and the reply's content
+// type, else JSON.stringify. reply.serialize() takes the same path but
+// passes no content type, so for a response schema keyed by content type
+// the adapter picks the serializer itself.
+function serializeAsFastify(
+  reply: FastifyReply,
+  body: unknown,
+  minor: number
+): string {
   const entry = responseSchemaEntry(reply, reply.statusCode);
   if (
     typeof entry !== 'object' ||
@@ -316,20 +496,54 @@ function serializeAsFastify(reply: FastifyReply, body: unknown): string {
   ) {
     return reply.serialize(body) as string;
   }
-  // As in fastify's getSchemaSerializer (lib/schemas.js): the media type's
-  // serializer, else '*/*', else JSON.stringify. A content type that doesn't
-  // parse fails, as it does in fastify.
-  const mediaType = parseMediaType(reply.getHeader('content-type'));
+  const serializer = keyedSchemaSerializer(
+    entry as Record<string, unknown>,
+    reply.getHeader('content-type'),
+    minor
+  );
+  return serializer === undefined
+    ? JSON.stringify(body)
+    : (serializer(body) as string);
+}
+
+// The serializer of a response schema keyed by content type, as fastify's
+// getSchemaSerializer (lib/schemas.js) picks it from the reply's
+// Content-Type: the entry for its media type, else '*/*', else none
+// (undefined: JSON.stringify). The media type is the header up to the first
+// ';', as is, up to fastify 5.8, and the parsed, lower-cased one from 5.9.
+// A header that gives none makes fastify call the map itself, which
+// throws; so does this, as it does for parameters fastify versions read
+// differently (see plainParameters).
+function keyedSchemaSerializer(
+  byType: Record<string, unknown>,
+  header: unknown,
+  minor: number
+): ((body: unknown) => unknown) | undefined {
+  let mediaType: string | undefined;
+  if (minor <= 8) {
+    if (typeof header === 'string' && header !== '') {
+      mediaType = header.split(';', 1)[0];
+    }
+  } else if (typeof header === 'string') {
+    const parsed = parseMediaType(header);
+    if (
+      parsed !== undefined &&
+      minor >= 10 &&
+      plainParameters(parsed.parameters) === undefined
+    ) {
+      throw new TypeError(UNCLEAR_PARAMETERS);
+    }
+    mediaType = parsed?.mediaType;
+  }
   if (mediaType === undefined) {
     throw new TypeError(
-      'The reply content type is not a valid media type, so no response schema applies'
+      'The reply Content-Type gives no media type to pick a response schema by'
     );
   }
-  const byType = entry as Record<string, unknown>;
   const serializer = byType[mediaType] || byType['*/*'];
   return typeof serializer === 'function'
-    ? serializer(body)
-    : JSON.stringify(body);
+    ? (serializer as (body: unknown) => unknown)
+    : undefined;
 }
 
 // The route's response schema entry for `statusCode`, as fastify picks it:
@@ -348,20 +562,6 @@ function responseSchemaEntry(reply: FastifyReply, statusCode: number) {
     }
   }
   return undefined;
-}
-
-// The media type of a content type value, lower-cased (`type/subtype`,
-// without parameters), as fastify's ContentType parses it; undefined if it
-// doesn't parse.
-function parseMediaType(contentType: unknown): string | undefined {
-  if (typeof contentType !== 'string') {
-    return undefined;
-  }
-  const match =
-    /^\s*([\w!#$%&'*+.^`|~-]+)\/([\w!#$%&'*+.^`|~-]+)\s*(?:;|$)/.exec(
-      contentType
-    );
-  return match ? `${match[1]}/${match[2]}`.toLowerCase() : undefined;
 }
 
 // A value fastify keeps on the route's context (itself on the request) under
@@ -396,29 +596,6 @@ function ownReplySerializer(
   );
   const serializer = key ? (reply as any)[key] : undefined;
   return typeof serializer === 'function' ? serializer : undefined;
-}
-
-// Would fastify's send() serialize this payload as JSON? Mirrors its checks
-// (fastify 5, no reply serializer set).
-function serializedAsJson(reply: FastifyReply, payload: unknown): boolean {
-  if (payload === undefined || typeof payload === 'string') {
-    return false;
-  }
-  const value = payload as any;
-  if (
-    value !== null &&
-    (typeof value.pipe === 'function' ||
-      typeof value.getReader === 'function' ||
-      Object.prototype.toString.call(value) === '[object Response]' ||
-      value.buffer instanceof ArrayBuffer)
-  ) {
-    return false;
-  }
-  const contentType = reply.getHeader('content-type');
-  return (
-    contentType === undefined ||
-    String(contentType).toLowerCase().includes('json')
-  );
 }
 
 // Adapter preset factory: bakes shared options into a reusable handler

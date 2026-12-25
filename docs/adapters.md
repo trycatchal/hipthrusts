@@ -73,10 +73,16 @@ A failure while writing a response is the generic 500 too
 - **A body that can't be serialized** (a `toJSON` that throws, a
   `BigInt`). The failure is reported to `onError`, but its message never
   reaches the client: on Fastify, which serializes after the handler
-  returns, the adapter guards the reply's serializer. It still uses the
-  serializer Fastify would (an instance or per-reply serializer, else the
-  route's response schema for the status, including one keyed by content
-  type), after any `preSerialization` hooks.
+  returns, the adapter guards the reply's serializer. It serializes as
+  the running Fastify 5 version would (a per-reply or instance
+  serializer, else the route's response schema for the status, including
+  one keyed by content type, else `JSON.stringify`), after any
+  `preSerialization` hooks, and sets the `Content-Type` that version
+  would. A body Fastify refuses (an object whose content type it doesn't
+  take for JSON) is left to Fastify. Where Fastify 5 versions read the
+  `Content-Type` differently (from 5.10, parameters outside the plain
+  `name=value` and `name="value"` form), or Fastify would throw picking a
+  schema keyed by content type, the request is the generic 500.
 - **A header that can't be sent**: a name that isn't a token, or a value
   with CR, LF, another C0 control character but HTAB, DEL, or a character
   above U+00FF, in `responseMeta` or an error's headers. The adapter
@@ -111,13 +117,20 @@ checks the URL and builds the `Location` value itself:
   `%XX` escape and the rest of the URL are left as they are, and a lone
   surrogate is encoded as U+FFFD. So `new HipRedirect('/search?q=日本')`
   sends `Location: /search?q=%E6%97%A5%E6%9C%AC` on every adapter
-  (Next.js: the absolute URL). An ASCII character that is unsafe in a URL,
+  (Next.js: the absolute URL); every adapter encodes non-ASCII
+  characters in the path, query and fragment the same way. A non-ASCII
+  host differs: Next.js IDNA-encodes it (`https://日本.jp/x` sends
+  `https://xn--wgv71a.jp/x`), while Express, Fastify and Hono send
+  `https://%E6%97%A5%E6%9C%AC.jp/x`. An ASCII character that is unsafe in a URL,
   such as a space, is not encoded by the adapter: the framework handles it
   (Express and Next.js encode a space as `%20`; Fastify and Hono send it
   as it is).
 
 A redirect is not reported to `onError`, and `finally` gets outcome
-`'redirect'` with the code.
+`'redirect'` with the code. The exception is Express when a stage
+already sent the response through `res`: that response stands, and a
+`HipRedirect` thrown after it is reported like any other error (`onError`
+once, `finally` with outcome `'error'` and the status that went out).
 
 ## Adapter options
 
