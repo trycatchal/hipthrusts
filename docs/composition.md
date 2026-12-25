@@ -98,7 +98,10 @@ Property 'principal' does not exist on type 'HTPipe_has_over_16_args_so_inline_c
 
 Annotate that stage, or nest: `HTPipe(Authed, HTPipe(a, b, c), { … })`
 counts the nested pipe as one argument, and an `HTPipe` result carries its
-types along.
+types along. Past the 16th argument the fragments are still checked the
+same way; what a shorter call reports on an argument is reported on the
+call itself (TS2684, see "Type troubleshooting"), and again where the pipe
+is used.
 
 ### A small routes file
 
@@ -310,14 +313,17 @@ As with any call TypeScript rejects, the inline stages in a failed
 first error.
 (A union-typed argument's problem is reported only where the pipe is
 used: tsc would explain the mismatch against one member's type, without
-the sentence.)
+the sentence.) An argument whose type is a type parameter, as in a
+generic wrapper `<T extends object>(frag: T) => HTPipe(San, frag)`, isn't
+checked at the call (its type isn't known there); the wrapper's result is
+checked where it's used with a concrete type.
 
 | Problem | Reported |
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
-| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`) | at the call |
-| an argument typed `never`; more than 16 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
+| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
+| an argument typed `never`; more than 8 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
 | an argument that may be `undefined` / `null`; an array spread | at the call (plain TypeScript errors; an array spread after 17 or more separate arguments, a sentence) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
@@ -338,11 +344,16 @@ The sentences:
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
-| `preAuthorize is typed number, so it is not a stage function` / `preAuthorize is typed 'skip' \| a function; a stage must always be a function` | a stage key whose value is not (always) a function (`undefined` means no stage) |
+| `preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage` | a stage key whose value's type isn't a function type: a non-function, a union with one, `unknown`, `Function` or a class (`undefined` means no stage) |
+| `preAuthorize requires more than one argument, but the lifecycle calls it with one` (`redactResponse … more than two arguments …`; `may require` for a union of functions) | a stage with a required parameter the lifecycle never passes |
+| `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
+| `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed as a function or `undefined` (a stage typed that way is not counted, so a key only it provides gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
-| `this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
+| `this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
+| `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
 
@@ -363,8 +374,8 @@ if every member does; the sentence is a failing member's. Members may
 return different types (`{ role: 'admin' }` / `{ role: 'member' }`, or
 unrelated keys); an inline stage after the fragment sees what every
 member provides. Each union-typed argument multiplies the combinations
-the types check (four two-member unions in one call are 16), and the
-check time grows with them, so a call with more than 16 combinations is
+the types check (three two-member unions in one call are 8), and the
+check time grows with them, so a call with more than 8 combinations is
 an error (the cap sentence above). Give some of those fragments a single
 type (an annotation that covers every member). Nesting doesn't help: an
 `HTPipe` result of union-typed fragments is itself union-typed, with one

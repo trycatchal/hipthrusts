@@ -177,13 +177,23 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `sanitizeInputs` or `redactResponse` that can't take the previous
     one's output; a key an earlier stage of the same kind provides with
     an incompatible type, or without a nested key the stage reads; a
-    stage typed `never`, or as a non-function (`preAuthorize is typed
-    number, so it is not a stage function`; `undefined` still means no
-    stage). On the `HTPipe` name (TS2684, `The 'this' context of type
-    'void' is not assignable to method's 'this' of type '{
-    hipthrusts_error: … }'`): an argument typed `never`, the union cap
-    (below), and, past 16 arguments, the problems above. A union-typed
-    argument's problem is reported only where the pipe is used. The rest
+    stage typed `never`, or whose type isn't a function type
+    (`preAuthorize's type is not a function type (…)`; for a value that is
+    no function at all, such as `5`, tsc's own message, with the sentence
+    where the pipe is used; `undefined` still means no stage); a stage
+    with a required parameter the lifecycle never passes (`preAuthorize
+    requires more than one argument, but the lifecycle calls it with
+    one`); a context parameter typed as a non-object or `never`
+    (`loadResources's context parameter is not typed as an object, but the
+    lifecycle always calls loadResources with the context object`). On
+    the `HTPipe` name (TS2684, `The 'this' context of type 'void' is not
+    assignable to method's 'this' of type '{ hipthrusts_error: … }'`): an
+    argument typed `never`, the union cap (below), and, past 16
+    arguments, the problems above. A union-typed argument's problem is
+    reported only where the pipe is used, and an argument typed by a type
+    parameter (a generic wrapper forwarding its fragment, `<T extends
+    object>(frag: T) => HTPipe(San, frag)`) isn't checked at the call: the
+    wrapper's result is, where it's used. The rest
     (a missing stage, a key nothing provides yet, an `async`
     `preAuthorize`, …) are reported where the pipe is used, as above. The
     failed call's result keeps the problem (as a type-only
@@ -201,8 +211,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
     provides.
   - **The union cap.** Each union-typed argument multiplies the
     combinations the types check (11 two-member unions in one call took
-    about 7 s); a call with more than 16 is an error: `this HTPipe call
-    has more than 16 combinations of union-typed fragments (each
+    about 7 s); a call with more than 8 is an error: `this HTPipe call
+    has more than 8 combinations of union-typed fragments (each
     union-typed argument multiplies them); give some of those fragments a
     single type`.
   - **Stricter checks, each matching runtime** (each can stop code that
@@ -243,7 +253,13 @@ compiled in 1.4.0 from compiling; see **Changed**.
     - an argument typed `never` (including an intersection that reduces
       to `never`) is an error, wherever it is; it used to make the whole
       result `never`, which every adapter accepts:
-      `HTPipe(s, p, neverTyped, tail)`.
+      `HTPipe(s, p, neverTyped, tail)`;
+    - a handler typed `never` given to an adapter, a `make*HandlerFactory`
+      converter, `executeHipthrustable` or `withDefaultImplementations`
+      (it was accepted): `this handler is typed never, so there are no
+      stages to check; …`, on the call (TS2684);
+    - a `preAuthorize` whose context parameter is typed as a non-object
+      (`(n: number) => …`; the other stages' were already rejected).
   - **Fixed along the way** (they rejected valid compositions): a stage
     with no context parameter (`{ preAuthorize: () => true }`) piped
     before another of its kind no longer collapses the merged context to
