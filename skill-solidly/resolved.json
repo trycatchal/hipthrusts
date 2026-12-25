@@ -160,8 +160,8 @@
   "wrappers": [
     ".agents/skills/file-pr/SKILL.md",
     ".agents/skills/review-round/SKILL.md",
-    ".claude/skills/file-pr/SKILL.md",
-    ".claude/skills/review-round/SKILL.md",
+    ".claude/skills/file-pr",
+    ".claude/skills/review-round",
     ".claude/skills/start-review/SKILL.md"
   ]
 }
