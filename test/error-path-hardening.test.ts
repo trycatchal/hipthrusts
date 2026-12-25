@@ -998,6 +998,37 @@ describe('fastify serialization guard keeps fastify serializing', () => {
     }
   );
 
+  // The documented exception: with a serializer set on the reply before
+  // the handler, the response is what plain Fastify sends (on 5.10+ with a
+  // number, Fastify's own 500), not the adapter's generic 500.
+  it.each([['application/json', 'text/plain'], 5])(
+    'sends what fastify does for a Content-Type set to %j with a per-reply serializer',
+    async (contentType) => {
+      const results = [];
+      for (const adapter of [false, true]) {
+        const app = fastify();
+        app.addHook('preHandler', async (_req, reply) => {
+          reply.header('content-type', contentType as any);
+          reply.serializer((body) => JSON.stringify({ perReply: body }));
+        });
+        app.get(
+          PATH,
+          adapter
+            ? toFastifyHandler(returning({ ok: true }) as any)
+            : async () => ({ ok: true })
+        );
+        const res = await app.inject({ method: 'GET', url: PATH });
+        results.push({
+          status: res.statusCode,
+          contentType: res.headers['content-type'],
+          body: res.body,
+        });
+      }
+      expect(results[1]).toEqual(results[0]);
+      expect(results[1].body).not.toBe(JSON.stringify(GENERIC_500_BODY));
+    }
+  );
+
   describe('a response schema keyed by content type', () => {
     const okSchema = {
       type: 'object',

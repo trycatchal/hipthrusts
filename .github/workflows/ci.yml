@@ -76,14 +76,16 @@ jobs:
   # The Fastify adapter serializes by the rules of the Fastify version it
   # runs on, and Fastify changed those rules within 5.x (5.9, 5.10, 5.11,
   # 5.12.9). This runs the Fastify tests on each version below. The list is
-  # manual: it must include each version where Fastify changed its
-  # serialization rules (and, with it, src/fastify.ts must follow them).
+  # manual: for each version where Fastify changed its serialization rules,
+  # it must include that version or a later one before the next change
+  # (5.12.10 covers 5.12.9), and the latest release; src/fastify.ts must
+  # follow each change.
   fastify:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        fastify: [5.0.0, 5.8.5, 5.9.0, 5.11.3, 5.12.8, devDependency]
+        fastify: [5.0.0, 5.8.5, 5.9.0, 5.11.3, 5.12.8, 5.12.10, devDependency]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -78,6 +78,14 @@ const CONTENT_TYPES: Array<string | undefined> = [
   'text/plain; x',
   'Application/Json; x=y',
   'text/plain;json',
+  // Parameters that 5.12.9 and later read as unset (the whole header
+  // doesn't parse), where earlier versions keep the media type.
+  'application/json; x=',
+  'application/json; x=@',
+  'application/json; x=y=z',
+  'application/json; charset=',
+  'application/json; x="y"z',
+  'text/plain; charset=',
 ];
 
 const STATUSES = [200, 201];
@@ -93,6 +101,12 @@ const FAILS_CLOSED = new Set([
   'application/json; x="a\\"b"',
   'text/plain; x',
   'text/plain;json',
+  'application/json; x=',
+  'application/json; x=@',
+  'application/json; x=y=z',
+  'application/json; charset=',
+  'application/json; x="y"z',
+  'text/plain; charset=',
 ]);
 
 interface Result {

@@ -98,7 +98,10 @@ error). See **Changed**.
   a JSON body whose `Content-Type` a hook before the handler set to
   something other than a string (an array, which Fastify 5 versions read
   differently, or a number, which makes Fastify 5.10+ answer with its
-  error's message); from 5.10, for one with parameters outside the plain
+  error's message), unless a serializer is set on the reply (with
+  `reply.serializer()` before the handler, the response is what plain
+  Fastify sends; set by a later hook, it runs instead of the adapter's
+  and the response goes out without a `Content-Type`); from 5.10, for one with parameters outside the plain
   `name=value` and `name="value"` form, which Fastify 5 versions read
   differently (a parameter without `=`, a space around `=` or before a
   `;`, a `\` or `;` inside a quoted value); and for one that gives no
@@ -111,10 +114,10 @@ error). See **Changed**.
   the status is keyed by content type and no instance reply serializer
   is set. Otherwise Fastify serializes it as usual. A 5.x newer than
   5.12 gets the 5.10+ rules above; CI runs the Fastify tests on 5.0.0,
-  5.8.5, 5.9.0, 5.11.3, 5.12.8 and the dev dependency's version, and a
-  version that changes the rules again has to be added there. The same
-  guard covers an error body (an `expose`d `detail` that can't be
-  serialized).
+  5.8.5, 5.9.0, 5.11.3, 5.12.8, 5.12.10 and the dev dependency's
+  version, and a version that changes the rules again has to be added
+  there. The same guard covers an error body (an `expose`d `detail`
+  that can't be serialized).
 - **A 500 after a failed body write no longer carries the success
   headers.** On Express, Hono and Fastify, the `responseMeta` headers
   (`Set-Cookie`, `Cache-Control`, …) were already set when the body
@@ -494,7 +497,10 @@ error). See **Changed**.
   `finally` gets outcome `'error'` with that error and the status that
   was sent. Under `delegateErrors`, the error, a `HipRedirect` and that
   `HipInternal` included, goes to your error middleware as any error
-  after the headers were sent does.
+  after the headers were sent does. If it reaches Express's final
+  handler (no error middleware, or one that calls `next(err)`), Express
+  destroys the socket, which cuts off a body still being written; an
+  error middleware that returns when `res.headersSent` keeps it.
 
 ### Added
 

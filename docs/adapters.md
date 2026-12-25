@@ -84,7 +84,12 @@ A failure while writing a response is the generic 500 too
   `name=value` and `name="value"` form), or Fastify would throw picking a
   schema keyed by content type, the request is the generic 500. So is a
   JSON body whose `Content-Type` a hook before the handler set to
-  something other than a string (an array or a number), on every 5.x.
+  something other than a string (an array or a number), on every 5.x,
+  unless a serializer is set on the reply: one set with
+  `reply.serializer()` before the handler makes the response what plain
+  Fastify sends (on 5.10+ with a number, Fastify's own 500 with its
+  error's message), and one a later hook sets runs instead of the
+  adapter's, so the response goes out without a `Content-Type`.
   The version is read from `fastify.version`. If it can't be read as 5.x
   (missing, unparseable, another major), then unless the reply has a
   serializer of its own, a JSON body is the generic 500 when the reply
@@ -137,10 +142,25 @@ checks the URL and builds the `Location` value itself:
 
 A redirect is not reported to `onError`, and `finally` gets outcome
 `'redirect'` with the code. The exception is Express when a stage
-already sent the response through `res`: that response stands, and a
-`HipRedirect` thrown after it is reported like any other error (`onError`
-once, `finally` with outcome `'error'` and the status that went out, and
-under `delegateErrors` your error middleware gets it).
+already sent the response through `res`: the adapter writes nothing
+more, and a `HipRedirect` thrown after it is reported like any other
+error (`onError` once, `finally` with outcome `'error'` and the status
+that went out, and under `delegateErrors` your error middleware gets
+it). Under `delegateErrors`, if the error reaches Express's final
+handler (you have no error middleware, or yours calls `next(err)`),
+Express destroys the socket because the headers were sent, which cuts
+off a body that is still being written. To keep that response, have
+your error middleware check `res.headersSent` and return without
+calling `next(err)`:
+
+```ts
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return; // the response is already out: log err, don't forward it
+  }
+  // ... translate err into a response
+});
+```
 
 ## Adapter options
 
