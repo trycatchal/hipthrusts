@@ -96,12 +96,6 @@ export function assertStoredValueNotPromise(
   if (!isNativePromise(value)) {
     return;
   }
-  try {
-    Promise.prototype.then.call(value, undefined, () => {});
-  } catch {
-    // Not a real Promise (a Symbol.toStringTag of 'Promise'), or a broken
-    // one; the 500 below covers it either way.
-  }
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
     reason:
       'slice' in source
@@ -110,10 +104,21 @@ export function assertStoredValueNotPromise(
   });
 }
 
-// `instanceof` for this realm's Promises (subclasses included), then the
-// brand tag, which also reports a Promise from another realm. Either read
-// can throw on a Proxy; a value that throws is treated as not a Promise.
+// The brand check comes first: Promise.prototype.then accepts only an
+// object with a [[PromiseState]] slot (from any realm, whatever its
+// prototype) and throws a TypeError for anything else, a Proxy included,
+// before reading a property or running a trap. When it succeeds it has
+// also marked the rejection handled. A value that fails it but still looks
+// like a Promise (this realm's `instanceof`, or the `[object Promise]` tag)
+// is a fake one or a broken one (its species constructor throws): it is
+// rejected too, failing closed. A read that throws means "not a Promise".
 function isNativePromise(value: object): boolean {
+  try {
+    Promise.prototype.then.call(value, undefined, () => {});
+    return true;
+  } catch {
+    // not a Promise, or one whose species constructor throws
+  }
   try {
     if (value instanceof Promise) {
       return true;

@@ -465,6 +465,12 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
   }
 
   class SubPromise<T> extends Promise<T> {}
+  // A subclass that doesn't report itself as a Promise by its tag.
+  class RetaggedPromise<T> extends Promise<T> {
+    get [Symbol.toStringTag]() {
+      return 'Retagged';
+    }
+  }
 
   // Each returns a Promise that is native by its brand, all rejecting except
   // the first.
@@ -480,6 +486,39 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
     [
       'a rejecting Promise from another realm',
       () => vm.runInNewContext('Promise.reject(new Error("other realm"))'),
+    ],
+    [
+      'a rejecting Promise subclass with its own tag',
+      () => RetaggedPromise.reject(new Error('retagged')),
+    ],
+    [
+      'a rejecting Promise with a null prototype',
+      () =>
+        Object.setPrototypeOf(Promise.reject(new Error('null proto')), null),
+    ],
+    [
+      'a rejecting Promise from another realm with a plain prototype',
+      () =>
+        Object.setPrototypeOf(
+          vm.runInNewContext('Promise.reject(new Error("bare"))'),
+          Object.prototype
+        ),
+    ],
+  ];
+
+  // Not Promises, but presenting as one: rejected too (fail closed).
+  const fakes: Array<[string, () => unknown]> = [
+    [
+      'an object with Promise.prototype and its own tag',
+      () =>
+        Object.setPrototypeOf(
+          { [Symbol.toStringTag]: 'Fake' },
+          RetaggedPromise.prototype
+        ),
+    ],
+    [
+      'an object created from Promise.prototype',
+      () => Object.create(Promise.prototype),
     ],
   ];
 
@@ -535,6 +574,13 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
         if (stage !== 'redactResponse') {
           expect(execute).not.toHaveBeenCalled();
         }
+      });
+    }
+
+    for (const [label, make] of fakes) {
+      it(`${name}: ${label} is a 500`, async () => {
+        const error = await runCore(handlerWith(stage, build(make)));
+        expectReason(error, promiseReason);
       });
     }
 
