@@ -12,6 +12,7 @@ export default tseslint.config(
       'coverage/',
       'doc/',
       'test-build/',
+      'skill-solidly/', // agent-skill packages (git submodules) and their state
     ],
   },
   eslint.configs.recommended,

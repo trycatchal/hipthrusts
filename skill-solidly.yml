@@ -1,0 +1,18 @@
+# Agent skills this repo uses, managed by skill-solidly (heyhoomin/skill-solidly).
+# Edit, then run `skill-solidly sync` and commit the result.
+targets: [claude, codex]
+dependencies:
+  file-pr: heyhoomin/skills/skills/file-pr#main
+  review-loop: heyhoomin/skills/skills/review-loop#main
+enable:                       # the agents' whole surface; everything else stays a building block
+  - file-pr:file-pr
+  - review-loop:review-round
+  - { skill: review-loop:start-review, invocation: explicit }   # for putting an existing PR through the loop
+settings:                     # every package with a param of this name gets it
+  base_branch: main
+  issue_tracker: github
+args:
+  file-pr:
+    after_open: review-loop:start-review
+  review-loop:
+    reviewers: [claude, codex]
