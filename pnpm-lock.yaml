@@ -7,7 +7,6 @@ settings:
 overrides:
   vite: ^8.1.7
   postcss: ^8.5.19
-  typedoc>minimatch: ^11.0.8
   mongoose>mongodb: ~6.22.0
 
 importers:
@@ -1682,6 +1681,10 @@ packages:
   mime-types@3.0.2:
     resolution: {integrity: sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==}
     engines: {node: '>=18'}
+
+  minimatch@10.2.6:
+    resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
+    engines: {node: 18 || 20 || >=22}
 
   minimatch@11.0.17:
     resolution: {integrity: sha512-SdnhZOAOPrdJXUaAO1pFPHYX7qNmY7hqNPyPvIog8rB9hf4C0cHb0LIM6mAOK1dxZ/A+B3L4NrlfbXoZHkco1Q==}
@@ -3850,6 +3853,10 @@ snapshots:
     dependencies:
       mime-db: 1.54.0
 
+  minimatch@10.2.6:
+    dependencies:
+      brace-expansion: 5.1.6
+
   minimatch@11.0.17:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.8
@@ -4394,7 +4401,7 @@ snapshots:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9
       markdown-it: 14.3.4
-      minimatch: 11.0.17
+      minimatch: 10.2.6
       typescript: 6.0.3
       yaml: 2.9.0
 
