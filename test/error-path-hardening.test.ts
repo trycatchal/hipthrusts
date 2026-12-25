@@ -230,8 +230,9 @@ describe.each(Object.entries(adapters))(
       });
 
       it('a lazy thenable it returns is not started', async () => {
-        // Calling `then` would run it (a query builder, say): only a real
-        // Promise gets the rejection handler, as for a sync stage's result.
+        // Calling `then` would run it (a query builder, say): only a
+        // Promise gets the rejection handler, as for a value a sync stage
+        // helper stores.
         const then = vi.fn();
         const response = await adapter.run(
           adapter.to(throwingStages(new HipForbidden()), {
@@ -239,6 +240,40 @@ describe.each(Object.entries(adapters))(
           })
         );
         expect(response.status).toBe(403);
+        expect(then).not.toHaveBeenCalled();
+      });
+
+      it('nor is one that presents itself as a Promise', async () => {
+        const then = vi.fn();
+        const response = await adapter.run(
+          adapter.to(throwingStages(new HipForbidden()), {
+            onError: () =>
+              ({ [Symbol.toStringTag]: 'Promise', then }) as unknown as void,
+          })
+        );
+        expect(response.status).toBe(403);
+        expect(then).not.toHaveBeenCalled();
+      });
+
+      it('marks a rejecting Promise whose own `then` is broken, without calling it', async () => {
+        // The handler goes through the built-in Promise.prototype.then.
+        const then = vi.fn(() => {
+          throw new Error('broken then');
+        });
+        let response: WireResponse | undefined;
+        const unhandled = await collectUnhandledRejections(async () => {
+          response = await adapter.run(
+            adapter.to(throwingStages(new HipForbidden()), {
+              onError: () => {
+                const rejected = Promise.reject(new Error('logger down'));
+                Object.defineProperty(rejected, 'then', { value: then });
+                return rejected as unknown as void;
+              },
+            })
+          );
+        });
+        expect(unhandled).toEqual([]);
+        expect(response!.status).toBe(403);
         expect(then).not.toHaveBeenCalled();
       });
     });
@@ -980,7 +1015,7 @@ describe('fastify serialization guard keeps fastify serializing', () => {
   // exactly "json" (here it refuses the body); 5.10 on reads it as no
   // content type and sends JSON.
   // A number makes fastify 5.10+ throw in send() itself.
-  it.each([['application/json', 'text/plain'], 5])(
+  it.each([[['application/json', 'text/plain']], [5]])(
     'answers the generic 500 for a Content-Type a hook set to %j',
     async (contentType) => {
       const res = await serve(
@@ -1001,7 +1036,7 @@ describe('fastify serialization guard keeps fastify serializing', () => {
   // The documented exception: with a serializer set on the reply before
   // the handler, the response is what plain Fastify sends (on 5.10+ with a
   // number, Fastify's own 500), not the adapter's generic 500.
-  it.each([['application/json', 'text/plain'], 5])(
+  it.each([[['application/json', 'text/plain']], [5]])(
     'sends what fastify does for a Content-Type set to %j with a per-reply serializer',
     async (contentType) => {
       const results = [];
@@ -1026,6 +1061,52 @@ describe('fastify serialization guard keeps fastify serializing', () => {
       }
       expect(results[1]).toEqual(results[0]);
       expect(results[1].body).not.toBe(JSON.stringify(GENERIC_500_BODY));
+    }
+  );
+
+  // The documented other half: a serializer that a later hook
+  // (preSerialization) sets on the reply replaces the adapter's, so the
+  // adapter can't check the Content-Type the earlier hook set. It removed
+  // that header (fastify 5.10+ would throw on it in send()), so the
+  // response is the serializer's output with no Content-Type. Plain
+  // fastify sends that output with a JSON Content-Type where it takes the
+  // header (an array on 5.10+), and its own 500 where it doesn't.
+  it.each([[['application/json', 'text/plain']], [5]])(
+    'lets a per-reply serializer set by a later hook run for a Content-Type set to %j, without a Content-Type',
+    async (contentType) => {
+      const results = [];
+      for (const adapter of [false, true]) {
+        const app = fastify();
+        app.addHook('preHandler', async (_req, reply) => {
+          reply.header('content-type', contentType as any);
+        });
+        app.addHook('preSerialization', async (_req, reply, payload) => {
+          reply.serializer((body) => JSON.stringify({ perReply: body }));
+          return payload;
+        });
+        app.get(
+          PATH,
+          adapter
+            ? toFastifyHandler(returning({ ok: true }) as any)
+            : async () => ({ ok: true })
+        );
+        const res = await app.inject({ method: 'GET', url: PATH });
+        results.push({
+          status: res.statusCode,
+          contentType: res.headers['content-type'],
+          body: res.body,
+        });
+      }
+      const [plain, adapted] = results;
+      const serialized = JSON.stringify({ perReply: { ok: true } });
+      expect(adapted).toEqual({
+        status: 200,
+        contentType: undefined,
+        body: serialized,
+      });
+      expect(plain.contentType).toBe('application/json; charset=utf-8');
+      expect([200, 500]).toContain(plain.status);
+      expect(plain.body === serialized).toBe(plain.status === 200);
     }
   );
 

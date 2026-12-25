@@ -70,9 +70,11 @@ error). See **Changed**.
   default. This affected every adapter (Express, Fastify, Hono, Next.js,
   and tRPC's post-response `onError`), for request errors and for the
   `defer` / `afterResponse` / `finally` phases. Now the rejection is
-  swallowed like a throw. As for a sync stage's result, only a real
-  Promise gets the handler: a lazy thenable that `onError` returns is
-  not started. **Workaround for older versions:** catch inside
+  swallowed like a throw. As for a value a sync stage helper stores (see
+  **Changed**), only a Promise gets the handler, and through the built-in
+  `Promise.prototype.then`, so one whose own `then` is overridden is
+  marked too, and a lazy thenable that `onError` returns is not started.
+  **Workaround for older versions:** catch inside
   `onError` (`async (e) => { try { … } catch {} }`).
 - **Fastify no longer sends a serialization error's message to the
   client.** When a response body failed to serialize (a `toJSON` that
@@ -114,7 +116,7 @@ error). See **Changed**.
   the status is keyed by content type and no instance reply serializer
   is set. Otherwise Fastify serializes it as usual. A 5.x newer than
   5.12 gets the 5.10+ rules above; CI runs the Fastify tests on 5.0.0,
-  5.8.5, 5.9.0, 5.11.3, 5.12.8, 5.12.10 and the dev dependency's
+  5.8.5, 5.9.0, 5.10.0, 5.11.3, 5.12.8, 5.12.10 and the dev dependency's
   version, and a version that changes the rules again has to be added
   there. The same guard covers an error body (an `expose`d `detail`
   that can't be serialized).
@@ -143,7 +145,6 @@ error). See **Changed**.
   generic `500` too (see **Changed**). Any other failure while writing the
   error response, such as an exposed `detail` that can't be serialized,
   also answers the generic `500` now, instead of escaping.
-
 - **`findByIdRequired` no longer accepts an operator object as the id.**
   `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
   and returned the first document. It, `LoadByIdRequiredTo` and
@@ -426,7 +427,6 @@ error). See **Changed**.
 - **`authorizationPassed` can throw.** The exported helper now throws
   `HipInternal` for a thenable, an iterable or an `Error`, where it used
   to return `true` for the objects among them.
-
 - **Header names and values are checked before they're sent**, so a few
   responses that went out in 1.4.0 are now a `500`. Every HTTP adapter
   now requires a header name to be an RFC 9110 token, and a value to

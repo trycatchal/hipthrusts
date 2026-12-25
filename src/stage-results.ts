@@ -38,30 +38,22 @@ export function assertNotThenable(
   value: unknown,
   stage: SyncStageName | undefined
 ): void {
-  if (!thenOf(value)) {
+  const then = thenOf(value);
+  if (!then) {
     return;
   }
-  markRejectionHandled(value);
+  if (Object.prototype.toString.call(value) === '[object Promise]') {
+    try {
+      then.call(value, undefined, () => {});
+    } catch {
+      // A broken `then` is still a thenable; the 500 below covers it.
+    }
+  }
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
     reason: stage
       ? `${stage} returned a Promise; ${stage} must be synchronous`
       : 'an authorization stage returned a Promise; preAuthorize must be synchronous',
   });
-}
-
-// Attaches a no-op rejection handler to a real Promise, so its rejection can
-// never be unhandled. Any other value is left alone: a lazy thenable is not
-// started (see assertNotThenable), and a broken `then` is ignored.
-export function markRejectionHandled(value: unknown): void {
-  if (Object.prototype.toString.call(value) !== '[object Promise]') {
-    return;
-  }
-  const then = thenOf(value);
-  try {
-    then?.call(value, undefined, () => {});
-  } catch {
-    // A broken `then` can't leave a rejection behind either.
-  }
 }
 
 // Where a sync stage helper got a value it stores under a key: a `*To` /
@@ -95,15 +87,36 @@ export function assertStoredValueNotPromise(
   value: unknown,
   source: StoredValueSource
 ): void {
+  if (!markPromiseRejectionHandled(value)) {
+    return;
+  }
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason:
+      'slice' in source
+        ? `${source.stage} slice ${JSON.stringify(source.slice)} returned a Promise; slices must be synchronous`
+        : `${source.stage} projector returned a Promise (${source.helper}); projectors must be synchronous`,
+  });
+}
+
+// Whether `value` is a native Promise or presents itself as one (see
+// assertStoredValueNotPromise); if so, its rejection is marked handled
+// where that can be done without calling any of its own methods: a native
+// Promise through %Promise.prototype%.then (see markRejectionHandled), an
+// instance of a replaced global `Promise` through that global's `then` (see
+// markGlobalPromiseInstance). Any other value is left alone, and its `then`
+// is never read, so a lazy thenable (a Mongoose `Query`, a Knex builder) is
+// not started. Never throws. Used for what assertStoredValueNotPromise
+// checks, and by the HTTP adapters for what `onError` returns.
+export function markPromiseRejectionHandled(value: unknown): boolean {
   if (
     value === null ||
     (typeof value !== 'object' && typeof value !== 'function')
   ) {
-    return;
+    return false;
   }
   const isNative = isPromiseBrand ? isPromiseBrand(value) : false;
   if (!isNative && !presentsAsPromise(value)) {
-    return;
+    return false;
   }
   // Without the brand check a value that presents as a Promise may be a
   // native one, so it is marked too, where %Promise.prototype% is known. On
@@ -115,12 +128,7 @@ export function assertStoredValueNotPromise(
   if (!isNative) {
     markGlobalPromiseInstance(value);
   }
-  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-    reason:
-      'slice' in source
-        ? `${source.stage} slice ${JSON.stringify(source.slice)} returned a Promise; slices must be synchronous`
-        : `${source.stage} projector returned a Promise (${source.helper}); projectors must be synchronous`,
-  });
+  return true;
 }
 
 // %Promise.prototype%, the prototype of the engine's own Promises, whose
@@ -325,7 +333,13 @@ function markRejectionHandled(value: object): void {
 // module loaded (a native Promise, if the app replaced the global only
 // after that).
 function markGlobalPromiseInstance(value: object): void {
-  const GlobalPromise: unknown = globalThis.Promise;
+  let GlobalPromise: unknown;
+  try {
+    GlobalPromise = globalThis.Promise;
+  } catch {
+    // a getter on globalThis that throws; the value is still a Promise, so
+    // the 500 follows, not this error
+  }
   if (
     !markInstanceOf(GlobalPromise, value) &&
     loadTimeGlobalPromise !== GlobalPromise

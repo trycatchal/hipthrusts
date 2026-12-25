@@ -8,7 +8,10 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { assertNotThenable, markRejectionHandled } from './stage-results.js';
+import {
+  assertNotThenable,
+  markPromiseRejectionHandled,
+} from './stage-results.js';
 import {
   HIP_ERROR_STATUS,
   HipCustomError,
@@ -450,8 +453,10 @@ async function settle(
 // Invokes onError so that a broken logging hook can never break the response
 // or the process: a sync throw is swallowed, and so is the rejection of an
 // async onError (left unhandled, it would terminate Node by default). As for
-// a sync stage, only a real Promise gets the handler: a lazy thenable
-// returned from onError is not started.
+// a value a sync stage helper stores, only a Promise gets the handler, and
+// through the built-in `then`, not the value's own (see
+// markPromiseRejectionHandled): a Promise whose own `then` is overridden is
+// still marked, and a lazy thenable returned from onError is not started.
 export function safeInvokeOnError(
   onError: HttpAdapterOptions['onError'],
   error: unknown,
@@ -461,7 +466,7 @@ export function safeInvokeOnError(
     return;
   }
   try {
-    markRejectionHandled(onError(error, info));
+    markPromiseRejectionHandled(onError(error, info));
   } catch {
     // Logging failures are intentionally swallowed.
   }

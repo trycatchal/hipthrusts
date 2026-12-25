@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fastify: [5.0.0, 5.8.5, 5.9.0, 5.11.3, 5.12.8, 5.12.10, devDependency]
+        fastify: [5.0.0, 5.8.5, 5.9.0, 5.10.0, 5.11.3, 5.12.8, 5.12.10, devDependency]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
