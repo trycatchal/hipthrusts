@@ -1119,82 +1119,301 @@ function mongooseHiding(keys: string[]) {
   return Object.create(mongoose, { Schema: { value: HidingSchema } });
 }
 
-describe('security: a plain object in a union is refused', () => {
+describe('security: a type mongoose makes Mixed by fallback is refused', () => {
+  const { Mixed } = mongoose.Schema.Types;
   const Union = (mongoose.Schema.Types as any).Union;
-  const message = (index: number, path: string) =>
+  const Sub = new mongoose.Schema({ h: String }, { _id: false, strict: true });
+  const undefinedHint =
+    ', which is what an import cycle or a name that does not exist leaves ' +
+    'where a schema or type was meant';
+  const refusal = (part: string, path: string, problem: string) =>
     new TypeError(
-      `hipthrusts/mongoose: member ${index} of the union at "${path}" is a ` +
-        'plain object, which mongoose makes Mixed, so unknown fields would ' +
-        'pass through it. Declare it as new Schema({ … }, { strict: true }), ' +
-        'or as Schema.Types.Mixed if any value is meant.'
+      `hipthrusts/mongoose: ${part} at "${path}" ${problem}. Mongoose ` +
+        'makes it Mixed, so unknown fields would pass through it. Declare ' +
+        'it as new Schema({ … }, { strict: true }), or as ' +
+        'Schema.Types.Mixed if any value is meant.'
     );
+  const member = (index: number) => `member ${index} of the union`;
+  const mapValue = 'the value type of the Map';
+  const element = 'the element type of the array';
+  const factories = [
+    ht.documentFactoryFromForRequest,
+    ht.documentFactoryFromForResponse,
+  ];
+  const strictSchema = (definition: object, options: object = {}) =>
+    new mongoose.Schema(definition, { _id: false, strict: true, ...options });
 
   it.each([
-    ['{ h: String }', { h: String }],
-    ['{}', {}],
-    ['{ type: { h: String } }', { type: { h: String } }],
-  ])('refuses a %s member at definition time', (_label, member) => {
-    for (const factory of [
-      ht.documentFactoryFromForRequest,
-      ht.documentFactoryFromForResponse,
-    ]) {
+    ['{ h: String }', { h: String }, 'is a plain object'],
+    ['{}', {}, 'is a plain object'],
+    ['{ type: { h: String } }', { type: { h: String } }, 'is a plain object'],
+    [
+      '{ type: undefined }',
+      { type: undefined },
+      `is \`{ type: undefined }\`${undefinedHint}`,
+    ],
+    [
+      '{ type: undefined, required: true }',
+      { type: undefined, required: true },
+      `is \`{ type: undefined }\`${undefinedHint}`,
+    ],
+    ['{ type: null }', { type: null }, 'is `{ type: null }`'],
+    ['{ type: false }', { type: false }, 'is `{ type: false }`'],
+    ['{ type: 0 }', { type: 0 }, 'is `{ type: 0 }`'],
+    ["{ type: '' }", { type: '' }, 'is `{ type: "" }`'],
+    [
+      'SchemaTypeOptions { h }',
+      new (mongoose as any).SchemaTypeOptions({ h: String }),
+      'is a SchemaTypeOptions',
+    ],
+  ])('refuses a %s union member', (_label, definition, problem) => {
+    for (const factory of factories) {
       expect(() =>
-        factory({ u: { type: Union, of: [Number, member] } })
-      ).toThrow(message(2, 'u'));
+        factory({ u: { type: Union, of: [Number, definition] } })
+      ).toThrow(refusal(member(2), 'u', problem));
     }
   });
 
-  it('refuses one behind a Map and inside a strict caller Schema', () => {
+  it.each([
+    ['of: undefined', { of: undefined }, `is \`undefined\`${undefinedHint}`],
+    [
+      'of: { type: undefined }',
+      { of: { type: undefined } },
+      `is \`{ type: undefined }\`${undefinedHint}`,
+    ],
+    ['of: { type: null }', { of: { type: null } }, 'is `{ type: null }`'],
+    ['of: null', { of: null }, 'is `null`'],
+    ['of: {}', { of: {} }, 'is a plain object'],
+    [
+      'of: { type: { h: String } }',
+      { of: { type: { h: String } } },
+      'is a plain object',
+    ],
+  ])('refuses a Map with %s', (_label, options, problem) => {
+    for (const factory of factories) {
+      expect(() => factory({ m: { type: Map, ...options } })).toThrow(
+        refusal(mapValue, 'm', problem)
+      );
+    }
+  });
+
+  it.each([
+    ['{ type: [undefined] }', { type: [undefined] }, '`undefined`'],
+    ['{ type: [false] }', { type: [false] }, '`false`'],
+    ["{ type: [''] }", { type: [''] }, '`""`'],
+    ['[[undefined]]', [[undefined]], '`undefined`'],
+    [
+      '{ type: Array, of: undefined }',
+      { type: Array, of: undefined },
+      '`undefined`',
+    ],
+    [
+      '{ type: Array, cast: undefined }',
+      { type: Array, cast: undefined },
+      '`undefined`',
+    ],
+  ])('refuses an array declared as %s', (_label, definition, value) => {
+    const problem =
+      value === '`undefined`' ? `is ${value}${undefinedHint}` : `is ${value}`;
+    for (const factory of factories) {
+      expect(() => factory({ a: definition })).toThrow(
+        refusal(element, 'a', problem)
+      );
+    }
+  });
+
+  it('refuses an array whose element type mongoose ignores', () => {
+    // `Schema.Types.Array` reads its element type from `[X]` only, so a
+    // strict Schema in `of` gives an array of Mixed.
     expect(() =>
       ht.documentFactoryFromForRequest({
-        m: { type: Map, of: { type: Union, of: [{ h: String }, Number] } },
+        a: { type: mongoose.Schema.Types.Array, of: Sub },
       })
-    ).toThrow(message(1, 'm.$*'));
-    const Outer = new mongoose.Schema(
-      { u: { type: Union, of: [Number, { h: String }] } },
-      { _id: false, strict: true }
-    );
-    expect(() => ht.documentFactoryFromForRequest({ o: Outer })).toThrow(
-      message(2, 'o.u')
-    );
-    const Dollar = new mongoose.Schema(
-      { u: { $type: Union, of: [Number, { h: String }] } },
-      { _id: false, strict: true, typeKey: '$type' }
-    );
-    expect(() => ht.documentFactoryFromForRequest({ o: Dollar })).toThrow(
-      message(2, 'o.u')
+    ).toThrow(
+      refusal(element, 'a', 'is a Schema that mongoose does not use here')
     );
   });
 
-  it('accepts an explicit Mixed member and a strict Schema member', () => {
-    const Mixed = mongoose.Schema.Types.Mixed;
-    for (const member of [Mixed, 'Mixed', { type: Mixed }]) {
-      expect(() =>
-        ht.documentFactoryFromForRequest({
-          u: { type: Union, of: [Number, member] },
-        })
-      ).not.toThrow();
+  it('refuses one at any depth, inside a caller Schema and with $type', () => {
+    const cases: [object, TypeError][] = [
+      [
+        { m: { type: Map, of: { type: Union, of: [{ h: String }, Number] } } },
+        refusal(member(1), 'm.$*', 'is a plain object'),
+      ],
+      [
+        { m: { type: Map, of: { type: Map, of: { type: undefined } } } },
+        refusal(mapValue, 'm.$*', `is \`{ type: undefined }\`${undefinedHint}`),
+      ],
+      [
+        { m: { type: Map, of: [undefined] } },
+        refusal(element, 'm.$*', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        { u: { type: Union, of: [Number, [undefined]] } },
+        refusal(element, 'u', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        { a: [{ type: Union, of: [Number, { type: undefined }] }] },
+        refusal(member(2), 'a', `is \`{ type: undefined }\`${undefinedHint}`),
+      ],
+      [
+        { a: [{ x: { type: Map, of: { type: undefined } } }] },
+        refusal(mapValue, 'a.x', `is \`{ type: undefined }\`${undefinedHint}`),
+      ],
+      [
+        {
+          o: strictSchema({ u: { type: Union, of: [Number, { h: String }] } }),
+        },
+        refusal(member(2), 'o.u', 'is a plain object'),
+      ],
+      [
+        { o: strictSchema({ m: { type: Map, of: undefined } }) },
+        refusal(mapValue, 'o.m', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        { o: strictSchema({ a: { type: [undefined] } }) },
+        refusal(element, 'o.a', `is \`undefined\`${undefinedHint}`),
+      ],
+      [
+        {
+          o: strictSchema(
+            { u: { $type: Union, of: [Number, { h: String }] } },
+            { typeKey: '$type' }
+          ),
+        },
+        refusal(member(2), 'o.u', 'is a plain object'),
+      ],
+      [
+        {
+          o: strictSchema(
+            { u: { $type: Union, of: [Number, { $type: undefined }] } },
+            { typeKey: '$type' }
+          ),
+        },
+        refusal(
+          member(2),
+          'o.u',
+          `is \`{ $type: undefined }\`${undefinedHint}`
+        ),
+      ],
+      [
+        {
+          o: strictSchema(
+            { m: { $type: Map, of: { $type: undefined } } },
+            { typeKey: '$type' }
+          ),
+        },
+        refusal(mapValue, 'o.m', `is \`{ $type: undefined }\`${undefinedHint}`),
+      ],
+      [
+        {
+          o: strictSchema({ a: { $type: [undefined] } }, { typeKey: '$type' }),
+        },
+        refusal(element, 'o.a', `is \`undefined\`${undefinedHint}`),
+      ],
+    ];
+    for (const [config, error] of cases) {
+      for (const factory of factories) {
+        expect(() => factory(config)).toThrow(error);
+      }
     }
-    const Dollar = new mongoose.Schema(
-      { u: { $type: Union, of: [Number, { $type: Mixed }] } },
-      { _id: false, strict: true, typeKey: '$type' }
-    );
-    expect(() => ht.documentFactoryFromForRequest({ o: Dollar })).not.toThrow();
-    const factory = ht.documentFactoryFromForRequest({
-      u: {
-        type: Union,
-        of: [
-          Number,
-          new mongoose.Schema({ h: String }, { _id: false, strict: true }),
-        ],
-      },
+  });
+
+  it('accepts every explicit spelling of Mixed', () => {
+    const spellings = [
+      Mixed,
+      (mongoose as any).Mixed,
+      Object,
+      'Mixed',
+      'mixed',
+      'Object',
+      'object',
+      { type: Mixed },
+      { type: Object },
+      { type: Mixed, default: null },
+      new Mixed('x'),
+    ];
+    const config: Record<string, unknown> = {
+      bareMap: Map,
+      bareMap2: { type: Map },
+      emptyArr: [],
+      anyArr: Array,
+      anyArr2: { type: mongoose.Schema.Types.Array },
+      mixedArr: [{}],
+      mixedArr2: { type: [{}] },
+      mixedArr3: { type: Array, of: {} },
+      mixedArr4: { type: Array, of: Mixed },
+      unionTypeMixedString: { type: Union, of: [Number, { type: 'mixed' }] },
+    };
+    spellings.forEach((spelling, index) => {
+      config[`union${index}`] = { type: Union, of: [Number, spelling] };
+      config[`map${index}`] = { type: Map, of: spelling };
+      config[`arr${index}`] = [spelling];
     });
+    config.dollar = strictSchema(
+      {
+        u: { $type: Union, of: [Number, { $type: Mixed }] },
+        m: { $type: Map, of: { $type: Mixed } },
+        a: { $type: [Mixed] },
+      },
+      { typeKey: '$type' }
+    );
+    for (const factory of factories) {
+      expect(() => factory(config)).not.toThrow();
+    }
+    const sanitizer = ht.SanitizeInputsWithMongoose(
+      ht.documentFactoryFromForRequest({
+        u: { type: Union, of: [Number, Sub] },
+      })
+    );
     expect(
-      ht.SanitizeInputsWithMongoose(factory).sanitizeInputs({
-        u: { h: 'h', isAdmin: true },
-      } as any)
+      sanitizer.sanitizeInputs({ u: { h: 'h', isAdmin: true } } as any)
     ).toEqual({ u: { h: 'h' } });
   });
+
+  // A mongoose whose unions lose their `of`, or part of it, once built:
+  // a Mixed member then can't be matched to its definition.
+  function mongooseWithUnionOf(change: (of: unknown[]) => unknown) {
+    class Changed extends mongoose.Schema {
+      constructor(definition?: any, options?: any) {
+        super(definition, options);
+        this.eachPath((_path: string, schemaType: any) => {
+          if (Array.isArray(schemaType.schemaTypes)) {
+            schemaType.options.of = change(schemaType.options.of);
+          }
+        });
+      }
+    }
+    return Object.create(mongoose, { Schema: { value: Changed } });
+  }
+
+  it.each([
+    ['missing', () => undefined],
+    ['shorter than its members', (of: unknown[]) => of.slice(1)],
+  ])(
+    'treats a union with a Mixed member and an `of` %s as opaque',
+    (_label, change) => {
+      const changed = htMongooseFactory(mongooseWithUnionOf(change));
+      for (const factory of [
+        changed.documentFactoryFromForRequest,
+        changed.documentFactoryFromForResponse,
+      ]) {
+        expect(() =>
+          factory({ u: { type: Union, of: [Number, Mixed] } })
+        ).toThrow(
+          new TypeError(
+            `hipthrusts/mongoose: can't see inside the union at "u" on ` +
+              `mongoose ${mongoose.version}, so hipthrusts can't verify ` +
+              'that the sub-schemas behind it are strict. ' +
+              'hipthrusts/mongoose supports mongoose 8 and 9.'
+          )
+        );
+        expect(() =>
+          factory({ u: { type: Union, of: [Number, String] } })
+        ).not.toThrow();
+      }
+    }
+  );
 });
 
 describe('security: a container the walker cannot see into fails closed', () => {

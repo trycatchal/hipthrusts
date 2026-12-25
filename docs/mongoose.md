@@ -39,14 +39,35 @@ embedded discriminators. A container it can't see into (an array, Map,
 union, subdocument or document array showing none of the inner types
 mongoose 8 and 9 expose, as a future mongoose version could) is a
 `TypeError` at definition time too, naming the path, rather than being
-skipped. A plain object in a union's `of` (`{ type: Union, of: [Number,
-{ h: String }] }`, also `{}` or `{ type: { h: String } }`) is refused
-the same way, in your config or inside your own `Schema`: mongoose makes
-it `Mixed`, which takes any fields whatever `strict` says. Declare that
-member as `new Schema({ … }, { strict: true })`. An explicit
-`Schema.Types.Mixed` member (`Mixed`, `'Mixed'` or `{ type: Mixed }`) is
-your choice of "any value" and is accepted, like a `Mixed` path anywhere
-else. Inside your own `Schema`, a Map's `of: { … }`
+skipped. A type that mongoose makes `Mixed` by its fallback, rather
+than because you asked for `Mixed`, is refused the same way, in your
+config or inside your own `Schema`, because `Mixed` takes any fields
+whatever `strict` says:
+
+- a union member that is a plain object (`{ type: Union, of: [Number,
+  { h: String }] }`, also `{}` or `{ type: { h: String } }`);
+- a union member, a Map's `of` or an array's element type that is
+  `undefined` or another falsy value, alone or as its `type`
+  (`{ type: undefined }`). That is what an import cycle or a name that
+  doesn't exist leaves where you wrote a schema or type, as in
+  `of: [Number, { type: AddressSchema }]`, `{ type: Map, of: { type:
+  AddressSchema } }` or `{ type: [AddressSchema] }`; on a plain path
+  mongoose throws for it itself, but not there;
+- a Map's `of: {}` or `of: { type: { h: String } }`, and an element type
+  that mongoose ignores, such as the `of` beside
+  `type: Schema.Types.Array`.
+
+Declare such a member, value or element as
+`new Schema({ … }, { strict: true })`, and fix the import if it was
+`undefined`. An explicit `Mixed` is your choice of "any value" and is
+accepted, like a `Mixed` path anywhere else: `Schema.Types.Mixed` (or
+`mongoose.Mixed`), `Object`, `'Mixed'`, `'mixed'`, `'Object'`,
+`'object'`, a `Mixed` SchemaType instance, or one of those as the
+`type` (`{ type: Mixed, default: null }`). So are a Map with no `of`
+(`{ type: Map }`) and an array with no element type (`[]`, `Array`) or
+with `[{}]`, the ways mongoose documents a Map or array of `Mixed`.
+
+Inside your own `Schema`, a Map's `of: { … }`
 took the global `strict` when mongoose built your schema, so if that was
 `false` the factory refuses it too: declare that object as
 `new Schema({ … }, { strict: true })`.

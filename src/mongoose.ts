@@ -782,11 +782,13 @@ export function htMongooseFactory(mongoose: any) {
   // Shapes the walker can't vouch for, reported so the factory's own walk
   // can fail closed. `opaque`: a container in which no inner type turns up
   // (the shape of a mongoose version this code doesn't know).
-  // `plainUnionMember`: a union member mongoose made `Mixed` from a plain
-  // object, which takes any fields whatever `strict` says.
+  // `implicitMixed`: an inner type (a union member, a Map's values, an
+  // array's elements) that mongoose made `Mixed`, which takes any fields
+  // whatever `strict` says, from a definition that isn't an explicit
+  // `Mixed` (see mixedProblem).
   interface Refusals {
     opaque(schemaType: any, kind: string): void;
-    plainUnionMember(schemaType: any, index: number): void;
+    implicitMixed(schemaType: any, part: string, problem: string): void;
   }
 
   function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -797,39 +799,181 @@ export function htMongooseFactory(mongoose: any) {
     return proto === Object.prototype || proto === null;
   }
 
-  // A union member definition that mongoose turns into `Mixed` because it
-  // is a plain object: `{ h: String }`, `{}`, `{ type: { h: String } }`. An
-  // explicit `Schema.Types.Mixed` (`Mixed`, `'Mixed'`, `{ type: Mixed }`)
-  // is the caller's choice and isn't one.
-  function isPlainObjectMember(definition: unknown, typeKey: string) {
-    if (!isPlainObject(definition)) {
-      return false;
+  // The ways to write `Schema.Types.Mixed` that mongoose 8 and 9 accept:
+  // the type itself (also `mongoose.Mixed`) or its alias `Object`, its
+  // name (mongoose capitalizes the first letter, so `'mixed'`, `'Object'`
+  // and `'object'` too), and a `Mixed` SchemaType instance.
+  function isMixedSpelling(value: unknown): boolean {
+    if (typeof value === 'function') {
+      return value === Object || (value as any).schemaName === 'Mixed';
+    }
+    if (typeof value === 'string') {
+      return /^[mM]ixed$|^[oO]bject$/.test(value);
     }
     return (
-      !Object.hasOwn(definition, typeKey) || isPlainObject(definition[typeKey])
+      value instanceof mongoose.SchemaType &&
+      (value as any).instance === 'Mixed'
     );
   }
 
-  // A union's `Mixed` members, each checked against its definition in the
-  // union's `of`. Without a definition to match, a `Mixed` member can't be
-  // told apart from a plain object, so the union counts as opaque.
-  function checkUnionMembers(schemaType: any, refuse: Refusals) {
-    const members: any[] = schemaType.schemaTypes;
-    const definitions = schemaType.options?.of;
-    const typeKey = schemaType.parentSchema?.options?.typeKey ?? 'type';
-    members.forEach((member, index) => {
-      if (member?.instance !== 'Mixed') {
-        return;
+  // Whether a definition mongoose turned into `Mixed` asked for `Mixed`:
+  // an explicit spelling, alone or as its `typeKey` (`{ type: Mixed,
+  // default: null }`). Anything else became `Mixed` by mongoose's fallback,
+  // which takes a plain object (`{ h: String }`, `{}`, `{ type: { h:
+  // String } }`) and a falsy type (`undefined`, which is what an import
+  // cycle or a misspelled name leaves, `null`, `false`, `0`, `''`) alike.
+  // `emptyObject` is for array elements, where mongoose documents `[{}]`
+  // as an array of `Mixed` and makes `[{ h: String }]` a strict document
+  // array. Returns undefined when the definition is explicit, else the
+  // reason for the refusal.
+  function mixedProblem(
+    definition: unknown,
+    typeKey: string,
+    emptyObject = false
+  ): string | undefined {
+    if (isMixedSpelling(definition)) {
+      return undefined;
+    }
+    const isObject = definition !== null && typeof definition === 'object';
+    if (
+      isObject &&
+      Object.hasOwn(definition, typeKey) &&
+      isMixedSpelling((definition as any)[typeKey])
+    ) {
+      return undefined;
+    }
+    if (
+      emptyObject &&
+      isPlainObject(definition) &&
+      Reflect.ownKeys(definition).length === 0
+    ) {
+      return undefined;
+    }
+    const undefinedHint =
+      ', which is what an import cycle or a name that does not exist ' +
+      'leaves where a schema or type was meant';
+    const literal = (value: unknown) =>
+      typeof value === 'string' ? JSON.stringify(value) : String(value);
+    if (definition === undefined) {
+      return `is \`undefined\`${undefinedHint}`;
+    }
+    if (!isObject && typeof definition !== 'function') {
+      return `is \`${literal(definition)}\``;
+    }
+    if (isPlainObject(definition) && Object.hasOwn(definition, typeKey)) {
+      const type = definition[typeKey];
+      if (type === undefined) {
+        return `is \`{ ${typeKey}: undefined }\`${undefinedHint}`;
       }
-      if (
-        !Array.isArray(definitions) ||
-        definitions.length !== members.length
-      ) {
-        refuse.opaque(schemaType, 'union');
-      } else if (isPlainObjectMember(definitions[index], typeKey)) {
-        refuse.plainUnionMember(schemaType, index);
+      if (type === null || typeof type !== 'object') {
+        return typeof type === 'function'
+          ? `is \`{ ${typeKey}: ${type.name || 'a function'} }\``
+          : `is \`{ ${typeKey}: ${literal(type)} }\``;
       }
-    });
+    }
+    if (isPlainObject(definition)) {
+      return 'is a plain object';
+    }
+    if (isSchema(definition)) {
+      return 'is a Schema that mongoose does not use here';
+    }
+    if (typeof definition === 'function') {
+      return `is \`${definition.name || 'a function'}\``;
+    }
+    return `is a ${definition?.constructor?.name || 'non-plain object'}`;
+  }
+
+  function typeKeyOf(schemaType: any): string {
+    return schemaType.parentSchema?.options?.typeKey ?? 'type';
+  }
+
+  function innerTypeOf(schemaType: any): any {
+    return INNER_TYPE_KEYS.map((key) => schemaType[key]).find(
+      (type) => type instanceof mongoose.SchemaType
+    );
+  }
+
+  // What the caller gave as an array's element type, the way mongoose's
+  // `interpretAsType` reads it: `[X]` or `{ type: [X] }`, else `cast` or
+  // `of` beside `type: Array`. `{ none: true }` when no element type was
+  // given at all (`[]`, `Array`), which is an explicit array of `Mixed`.
+  function arrayElementDefinition(
+    schemaType: any
+  ): { none: true } | { none: false; definition: unknown } {
+    const options = schemaType.options ?? {};
+    const type = options[typeKeyOf(schemaType)];
+    if (Array.isArray(type)) {
+      return type.length === 0
+        ? { none: true }
+        : { none: false, definition: type[0] };
+    }
+    if (!Object.hasOwn(options, 'cast') && !Object.hasOwn(options, 'of')) {
+      return { none: true };
+    }
+    return { none: false, definition: options.cast || options.of };
+  }
+
+  // Each inner type mongoose made `Mixed`, checked against the definition
+  // the caller gave for it: a union's members against the union's `of`, a
+  // Map's values against its `of` (none given, `{ type: Map }`, is an
+  // explicit Map of `Mixed`) and an array's elements against its element
+  // type. A union whose `of` can't be matched to its members counts as
+  // opaque: a `Mixed` member can't be checked without its definition.
+  function checkImplicitMixed(schemaType: any, refuse: Refusals) {
+    const typeKey = typeKeyOf(schemaType);
+    if (Array.isArray(schemaType.schemaTypes)) {
+      const members: any[] = schemaType.schemaTypes;
+      const definitions = schemaType.options?.of;
+      members.forEach((member, index) => {
+        if (member?.instance !== 'Mixed') {
+          return;
+        }
+        if (
+          !Array.isArray(definitions) ||
+          definitions.length !== members.length
+        ) {
+          refuse.opaque(schemaType, 'union');
+          return;
+        }
+        const problem = mixedProblem(definitions[index], typeKey);
+        if (problem !== undefined) {
+          refuse.implicitMixed(
+            schemaType,
+            `member ${index + 1} of the union`,
+            problem
+          );
+        }
+      });
+      return;
+    }
+    const kind = containerKind(schemaType);
+    if (
+      (kind !== 'Map' && kind !== 'array') ||
+      innerTypeOf(schemaType)?.instance !== 'Mixed'
+    ) {
+      return;
+    }
+    const options = schemaType.options ?? {};
+    let problem: string | undefined;
+    if (kind === 'Map') {
+      problem = Object.hasOwn(options, 'of')
+        ? mixedProblem(options.of, typeKey)
+        : undefined;
+    } else {
+      const element = arrayElementDefinition(schemaType);
+      problem = element.none
+        ? undefined
+        : mixedProblem(element.definition, typeKey, true);
+    }
+    if (problem !== undefined) {
+      refuse.implicitMixed(
+        schemaType,
+        kind === 'Map'
+          ? 'the value type of the Map'
+          : 'the element type of the array',
+        problem
+      );
+    }
   }
 
   // Calls `visit` with each sub-schema a schema type holds, through every
@@ -869,9 +1013,7 @@ export function htMongooseFactory(mongoose: any) {
     if (kind !== undefined) {
       refuse.opaque(schemaType, kind);
     }
-    if (Array.isArray(schemaType.schemaTypes)) {
-      checkUnionMembers(schemaType, refuse);
-    }
+    checkImplicitMixed(schemaType, refuse);
   }
 
   // Each schema one level below `schema`: through each of its paths, and
@@ -958,12 +1100,12 @@ export function htMongooseFactory(mongoose: any) {
               'hipthrusts/mongoose supports mongoose 8 and 9.'
           );
         },
-        plainUnionMember(schemaType, index) {
+        implicitMixed(schemaType, part, problem) {
           throw new TypeError(
-            `hipthrusts/mongoose: member ${index + 1} of the union at ` +
-              `"${join(label, schemaType.path)}" is a plain object, which ` +
-              'mongoose makes Mixed, so unknown fields would pass through ' +
-              'it. Declare it as new Schema({ … }, { strict: true }), or as ' +
+            `hipthrusts/mongoose: ${part} at ` +
+              `"${join(label, schemaType.path)}" ${problem}. Mongoose makes ` +
+              'it Mixed, so unknown fields would pass through it. Declare ' +
+              'it as new Schema({ … }, { strict: true }), or as ' +
               'Schema.Types.Mixed if any value is meant.'
           );
         },

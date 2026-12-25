@@ -119,14 +119,35 @@ and 7 are no longer supported (see **Changed**).
   see into (an array, Map, union, subdocument or document array that
   shows none of the inner types mongoose 8 and 9 expose, as a future
   mongoose could) is a `TypeError` at definition time too, rather than
-  skipped. So is a plain object in a union's `of`, in the config or
-  inside a caller's `Schema`: mongoose makes it `Mixed`, which took any
-  fields whatever `strict` said (this one predates the release). An
-  explicit `Schema.Types.Mixed` member is still accepted.
+  skipped.
   **Workaround for older versions:** don't set `strict: false`
   globally, don't use `strictQuery: true` (globally or on the models the
   helpers query), check `queryScope` and context ids yourself, and pass
   a selector function in place of a ctxRef spec.
+- **A type mongoose makes `Mixed` by its fallback no longer lets unknown
+  fields through the sanitizer and the redactor.** `Mixed` takes any
+  fields whatever `strict` says, and mongoose falls back to it, with no
+  error, for a plain object in a union's `of` (`{ h: String }`, `{}`,
+  `{ type: { h: String } }`), and for a union member, a Map's `of` or
+  an array's element type that is `undefined` or another falsy value,
+  alone or as its `type`. `undefined` is what an import cycle or a name
+  that doesn't exist leaves in `of: [Number, { type: AddressSchema }]`,
+  `{ type: Map, of: { type: AddressSchema } }` or
+  `{ type: [AddressSchema] }`; on a plain path mongoose throws for it,
+  but not there. The same goes for a Map's `of: {}` or
+  `of: { type: { h: String } }`, and for an element type mongoose
+  ignores (`of` beside `type: Schema.Types.Array`). The factories now
+  throw a `TypeError` at definition time for each of these, in the
+  config or inside a caller's `Schema`, naming the path and what was
+  given. An explicit `Mixed` is still accepted: `Schema.Types.Mixed`,
+  `Object`, `'Mixed'`, `'mixed'`, `'Object'`, `'object'`, a `Mixed`
+  SchemaType instance, one of those as the `type`, a Map with no `of`,
+  and an array with no element type or with `[{}]`. This predates the
+  release. **Workaround for older versions:** declare each union member,
+  Map value and array element as a strict `Schema`
+  (`new Schema({ … }, { strict: true })`) or as an explicit `Mixed`;
+  don't put a plain object in a union's `of`, and check that every
+  schema or type you import there is defined where you use it.
 
 ### Changed
 
@@ -159,7 +180,8 @@ and 7 are no longer supported (see **Changed**).
   throw a `TypeError` for a sub-schema, at any depth, whose `strict`
   isn't `true` or `'throw'` (including one built while `strict: false`
   was set globally), for a container they can't see into, and for a
-  plain-object union member. Unknown
+  union member, Map value or array element that mongoose made `Mixed`
+  without being asked to. Unknown
   fields in the factory's own config,
   including its Maps of plain objects, are now stripped even when the
   global `strict` is `'throw'`; a `Schema` instance built under that
