@@ -322,7 +322,7 @@ below for where it is checked.
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
-| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
+| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`); an `etag` that returns something other than an entity-tag | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
 | an argument typed `never`; more than 8 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
 | an argument that may be `undefined` / `null`; an array spread | at the call (plain TypeScript errors; an array spread after 17 or more separate arguments, a sentence) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
@@ -350,7 +350,9 @@ The sentences:
 | `a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one` | a stage typed as a union of functions, one of which has such a parameter (the stage may be that one) |
 | `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
 | `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
-| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed as a function or `undefined` (a stage typed that way is not counted, so a key only it could provide, before the stage that reads it, gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`) |
+| `a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object` (`… typed never …`) | a stage typed as a union of functions, one of which has such a context parameter |
+| `etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined` | an `etag` stage whose result can't be an entity-tag (`etag reads ctx.principal, but no stage that runs before etag provides it` and the other stage checks apply to `etag` too; it gets `execute`'s context) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed only as a function or `undefined` (an optional property, `F \| undefined`, a `Partial<…>`, `flag ? f : undefined`). Such a stage isn't counted as present, and what it returns isn't counted as provided (a key only it could provide, before the stage that reads it, gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`). But it runs whenever it is set, so it is checked like any other stage: its arity, its context parameter, what it reads, a chained stage's input, an `async` `preAuthorize` |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
 | `this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
@@ -420,12 +422,16 @@ an Express handler, nothing checks it again where `route` is called. So
 `principal` nothing provides, would otherwise compile and run. The
 sentence (`this handler can't be checked: a fragment's type is any, or a
 check depends on a type parameter; …`) is in the parameter type tsc
-prints, `HipGate<{ hipthrusts_error: "hipthrusts: …" }, …>`. The same
+prints, `HipGate<{ hipthrusts_error: "hipthrusts: …" }, …>`, on the
+error's first line for the adapters, the factories and `finishPipe`
+results. For `withDefaultImplementations` and `executeHipthrustable`
+inside a generic body, the first line ends in `HipConfigGate<...>`, and
+the sentence is on the last line of the error's elaboration. The same
 goes for a stage whose context parameter is typed by the function's type
 parameter (`(c: C) => …`), and for `finishPipe` of a type-parameter pipe.
 A type parameter that only sits inside a contribution no stage reads
-(`{ doc: D }`), or in a sanitizer's generic output, doesn't stop the
-check. A fragment typed `any` is rejected the same way, wherever it was
+(`{ doc: D }`), or in a sanitizer's generic output that no stage reads,
+doesn't stop the check. A fragment typed `any` is rejected the same way, wherever it was
 piped in (its result carries a type-only `hipthrusts_unchecked` key,
 which a spread or a re-pipe keeps). Give it its real type, or, knowing
 the check is skipped, cast the finished handler (`pipe as any`).

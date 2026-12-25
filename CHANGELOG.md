@@ -613,7 +613,7 @@ compiled in 1.4.0 from compiling; see **Changed**.
     This also rejects a stage whose context parameter is typed by the
     function's type parameter (`(c: C) => …`). A type parameter inside a
     contribution that no stage reads (`{ doc: D }`), or a sanitizer's
-    generic output, doesn't stop the check. To migrate: give an `any`
+    generic output that no stage reads, doesn't stop the check. To migrate: give an `any`
     fragment its real type; make a generic helper return the pipe (or the
     `finishPipe` result) and adapt it where it's called; or, knowing the
     check is skipped, cast the finished handler
@@ -723,6 +723,32 @@ compiled in 1.4.0 from compiling; see **Changed**.
 
 ### Fixed
 
+- **`HTPipe`: a stage typed as a function or `undefined` is checked.**
+  A stage typed as an optional property, `F | undefined`, a
+  `Partial<…>` or `flag ? f : undefined` runs whenever it is set, but
+  1.4.0's types didn't check what it reads, an `async` `preAuthorize`,
+  a context parameter typed as a non-object, or a chained
+  `sanitizeInputs` / `redactResponse` whose input doesn't take the
+  previous one's output. So `HTPipe(San, Pre, maybeFinal, Fin, Tail)`,
+  with `maybeFinal` typed `{ finalAuthorize?: (c: { principal?: User })
+  => boolean }`, compiled although nothing provides `principal`, and the
+  stage ran without it. Now each of these
+  is the same error as for a stage that is always set (it still isn't
+  counted as present, or as providing anything).
+- **`HTPipe`: an `etag` stage is checked.** 1.4.0 rejected `etag` in an
+  inline `HTPipe` fragment, but accepted it in a declared one whatever
+  it returned or read. Now an `etag` result that can't be an entity-tag
+  (`etag returns number, but an etag stage must return a string, a {
+  value, weak } object, null or undefined`), a key it reads that nothing
+  before it provides, a required parameter the lifecycle never passes,
+  and a value that isn't a function are errors, as for the other
+  stages.
+- **`HTPipe`: a stage typed as a union of functions, one of which has a
+  context parameter that can't be the context** (`((n: number) => …) |
+  ((c: Ctx) => …)`), compiled in 1.4.0. Now: `a member of
+  preAuthorize's union type takes a context parameter not typed as an
+  object, but the lifecycle always calls preAuthorize with the context
+  object`.
 - **Fastify: a `HipRedirect` URL with a character above U+00FF** (e.g.
   `/search?q=日本`, or an emoji) answered a `500` whose body carried
   Node's `ERR_INVALID_CHAR` message instead of redirecting. It now
