@@ -21,6 +21,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
 
+  # The hipthrusts/mongoose fail-closed checks rely on mongoose internals,
+  # so they run on every supported major. The lockfile pins mongoose 8
+  # (the jobs above); this job swaps in mongoose 9 for the run only and
+  # commits nothing.
+  mongoose-9:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add -D mongoose@^9
+      - run: node -e "const v = require('mongoose/package.json').version; console.log('mongoose', v); if (!v.startsWith('9.')) process.exit(1)"
+      - run: pnpm typecheck
+      - run: pnpm test
+
   lint:
     runs-on: ubuntu-latest
     steps:

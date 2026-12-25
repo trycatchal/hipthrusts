@@ -1103,6 +1103,122 @@ describe('security: sub-schemas behind nested containers', () => {
   });
 });
 
+// A mongoose whose Schema hides some container internals once it is built,
+// standing in for a future major that renames them.
+function mongooseHiding(keys: string[]) {
+  class HidingSchema extends mongoose.Schema {
+    constructor(definition?: any, options?: any) {
+      super(definition, options);
+      this.eachPath((_path: string, schemaType: any) => {
+        for (const key of keys) {
+          delete schemaType[key];
+        }
+      });
+    }
+  }
+  return Object.create(mongoose, { Schema: { value: HidingSchema } });
+}
+
+describe('security: a container the walker cannot see into fails closed', () => {
+  const elementKeys = ['caster', '$embeddedSchemaType', 'embeddedSchemaType'];
+
+  it.each([
+    ['an array', elementKeys, { tags: [String] }, 'array', 'tags'],
+    [
+      'a Map',
+      ['$__schemaType'],
+      { labels: { type: Map, of: String } },
+      'Map',
+      'labels',
+    ],
+    [
+      'a document array',
+      ['schema', ...elementKeys],
+      { items: [{ name: String }] },
+      'document array',
+      'items',
+    ],
+    [
+      'a subdocument',
+      ['schema'],
+      { one: { type: new mongoose.Schema({ name: String }) } },
+      'subdocument',
+      'one',
+    ],
+    [
+      'a union',
+      ['schemaTypes'],
+      {
+        u: { type: (mongoose.Schema.Types as any).Union, of: [String, Number] },
+      },
+      'union',
+      'u',
+    ],
+  ])(
+    'refuses %s with no visible inner type at definition time',
+    (_label, keys, config, kind, path) => {
+      const hidden = htMongooseFactory(mongooseHiding(keys));
+      for (const factory of [
+        hidden.documentFactoryFromForRequest,
+        hidden.documentFactoryFromForResponse,
+      ]) {
+        expect(() => factory(config)).toThrow(
+          new TypeError(
+            `hipthrusts/mongoose: can't see inside the ${kind} at "${path}" ` +
+              `on mongoose ${mongoose.version}, so hipthrusts can't verify ` +
+              'that the sub-schemas behind it are strict. ' +
+              'hipthrusts/mongoose supports mongoose 8 and 9.'
+          )
+        );
+      }
+    }
+  );
+
+  it('does not refuse a leaf type', () => {
+    const hidden = htMongooseFactory(mongooseHiding(elementKeys));
+    expect(() =>
+      hidden.documentFactoryFromForRequest({ name: String, meta: {} })
+    ).not.toThrow();
+  });
+
+  it('accepts every valid shape of leaves and containers on this mongoose', () => {
+    const Sub = new mongoose.Schema({ h: String }, { _id: false });
+    const config = {
+      s: String,
+      ns: [Number],
+      oids: [mongoose.Schema.Types.ObjectId],
+      emptyArr: [],
+      mixedArr: [{}],
+      anyArr: Array,
+      mix: {},
+      mix2: mongoose.Schema.Types.Mixed,
+      map: Map,
+      mapOf: { type: Map, of: String },
+      mapOfMap: { type: Map, of: { type: Map, of: Number } },
+      arrOfArr: [[String]],
+      arrOfMap: [{ type: Map, of: Number }],
+      one: Sub,
+      arr: [Sub],
+      arrOfArrOfSub: [[Sub]],
+      mapOfSub: { type: Map, of: Sub },
+      mapOfArr: { type: Map, of: [Sub] },
+      union: {
+        type: (mongoose.Schema.Types as any).Union,
+        of: [String, Number],
+      },
+      buf: Buffer,
+      date: Date,
+      dec: mongoose.Schema.Types.Decimal128,
+      uuid: mongoose.Schema.Types.UUID,
+      big: mongoose.Schema.Types.BigInt,
+      nested: { x: String },
+      arrOfPlain: [{ x: String }],
+    };
+    expect(() => ht.documentFactoryFromForRequest(config)).not.toThrow();
+    expect(() => ht.documentFactoryFromForResponse(config)).not.toThrow();
+  });
+});
+
 // Real mongoose models without a database: `exec` casts the query as mongoose
 // would before sending it and returns the cast filter, so a test sees the
 // exact filter MongoDB would get.
@@ -1148,6 +1264,11 @@ describe('security: non-ObjectId BSON ids', () => {
     ];
   }
 
+  // The bytes a value goes to MongoDB as. Mongoose 8 casts a UUID `_id` to
+  // a Buffer and mongoose 9 to a bson UUID, so compare what goes on the
+  // wire rather than the representation.
+  const wireBytes = (value: unknown) => BSON.serialize({ value });
+
   it('accepts a UUID from a lean read, and the cast filter holds its bytes', async () => {
     const uuid = new BSON.UUID();
     // What the driver hands back for a UUID field on a lean read.
@@ -1156,9 +1277,7 @@ describe('security: non-ObjectId BSON ids', () => {
     ).parentId;
     for (const lookup of lookups(UuidThing)) {
       const filter: any = await lookup(leanId);
-      expect(Buffer.from(filter._id).equals(Buffer.from(uuid.buffer))).toBe(
-        true
-      );
+      expect(wireBytes(filter._id)).toEqual(wireBytes(uuid));
     }
   });
 
@@ -1166,7 +1285,7 @@ describe('security: non-ObjectId BSON ids', () => {
     const binary = new BSON.Binary(Buffer.from('abc'));
     for (const lookup of lookups(BufferThing)) {
       const filter: any = await lookup(binary);
-      expect(Buffer.from(filter._id.buffer).toString()).toBe('abc');
+      expect(wireBytes(filter._id)).toEqual(wireBytes(binary));
     }
   });
 
@@ -1287,5 +1406,23 @@ describe("security: strictQuery: true can't drop a scope or filter key", () => {
       legacyTenant: 't1',
     }).loadResources({} as any);
     expect(loaded.rows).toEqual({ legacyTenant: 't1' });
+  });
+
+  it("the schema's own strictQuery: false wins over a global strictQuery: true", async () => {
+    const Model = castingModel(
+      'HtOwnStrictQueryFalseThing',
+      new mongoose.Schema({ tenant: String }, { strictQuery: false })
+    );
+    await withGlobalOption('strictQuery', true, async () => {
+      // Mongoose keeps the key here, so pinning 'throw' would be a 500 on
+      // a valid filter.
+      const query = Model.find({ legacyTenant: 't1' });
+      query.cast(Model);
+      expect(query.getFilter()).toEqual({ legacyTenant: 't1' });
+      const loaded: any = await LoadManyTo(Model, 'rows', {
+        legacyTenant: 't1',
+      }).loadResources({} as any);
+      expect(loaded.rows).toEqual({ legacyTenant: 't1' });
+    });
   });
 });

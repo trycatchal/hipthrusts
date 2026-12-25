@@ -36,6 +36,9 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
   holds `undefined` when they are called, and the schema factories refuse
   a non-strict sub-schema at definition time (see **Security**).
 
+It also narrows the `mongoose` peer range to `>=8 <10`: mongoose 5, 6
+and 7 are no longer supported (see **Changed**).
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -96,7 +99,7 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
   `LoadOneTo`, `LoadScopedTo`, `FindScoped` and `findOneByRequired` now
   set `strictQuery: 'throw'` on their query, and the `StrictModeError`
   becomes a `500` (`HipInternal`). A model whose `strictQuery` is `false`
-  (mongoose's default since 7) is left alone: it sends an undeclared key
+  (mongoose's default) is left alone: it sends an undeclared key
   to MongoDB as written, where a typo matches nothing.
 - **A global `mongoose.set('strict', false)` no longer defeats the
   sanitizer and the redactor.** The schemas that
@@ -112,7 +115,11 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
   throw a `TypeError` at definition time for one that isn't strict
   (`true` or `'throw'`). The check reaches a sub-schema at any depth,
   behind arrays of arrays (`[[S]]`), arrays of Maps, Maps, union members
-  and embedded discriminators.
+  and embedded discriminators, on mongoose 8 and 9. A container it can't
+  see into (an array, Map, union, subdocument or document array that
+  shows none of the inner types mongoose 8 and 9 expose, as a future
+  mongoose could) is a `TypeError` at definition time too, rather than
+  skipped.
   **Workaround for older versions:** don't set `strict: false`
   globally, don't use `strictQuery: true` (globally or on the models the
   helpers query), check `queryScope` and context ids yourself, and pass
@@ -120,6 +127,16 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
 
 ### Changed
 
+- **BREAKING: the `mongoose` peer range is now `>=8 <10`; mongoose 5, 6
+  and 7 are no longer supported.** It was `>=5 <10`. The
+  `hipthrusts/mongoose` fail-closed checks rely on mongoose internals:
+  how it nests sub-schemas behind arrays and Maps, and how it resolves
+  `strictQuery`. Those are verified on mongoose 8 and 9 only, and they
+  differ on the older majors. On mongoose 5–7 an array of Maps (and on
+  5, a Map of Maps) has no typed values, so unknown fields pass even
+  through a strict sub-schema, and mongoose 5 and 6 resolve
+  `strictQuery` differently. The helpers have no version-specific code
+  for them. Upgrade mongoose to 8 or 9 before upgrading hipthrusts.
 - **The `hipthrusts/mongoose` hardening can turn working code into an
   error.** A `LoadManyTo` / `LoadOneTo` spec that relied on pruning for
   an optional filter (`status: ctxRef('inputs.query.status')` with no
@@ -138,7 +155,8 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
   `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
   throw a `TypeError` for a sub-schema, at any depth, whose `strict`
   isn't `true` or `'throw'` (including one built while `strict: false`
-  was set globally). Unknown fields in the factory's own config,
+  was set globally), and for a container they can't see into. Unknown
+  fields in the factory's own config,
   including its Maps of plain objects, are now stripped even when the
   global `strict` is `'throw'`; a `Schema` instance built under that
   global keeps `'throw'`.

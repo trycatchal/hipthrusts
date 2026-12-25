@@ -254,12 +254,12 @@ function checkResourceId(id: unknown): string | number | object {
 // or filter key silently widens the query (all keys gone -> `{}` -> every
 // document). The helpers pin `strictQuery: 'throw'` on their queries in
 // exactly that case. They leave a model whose effective `strictQuery` is
-// `false` (the mongoose 7+ default) alone: such a model sends unknown keys
+// `false` (mongoose's default) alone: such a model sends unknown keys
 // to MongoDB as they are, where a typo matches nothing (it fails closed),
 // and pinning 'throw' there would reject legitimate filters on fields the
 // schema doesn't declare (a `strict: false` model, `$jsonSchema`). The
-// lookup mirrors mongoose's own order: the schema's own option, then the
-// global, then the schema's default.
+// lookup mirrors the order mongoose 8 and 9 use: the schema's own option,
+// then the global, then the schema's default.
 function silentlyDropsUnknownFilterKeys(Model: any): boolean {
   const schema = Model?.schema;
   if (schema === null || typeof schema !== 'object') {
@@ -738,33 +738,77 @@ export function htMongooseFactory(mongoose: any) {
     return value != null && value.instanceOfSchema === true;
   }
 
+  // Where mongoose 8 and 9 keep a container's inner schema type: an
+  // array's element type (`caster` / `$embeddedSchemaType` on 8,
+  // `embeddedSchemaType` on 9, which is how `[[S]]` nests) and a Map's
+  // value type (`$__schemaType`, for `of`).
+  const INNER_TYPE_KEYS = [
+    'caster',
+    '$embeddedSchemaType',
+    'embeddedSchemaType',
+    '$__schemaType',
+  ];
+
+  // What kind of container a schema type is, or undefined for a leaf
+  // (String, ObjectId, Mixed, a custom type…). Checked by every marker
+  // mongoose 8 and 9 set, so one renamed marker still leaves the others.
+  function containerKind(schemaType: any): string | undefined {
+    if (
+      schemaType.$isMongooseDocumentArray ||
+      schemaType.$isMongooseDocumentArrayElement ||
+      schemaType.instance === 'DocumentArrayElement'
+    ) {
+      return 'document array';
+    }
+    if (schemaType.$isMongooseArray || schemaType.instance === 'Array') {
+      return 'array';
+    }
+    if (schemaType.$isSchemaMap || schemaType.instance === 'Map') {
+      return 'Map';
+    }
+    if (schemaType.$isSchemaUnion || schemaType.instance === 'Union') {
+      return 'union';
+    }
+    if (schemaType.$isSingleNested || schemaType.instance === 'Embedded') {
+      return 'subdocument';
+    }
+    return undefined;
+  }
+
   // Calls `visit` with each sub-schema a schema type holds, through every
   // container mongoose nests, at any depth: a subdocument or document array
-  // (`schema`), an array's element type (`caster` / `$embeddedSchemaType`,
-  // which is how `[[S]]` nests), a Map's value type (`$__schemaType`, for
-  // `of`) and a union's members (`schemaTypes`).
+  // (`schema`), an array's element type, a Map's value type and a union's
+  // members (`schemaTypes`). A container in which none of these turns up
+  // (the shape of a mongoose version this code doesn't know) goes to
+  // `onOpaque`, so the caller can fail closed rather than skip it.
   function forEachSchemaIn(
     schemaType: any,
     visit: (schema: any, path: string) => void,
-    seenTypes: Set<any>
+    seenTypes: Set<any>,
+    onOpaque?: (schemaType: any, kind: string) => void
   ) {
     if (seenTypes.has(schemaType)) {
       return;
     }
     seenTypes.add(schemaType);
+    let foundInner = false;
     if (isSchema(schemaType.schema)) {
+      foundInner = true;
       visit(schemaType.schema, schemaType.path);
     }
     const inner = [
-      schemaType.caster,
-      schemaType.$embeddedSchemaType,
-      schemaType.$__schemaType,
+      ...INNER_TYPE_KEYS.map((key) => schemaType[key]),
       ...(Array.isArray(schemaType.schemaTypes) ? schemaType.schemaTypes : []),
     ];
     for (const type of inner) {
       if (type instanceof mongoose.SchemaType) {
-        forEachSchemaIn(type, visit, seenTypes);
+        foundInner = true;
+        forEachSchemaIn(type, visit, seenTypes, onOpaque);
       }
+    }
+    const kind = foundInner ? undefined : containerKind(schemaType);
+    if (kind !== undefined && onOpaque) {
+      onOpaque(schemaType, kind);
     }
   }
 
@@ -773,11 +817,12 @@ export function htMongooseFactory(mongoose: any) {
   // hence the empty path).
   function forEachSubschema(
     schema: any,
-    visit: (schema: any, path: string) => void
+    visit: (schema: any, path: string) => void,
+    onOpaque?: (schemaType: any, kind: string) => void
   ) {
     const seenTypes = new Set<any>();
     schema.eachPath((_path: string, schemaType: any) =>
-      forEachSchemaIn(schemaType, visit, seenTypes)
+      forEachSchemaIn(schemaType, visit, seenTypes, onOpaque)
     );
     for (const discriminator of Object.values(schema.discriminators ?? {})) {
       if (isSchema(discriminator)) {
@@ -838,31 +883,46 @@ export function htMongooseFactory(mongoose: any) {
     callerSchemas: { has(schema: any): boolean }
   ) {
     const seen = new Set<any>([root]);
+    const join = (label: string, path: string) =>
+      label && path ? `${label}.${path}` : label || path;
     function walk(schema: any, label: string, ours: boolean) {
-      forEachSubschema(schema, (child, path) => {
-        if (seen.has(child)) {
-          return;
-        }
-        seen.add(child);
-        const childLabel = label && path ? `${label}.${path}` : label || path;
-        const childIsOurs = ours && !callerSchemas.has(child);
-        if (childIsOurs) {
-          child.options.strict = true;
-        } else {
-          const strict = child.options?.strict;
-          if (strict !== true && strict !== 'throw') {
-            throw new TypeError(
-              `hipthrusts/mongoose: the sub-schema at "${childLabel}" is ` +
-                'not strict, so unknown fields would pass through it. Build ' +
-                'it with { strict: true }. If mongoose built it from a ' +
-                "plain object inside one of your schemas (a Map's `of`, " +
-                'say), declare that object as new Schema({ … }, ' +
-                '{ strict: true }).'
-            );
+      const refuseOpaque = (schemaType: any, kind: string) => {
+        throw new TypeError(
+          `hipthrusts/mongoose: can't see inside the ${kind} at ` +
+            `"${join(label, schemaType.path)}" on mongoose ` +
+            `${mongoose.version ?? '(unknown version)'}, so hipthrusts ` +
+            "can't verify that the sub-schemas behind it are strict. " +
+            'hipthrusts/mongoose supports mongoose 8 and 9.'
+        );
+      };
+      forEachSubschema(
+        schema,
+        (child, path) => {
+          if (seen.has(child)) {
+            return;
           }
-        }
-        walk(child, childLabel, childIsOurs);
-      });
+          seen.add(child);
+          const childLabel = join(label, path);
+          const childIsOurs = ours && !callerSchemas.has(child);
+          if (childIsOurs) {
+            child.options.strict = true;
+          } else {
+            const strict = child.options?.strict;
+            if (strict !== true && strict !== 'throw') {
+              throw new TypeError(
+                `hipthrusts/mongoose: the sub-schema at "${childLabel}" is ` +
+                  'not strict, so unknown fields would pass through it. Build ' +
+                  'it with { strict: true }. If mongoose built it from a ' +
+                  "plain object inside one of your schemas (a Map's `of`, " +
+                  'say), declare that object as new Schema({ … }, ' +
+                  '{ strict: true }).'
+              );
+            }
+          }
+          walk(child, childLabel, childIsOurs);
+        },
+        refuseOpaque
+      );
     }
     walk(root, '', true);
   }

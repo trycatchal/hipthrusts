@@ -2,6 +2,11 @@
 
 *Part of the [HipThrusTS docs](./README.md) · [← back to the overview](../README.md)*
 
+**Supported mongoose versions: 8 and 9** (peer range `>=8 <10`). The
+fail-closed checks below rely on mongoose internals (how it nests
+sub-schemas behind arrays and Maps, and how it resolves `strictQuery`)
+that are verified on those two majors only; mongoose 5–7 are not
+supported.
 
 ```ts
 import mongoose from 'mongoose';
@@ -30,7 +35,11 @@ doesn't change it). The factory throws a `TypeError` at definition time
 if one isn't strict (`true` or `'throw'`): build it with
 `{ strict: true }`. That check reaches a sub-schema at any depth: behind
 arrays of arrays (`[[S]]`), arrays of Maps, Maps, union members and
-embedded discriminators. Inside your own `Schema`, a Map's `of: { … }`
+embedded discriminators. A container it can't see into (an array, Map,
+union, subdocument or document array showing none of the inner types
+mongoose 8 and 9 expose, as a future mongoose version could) is a
+`TypeError` at definition time too, naming the path, rather than being
+skipped. Inside your own `Schema`, a Map's `of: { … }`
 took the global `strict` when mongoose built your schema, so if that was
 `false` the factory refuses it too: declare that object as
 `new Schema({ … }, { strict: true })`.
@@ -107,7 +116,7 @@ Semantics worth knowing:
   `strictQuery: 'throw'` on their query, so the key fails with
   `HipInternal` (a `500`) instead; that covers the scope, spec, extra
   filter and selector-function filter alike. A model whose `strictQuery`
-  is `false` (mongoose's default since 7) is left alone: an undeclared key
+  is `false` (mongoose's default) is left alone: an undeclared key
   goes to MongoDB as written, where a typo matches nothing.
 - **Lean by default.** `LoadManyTo`/`LoadOneTo`/`LoadByIdRequiredTo`
   read `.lean()` and type rows as `TRaw & { _id: Types.ObjectId }`, so a
