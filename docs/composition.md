@@ -314,9 +314,9 @@ first error.
 (A union-typed argument's problem is reported only where the pipe is
 used: tsc would explain the mismatch against one member's type, without
 the sentence.) An argument whose type is a type parameter, as in a
-generic wrapper `<T extends object>(frag: T) => HTPipe(San, frag)`, isn't
-checked at the call (its type isn't known there); the wrapper's result is
-checked where it's used with a concrete type.
+generic helper `<T extends object>(frag: T) => HTPipe(San, frag)`, isn't
+checked at the call (its type isn't known there). See "Generic helpers"
+below for where it is checked.
 
 | Problem | Reported |
 | --- | --- |
@@ -328,6 +328,7 @@ checked where it's used with a concrete type.
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
 | an `async` `preAuthorize`; a contribution that shadows `defer`; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
+| a fragment typed `any`; a check that depends on a type parameter (a pipe adapted inside a generic function) | where the pipe is run: the adapters, the factories, `executeHipthrustable`, `withDefaultImplementations` (see "Generic helpers") |
 
 The sentences:
 
@@ -345,14 +346,16 @@ The sentences:
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
 | `preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage` | a stage key whose value's type isn't a function type: a non-function, a union with one, `unknown`, `Function` or a class (`undefined` means no stage) |
-| `preAuthorize requires more than one argument, but the lifecycle calls it with one` (`redactResponse … more than two arguments …`; `may require` for a union of functions) | a stage with a required parameter the lifecycle never passes |
+| `preAuthorize requires more than one argument, but the lifecycle calls it with one` (`redactResponse … more than two arguments …`) | a stage with a required parameter the lifecycle never passes |
+| `a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one` | a stage typed as a union of functions, one of which has such a parameter (the stage may be that one) |
 | `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
 | `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
-| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed as a function or `undefined` (a stage typed that way is not counted, so a key only it provides gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed as a function or `undefined` (a stage typed that way is not counted, so a key only it could provide, before the stage that reads it, gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
 | `this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
+| `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
@@ -380,6 +383,76 @@ an error (the cap sentence above). Give some of those fragments a single
 type (an annotation that covers every member). Nesting doesn't help: an
 `HTPipe` result of union-typed fragments is itself union-typed, with one
 member per combination.
+
+Inline stages that read `ctx` after union-typed fragments are the costly
+case: each one's context is computed for every combination. A few of
+them after 4 to 8 combinations can make tsc stop with TS2589, "Type
+instantiation is excessively deep and possibly infinite" (three after 8
+combinations, or six after 4, are enough). That error names nothing
+hipthrusts can explain. To avoid it, annotate `ctx` on those stages
+(`(c: { inputs: { id: string } }) => …`), or build them first, in their
+own `HTPipe`, and pipe the union-typed fragments after it
+(`HTPipe(HTPipe(San, …inline stages), unionA, unionB, …)`).
+
+**Generic helpers.** A helper generic over a fragment can build a pipe
+and return it; its result is checked where it's used with a concrete
+type:
+
+```ts
+const withAuth = <T extends object>(frag: T) => HTPipe(San, Pre, frag);
+toExpressHandler(withAuth({ finalAuthorize, execute, redactResponse })); // checked here
+```
+
+The same helper adapting the pipe inside the generic function is
+rejected, and so is running it there (`executeHipthrustable`,
+`withDefaultImplementations`, a `make*HandlerFactory` converter):
+
+```ts
+function route<T extends object>(frag: T) {
+  return toExpressHandler(HTPipe(San, Pre, frag, Tail)); // error
+}
+```
+
+Inside the function, nothing is known about `T`: TypeScript checks such
+a call against a stand-in that every check accepts, and once the pipe is
+an Express handler, nothing checks it again where `route` is called. So
+`route({ finalAuthorize: (c: { principal?: User }) => … })`, whose
+`principal` nothing provides, would otherwise compile and run. The
+sentence (`this handler can't be checked: a fragment's type is any, or a
+check depends on a type parameter; …`) is in the parameter type tsc
+prints, `HipGate<{ hipthrusts_error: "hipthrusts: …" }, …>`. The same
+goes for a stage whose context parameter is typed by the function's type
+parameter (`(c: C) => …`), and for `finishPipe` of a type-parameter pipe.
+A type parameter that only sits inside a contribution no stage reads
+(`{ doc: D }`), or in a sanitizer's generic output, doesn't stop the
+check. A fragment typed `any` is rejected the same way, wherever it was
+piped in (its result carries a type-only `hipthrusts_unchecked` key,
+which a spread or a re-pipe keeps). Give it its real type, or, knowing
+the check is skipped, cast the finished handler (`pipe as any`).
+
+**Type-check cost.** Each `HTPipe` call is checked on its own, so the
+whole check grows linearly with the number of handlers; what each call
+costs depends on what it holds. Measured with TypeScript 6.0, in
+instantiations per call (on top of a fixed cost of about 0.25M for the
+library's types), against the previous types:
+
+| one call | instantiations | previous types |
+| --- | --- | --- |
+| a shared front pipe and 2 to 4 inline stages | about 10,700 | about 2,400 |
+| 6 inline stages, each reading `ctx` | about 20,400 | about 3,700 |
+| inline arguments reading `ctx`: 4 / 8 / 12 / 16 | 9,100 / 29,000 / 60,000 / 103,000 | 2,600 / 5,800 / – / – |
+| union combinations: 1 / 2 / 4 / 8 | 6,800 / 14,500 / 36,400 / 113,000 | 1,600 / – / 2,900 / – |
+
+(– : the previous types rejected that call.) So a call's cost grows
+faster than linearly in union combinations (the
+cap of 8 bounds it) and roughly quadratically in inline arguments that
+read `ctx`, since each one's context is computed from the arguments
+before it. A nested `HTPipe` counts as one argument of the outer call,
+and a pre-built fragment (a `const` with its own types) has no context
+to infer, so moving stages into either keeps a long call cheap. On a
+large application, the whole check took about 2.7M instantiations
+against 2.4M with the previous types, in about the same time and
+memory.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported

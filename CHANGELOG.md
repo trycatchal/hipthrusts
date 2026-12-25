@@ -183,7 +183,10 @@ compiled in 1.4.0 from compiling; see **Changed**.
     where the pipe is used; `undefined` still means no stage); a stage
     with a required parameter the lifecycle never passes (`preAuthorize
     requires more than one argument, but the lifecycle calls it with
-    one`); a context parameter typed as a non-object or `never`
+    one`; for a stage typed as a union of functions, `a member of
+    preAuthorize's union type requires more than one argument, but the
+    lifecycle calls preAuthorize with one`); a context parameter typed as
+    a non-object or `never`
     (`loadResources's context parameter is not typed as an object, but the
     lifecycle always calls loadResources with the context object`). On
     the `HTPipe` name (TS2684, `The 'this' context of type 'void' is not
@@ -191,9 +194,11 @@ compiled in 1.4.0 from compiling; see **Changed**.
     argument typed `never`, the union cap (below), and, past 16
     arguments, the problems above. A union-typed argument's problem is
     reported only where the pipe is used, and an argument typed by a type
-    parameter (a generic wrapper forwarding its fragment, `<T extends
-    object>(frag: T) => HTPipe(San, frag)`) isn't checked at the call: the
-    wrapper's result is, where it's used. The rest
+    parameter (a generic helper forwarding its fragment, `<T extends
+    object>(frag: T) => HTPipe(San, frag)`) isn't checked at the call. A
+    helper that *returns* the pipe is checked where its result is used with
+    a concrete type; one that adapts the pipe inside the generic function
+    is rejected (see **BREAKING** below). The rest
     (a missing stage, a key nothing provides yet, an `async`
     `preAuthorize`, …) are reported where the pipe is used, as above. The
     failed call's result keeps the problem (as a type-only
@@ -259,7 +264,41 @@ compiled in 1.4.0 from compiling; see **Changed**.
       (it was accepted): `this handler is typed never, so there are no
       stages to check; …`, on the call (TS2684);
     - a `preAuthorize` whose context parameter is typed as a non-object
-      (`(n: number) => …`; the other stages' were already rejected).
+      (`(n: number) => …`; the other stages' were already rejected);
+    - a stage typed as a union of functions, one member of which requires
+      an argument the lifecycle never passes (as before, rest and optional
+      parameters are fine).
+  - **BREAKING: a handler whose fragments can't be checked can no longer
+    be run.** Every adapter, `make*HandlerFactory` converter,
+    `executeHipthrustable` and `withDefaultImplementations` now rejects an
+    `HTPipe` or `finishPipe` result that has a fragment typed `any` (1.4.0
+    accepted it), or whose checks depend on a type parameter, with
+    `this handler can't be checked: a fragment's type is any, or a check
+    depends on a type parameter; give the fragment a type, or adapt the
+    pipe where its types are concrete (a generic function can return the
+    pipe instead)`. `HTPipe` itself still accepts both, so a generic
+    helper that *returns* the pipe compiles, and its result is checked
+    where it's used:
+    ```ts
+    // compiles; toExpressHandler(withAuth(frag)) checks frag's concrete type
+    const withAuth = <T extends object>(frag: T) => HTPipe(San, Pre, frag);
+    // rejected: inside the function, the pipe's checks can't see what T
+    // brings, and nothing checks the handler afterwards (a finalAuthorize
+    // reading ctx.principal?, which nothing provides, answered 200)
+    function route<T extends object>(frag: T) {
+      return toExpressHandler(HTPipe(San, Pre, frag, Tail));
+    }
+    ```
+    This also rejects a stage whose context parameter is typed by the
+    function's type parameter (`(c: C) => …`). A type parameter inside a
+    contribution that no stage reads (`{ doc: D }`), or a sanitizer's
+    generic output, doesn't stop the check. To migrate: give an `any`
+    fragment its real type; make a generic helper return the pipe (or the
+    `finishPipe` result) and adapt it where it's called; or, knowing the
+    check is skipped, cast the finished handler
+    (`toExpressHandler(pipe as any)`). The result of an `any` fragment
+    carries a type-only `hipthrusts_unchecked` key, which a spread, a
+    re-pipe and `Object.assign` keep.
   - **Fixed along the way** (they rejected valid compositions): a stage
     with no context parameter (`{ preAuthorize: () => true }`) piped
     before another of its kind no longer collapses the merged context to
@@ -295,11 +334,20 @@ compiled in 1.4.0 from compiling; see **Changed**.
     an adapter with the old `PreAuthorizeDepsMet<T> & … & HasResponseMeta`
     constraint no longer compiles; constrain it with
     `HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>` (all three
-    exported from `hipthrusts`). No exported type was removed or renamed;
+    exported from `hipthrusts`), which checks the handler where the
+    wrapper is called. No exported type was removed or renamed;
     `HipTrailingDepNotMet` is still exported from the same places.
-  - Type-check cost on a large application: about 19% fewer types and
-    about 10% more instantiations than with the previous types, in about
-    the same check time.
+  - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
+    cost is linear in the number of handlers, and grows with what each
+    call holds: faster than linearly in union combinations (the cap bounds
+    it), and roughly quadratically in inline arguments that read `ctx`
+    (each one's context is computed from the arguments before it). A
+    typical handler costs about 4 to 5.5 times the instantiations it did
+    with the previous types (about 10,700 against 2,400 for a shared front
+    pipe and a few inline stages). On a large application, the whole
+    check took about 2.7M instantiations against 2.4M, in about the same
+    check time and memory. The per-call numbers are in
+    [docs/composition.md](./docs/composition.md#type-troubleshooting).
 
 ### Added
 
@@ -309,7 +357,7 @@ compiled in 1.4.0 from compiling; see **Changed**.
 - `OptionalStagesShape` is also exported from `hipthrusts` (it was only in
   `hipthrusts/types`).
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
-  `HTPipeState`, `PipeResult` and
+  `HTPipeState`, `PipeResult`, `UncheckedPipe` and
   `HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
   checks, exported so declaration emit can name them. Their names may
