@@ -39,6 +39,13 @@ error (the `PreAuthorize` helpers) or a `TypeError` when a
 It also narrows the `mongoose` peer range to `>=8 <10`: mongoose 5, 6
 and 7 are no longer supported (see **Changed**).
 
+The HTTP adapters' error path is hardened too, which can also turn a
+response that went out in 1.4.0 into a `500`: a header value with a
+control character such as U+0001 (on Hono and Next.js), a `HipRedirect`
+URL with a control character, HTAB included, or a `HipRedirect` code
+other than `301`, `302`, `303`, `307` and `308` (now also a compile
+error). See **Changed**.
+
 ### Security
 
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
@@ -76,8 +83,10 @@ and 7 are no longer supported (see **Changed**).
   `{ "error": "Internal server error" }`. The error goes to `onError`,
   and `finally` gets outcome `'error'` with that error. Fastify still
   does the serializing: the instance's or the reply's serializer, else
-  the route's response schema, after any `preSerialization` hooks (a body
-  those hooks make unserializable is caught too). Bodies Fastify doesn't
+  the route's response schema for the status (one keyed by content type
+  included, picked by the reply's media type), after any
+  `preSerialization` hooks (a body those hooks make unserializable is
+  caught too). Bodies Fastify doesn't
   serialize (a string, a `Buffer`, a stream) are left alone. The same
   guard covers an error body (an `expose`d `detail` that can't be
   serialized).
@@ -87,7 +96,8 @@ and 7 are no longer supported (see **Changed**).
   failed to serialize, so the `500` went out with them: a session cookie
   on an error, or a `Cache-Control: public` that let a shared cache store
   the `500`. Now they are removed, and a header that an earlier middleware
-  or hook had set gets its value back. (Next.js was not affected.)
+  or hook had set gets its value back (on Fastify, an earlier hook's
+  `Set-Cookie` goes out once, as it was set). (Next.js was not affected.)
 - **A header with CR / LF can no longer escape the adapter's error
   handling.** An error header value with a CR or LF (e.g. a
   `WWW-Authenticate` built from request data) made the framework throw
@@ -101,7 +111,8 @@ and 7 are no longer supported (see **Changed**).
   headers. `onError` gets a `HipInternal` whose `cause` is the original
   error, and `finally` runs. The same check covers `responseMeta` headers
   (an invalid one no longer leaves the headers before it set on the
-  `500`) and a `HipRedirect`'s URL. Any other failure while writing the
+  `500`), and a `HipRedirect` URL with a control character is the
+  generic `500` too (see **Changed**). Any other failure while writing the
   error response, such as an exposed `detail` that can't be serialized,
   also answers the generic `500` now, instead of escaping.
 
@@ -391,13 +402,64 @@ and 7 are no longer supported (see **Changed**).
 - **Header names and values are checked before they're sent**, so a few
   responses that went out in 1.4.0 are now a `500`. Every HTTP adapter
   now requires a header name to be an RFC 9110 token, and a value to
-  have no control characters but HTAB. That applies to `responseMeta`,
-  error headers and a `HipRedirect` URL alike. Express and Fastify
-  enforced this already (through Node). What's new: on Hono and Next.js,
-  a value with a control character other than CR, LF or NUL now fails
-  (the `Headers` class let it through), and a `HipRedirect` URL with CR or
-  LF is a `500` on every adapter (Express percent-encoded it, and
-  Next.js's URL parsing stripped it).
+  hold only HTAB, U+0020–U+007E and U+0080–U+00FF (no CR, LF, other C0
+  control character or DEL). That applies to `responseMeta` and error
+  headers alike. Express and Fastify enforced this already (through
+  Node). What's new: on Hono and Next.js, a value with a control
+  character other than CR, LF or NUL (e.g. U+0001) now fails, where the
+  `Headers` class let it through.
+- **The adapters check a `HipRedirect` URL and encode it themselves.**
+  Every HTTP adapter (Express under `delegateErrors` too) now builds the
+  `Location` value:
+  - A URL with a control character (U+0000–U+001F, HTAB included, or
+    U+007F) is the generic `500` with no `Location`, and `onError` gets a
+    `HipInternal` whose `cause` is the `HipRedirect` (under
+    `delegateErrors`, your error middleware gets it). In 1.4.0 Express
+    percent-encoded such a character, Next.js encoded it or (CR, LF,
+    HTAB) stripped it, Hono sent HTAB, U+0001 or DEL as it was and
+    answered CR, LF or NUL with its plain-text `500`, and Fastify sent HTAB
+    and answered the others with a `500` carrying Node's
+    `ERR_INVALID_CHAR` message.
+  - Every character above U+007E is percent-encoded as UTF-8 (a lone
+    surrogate as U+FFFD), and the rest of the URL, an existing `%XX`
+    escape included, is left as it is. So every adapter sends the same
+    `Location` for those characters: `new HipRedirect('/search?q=日本')`
+    sends `/search?q=%E6%97%A5%E6%9C%AC`, as Express, Hono and Next.js
+    did in 1.4.0. What changes: Fastify and Hono sent a Latin-1
+    character such as the `é` of `/café` as a raw byte, and now send
+    `/caf%C3%A9`, and Hono no longer encodes an existing escape again
+    (`/a%20b/日本` was sent as `/a%2520b/%E6%97%A5%E6%9C%AC`). Fastify's
+    `500` for a character above U+00FF is under **Fixed**.
+- **`HipRedirect` takes only `301`, `302`, `303`, `307` and `308`.** Its
+  `redirectCode` parameter and property are typed with the new
+  `HipRedirectCode` (`301 | 302 | 303 | 307 | 308`), so passing another
+  number literal, or a value typed `number`, is a compile error. At
+  runtime the constructor throws a `RangeError` for any other value, so
+  a stage that builds one fails with the generic `500` and no `Location`,
+  on every adapter. So does an object that passes `instanceof
+  HipRedirect` with another code, which only happens past the
+  constructor (`onError` gets a `HipInternal`). In 1.4.0 the code wasn't
+  checked: Express sent the code as given (`300`, `304`, even `999`),
+  Fastify and Hono sent `300` or `304` as given and answered `999` with a
+  `500` that still carried the `Location`, and Next.js redirected with
+  `302` instead of any code other than the five.
+- **Hono: a `Content-Type` in `responseMeta` now wins over
+  `application/json`**, as on Express and Next.js. In 1.4.0 Hono's JSON
+  body went out as `application/json` whatever `responseMeta` set.
+
+### Fixed
+
+- **Fastify: a `HipRedirect` URL with a character above U+00FF** (e.g.
+  `/search?q=日本`, or an emoji) answered a `500` whose body carried
+  Node's `ERR_INVALID_CHAR` message instead of redirecting. It now
+  redirects, with the URL percent-encoded as on the other adapters.
+- **Express: a stage that already sent the response through `res`,
+  followed by a stage that throws.** The adapter tried to write the
+  error response anyway, and the resulting `ERR_HTTP_HEADERS_SENT`
+  escaped to Express's error handling, so `finally` never ran. Now the
+  response that went out stands: `onError` gets just the thrown error,
+  and `finally` gets outcome `'error'` with that error and the status
+  that was sent.
 
 ### Added
 
@@ -408,6 +470,26 @@ and 7 are no longer supported (see **Changed**).
   `PreAuthorizeIsSync`, `PreAuthorizeOutIsSync`, `ReturnsPromiseLike` and
   `SyncAuthorizeResult` (the new output constraint of `PreAuthorize`),
   from `hipthrusts/types`.
+- Type `HipRedirectCode` (`301 | 302 | 303 | 307 | 308`), from
+  `hipthrusts` and `hipthrusts/errors`.
+- For custom adapters, from `hipthrusts/http-adapter`:
+  - `assertSendableHeaders(headers, source)` throws a `HipInternal` (the
+    generic message, with `detail.reason` naming `source` and the problem)
+    unless every header name is an RFC 9110 token and every value passes
+    the header check described under **Changed**. A value may be a
+    string, a number or an array of them.
+  - `withSendableHeaders(error)` returns the error to answer with: a
+    `HipError` whose headers fail that check (or throw when read), or a
+    `HipRedirect` whose URL has a control character or whose code isn't
+    a `HipRedirectCode`, becomes a `HipInternal` with it as `cause`; a
+    valid `HipRedirect` comes back as a new one whose URL is the encoded
+    `Location` value. Apply it after `withKnownErrorKind`.
+  - `INTERNAL_ERROR_BODY`, the frozen generic `500` body
+    `{ error: 'Internal server error' }`.
+  - `makeSentStatusAwareRunner` takes an optional `sentError` function
+    next to `sentStatus`: the error behind an error status the adapter
+    sent itself after handing the response over, which `finally` then
+    gets as `error`.
 
 ## [1.4.0] - 2026-12-14
 

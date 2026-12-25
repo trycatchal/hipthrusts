@@ -5,8 +5,12 @@
 // - a response body that fails to serialize answers the generic 500, with no
 //   trace of the serializer's error message and none of the success
 //   responseMeta headers;
-// - a header value with CR/LF (or an invalid header name) never reaches the
-//   framework: the request answers the generic 500 and `finally` still runs.
+// - a header value with CR/LF or another control character (or an invalid
+//   header name) never reaches the framework: the request answers the
+//   generic 500 and `finally` still runs;
+// - a HipRedirect's Location is the same on every adapter (characters above
+//   U+007E percent-encoded), and a URL with a control character or a bad
+//   redirect code is the generic 500.
 import express from 'express';
 import fastify, { FastifyInstance } from 'fastify';
 import { Hono } from 'hono';
@@ -16,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   HipForbidden,
   HipInternal,
+  HipNotFound,
   HipRedirect,
   HipUnauthorized,
   INTERNAL_ERROR_MESSAGE,
@@ -30,6 +35,8 @@ import { toTrpcProcedure } from '../src/trpc';
 interface WireResponse {
   status: number;
   header: (name: string) => string | null;
+  // Each Set-Cookie line as sent.
+  cookies: string[];
   text: string;
 }
 
@@ -50,10 +57,13 @@ const adapters: Record<string, Adapter> = {
       await new Promise<void>((resolve) => server.once('listening', resolve));
       const { port } = server.address() as AddressInfo;
       try {
-        const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
+        const res = await fetch(`http://127.0.0.1:${port}${PATH}`, {
+          redirect: 'manual',
+        });
         return {
           status: res.status,
           header: (name) => res.headers.get(name),
+          cookies: res.headers.getSetCookie(),
           text: await res.text(),
         };
       } finally {
@@ -73,6 +83,7 @@ const adapters: Record<string, Adapter> = {
           const value = res.headers[name.toLowerCase()];
           return value === undefined ? null : String(value);
         },
+        cookies: [res.headers['set-cookie'] ?? []].flat(),
         text: res.body,
       };
     },
@@ -86,6 +97,7 @@ const adapters: Record<string, Adapter> = {
       return {
         status: res.status,
         header: (name) => res.headers.get(name),
+        cookies: res.headers.getSetCookie(),
         text: await res.text(),
       };
     },
@@ -99,6 +111,7 @@ const adapters: Record<string, Adapter> = {
       return {
         status: res.status,
         header: (name) => res.headers.get(name),
+        cookies: res.headers.getSetCookie(),
         text: await res.text(),
       };
     },
@@ -388,6 +401,59 @@ describe.each(Object.entries(adapters))(
         });
       });
     });
+
+    // U+0001 rather than CR/LF: undici's Headers (Hono, Next.js) rejects
+    // CR, LF and NUL by itself, but lets the other control characters
+    // through, so only the adapter's own check stops this one.
+    describe('a header value with another control character', () => {
+      const control = 'a\x01b';
+
+      it('in a success responseMeta header: generic 500, no meta headers', async () => {
+        const { options, onError, finallyHook, settle } = observed();
+        const response = await adapter.run(
+          adapter.to(
+            {
+              ...okStages,
+              responseMeta: {
+                headers: {
+                  'Cache-Control': 'public, max-age=600',
+                  'X-Trace': control,
+                },
+              },
+            },
+            options
+          )
+        );
+        await settle();
+        expect(response.status).toBe(500);
+        expect(JSON.parse(response.text)).toEqual(GENERIC_500_BODY);
+        expect(response.header('x-trace')).toBeNull();
+        expect(response.header('cache-control')).not.toBe(
+          'public, max-age=600'
+        );
+        expect(onError.mock.calls[0][0]).toBeInstanceOf(HipInternal);
+        expect(finallyHook.mock.calls[0][0]).toMatchObject({
+          outcome: 'error',
+          status: 500,
+        });
+      });
+
+      it("in an error's headers: generic 500, none of its headers", async () => {
+        const { options, onError, settle } = observed();
+        const original = new HipUnauthorized(undefined, undefined, {
+          headers: { 'WWW-Authenticate': control },
+        });
+        const response = await adapter.run(
+          adapter.to(throwingStages(original), options)
+        );
+        await settle();
+        expect(response.status).toBe(500);
+        expect(JSON.parse(response.text)).toEqual(GENERIC_500_BODY);
+        expect(response.header('www-authenticate')).toBeNull();
+        expect(onError.mock.calls[0][0]).toBeInstanceOf(HipInternal);
+        expect((onError.mock.calls[0][0] as HipInternal).cause).toBe(original);
+      });
+    });
   }
 );
 
@@ -459,6 +525,132 @@ describe.each(Object.entries(adapters))(
   }
 );
 
+describe.each(Object.entries(adapters))(
+  '%s adapter redirect Location',
+  (name, adapter) => {
+    // Next.js takes only an absolute URL.
+    const base = name === 'next' ? 'https://example.com' : '';
+    const redirectTo = async (redirect: () => unknown) => {
+      const { options, onError, settle, finallyHook } = observed();
+      const response = await adapter.run(
+        adapter.to(
+          {
+            ...okStages,
+            loadResources: () => {
+              throw redirect();
+            },
+          },
+          options
+        )
+      );
+      await settle();
+      return { response, onError, finallyHook };
+    };
+
+    it.each([
+      ['/search?q=日本', '/search?q=%E6%97%A5%E6%9C%AC'],
+      ['/party/🎉', '/party/%F0%9F%8E%89'],
+      ['/café', '/caf%C3%A9'],
+      // A lone surrogate becomes U+FFFD.
+      ['/a\ud800b', '/a%EF%BF%BDb'],
+      // An existing escape is kept, not encoded again.
+      ['/a%20b/日本', '/a%20b/%E6%97%A5%E6%9C%AC'],
+    ])(
+      'percent-encodes the characters above U+007E: %s',
+      async (url, location) => {
+        const { response, onError, finallyHook } = await redirectTo(
+          () => new HipRedirect(base + url)
+        );
+        expect(response.status).toBe(302);
+        expect(response.header('location')).toBe(base + location);
+        expect(onError).not.toHaveBeenCalled();
+        expect(finallyHook.mock.calls[0][0]).toMatchObject({
+          outcome: 'redirect',
+          status: 302,
+        });
+      }
+    );
+
+    it('answers with the redirect code', async () => {
+      const { response } = await redirectTo(
+        () => new HipRedirect(`${base}/moved`, 308)
+      );
+      expect(response.status).toBe(308);
+      expect(response.header('location')).toBe(`${base}/moved`);
+    });
+
+    it.each([
+      ['\x01', `${base}/a\x01b`],
+      ['HTAB', `${base}/a\tb`],
+      ['DEL', `${base}/a\x7fb`],
+    ])('a URL with %s answers the generic 500', async (_label, url) => {
+      const { response, onError, finallyHook } = await redirectTo(
+        () => new HipRedirect(url)
+      );
+      expect(response.status).toBe(500);
+      expect(JSON.parse(response.text)).toEqual(GENERIC_500_BODY);
+      expect(response.header('location')).toBeNull();
+      expect(onError.mock.calls[0][0]).toBeInstanceOf(HipInternal);
+      expect(finallyHook.mock.calls[0][0]).toMatchObject({
+        outcome: 'error',
+        status: 500,
+      });
+    });
+
+    it('a redirect code outside 301/302/303/307/308 is the generic 500, no Location', async () => {
+      // The constructor refuses it, so the stage throws a RangeError.
+      const { response, onError } = await redirectTo(
+        () => new HipRedirect(`${base}/x`, 999 as any)
+      );
+      expect(response.status).toBe(500);
+      expect(JSON.parse(response.text)).toEqual(GENERIC_500_BODY);
+      expect(response.header('location')).toBeNull();
+      // The lifecycle chains an unknown failure as a HipInternal's cause.
+      expect((onError.mock.calls[0][0] as HipInternal).cause).toBeInstanceOf(
+        RangeError
+      );
+    });
+
+    it('so is one that got past the constructor', async () => {
+      const forged = Object.assign(Object.create(HipRedirect.prototype), {
+        redirectUrl: `${base}/x`,
+        redirectCode: 300,
+      });
+      const { response, onError, finallyHook } = await redirectTo(() => forged);
+      expect(response.status).toBe(500);
+      expect(JSON.parse(response.text)).toEqual(GENERIC_500_BODY);
+      expect(response.header('location')).toBeNull();
+      const reported = onError.mock.calls[0][0] as HipInternal;
+      expect(reported).toBeInstanceOf(HipInternal);
+      expect(reported.cause).toBe(forged);
+      expect(finallyHook.mock.calls[0][0]).toMatchObject({
+        outcome: 'error',
+        status: 500,
+      });
+    });
+  }
+);
+
+// Fastify is left out: it refuses an object body with a non-JSON content
+// type (answered with the generic 500).
+describe.each(['express', 'hono', 'next'])(
+  '%s adapter: a responseMeta Content-Type',
+  (name) => {
+    it('wins over application/json', async () => {
+      const adapter = adapters[name];
+      const response = await adapter.run(
+        adapter.to({
+          ...okStages,
+          responseMeta: { headers: { 'Content-Type': 'text/plain' } },
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(response.header('content-type')).toMatch(/^text\/plain/);
+      expect(JSON.parse(response.text)).toEqual({ ok: true });
+    });
+  }
+);
+
 describe('restoring headers set before the adapter', () => {
   const handler = {
     ...okStages,
@@ -494,6 +686,125 @@ describe('restoring headers set before the adapter', () => {
     const res = await app.inject({ method: 'GET', url: PATH });
     expect(res.statusCode).toBe(500);
     expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  // Fastify's reply.header() appends a Set-Cookie to the one already set,
+  // so taking the success cookie back has to replace the header.
+  describe("fastify puts back an earlier hook's Set-Cookie exactly once", () => {
+    const serve = async (
+      hookCookie: string | string[],
+      handlerStages: Record<string, unknown>
+    ) => {
+      const { options, onError, finallyHook, settle } = observed();
+      const app = fastify();
+      app.addHook('onRequest', async (_req, reply) => {
+        reply.header('Set-Cookie', hookCookie);
+      });
+      app.get(PATH, toFastifyHandler(handlerStages as any, options));
+      const res = await app.inject({ method: 'GET', url: PATH });
+      await settle();
+      return {
+        res,
+        cookies: [res.headers['set-cookie'] ?? []].flat(),
+        onError,
+        finallyHook,
+      };
+    };
+    const successCookie = {
+      'Set-Cookie': 'session=SUCCESS',
+      'Cache-Control': 'public, max-age=600',
+    };
+
+    it('when the body fails to serialize (the guard)', async () => {
+      const { res, cookies, finallyHook } = await serve('tracking=1', {
+        ...okStages,
+        execute: () => unserializable(),
+        responseMeta: { headers: successCookie },
+      });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual(GENERIC_500_BODY);
+      expect(cookies).toEqual(['tracking=1']);
+      expect(res.headers['cache-control']).toBeUndefined();
+      expect(finallyHook.mock.calls[0][0]).toMatchObject({
+        outcome: 'error',
+        status: 500,
+      });
+    });
+
+    it('when sending throws (the outer catch)', async () => {
+      // An invalid status makes reply.code() throw after the headers are set.
+      const { res, cookies, onError } = await serve('tracking=1', {
+        ...okStages,
+        responseMeta: { status: 999, headers: successCookie },
+      });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual(GENERIC_500_BODY);
+      expect(cookies).toEqual(['tracking=1']);
+      expect(res.headers['cache-control']).toBeUndefined();
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it('an array of cookies comes back as that array', async () => {
+      const { res, cookies } = await serve(['tracking=1', 'theme=dark'], {
+        ...okStages,
+        execute: () => unserializable(),
+        responseMeta: { headers: successCookie },
+      });
+      expect(res.statusCode).toBe(500);
+      expect(cookies).toEqual(['tracking=1', 'theme=dark']);
+    });
+
+    it('a success still sends both cookies', async () => {
+      const { res, cookies } = await serve('tracking=1', {
+        ...okStages,
+        responseMeta: { headers: successCookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(cookies).toEqual(['tracking=1', 'session=SUCCESS']);
+    });
+  });
+});
+
+describe('express when a stage already sent the response', () => {
+  it('finally reports the status that went out, and onError is called once', async () => {
+    const { options, onError, finallyHook, settle } = observed();
+    const forbidden = new HipForbidden();
+    const app = express();
+    app.get(
+      PATH,
+      toExpressHandler(
+        {
+          ...okStages,
+          extractAmbient: ({ res }: { res: express.Response }) => {
+            res.status(200).end('early');
+            return {};
+          },
+          loadResources: () => {
+            throw forbidden;
+          },
+        },
+        options
+      )
+    );
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}${PATH}`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('early');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    await settle();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toBe(forbidden);
+    expect(finallyHook).toHaveBeenCalledTimes(1);
+    expect(finallyHook.mock.calls[0][0]).toMatchObject({
+      outcome: 'error',
+      status: 200,
+      error: forbidden,
+    });
   });
 });
 
@@ -576,6 +887,93 @@ describe('fastify serialization guard keeps fastify serializing', () => {
       },
     });
     expect(res.json()).toEqual({ ok: true });
+  });
+
+  describe('a response schema keyed by content type', () => {
+    const okSchema = {
+      type: 'object',
+      properties: { ok: { type: 'boolean' } },
+    };
+    const keyed = (schema: object) => ({
+      content: { 'application/json': { schema } },
+    });
+
+    it('applies the schema for the status', async () => {
+      const res = await serve(() => {}, returning({ ok: true, secret: 'x' }), {
+        schema: { response: { 200: keyed(okSchema) } },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ ok: true });
+    });
+
+    it("applies the status class's schema ('2xx')", async () => {
+      const res = await serve(() => {}, returning({ ok: true, secret: 'x' }), {
+        schema: { response: { '2xx': keyed(okSchema) } },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ ok: true });
+    });
+
+    it('picks the schema by the media type of the reply', async () => {
+      const res = await serve(
+        () => {},
+        returning(
+          { ok: true, secret: 'x' },
+          {
+            responseMeta: {
+              headers: { 'Content-Type': 'application/vnd.api+json' },
+            },
+          }
+        ),
+        {
+          schema: {
+            response: {
+              200: {
+                content: {
+                  'application/json': { schema: { type: 'object' } },
+                  'application/vnd.api+json': { schema: okSchema },
+                },
+              },
+            },
+          },
+        }
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ ok: true });
+    });
+
+    it("serializes an error with the error status's schema", async () => {
+      const res = await serve(
+        () => {},
+        {
+          ...okStages,
+          loadResources: () => {
+            throw new HipNotFound();
+          },
+        },
+        {
+          schema: {
+            response: {
+              404: keyed({
+                type: 'object',
+                properties: { error: { type: 'string' } },
+              }),
+            },
+          },
+        }
+      );
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'Resource not found' });
+    });
+
+    it("lets the instance's reply serializer win, as fastify does", async () => {
+      const res = await serve(
+        (app) => app.setReplySerializer(() => '{"custom":true}'),
+        returning({ ok: true }),
+        { schema: { response: { 200: keyed(okSchema) } } }
+      );
+      expect(res.json()).toEqual({ custom: true });
+    });
   });
 
   it("uses the instance's reply serializer", async () => {

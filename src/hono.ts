@@ -167,10 +167,7 @@ export function toHonoHandler<
       }
       try {
         if (exception instanceof HipRedirect) {
-          response = c.redirect(
-            exception.redirectUrl,
-            exception.redirectCode as any
-          );
+          response = c.redirect(exception.redirectUrl, exception.redirectCode);
           info = { raw, outcome: 'redirect', status: response.status };
         } else if (isHipError(exception)) {
           const status = hipErrorToStatus(exception);

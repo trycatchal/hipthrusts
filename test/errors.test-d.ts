@@ -4,6 +4,8 @@ import {
   HipCustomError as HipCustomErrorInstance,
   HipError,
   HipErrorKind,
+  HipRedirect,
+  HipRedirectCode,
   HipTooManyRequests,
   HipTooManyRequestsOptions,
   defineErrorKinds,
@@ -193,5 +195,29 @@ describe('defineErrorKinds and HipCustomError', () => {
     expectTypeOf(plain).toBeFunction();
     // @ts-expect-error -- kinds are declared with defineErrorKinds
     toNextHandler({} as any, { errorKinds: { locked: 423 } });
+  });
+});
+
+describe('HipRedirect', () => {
+  it('takes only the redirect codes', () => {
+    new HipRedirect('/x');
+    new HipRedirect('/x', 301);
+    new HipRedirect('/x', 302);
+    new HipRedirect('/x', 303);
+    new HipRedirect('/x', 307);
+    new HipRedirect('/x', 308);
+    // @ts-expect-error 300 Multiple Choices is no HipRedirectCode
+    new HipRedirect('/x', 300);
+    // @ts-expect-error nor is 304 Not Modified
+    new HipRedirect('/x', 304);
+    const code: number = 302;
+    // @ts-expect-error a plain number needs narrowing first
+    new HipRedirect('/x', code);
+    expectTypeOf<
+      HipRedirect['redirectCode']
+    >().toEqualTypeOf<HipRedirectCode>();
+    expectTypeOf<HipRedirectCode>().toEqualTypeOf<
+      301 | 302 | 303 | 307 | 308
+    >();
   });
 });

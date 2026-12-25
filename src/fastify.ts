@@ -139,19 +139,22 @@ export function toFastifyHandler<
     };
     // Every header this handler set, with the value it replaced, so an error
     // response can take them back (a success responseMeta's Set-Cookie or
-    // Cache-Control must never ride on a 500).
+    // Cache-Control must never ride on a 500). An array value is copied:
+    // fastify's header() appends a Set-Cookie to the array already there.
     const applied: Array<[string, unknown]> = [];
     const setHeaders = (headers: Record<string, string>) => {
       for (const headerName of Object.keys(headers)) {
-        applied.push([headerName, reply.getHeader?.(headerName)]);
+        const prior = reply.getHeader?.(headerName);
+        applied.push([headerName, Array.isArray(prior) ? [...prior] : prior]);
         reply.header(headerName, headers[headerName]);
       }
     };
+    // Puts each header back as it was. It removes the header before setting
+    // the saved value, because header() would append to a Set-Cookie.
     const restoreHeaders = () => {
       for (const [headerName, prior] of applied.splice(0).reverse()) {
-        if (prior === undefined) {
-          reply.removeHeader?.(headerName);
-        } else {
+        reply.removeHeader?.(headerName);
+        if (prior !== undefined) {
           reply.header(headerName, prior);
         }
       }
@@ -286,10 +289,8 @@ function guardSerialization(
       if (prior) {
         return prior(body);
       }
-      // Unset, serialize() takes fastify's own path: the instance's reply
-      // serializer, else the route's response schema, else JSON.stringify.
       reply.serializer(null as unknown as (body: unknown) => string);
-      return reply.serialize(body) as string;
+      return serializeAsFastify(reply, body);
     } catch (error) {
       onFailure(error);
       reply.code(500);
@@ -298,6 +299,90 @@ function guardSerialization(
     }
   };
   reply.serializer(guarded);
+}
+
+// What fastify itself does with a JSON body when no reply serializer is set
+// (fastify 5, lib/reply.js preSerializationHookEnd): the instance's reply
+// serializer, else the route's response schema for the status and the
+// reply's content type, else JSON.stringify. reply.serialize() takes the same
+// path but passes no content type, so the adapter picks the serializer of a
+// response schema keyed by content type itself.
+function serializeAsFastify(reply: FastifyReply, body: unknown): string {
+  const entry = responseSchemaEntry(reply, reply.statusCode);
+  if (
+    typeof entry !== 'object' ||
+    typeof routeContextValue(reply, 'fastify.replySerializerDefault') ===
+      'function'
+  ) {
+    return reply.serialize(body) as string;
+  }
+  // As in fastify's getSchemaSerializer (lib/schemas.js): the media type's
+  // serializer, else '*/*', else JSON.stringify. A content type that doesn't
+  // parse fails, as it does in fastify.
+  const mediaType = parseMediaType(reply.getHeader('content-type'));
+  if (mediaType === undefined) {
+    throw new TypeError(
+      'The reply content type is not a valid media type, so no response schema applies'
+    );
+  }
+  const byType = entry as Record<string, unknown>;
+  const serializer = byType[mediaType] || byType['*/*'];
+  return typeof serializer === 'function'
+    ? serializer(body)
+    : JSON.stringify(body);
+}
+
+// The route's response schema entry for `statusCode`, as fastify picks it:
+// the status's own, else its class's ('2xx'), else 'default'. A compiled
+// serializer function, or an object keyed by content type; undefined when
+// the route has none.
+function responseSchemaEntry(reply: FastifyReply, statusCode: number) {
+  if (typeof reply.getSerializationFunction !== 'function') {
+    return undefined;
+  }
+  const keys = [statusCode, `${String(statusCode)[0]}xx`, 'default'];
+  for (const key of keys) {
+    const entry: unknown = reply.getSerializationFunction(key as any);
+    if (entry) {
+      return entry;
+    }
+  }
+  return undefined;
+}
+
+// The media type of a content type value, lower-cased (`type/subtype`,
+// without parameters), as fastify's ContentType parses it; undefined if it
+// doesn't parse.
+function parseMediaType(contentType: unknown): string | undefined {
+  if (typeof contentType !== 'string') {
+    return undefined;
+  }
+  const match =
+    /^\s*([\w!#$%&'*+.^`|~-]+)\/([\w!#$%&'*+.^`|~-]+)\s*(?:;|$)/.exec(
+      contentType
+    );
+  return match ? `${match[1]}/${match[2]}`.toLowerCase() : undefined;
+}
+
+// A value fastify keeps on the route's context (itself on the request) under
+// an internal symbol, found by the symbol's description: there is no public
+// getter.
+function routeContextValue(reply: FastifyReply, description: string): unknown {
+  const request = reply.request as object | undefined;
+  const context =
+    request !== null && typeof request === 'object'
+      ? symbolValue(request, 'fastify.context')
+      : undefined;
+  return context !== null && typeof context === 'object'
+    ? symbolValue(context, description)
+    : undefined;
+}
+
+function symbolValue(target: object, description: string): unknown {
+  const key = Object.getOwnPropertySymbols(target).find(
+    (symbol) => symbol.description === description
+  );
+  return key ? (target as any)[key] : undefined;
 }
 
 // The serializer set on this reply with reply.serializer(), which fastify

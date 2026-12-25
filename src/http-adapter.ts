@@ -162,16 +162,52 @@ export function assertSendableHeaders(
   }
 }
 
+// A HipRedirect URL may not hold a control character (U+0000-U+001F, HTAB
+// included, or U+007F): CR or LF would inject a header, and the frameworks
+// disagree on the rest (encode, strip or send as is).
+// eslint-disable-next-line no-control-regex -- matching them is the point
+const LOCATION_CONTROL = /[\x00-\x1f\x7f]/;
+// Every character above U+007E, one code point at a time.
+const LOCATION_NON_ASCII = /[\u007f-\u{10ffff}]/gu;
+// A lone surrogate (which encodeURIComponent refuses) is encoded as U+FFFD,
+// as Express and Next.js did.
+const LONE_SURROGATE = /^[\ud800-\udfff]$/;
+
+// The Location value for a redirect URL: every character above U+007E
+// percent-encoded as UTF-8, everything else (an existing %XX escape
+// included) left as it is. The frameworks disagree on those characters
+// (Fastify refuses one above U+00FF and sends a Latin-1 one raw, as Hono
+// does), so the adapters encode them first and all send the same value.
+// Undefined for a URL that can't be sent: not a string, or with a control
+// character.
+function redirectLocation(url: unknown): string | undefined {
+  if (typeof url !== 'string' || LOCATION_CONTROL.test(url)) {
+    return undefined;
+  }
+  return url.replace(LOCATION_NON_ASCII, (char) =>
+    encodeURIComponent(LONE_SURROGATE.test(char) ? '\ufffd' : char)
+  );
+}
+
 // The error an HTTP adapter answers with, once its headers are checked: a
 // HipError whose headers are invalid (or throw when read), or a HipRedirect
-// whose URL is no valid Location value, becomes a 500 HipInternal chaining
-// the original as `cause`. Apply after withKnownErrorKind.
+// whose URL is no valid Location value or whose code is no HipRedirectCode,
+// becomes a 500 HipInternal chaining the original as `cause`. A valid
+// HipRedirect comes back as a new one with the URL to send as its Location
+// (see redirectLocation). Apply after withKnownErrorKind.
 export function withSendableHeaders(exception: unknown): unknown {
   let reason: string | undefined;
   try {
     if (exception instanceof HipRedirect) {
-      if (invalidHeaderReason({ Location: exception.redirectUrl })) {
+      const location = redirectLocation(exception.redirectUrl);
+      if (location === undefined) {
         reason = 'HipRedirect URL is not a valid Location header value';
+      } else {
+        try {
+          return new HipRedirect(location, exception.redirectCode);
+        } catch {
+          reason = 'HipRedirect redirectCode is not 301, 302, 303, 307 or 308';
+        }
       }
     } else if (isHipError(exception)) {
       const invalid = invalidHeaderReason(hipErrorToHeaders(exception));
@@ -180,7 +216,9 @@ export function withSendableHeaders(exception: unknown): unknown {
       }
     }
   } catch {
-    reason = 'HipError headers could not be read';
+    reason = isHipError(exception)
+      ? 'HipError headers could not be read'
+      : 'HipRedirect could not be read';
   }
   if (reason === undefined) {
     return exception;

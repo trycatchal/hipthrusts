@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HipForbidden, HipRedirect } from '../src/errors';
+import { HipForbidden, HipInternal, HipRedirect } from '../src/errors';
 import { defineExpressHandler, toExpressHandler } from '../src/express';
 
 function fakeRes(): any {
@@ -123,6 +123,42 @@ describe('toExpressHandler', () => {
     await handler(rawReq() as any, res, (() => undefined) as any);
     expect(res.redirectedTo).toBe('/login');
     expect(res.redirectCode).toBe(302);
+  });
+
+  describe('a HipRedirect under delegateErrors', () => {
+    const redirecting = (url: string) =>
+      toExpressHandler(
+        {
+          sanitizeInputs: (i: any) => i,
+          preAuthorize: () => true,
+          finalAuthorize: () => true,
+          execute: () => {
+            throw new HipRedirect(url, 303);
+          },
+          redactResponse: (u: any) => u,
+        },
+        { delegateErrors: true }
+      );
+
+    it('is still sent by the adapter, with the encoded Location', async () => {
+      const next = vi.fn();
+      const res = fakeRes();
+      await redirecting('/search?q=日本')(rawReq() as any, res, next as any);
+      expect(next).not.toHaveBeenCalled();
+      expect(res.redirectCode).toBe(303);
+      expect(res.redirectedTo).toBe('/search?q=%E6%97%A5%E6%9C%AC');
+    });
+
+    it('with a control character in its URL goes to next() as a HipInternal', async () => {
+      const next = vi.fn();
+      const res = fakeRes();
+      await redirecting('/a\x01b')(rawReq() as any, res, next as any);
+      expect(res.redirectedTo).toBeUndefined();
+      expect(next).toHaveBeenCalledTimes(1);
+      const delegated = next.mock.calls[0][0] as HipInternal;
+      expect(delegated).toBeInstanceOf(HipInternal);
+      expect(delegated.cause).toBeInstanceOf(HipRedirect);
+    });
   });
 });
 

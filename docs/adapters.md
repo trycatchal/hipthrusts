@@ -75,16 +75,49 @@ A failure while writing a response is the generic 500 too
   reaches the client: on Fastify, which serializes after the handler
   returns, the adapter guards the reply's serializer. It still uses the
   serializer Fastify would (an instance or per-reply serializer, else the
-  route's response schema), after any `preSerialization` hooks.
+  route's response schema for the status, including one keyed by content
+  type), after any `preSerialization` hooks.
 - **A header that can't be sent**: a name that isn't a token, or a value
-  with CR, LF or another control character, in `responseMeta`, an error's
-  headers or a `HipRedirect` URL. The adapter checks before setting any.
+  with CR, LF, another C0 control character but HTAB, DEL, or a character
+  above U+00FF, in `responseMeta` or an error's headers. The adapter
+  checks before setting any.
+- **A `HipRedirect` that can't be sent** (see [Redirects](#redirects)).
 
 The 500 carries none of the headers the handler set for the failed
 response: a success `responseMeta`'s `Set-Cookie` or `Cache-Control`
 is removed, and one an earlier middleware or hook set keeps its value.
 `finally` still runs, with outcome `'error'` and
 status `500`.
+
+## Redirects
+
+Throw `new HipRedirect(url, code?)` from any stage to redirect. The code
+is `302` by default, or one of `301`, `303`, `307` and `308` (the type
+`HipRedirectCode`); any other value is a compile error, and at runtime the
+constructor throws a `RangeError`, so the request is the generic 500.
+Next.js needs an absolute URL (a relative one is the generic 500); the
+other adapters take a relative one too.
+
+Before sending, every HTTP adapter (Express under `delegateErrors` too)
+checks the URL and builds the `Location` value itself:
+
+- A URL with a control character (U+0000–U+001F, HTAB included, or
+  U+007F) is the generic 500, with no `Location`. `onError` gets a
+  `HipInternal` whose `cause` is the `HipRedirect` (under `delegateErrors`,
+  that `HipInternal` goes to your error middleware). So is an object that
+  passes `instanceof HipRedirect` with a code other than the five, which
+  only happens past the constructor.
+- Every character above U+007E is percent-encoded as UTF-8; an existing
+  `%XX` escape and the rest of the URL are left as they are, and a lone
+  surrogate is encoded as U+FFFD. So `new HipRedirect('/search?q=日本')`
+  sends `Location: /search?q=%E6%97%A5%E6%9C%AC` on every adapter
+  (Next.js: the absolute URL). An ASCII character that is unsafe in a URL,
+  such as a space, is not encoded by the adapter: the framework handles it
+  (Express and Next.js encode a space as `%20`; Fastify and Hono send it
+  as it is).
+
+A redirect is not reported to `onError`, and `finally` gets outcome
+`'redirect'` with the code.
 
 ## Adapter options
 

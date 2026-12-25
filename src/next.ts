@@ -62,7 +62,6 @@ export interface HipNextHandlerOptions extends HttpAdapterOptions {
 }
 
 const BODYLESS_METHODS = ['GET', 'HEAD', 'DELETE'];
-const REDIRECT_CODES = [301, 302, 303, 307, 308];
 
 function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
   return {
@@ -194,14 +193,11 @@ export function toNextHandler<
       }
       try {
         if (exception instanceof HipRedirect) {
-          const code = REDIRECT_CODES.includes(exception.redirectCode)
-            ? exception.redirectCode
-            : 302;
           response = NextResponse.redirect(
             exception.redirectUrl,
-            code as 301 | 302 | 303 | 307 | 308
+            exception.redirectCode
           );
-          info = { raw, outcome: 'redirect', status: code };
+          info = { raw, outcome: 'redirect', status: exception.redirectCode };
         } else if (isHipError(exception)) {
           const status = hipErrorToStatus(exception);
           response = NextResponse.json(hipErrorToBody(exception), {

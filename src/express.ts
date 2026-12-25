@@ -292,17 +292,22 @@ export function toExpressHandler<
       // A failure after the success headers were set (an unserializable
       // body) must not send them with the error.
       restoreHeaders();
-      // Under delegateErrors your middleware translates the error as thrown.
-      const exception = options.delegateErrors
-        ? thrown
-        : withSendableHeaders(withKnownErrorKind(thrown));
+      // Under delegateErrors your middleware translates the error as thrown;
+      // a redirect is still the adapter's to send, so its URL and code are
+      // checked (an invalid one becomes the HipInternal your middleware gets).
+      const exception =
+        options.delegateErrors && !(thrown instanceof HipRedirect)
+          ? thrown
+          : withSendableHeaders(withKnownErrorKind(thrown));
+      const delegated =
+        options.delegateErrors && !(exception instanceof HipRedirect);
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
       info =
         exception instanceof HipRedirect
           ? { raw, outcome: 'redirect', status: exception.redirectCode }
-          : options.delegateErrors
+          : delegated
             ? { raw, outcome: 'error', error: exception }
             : {
                 raw,
@@ -312,29 +317,37 @@ export function toExpressHandler<
                   : 500,
                 error: exception,
               };
-      try {
-        if (exception instanceof HipRedirect) {
-          res.redirect(exception.redirectCode, exception.redirectUrl);
-        } else if (options.delegateErrors) {
-          next(exception);
-        } else if (isHipError(exception)) {
-          // The error's own headers only: success responseMeta never ran.
-          setHeaders(hipErrorToHeaders(exception));
-          res
-            .status(hipErrorToStatus(exception))
-            .json(hipErrorToBody(exception));
-        } else {
-          res.status(500).json(INTERNAL_ERROR_BODY);
-        }
-      } catch (failure) {
-        // Writing the error response failed (an exposed detail that can't be
-        // serialized, a header express refused): answer the generic 500
-        // rather than let express's own error page through.
-        safeInvokeOnError(options.onError, failure, { raw });
-        info = { raw, outcome: 'error', status: 500, error: failure };
-        restoreHeaders();
-        if (!res.headersSent) {
-          res.status(500).json(INTERNAL_ERROR_BODY);
+      if (res.headersSent && !delegated) {
+        // A stage already answered through the raw response, and a later
+        // one threw. That response stands: finally reports the status it
+        // went out with, and no write is tried (it could only fail with a
+        // spurious ERR_HTTP_HEADERS_SENT, after changing res.statusCode).
+        info = { ...info, status: res.statusCode };
+      } else {
+        try {
+          if (exception instanceof HipRedirect) {
+            res.redirect(exception.redirectCode, exception.redirectUrl);
+          } else if (delegated) {
+            next(exception);
+          } else if (isHipError(exception)) {
+            // The error's own headers only: success responseMeta never ran.
+            setHeaders(hipErrorToHeaders(exception));
+            res
+              .status(hipErrorToStatus(exception))
+              .json(hipErrorToBody(exception));
+          } else {
+            res.status(500).json(INTERNAL_ERROR_BODY);
+          }
+        } catch (failure) {
+          // Writing the error response failed (an exposed detail that can't
+          // be serialized, a header express refused): answer the generic
+          // 500 rather than let express's own error page through.
+          safeInvokeOnError(options.onError, failure, { raw });
+          info = { raw, outcome: 'error', status: 500, error: failure };
+          restoreHeaders();
+          if (!res.headersSent) {
+            res.status(500).json(INTERNAL_ERROR_BODY);
+          }
         }
       }
       // Only finally runs for a failed request; deferred tasks are dropped.
