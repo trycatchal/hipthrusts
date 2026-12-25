@@ -140,7 +140,7 @@
       "postcss": "^8.5.19"
     }
   },
-  "author": "Captain Caius",
+  "author": "trycatchal",
   "exports": {
     ".": {
       "import": {
