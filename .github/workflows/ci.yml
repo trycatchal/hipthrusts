@@ -72,3 +72,42 @@ jobs:
       - run: pnpm build
       - run: pnpm check:exports
       - run: pnpm smoke
+
+  # The Fastify adapter serializes by the rules of the Fastify version it
+  # runs on, and Fastify changed those rules within 5.x (5.9, 5.10, 5.11,
+  # 5.12.9). This runs the Fastify tests on each version below. The list is
+  # manual: it must include each version where Fastify changed its
+  # serialization rules (and, with it, src/fastify.ts must follow them).
+  fastify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fastify: [5.0.0, 5.8.5, 5.9.0, 5.11.3, 5.12.8, devDependency]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install fastify ${{ matrix.fastify }} (not committed)
+        if: matrix.fastify != 'devDependency'
+        run: pnpm add -D fastify@${{ matrix.fastify }}
+      - name: Check the installed fastify version
+        env:
+          EXPECTED: ${{ matrix.fastify }}
+        run: |
+          node -e '
+            const installed = require("fastify/package.json").version;
+            let expected = process.env.EXPECTED;
+            if (expected === "devDependency") {
+              const lock = require("fs").readFileSync("pnpm-lock.yaml", "utf8");
+              expected = /\n {6}fastify:\n {8}specifier: .*\n {8}version: ([^\s(]+)/.exec(lock)[1];
+            }
+            console.log(`fastify ${installed} (expected ${expected})`);
+            if (installed !== expected) process.exit(1);
+          '
+      - name: Run the Fastify tests
+        run: pnpm exec vitest run --typecheck.enabled=false $(grep -lE "from 'fastify'|src/fastify" test/*.test.ts)

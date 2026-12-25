@@ -82,7 +82,16 @@ A failure while writing a response is the generic 500 too
   take for JSON) is left to Fastify. Where Fastify 5 versions read the
   `Content-Type` differently (from 5.10, parameters outside the plain
   `name=value` and `name="value"` form), or Fastify would throw picking a
-  schema keyed by content type, the request is the generic 500.
+  schema keyed by content type, the request is the generic 500. So is a
+  JSON body whose `Content-Type` a hook before the handler set to
+  something other than a string (an array or a number), on every 5.x.
+  The version is read from `fastify.version`. If it can't be read as 5.x
+  (missing, unparseable, another major), then unless the reply has a
+  serializer of its own, a JSON body is the generic 500 when the reply
+  already has a `Content-Type` as it's sent, or when the route's schema
+  for the status is keyed by content type and no instance reply
+  serializer is set; Fastify serializes the rest as usual. A 5.x newer than 5.12 gets the 5.10+
+  rules; CI's matrix of Fastify versions is what checks them.
 - **A header that can't be sent**: a name that isn't a token, or a value
   with CR, LF, another C0 control character but HTAB, DEL, or a character
   above U+00FF, in `responseMeta` or an error's headers. The adapter
@@ -130,7 +139,8 @@ A redirect is not reported to `onError`, and `finally` gets outcome
 `'redirect'` with the code. The exception is Express when a stage
 already sent the response through `res`: that response stands, and a
 `HipRedirect` thrown after it is reported like any other error (`onError`
-once, `finally` with outcome `'error'` and the status that went out).
+once, `finally` with outcome `'error'` and the status that went out, and
+under `delegateErrors` your error middleware gets it).
 
 ## Adapter options
 

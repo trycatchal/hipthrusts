@@ -162,11 +162,13 @@ async function collectUnhandledRejections(
 
 // Collects the post-response runner and the finally info, so a test can
 // assert that finally ran (and with what) once the response is out.
-function observed(extra: HttpAdapterOptions = {}) {
+function observed(
+  extra: HttpAdapterOptions & { delegateErrors?: boolean } = {}
+) {
   const runs: Array<() => Promise<void>> = [];
   const onError = vi.fn();
   const finallyHook = vi.fn((_info: FinallyInfo) => undefined);
-  const options: HttpAdapterOptions = {
+  const options: HttpAdapterOptions & { delegateErrors?: boolean } = {
     onError,
     finally: finallyHook,
     scheduleAfterResponse: (run) => {
@@ -826,35 +828,62 @@ describe('express when a stage already sent the response', () => {
     },
   ];
 
-  it.each(cases)('$name', async ({ stages, reported }) => {
-    const { options, onError, finallyHook, settle } = observed();
-    const app = express();
-    app.get(PATH, toExpressHandler({ ...okStages, ...stages } as any, options));
-    const server = app.listen(0);
-    await new Promise<void>((resolve) => server.once('listening', resolve));
-    const { port } = server.address() as AddressInfo;
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}${PATH}`, {
-        redirect: 'manual',
+  // Under delegateErrors the error also goes to the error middleware, as
+  // any error after the headers were sent does, a HipRedirect included.
+  const table = [false, true].flatMap((delegateErrors) =>
+    cases.map((c) => ({ ...c, delegateErrors }))
+  );
+
+  it.each(table)(
+    '$name (delegateErrors: $delegateErrors)',
+    async ({ stages, reported, delegateErrors }) => {
+      const { options, onError, finallyHook, settle } = observed({
+        delegateErrors,
       });
-      expect(res.status).toBe(403);
-      expect(res.headers.get('x-late')).toBeNull();
-      expect(res.headers.get('location')).toBeNull();
-      expect(await res.text()).toBe('early');
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const delegatedTo: unknown[] = [];
+      const app = express();
+      app.get(
+        PATH,
+        toExpressHandler({ ...okStages, ...stages } as any, options)
+      );
+      app.use(
+        (
+          error: unknown,
+          _req: express.Request,
+          _res: express.Response,
+          _next: express.NextFunction
+        ) => {
+          // The response is already out; this only records the error.
+          delegatedTo.push(error);
+        }
+      );
+      const server = app.listen(0);
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      const { port } = server.address() as AddressInfo;
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}${PATH}`, {
+          redirect: 'manual',
+        });
+        expect(res.status).toBe(403);
+        expect(res.headers.get('x-late')).toBeNull();
+        expect(res.headers.get('location')).toBeNull();
+        expect(await res.text()).toBe('early');
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+      await settle();
+      expect(onError).toHaveBeenCalledTimes(1);
+      const error = onError.mock.calls[0][0];
+      expect(reported(error)).toBe(true);
+      expect(finallyHook).toHaveBeenCalledTimes(1);
+      expect(finallyHook.mock.calls[0][0]).toMatchObject({
+        outcome: 'error',
+        status: 403,
+      });
+      expect(finallyHook.mock.calls[0][0].error).toBe(error);
+      expect(delegatedTo).toEqual(delegateErrors ? [error] : []);
     }
-    await settle();
-    expect(onError).toHaveBeenCalledTimes(1);
-    const error = onError.mock.calls[0][0];
-    expect(reported(error)).toBe(true);
-    expect(finallyHook).toHaveBeenCalledTimes(1);
-    expect(finallyHook.mock.calls[0][0]).toMatchObject({
-      outcome: 'error',
-      status: 403,
-    });
-    expect(finallyHook.mock.calls[0][0].error).toBe(error);
-  });
+  );
 });
 
 describe('fastify serialization guard keeps fastify serializing', () => {
@@ -905,6 +934,15 @@ describe('fastify serialization guard keeps fastify serializing', () => {
     expect(res.body).toBe('plain');
   });
 
+  it('leaves a Buffer or a Uint8Array to fastify (binary, unserialized)', async () => {
+    for (const body of [Buffer.from('bin'), new TextEncoder().encode('bin')]) {
+      const res = await serve(() => {}, returning(body));
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/octet-stream');
+      expect(res.body).toBe('bin');
+    }
+  });
+
   it('runs preSerialization hooks, and guards what they return', async () => {
     const ok = await serve(
       (app) =>
@@ -941,17 +979,24 @@ describe('fastify serialization guard keeps fastify serializing', () => {
   // Fastify up to 5.9 takes an array for JSON only if an element is
   // exactly "json" (here it refuses the body); 5.10 on reads it as no
   // content type and sends JSON.
-  it('answers the generic 500 for a Content-Type a hook set to an array', async () => {
-    const res = await serve(
-      (app) =>
-        app.addHook('preHandler', async (_req, reply) => {
-          reply.header('content-type', ['application/json', 'text/plain']);
-        }),
-      returning({ ok: true })
-    );
-    expect(res.statusCode).toBe(500);
-    expect(res.json()).toEqual(GENERIC_500_BODY);
-  });
+  // A number makes fastify 5.10+ throw in send() itself.
+  it.each([['application/json', 'text/plain'], 5])(
+    'answers the generic 500 for a Content-Type a hook set to %j',
+    async (contentType) => {
+      const res = await serve(
+        (app) =>
+          app.addHook('preHandler', async (_req, reply) => {
+            reply.header('content-type', contentType as any);
+          }),
+        returning({ ok: true })
+      );
+      expect(res.statusCode).toBe(500);
+      expect(res.headers['content-type']).toBe(
+        'application/json; charset=utf-8'
+      );
+      expect(res.json()).toEqual(GENERIC_500_BODY);
+    }
+  );
 
   describe('a response schema keyed by content type', () => {
     const okSchema = {

@@ -95,13 +95,26 @@ error). See **Changed**.
   refuses, so the request is a `500` (from 5.10, that is a content type
   whose media type doesn't contain `json`, such as
   `text/plain; profile=json`). The adapter answers the generic `500` for
-  a JSON body whose `Content-Type` a hook set to an array, which Fastify
-  5 versions read differently; from 5.10, for one with parameters outside the plain `name=value` and `name="value"`
-  form, which Fastify 5 versions read differently (a parameter without
-  `=`, a space around `=` or before a `;`, a `\` or `;` inside a quoted
-  value); and for one that gives no media type to pick a schema keyed by
-  content type by, where Fastify throws. The same guard covers an error
-  body (an `expose`d `detail` that can't be serialized).
+  a JSON body whose `Content-Type` a hook before the handler set to
+  something other than a string (an array, which Fastify 5 versions read
+  differently, or a number, which makes Fastify 5.10+ answer with its
+  error's message); from 5.10, for one with parameters outside the plain
+  `name=value` and `name="value"` form, which Fastify 5 versions read
+  differently (a parameter without `=`, a space around `=` or before a
+  `;`, a `\` or `;` inside a quoted value); and for one that gives no
+  media type to pick a schema keyed by content type by, where Fastify
+  throws. The version is read from `fastify.version`. If it can't be
+  read as 5.x (missing, unparseable, or another major), the adapter
+  doesn't guess the rules. Unless the reply has a serializer of its own,
+  a JSON body is the generic `500` when the reply already has a
+  `Content-Type` as it's sent, or when the route's response schema for
+  the status is keyed by content type and no instance reply serializer
+  is set. Otherwise Fastify serializes it as usual. A 5.x newer than
+  5.12 gets the 5.10+ rules above; CI runs the Fastify tests on 5.0.0,
+  5.8.5, 5.9.0, 5.11.3, 5.12.8 and the dev dependency's version, and a
+  version that changes the rules again has to be added there. The same
+  guard covers an error body (an `expose`d `detail` that can't be
+  serialized).
 - **A 500 after a failed body write no longer carries the success
   headers.** On Express, Hono and Fastify, the `responseMeta` headers
   (`Set-Cookie`, `Cache-Control`, …) were already set when the body
@@ -479,8 +492,9 @@ error). See **Changed**.
   error (a `HipRedirect` included), or, when no stage threw, with a
   `HipInternal` whose `reason` says a stage sent the response itself.
   `finally` gets outcome `'error'` with that error and the status that
-  was sent. Under `delegateErrors`, the error, that `HipInternal`
-  included, goes to your error middleware.
+  was sent. Under `delegateErrors`, the error, a `HipRedirect` and that
+  `HipInternal` included, goes to your error middleware as any error
+  after the headers were sent does.
 
 ### Added
 

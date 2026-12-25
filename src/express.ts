@@ -305,13 +305,17 @@ export function toExpressHandler<
       // Under delegateErrors your middleware translates the error as thrown;
       // a redirect is still the adapter's to send, so its URL and code are
       // checked (an invalid one becomes the HipInternal your middleware gets).
+      // Once a stage has sent the response, there's no redirect left to
+      // send: a HipRedirect is an error like any other.
+      const sent = res.headersSent;
+      const redirectToSend = thrown instanceof HipRedirect && !sent;
       const exception =
-        options.delegateErrors && !(thrown instanceof HipRedirect)
+        options.delegateErrors && !redirectToSend
           ? thrown
           : withSendableHeaders(withKnownErrorKind(thrown));
       const delegated =
-        options.delegateErrors && !(exception instanceof HipRedirect);
-      if (res.headersSent && !delegated) {
+        options.delegateErrors && !(exception instanceof HipRedirect && !sent);
+      if (sent && !delegated) {
         // A stage already answered through res. That response stands, and
         // nothing is written (it could only fail with a spurious
         // ERR_HTTP_HEADERS_SENT, after changing res.statusCode): onError
@@ -321,27 +325,26 @@ export function toExpressHandler<
         safeInvokeOnError(options.onError, error, { raw });
         info = { raw, outcome: 'error', status: res.statusCode, error };
       } else {
-        if (!(exception instanceof HipRedirect)) {
+        if (delegated || !(exception instanceof HipRedirect)) {
           safeInvokeOnError(options.onError, exception, { raw });
         }
-        info =
-          exception instanceof HipRedirect
+        info = delegated
+          ? { raw, outcome: 'error', error: exception }
+          : exception instanceof HipRedirect
             ? { raw, outcome: 'redirect', status: exception.redirectCode }
-            : delegated
-              ? { raw, outcome: 'error', error: exception }
-              : {
-                  raw,
-                  outcome: 'error',
-                  status: isHipError(exception)
-                    ? hipErrorToStatus(exception)
-                    : 500,
-                  error: exception,
-                };
+            : {
+                raw,
+                outcome: 'error',
+                status: isHipError(exception)
+                  ? hipErrorToStatus(exception)
+                  : 500,
+                error: exception,
+              };
         try {
-          if (exception instanceof HipRedirect) {
-            res.redirect(exception.redirectCode, exception.redirectUrl);
-          } else if (delegated) {
+          if (delegated) {
             next(exception);
+          } else if (exception instanceof HipRedirect) {
+            res.redirect(exception.redirectCode, exception.redirectUrl);
           } else if (isHipError(exception)) {
             // The error's own headers only: success responseMeta never ran.
             setHeaders(hipErrorToHeaders(exception));

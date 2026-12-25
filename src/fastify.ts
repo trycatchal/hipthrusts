@@ -292,6 +292,11 @@ function guardSerialization(
     }
     if ('failClosed' in plan) {
       failClosed = plan.failClosed;
+      if (typeof reply.getHeader('content-type') !== 'string') {
+        // fastify 5.10+ would throw parsing it in send(), before the
+        // guard runs, and answer with its error's message.
+        reply.removeHeader('content-type');
+      }
     } else {
       reply.type(plan.contentType);
     }
@@ -317,14 +322,21 @@ function guardSerialization(
 }
 
 // The minor version of the fastify 5 serving this reply (fastify.version),
-// or Infinity (the latest behaviour) when it can't be read.
-function fastifyMinor(reply: FastifyReply): number {
+// or undefined when it can't be read as 5.x (missing, unparseable, another
+// major). With an unknown version, a JSON body whose serialization depends
+// on the version's rules fails closed (see jsonPlan and
+// serializeAsFastify). A 5.x newer than the last one checked (5.12) gets
+// the latest rules; the CI matrix of fastify versions is the guard there.
+function fastifyMinor(reply: FastifyReply): number | undefined {
   const version: unknown = (reply.server as { version?: unknown } | undefined)
     ?.version;
   const match =
     typeof version === 'string' ? /^5\.(\d+)\./.exec(version) : null;
-  return match ? Number(match[1]) : Infinity;
+  return match ? Number(match[1]) : undefined;
 }
+
+const UNKNOWN_VERSION =
+  "The fastify version can't be read as 5.x, so its serialization rules are unknown";
 
 const DEFAULT_JSON_TYPE = 'application/json; charset=utf-8';
 
@@ -342,10 +354,14 @@ const DEFAULT_JSON_TYPE = 'application/json; charset=utf-8';
 // closed (see plainParameters).
 function jsonPlan(
   header: unknown,
-  minor: number
+  minor: number | undefined
 ): { contentType: string } | { failClosed: string } | 'not-json' {
   if (header === undefined) {
+    // Every fastify 5 sends application/json here.
     return { contentType: DEFAULT_JSON_TYPE };
+  }
+  if (minor === undefined) {
+    return { failClosed: UNKNOWN_VERSION };
   }
   if (typeof header !== 'string') {
     return { failClosed: 'The Content-Type header is not a string' };
@@ -486,7 +502,7 @@ function serializableAsJson(payload: unknown): boolean {
 function serializeAsFastify(
   reply: FastifyReply,
   body: unknown,
-  minor: number
+  minor: number | undefined
 ): string {
   const entry = responseSchemaEntry(reply, reply.statusCode);
   if (
@@ -495,6 +511,10 @@ function serializeAsFastify(
       'function'
   ) {
     return reply.serialize(body) as string;
+  }
+  if (minor === undefined) {
+    // Which schema applies depends on the version's rules.
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, { reason: UNKNOWN_VERSION });
   }
   const serializer = keyedSchemaSerializer(
     entry as Record<string, unknown>,
