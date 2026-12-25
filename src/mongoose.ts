@@ -98,11 +98,76 @@ function readCtxPath(context: any, path: string) {
 // the escape hatch for operator filters like `{ status: { $in: [...] } }`).
 type FilterSpec = Record<string, unknown>;
 
+// True if `value` is `undefined` or holds one inside a plain (or
+// null-prototype) object or an array. Other objects (ObjectIds, Dates,
+// RegExps) are values and aren't walked.
+function containsUndefined(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some(containsUndefined);
+  }
+  if (value !== null && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      return Object.values(value).some(containsUndefined);
+    }
+  }
+  return false;
+}
+
+// Spec literals are fixed when the fragment is built, so one holding
+// `undefined` (`{ tenant: process.env.TENANT }` with the variable unset) is
+// refused right there, at boot, rather than failing every request.
+function assertDefinedLiterals(spec: unknown, factoryName: string) {
+  if (spec === null || typeof spec !== 'object') {
+    return;
+  }
+  for (const [field, value] of Object.entries(spec)) {
+    if (!isCtxRef(value) && containsUndefined(value)) {
+      throw new TypeError(
+        `hipthrusts/mongoose: ${factoryName} filter field "${field}" is ` +
+          'or holds undefined. An undefined filter value would drop its ' +
+          'key and widen the query; pass a defined value or use a selector ' +
+          'function that leaves the key out.'
+      );
+    }
+  }
+}
+
+// Resolves a filter ctxRef, failing closed when the path is broken. A
+// `null` or `undefined` segment BEFORE the leaf
+// (`ambient.user.tenantId` with `ambient.user = null`) is a missing
+// context value, not a `null` to match on: `{ $eq: null }` would also
+// match every document missing the field. An `undefined` leaf likewise.
+// A `null` leaf is a value and is returned.
+function resolveFilterCtxRef(context: any, field: string, path: string) {
+  const segments = path.split('.');
+  let acc = context;
+  for (let i = 0; i < segments.length; i++) {
+    if (acc === null || acc === undefined) {
+      throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+        reason: `Filter field "${field}" references "${path}", but "${segments.slice(0, i).join('.')}" is ${acc === null ? 'null' : 'undefined'} in the context`,
+      });
+    }
+    acc = acc[segments[i]];
+  }
+  if (acc === undefined) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: `Filter field "${field}" references "${path}", which is undefined in the context`,
+    });
+  }
+  return acc;
+}
+
 // ctxRef-resolved values get $eq-wrapped so user-influenced context values
 // can't smuggle query operators (NoSQL injection hygiene by default).
 // Literals pass through verbatim. An `undefined` value, whether a ctxRef
 // that resolved to nothing or a literal, fails closed: dropping its key
 // would WIDEN the filter (all keys dropped -> `{}` -> every document).
+// Literals were already checked when the fragment was built; the check
+// here also covers a spec object mutated after that.
 function resolveFilterSpec(
   spec: FilterSpec | undefined,
   context: any
@@ -114,16 +179,12 @@ function resolveFilterSpec(
   for (const field of Object.keys(spec)) {
     const value = spec[field];
     if (isCtxRef(value)) {
-      const resolved = readCtxPath(context, value.path);
-      if (resolved === undefined) {
-        throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-          reason: `Filter field "${field}" references "${value.path}", which is undefined in the context`,
-        });
-      }
-      filter[field] = { $eq: resolved };
-    } else if (value === undefined) {
+      filter[field] = {
+        $eq: resolveFilterCtxRef(context, field, value.path),
+      };
+    } else if (containsUndefined(value)) {
       throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-        reason: `Filter field "${field}" is undefined`,
+        reason: `Filter field "${field}" is or holds undefined`,
       });
     } else {
       filter[field] = value;
@@ -132,25 +193,48 @@ function resolveFilterSpec(
   return filter;
 }
 
-// A real BSON ObjectId instance (any bson major: 'ObjectID' before bson 5).
-// The prototype check matters: parsed request data (JSON, qs) only ever
-// yields plain or null-prototype objects, so a forged
-// `{ "_bsontype": "ObjectId", "$ne": null }` is rejected.
-function isObjectIdInstance(value: object): boolean {
+// The BSON types a document `_id` (or a ref to one) can hold and that
+// match by plain equality. Left out on purpose: BSONRegExp (an `_id` regex
+// is a pattern match), Code, BSONSymbol, MinKey/MaxKey, DBRef and
+// Timestamp. 'ObjectID' is the name before bson 5; a UUID reports
+// 'Binary' from bson 5 on.
+const BSON_ID_TYPES = new Set([
+  'ObjectId',
+  'ObjectID',
+  'Binary',
+  'UUID',
+  'Long',
+  'Decimal128',
+  'Int32',
+  'Double',
+]);
+
+// A real BSON value of an allowed type: the driver hands these back from a
+// lean read (a UUID or Buffer ref), so they reach the loaders through
+// `(ctx) => ctx.child.parentId`. The prototype check matters: parsed
+// request data (JSON, qs) only ever yields plain or null-prototype
+// objects, so a forged `{ "_bsontype": "UUID", "$ne": null }` is rejected.
+function isBsonIdInstance(value: object): boolean {
   const proto = Object.getPrototypeOf(value);
   const bsonType = (value as { _bsontype?: unknown })._bsontype;
-  return (
-    proto !== null &&
-    proto !== Object.prototype &&
-    (bsonType === 'ObjectId' || bsonType === 'ObjectID') &&
-    typeof (value as { toHexString?: unknown }).toHexString === 'function'
-  );
+  if (
+    proto === null ||
+    proto === Object.prototype ||
+    typeof bsonType !== 'string' ||
+    !BSON_ID_TYPES.has(bsonType)
+  ) {
+    return false;
+  }
+  return bsonType === 'ObjectId' || bsonType === 'ObjectID'
+    ? typeof (value as { toHexString?: unknown }).toHexString === 'function'
+    : true;
 }
 
 // Only a scalar id may reach findById: a non-empty string, a finite number,
-// or an ObjectId. Anything else (`{ $ne: null }`, an array, a null-prototype
-// object, a boolean) is either a bug or operator smuggling — findById builds
-// `{ _id: id }`, so an operator object there matches any document.
+// or a BSON value of an allowed type. Anything else (`{ $ne: null }`, an
+// array, a null-prototype object, a boolean) is either a bug or operator
+// smuggling — findById builds `{ _id: id }`, so an operator object there
+// matches any document.
 function checkResourceId(id: unknown): string | number | object {
   if (id === null || id === undefined || id === '') {
     throw new HipBadInputs('Missing dependent resource ID');
@@ -158,11 +242,70 @@ function checkResourceId(id: unknown): string | number | object {
   if (
     typeof id === 'string' ||
     (typeof id === 'number' && Number.isFinite(id)) ||
-    (typeof id === 'object' && isObjectIdInstance(id))
+    (typeof id === 'object' && isBsonIdInstance(id))
   ) {
     return id;
   }
   throw new HipBadInputs('Invalid dependent resource ID');
+}
+
+// With `strictQuery: true` (on the schema, or globally), mongoose DELETES
+// filter keys the schema doesn't declare, so a typo'd or undeclared scope
+// or filter key silently widens the query (all keys gone -> `{}` -> every
+// document). The helpers pin `strictQuery: 'throw'` on their queries in
+// exactly that case. They leave a model whose effective `strictQuery` is
+// `false` (the mongoose 7+ default) alone: such a model sends unknown keys
+// to MongoDB as they are, where a typo matches nothing (it fails closed),
+// and pinning 'throw' there would reject legitimate filters on fields the
+// schema doesn't declare (a `strict: false` model, `$jsonSchema`). The
+// lookup mirrors mongoose's own order: the schema's own option, then the
+// global, then the schema's default.
+function silentlyDropsUnknownFilterKeys(Model: any): boolean {
+  const schema = Model?.schema;
+  if (schema === null || typeof schema !== 'object') {
+    return false;
+  }
+  let strictQuery: unknown;
+  const own = schema._userProvidedOptions;
+  const globalOptions =
+    Model.collection?.conn?.base?.options ?? Model.base?.options;
+  if (own && typeof own === 'object' && 'strictQuery' in own) {
+    strictQuery = own.strictQuery;
+  } else if (
+    globalOptions &&
+    typeof globalOptions === 'object' &&
+    'strictQuery' in globalOptions
+  ) {
+    strictQuery = globalOptions.strictQuery;
+  } else {
+    strictQuery = schema.options?.strictQuery;
+  }
+  return Boolean(strictQuery) && strictQuery !== 'throw';
+}
+
+function pinStrictQuery(Model: any, query: any) {
+  return silentlyDropsUnknownFilterKeys(Model)
+    ? query.setOptions({ strictQuery: 'throw' })
+    : query;
+}
+
+// A StrictModeError from a helper's query names a filter key the schema
+// doesn't declare: a developer error, so a 500, not the client's 422.
+async function execQuery(query: any) {
+  try {
+    return await query.exec();
+  } catch (error) {
+    if ((error as { name?: unknown } | null)?.name === 'StrictModeError') {
+      throw new HipInternal(
+        INTERNAL_ERROR_MESSAGE,
+        {
+          reason: `A filter key isn't in the model's schema: ${(error as Error).message}`,
+        },
+        { cause: error }
+      );
+    }
+    throw error;
+  }
 }
 
 function resolveIdSpec(
@@ -209,12 +352,17 @@ export function LoadManyTo(
   key: string,
   filterSpec?: FilterSpec | ((context: any) => Record<string, unknown>)
 ) {
+  if (typeof filterSpec !== 'function') {
+    assertDefinedLiterals(filterSpec, 'LoadManyTo');
+  }
   return LoadResources(async (context: object) => {
     const filter =
       typeof filterSpec === 'function'
         ? filterSpec(context)
         : resolveFilterSpec(filterSpec, context);
-    return { [key]: await Model.find(filter).lean().exec() };
+    return {
+      [key]: await execQuery(pinStrictQuery(Model, Model.find(filter).lean())),
+    };
   });
 }
 
@@ -246,12 +394,19 @@ export function LoadOneTo(
   key: string,
   filterSpec?: FilterSpec | ((context: any) => Record<string, unknown>)
 ) {
+  if (typeof filterSpec !== 'function') {
+    assertDefinedLiterals(filterSpec, 'LoadOneTo');
+  }
   return LoadResources(async (context: object) => {
     const filter =
       typeof filterSpec === 'function'
         ? filterSpec(context)
         : resolveFilterSpec(filterSpec, context);
-    return { [key]: await Model.findOne(filter).lean().exec() };
+    return {
+      [key]: await execQuery(
+        pinStrictQuery(Model, Model.findOne(filter).lean())
+      ),
+    };
   });
 }
 
@@ -393,24 +548,7 @@ function execScopedQuery(
   if (options.lean) {
     query = query.lean();
   }
-  return query.exec();
-}
-
-function containsUndefined(value: unknown): boolean {
-  if (value === undefined) {
-    return true;
-  }
-  if (Array.isArray(value)) {
-    return value.some(containsUndefined);
-  }
-  if (value !== null && typeof value === 'object') {
-    const proto = Object.getPrototypeOf(value);
-    // Only walk plain filter objects; ObjectIds, Dates, RegExps are values.
-    if (proto === Object.prototype || proto === null) {
-      return Object.values(value).some(containsUndefined);
-    }
-  }
-  return false;
+  return execQuery(pinStrictQuery(Model, query));
 }
 
 // The scope must always win: `{ ...scope, ...extra }` let an extra filter
@@ -513,11 +651,16 @@ export function htMongooseFactory(mongoose: any) {
       if (!fieldValue || !fieldValue.toString()) {
         throw new HipBadInputs('Missing dependent resource value');
       }
-      const result = await Model.findOne({
-        [fieldName]: {
-          $eq: fieldValue,
-        },
-      }).exec();
+      const result = await execQuery(
+        pinStrictQuery(
+          Model,
+          Model.findOne({
+            [fieldName]: {
+              $eq: fieldValue,
+            },
+          })
+        )
+      );
       if (!result) {
         throw new HipNotFound('Resource not found');
       }
@@ -574,41 +717,154 @@ export function htMongooseFactory(mongoose: any) {
 
   // `strict: true` is pinned so a global `mongoose.set('strict', false)`
   // can't turn the sanitizer into mass assignment or the redactor into a
-  // leak: schema options are read from the global when a schema is built,
-  // and implicit children (nested paths, arrays of objects) inherit the
-  // pinned value. (`strictQuery` is irrelevant: these schemas never back a
-  // query.) A Schema INSTANCE embedded in the config keeps its own options
-  // and isn't copied by mongoose, so it is checked rather than changed.
+  // leak: schema options are read from the global when a schema is built.
+  // (`strictQuery` is irrelevant: these schemas never back a query.)
+  // Mongoose also builds sub-schemas of its own while building this one:
+  // nested paths and arrays of objects inherit the pinned value, but a
+  // Map's `of: { … }` takes the global, so every sub-schema mongoose built
+  // here gets `strict: true` pinned too. A Schema INSTANCE from the config
+  // (or a copy mongoose made of one), and everything inside it, is the
+  // caller's: it may back their own models, so it is checked, not changed.
   function helperSchema(schemaConfigObject: any, idOptions: object) {
     const schema = new mongoose.Schema(schemaConfigObject, {
       ...idOptions,
       strict: true,
     });
-    assertStrictSubschemas(schema, '', new Set());
+    pinOrCheckSubschemas(schema, collectCallerSchemas(schemaConfigObject));
     return schema;
   }
 
-  // 'throw' is allowed too: it rejects unknown fields instead of keeping them.
-  function assertStrictSubschemas(schema: any, prefix: string, seen: Set<any>) {
-    if (seen.has(schema)) {
+  function isSchema(value: any): boolean {
+    return value != null && value.instanceOfSchema === true;
+  }
+
+  // Calls `visit` with each sub-schema a schema type holds, through every
+  // container mongoose nests, at any depth: a subdocument or document array
+  // (`schema`), an array's element type (`caster` / `$embeddedSchemaType`,
+  // which is how `[[S]]` nests), a Map's value type (`$__schemaType`, for
+  // `of`) and a union's members (`schemaTypes`).
+  function forEachSchemaIn(
+    schemaType: any,
+    visit: (schema: any, path: string) => void,
+    seenTypes: Set<any>
+  ) {
+    if (seenTypes.has(schemaType)) {
       return;
     }
-    seen.add(schema);
-    schema.eachPath((path: string, schemaType: any) => {
-      const child = schemaType.schema ?? schemaType.$__schemaType?.schema;
-      if (!child) {
+    seenTypes.add(schemaType);
+    if (isSchema(schemaType.schema)) {
+      visit(schemaType.schema, schemaType.path);
+    }
+    const inner = [
+      schemaType.caster,
+      schemaType.$embeddedSchemaType,
+      schemaType.$__schemaType,
+      ...(Array.isArray(schemaType.schemaTypes) ? schemaType.schemaTypes : []),
+    ];
+    for (const type of inner) {
+      if (type instanceof mongoose.SchemaType) {
+        forEachSchemaIn(type, visit, seenTypes);
+      }
+    }
+  }
+
+  // Each schema one level below `schema`: through each of its paths, and
+  // its embedded discriminators (which sit at the schema's own position,
+  // hence the empty path).
+  function forEachSubschema(
+    schema: any,
+    visit: (schema: any, path: string) => void
+  ) {
+    const seenTypes = new Set<any>();
+    schema.eachPath((_path: string, schemaType: any) =>
+      forEachSchemaIn(schemaType, visit, seenTypes)
+    );
+    for (const discriminator of Object.values(schema.discriminators ?? {})) {
+      if (isSchema(discriminator)) {
+        visit(discriminator, '');
+      }
+    }
+  }
+
+  // The caller's schemas: every Schema instance in the config (and the
+  // sub-schemas of a SchemaType instance in it), with all their
+  // descendants. Mongoose copies one when the path sets `_id` (or an
+  // embedded discriminator is added); a copy shares the original's `obj`,
+  // so those are collected too.
+  function collectCallerSchemas(config: unknown) {
+    const schemas = new Set<any>();
+    const objs = new Set<any>();
+    const seenConfig = new Set<any>();
+    function addTree(schema: any) {
+      if (schemas.has(schema)) {
         return;
       }
-      const strict = child.options?.strict;
-      if (strict !== true && strict !== 'throw') {
-        throw new TypeError(
-          `hipthrusts/mongoose: the sub-schema at "${prefix}${path}" is not ` +
-            'strict, so unknown fields would pass through it. Build it with ' +
-            '{ strict: true }.'
-        );
+      schemas.add(schema);
+      if (schema.obj !== null && typeof schema.obj === 'object') {
+        objs.add(schema.obj);
       }
-      assertStrictSubschemas(child, `${prefix}${path}.`, seen);
-    });
+      forEachSubschema(schema, addTree);
+    }
+    function scan(value: any) {
+      if (value === null || typeof value !== 'object') {
+        return;
+      }
+      if (seenConfig.has(value)) {
+        return;
+      }
+      seenConfig.add(value);
+      if (isSchema(value)) {
+        addTree(value);
+      } else if (value instanceof mongoose.SchemaType) {
+        forEachSchemaIn(value, addTree, new Set());
+      } else {
+        Object.values(value).forEach(scan);
+      }
+    }
+    scan(config);
+    return {
+      has: (schema: any) =>
+        schemas.has(schema) ||
+        (schema.obj !== null &&
+          typeof schema.obj === 'object' &&
+          objs.has(schema.obj)),
+    };
+  }
+
+  // 'throw' is allowed in a caller's schema: it rejects unknown fields
+  // instead of keeping them.
+  function pinOrCheckSubschemas(
+    root: any,
+    callerSchemas: { has(schema: any): boolean }
+  ) {
+    const seen = new Set<any>([root]);
+    function walk(schema: any, label: string, ours: boolean) {
+      forEachSubschema(schema, (child, path) => {
+        if (seen.has(child)) {
+          return;
+        }
+        seen.add(child);
+        const childLabel = label && path ? `${label}.${path}` : label || path;
+        const childIsOurs = ours && !callerSchemas.has(child);
+        if (childIsOurs) {
+          child.options.strict = true;
+        } else {
+          const strict = child.options?.strict;
+          if (strict !== true && strict !== 'throw') {
+            throw new TypeError(
+              `hipthrusts/mongoose: the sub-schema at "${childLabel}" is ` +
+                'not strict, so unknown fields would pass through it. Build ' +
+                'it with { strict: true }. If mongoose built it from a ' +
+                "plain object inside one of your schemas (a Map's `of`, " +
+                'say), declare that object as new Schema({ … }, ' +
+                '{ strict: true }).'
+            );
+          }
+        }
+        walk(child, childLabel, childIsOurs);
+      });
+    }
+    walk(root, '', true);
   }
 
   function documentFactoryFromForRequest(schemaConfigObject: any) {

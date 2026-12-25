@@ -14,7 +14,9 @@ but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
 vulnerability. Read **Changed** before upgrading. The release also
 hardens nearby checks, and each of these can turn code that ran in 1.4.0
-into a `500` (or, for the `PreAuthorize` helpers, a compile error):
+into an error: a `500`, a `422` (a `hipthrusts/mongoose` id), a compile
+error (the `PreAuthorize` helpers) or a `TypeError` when a
+`hipthrusts/mongoose` fragment or schema factory is defined:
 
 - every synchronous stage now rejects a Promise at runtime, which breaks
   an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
@@ -29,8 +31,10 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   isn't `undefined`;
 - the exported `authorizationPassed` can throw;
 - the `hipthrusts/mongoose` loaders and scoped finders now fail closed
-  where they used to widen a query, and the schema factories refuse a
-  non-strict embedded sub-schema (see **Security**).
+  where they used to widen a query (a `500`, or a `422` for an id that
+  isn't a scalar), `LoadManyTo` / `LoadOneTo` refuse a spec literal that
+  holds `undefined` when they are called, and the schema factories refuse
+  a non-strict sub-schema at definition time (see **Security**).
 
 ### Security
 
@@ -54,10 +58,13 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
   and returned the first document. It, `LoadByIdRequiredTo` and
   `LoadDocByIdRequiredTo` now accept only a non-empty string, a finite
-  number or an `ObjectId` instance, and answer anything else with a
-  `422` (`HipBadInputs`) before querying. The loaders already rejected
-  plain objects and arrays, but a null-prototype object
-  (`Object.create(null)`) slipped through.
+  number or a real BSON value of type `ObjectId`, `Binary` (a `UUID` is
+  one), `Long`, `Decimal128`, `Int32` or `Double`, and answer anything
+  else with a `422` (`HipBadInputs`) before querying. The loaders already
+  rejected plain objects and arrays with a `422`. A null-prototype object
+  (`Object.create(null)`) never reached a query either: it failed with a
+  `TypeError` (a `500`), in the loaders and in `findByIdRequired`, and is
+  now a `422` too.
 - **`LoadScopedTo` / `FindScoped` can no longer widen the query scope.**
   The filter was `{ ...ctx.queryScope, ...extraFilter }`, so an extra
   filter on the same key, or its own `$or`, replaced the scope's. It is
@@ -69,8 +76,28 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   In `LoadManyTo` / `LoadOneTo` specs, a `ctxRef` that resolved to
   `undefined` (or a literal `undefined`) was pruned, which widened the
   filter, and with every key pruned it became `{}` and matched every
-  document. It now fails with a `500` (`HipInternal`) before any query
-  runs. Selector-function filters are unchanged.
+  document. Such a `ctxRef` now fails with a `500` (`HipInternal`) before
+  any query runs. A literal that is or holds `undefined` (inside plain
+  objects and arrays) is a `TypeError` when `LoadManyTo` / `LoadOneTo` is
+  called. Selector-function filters aren't checked for `undefined`.
+- **A `ctxRef` through a `null` parent no longer matches missing
+  fields.** A spec `ctxRef` whose path ran through a `null` parent
+  (`ambient.user.tenantId` with `ambient.user = null`) resolved to `null`
+  and became `{ $eq: null }`, which matches every document whose field is
+  `null` or missing. A `null` or `undefined` parent now fails with a
+  `500` (`HipInternal`) before any query runs. A `null` leaf is still a
+  value and is still `$eq`-wrapped.
+- **A model with `strictQuery: true` can no longer drop a scope or filter
+  key.** With `strictQuery: true` on the schema or set globally, mongoose
+  deletes filter keys the schema doesn't declare, so a typo'd scope key
+  (`tenantId` for `tenant`) vanished, and a scope made only of such keys
+  became `{}`, which matches every document. On a model whose effective
+  `strictQuery` is truthy (and not already `'throw'`), `LoadManyTo`,
+  `LoadOneTo`, `LoadScopedTo`, `FindScoped` and `findOneByRequired` now
+  set `strictQuery: 'throw'` on their query, and the `StrictModeError`
+  becomes a `500` (`HipInternal`). A model whose `strictQuery` is `false`
+  (mongoose's default since 7) is left alone: it sends an undeclared key
+  to MongoDB as written, where a typo matches nothing.
 - **A global `mongoose.set('strict', false)` no longer defeats the
   sanitizer and the redactor.** The schemas that
   `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
@@ -78,12 +105,18 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `SanitizeInputsSlicesWithMongoose` let unknown fields through (mass
   assignment) and `RedactResponseWithMongoose` returned fields outside
   its schema (a `passwordHash`, say). Those schemas now pin
-  `strict: true`, and nested paths and arrays of objects inherit it.
-  An embedded `Schema` instance keeps its own options, so the factories
-  now throw a `TypeError` at definition time for one that isn't strict.
-  **Workaround for older versions:** don't set `strict: false` globally,
-  check `queryScope` and context ids yourself, and pass a selector
-  function in place of a ctxRef spec.
+  `strict: true`, and so does every sub-schema mongoose builds for them
+  from a plain object, at any depth: nested paths, arrays of objects, and
+  a Map's `of: { … }`. A `Schema` instance in the config, and every
+  sub-schema inside one, keeps its own options, so the factories now
+  throw a `TypeError` at definition time for one that isn't strict
+  (`true` or `'throw'`). The check reaches a sub-schema at any depth,
+  behind arrays of arrays (`[[S]]`), arrays of Maps, Maps, union members
+  and embedded discriminators.
+  **Workaround for older versions:** don't set `strict: false`
+  globally, don't use `strictQuery: true` (globally or on the models the
+  helpers query), check `queryScope` and context ids yourself, and pass
+  a selector function in place of a ctxRef spec.
 
 ### Changed
 
@@ -91,15 +124,24 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   error.** A `LoadManyTo` / `LoadOneTo` spec that relied on pruning for
   an optional filter (`status: ctxRef('inputs.query.status')` with no
   `status` in the query) now fails with a `500`: use a selector function
-  that leaves the key out. A `findByIdRequired` or `RequiredTo` id that
-  is a boolean, `NaN`, a `Buffer`, a non-ObjectId BSON value or another
-  class instance is now a `422`. `LoadScopedTo` / `FindScoped` pass
-  `Model.find` an `$and` filter whenever there is a non-empty extra
-  filter. `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
-  throw a `TypeError` for an embedded sub-schema whose `strict` isn't
-  `true` or `'throw'` (including one built while `strict: false` was set
-  globally). Unknown fields are now stripped even when the global
-  `strict` is `'throw'`.
+  that leaves the key out. A spec literal that is or holds `undefined`
+  (`{ tenant: process.env.TENANT }` with the variable unset) is a
+  `TypeError` when `LoadManyTo` / `LoadOneTo` is called. A `ctxRef`
+  through a `null` parent is a `500`. A `findByIdRequired` or
+  `RequiredTo` id that is a boolean, `NaN`, a `Buffer`, a `Date`, a BSON
+  value of another type (`BSONRegExp`, `Code`, `BSONSymbol`, `MinKey`,
+  `MaxKey`, `DBRef`, `Timestamp`) or another class instance is now a
+  `422`. On a model whose effective `strictQuery` is truthy, a filter key
+  the schema doesn't declare is now a `500` where it used to be dropped.
+  `LoadScopedTo` / `FindScoped` pass `Model.find` an `$and` filter
+  whenever there is a non-empty extra filter.
+  `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
+  throw a `TypeError` for a sub-schema, at any depth, whose `strict`
+  isn't `true` or `'throw'` (including one built while `strict: false`
+  was set globally). Unknown fields in the factory's own config,
+  including its Maps of plain objects, are now stripped even when the
+  global `strict` is `'throw'`; a `Schema` instance built under that
+  global keeps `'throw'`.
 - **A Promise-returning `preAuthorize` is a compile error.** Adapters
   reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
   `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and

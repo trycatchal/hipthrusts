@@ -734,12 +734,64 @@ describe('security: an undefined filter-spec value fails closed', () => {
     expect(model.filters).toEqual([]);
   });
 
-  it('a literal undefined value also fails closed', async () => {
+  it('a literal undefined value is a TypeError when the fragment is built', () => {
     const model = spyModel();
-    const { loadResources } = LoadManyTo(model, 'things', {
-      tenant: undefined,
-    });
+    expect(() => LoadManyTo(model, 'things', { tenant: undefined })).toThrow(
+      new TypeError(
+        'hipthrusts/mongoose: LoadManyTo filter field "tenant" is or holds ' +
+          'undefined. An undefined filter value would drop its key and ' +
+          'widen the query; pass a defined value or use a selector function ' +
+          'that leaves the key out.'
+      )
+    );
+    expect(() =>
+      LoadOneTo(model, 'thing', { _id: 'x1', tenant: undefined })
+    ).toThrow(/LoadOneTo filter field "tenant"/);
+    // Inside a literal operator object or array too: `{ $eq: undefined }`
+    // goes to MongoDB as `$eq: null`, which matches a missing field.
+    expect(() =>
+      LoadManyTo(model, 'things', { tenant: { $eq: undefined } })
+    ).toThrow(TypeError);
+    expect(() =>
+      LoadOneTo(model, 'thing', { tenant: { $in: ['a', undefined] } })
+    ).toThrow(TypeError);
+    expect(model.filters).toEqual([]);
+  });
+
+  it('a literal undefined added to the spec after it was built still fails closed', async () => {
+    const model = spyModel();
+    const spec: Record<string, unknown> = { tenant: 't1' };
+    const { loadResources } = LoadManyTo(model, 'things', spec);
+    spec.tenant = undefined;
     await expect(loadResources({} as any)).rejects.toThrow(HipInternal);
+    expect(model.filters).toEqual([]);
+  });
+
+  it('a ctxRef through a null or undefined parent fails closed with HipInternal', async () => {
+    const model = spyModel();
+    const many = LoadManyTo(model, 'things', {
+      tenant: ctxRef('ambient.user.tenantId'),
+    });
+    const one = LoadOneTo(model, 'thing', {
+      tenant: ctxRef('ambient.user.tenantId'),
+    });
+    for (const ambient of [{ user: null }, { user: undefined }, null]) {
+      await expect(many.loadResources({ ambient } as any)).rejects.toThrow(
+        HipInternal
+      );
+      await expect(one.loadResources({ ambient } as any)).rejects.toThrow(
+        HipInternal
+      );
+    }
+    await expect(
+      many.loadResources({ ambient: { user: null } } as any)
+    ).rejects.toMatchObject({
+      detail: {
+        reason:
+          'Filter field "tenant" references "ambient.user.tenantId", but ' +
+          '"ambient.user" is null in the context',
+      },
+    });
     expect(model.filters).toEqual([]);
   });
 
@@ -869,5 +921,371 @@ describe('security: helper schemas ignore a global strict: false', () => {
       }) as any;
       expect(result.author).toEqual({ handle: 'cc' });
     });
+  });
+});
+
+// Runs `fn` with a global mongoose option set, then restores it. Global
+// schema options are read when a schema is built, so the factory has to run
+// inside. `set(key, undefined)` would leave the key present (mongoose reads
+// an undefined `strict` as NON-strict), so an unset option is deleted.
+function withGlobalOption<T>(key: string, value: unknown, fn: () => T): T {
+  const options = (mongoose as any).options;
+  const had = Object.hasOwn(options, key);
+  const prior = options[key];
+  mongoose.set(key as any, value as any);
+  const restore = () => {
+    if (had) {
+      mongoose.set(key as any, prior);
+    } else {
+      delete options[key];
+    }
+  };
+  let result: T;
+  try {
+    result = fn();
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  if (result instanceof Promise) {
+    return result.finally(restore) as T;
+  }
+  restore();
+  return result;
+}
+
+// A sanitized or redacted Map value as a plain object, without the `_id`
+// mongoose gives a Map's subdocuments (they don't take the factory's
+// `_id` option).
+function plainMapValue(map: any, key: string) {
+  const value = map.get(key);
+  const { _id, ...rest } = value?.toObject ? value.toObject() : value;
+  return rest;
+}
+
+describe('security: sub-schemas behind nested containers', () => {
+  const loose = () =>
+    new mongoose.Schema({ h: String }, { _id: false, strict: false });
+
+  it.each([
+    ['[[Schema]] (request)', 'request', () => ({ a: [[loose()]] }), 'a'],
+    ['[[Schema]] (response)', 'response', () => ({ a: [[loose()]] }), 'a'],
+    [
+      '{ type: [[Schema]] }',
+      'request',
+      () => ({ a: { type: [[loose()]] } }),
+      'a',
+    ],
+    [
+      '[{ type: Map, of: Schema }]',
+      'request',
+      () => ({ m: [{ type: Map, of: loose() }] }),
+      'm.$*',
+    ],
+    [
+      '[[[{ m: Map of [[Schema]] }]]] (deeper)',
+      'response',
+      () => ({ a: [[[{ m: { type: Map, of: [[loose()]] } }]]] }),
+      'a.m.$*',
+    ],
+    [
+      '{ type: Schema, _id: false } (mongoose copies the schema)',
+      'request',
+      () => ({ a: { type: loose(), _id: false } }),
+      'a',
+    ],
+    [
+      'a union member',
+      'request',
+      () => ({
+        u: {
+          type: (mongoose.Schema.Types as any).Union,
+          of: [String, loose()],
+        },
+      }),
+      'u',
+    ],
+  ])(
+    'refuses a non-strict Schema in %s at definition time',
+    (_label, side, config, path) => {
+      const factory =
+        side === 'request'
+          ? ht.documentFactoryFromForRequest
+          : ht.documentFactoryFromForResponse;
+      expect(() => factory(config())).toThrow(
+        new TypeError(
+          `hipthrusts/mongoose: the sub-schema at "${path}" is not strict, ` +
+            'so unknown fields would pass through it. Build it with ' +
+            '{ strict: true }. If mongoose built it from a plain object ' +
+            "inside one of your schemas (a Map's `of`, say), declare that " +
+            'object as new Schema({ … }, { strict: true }).'
+        )
+      );
+    }
+  );
+
+  it('refuses a sub-schema inside an embedded discriminator', () => {
+    const Base = new mongoose.Schema(
+      { kind: String, h: String },
+      { _id: false, discriminatorKey: 'kind' }
+    );
+    const Leaf = new mongoose.Schema(
+      { x: String, inner: loose() },
+      { _id: false }
+    );
+    expect(() =>
+      ht.documentFactoryFromForRequest({
+        a: [{ type: Base, discriminators: { Leaf } }],
+      })
+    ).toThrow(/sub-schema at "a\.inner" is not strict/);
+  });
+
+  it('refuses [[SubSchema]] built while strict: false was set globally', () => {
+    withGlobalOption('strict', false, () => {
+      const Sub = new mongoose.Schema({ h: String }, { _id: false });
+      expect(() => ht.documentFactoryFromForRequest({ a: [[Sub]] })).toThrow(
+        /sub-schema at "a" is not strict/
+      );
+    });
+  });
+
+  it.each([
+    ['false', false],
+    ["'throw'", 'throw'],
+  ])(
+    'strips unknown fields from Maps of plain objects under a global strict of %s',
+    (_label, globalStrict) => {
+      withGlobalOption('strict', globalStrict, () => {
+        const factory = ht.documentFactoryFromForRequest({
+          one: { type: Map, of: { h: String } },
+          list: [{ type: Map, of: { h: String } }],
+          deep: [[{ m: { type: Map, of: { type: Map, of: { h: String } } } }]],
+        });
+        const out: any = ht.SanitizeInputsWithMongoose(factory).sanitizeInputs({
+          one: { k: { h: 'h', isAdmin: true } },
+          list: [{ k: { h: 'h', isAdmin: true } }],
+          deep: [[{ m: { k: { j: { h: 'h', isAdmin: true } } } }]],
+        } as any);
+        expect(plainMapValue(out.one, 'k')).toEqual({ h: 'h' });
+        expect(plainMapValue(out.list[0], 'k')).toEqual({ h: 'h' });
+        expect(plainMapValue(out.deep[0][0].m.get('k'), 'j')).toEqual({
+          h: 'h',
+        });
+      });
+    }
+  );
+
+  it('the redactor strips fields outside a Map of plain objects under a global strict: false', () => {
+    withGlobalOption('strict', false, () => {
+      const factory = ht.documentFactoryFromForResponse({
+        authors: [{ type: Map, of: { handle: String } }],
+      });
+      const out: any = ht.RedactResponseWithMongoose(factory).redactResponse({
+        authors: [{ k: { handle: 'cc', passwordHash: 'x' } }],
+      });
+      expect(plainMapValue(out.authors[0], 'k')).toEqual({ handle: 'cc' });
+    });
+  });
+
+  it("refuses a Map of a plain object inside the caller's schema, and leaves that schema alone", () => {
+    withGlobalOption('strict', false, () => {
+      const Outer = new mongoose.Schema(
+        { m: { type: Map, of: { h: String } } },
+        { _id: false, strict: true }
+      );
+      expect(() => ht.documentFactoryFromForRequest({ o: Outer })).toThrow(
+        /sub-schema at "o\.m\.\$\*" is not strict/
+      );
+      expect((Outer.path('m') as any).$__schemaType.schema.options.strict).toBe(
+        false
+      );
+    });
+  });
+});
+
+// Real mongoose models without a database: `exec` casts the query as mongoose
+// would before sending it and returns the cast filter, so a test sees the
+// exact filter MongoDB would get.
+function castingModel(name: string, schema: mongoose.Schema): any {
+  const Model: any = mongoose.model(name, schema);
+  for (const method of ['find', 'findOne', 'findById']) {
+    const original = Model[method].bind(Model);
+    Model[method] = (...args: any[]) => {
+      const query = original(...args);
+      query.exec = async () => {
+        query.cast(Model);
+        return query.getFilter();
+      };
+      return query;
+    };
+  }
+  return Model;
+}
+
+describe('security: non-ObjectId BSON ids', () => {
+  const { BSON } = mongoose.mongo;
+  const UuidThing = castingModel(
+    'HtBsonIdUuidThing',
+    new mongoose.Schema({ _id: mongoose.Schema.Types.UUID, name: String })
+  );
+  const BufferThing = castingModel(
+    'HtBsonIdBufferThing',
+    new mongoose.Schema({ _id: Buffer, name: String })
+  );
+
+  // All three id helpers, each returning the filter the model received.
+  function lookups(Model: any) {
+    return [
+      (id: unknown) => ht.findByIdRequired(Model)(id as any),
+      (id: unknown) =>
+        LoadByIdRequiredTo(Model, 'doc', (ctx: any) => ctx.id)
+          .loadResources({ id })
+          .then((out: any) => out.doc),
+      (id: unknown) =>
+        LoadDocByIdRequiredTo(Model, 'doc', ctxRef('id'))
+          .loadResources({ id } as any)
+          .then((out: any) => out.doc),
+    ];
+  }
+
+  it('accepts a UUID from a lean read, and the cast filter holds its bytes', async () => {
+    const uuid = new BSON.UUID();
+    // What the driver hands back for a UUID field on a lean read.
+    const leanId = BSON.deserialize(
+      BSON.serialize({ parentId: uuid })
+    ).parentId;
+    for (const lookup of lookups(UuidThing)) {
+      const filter: any = await lookup(leanId);
+      expect(Buffer.from(filter._id).equals(Buffer.from(uuid.buffer))).toBe(
+        true
+      );
+    }
+  });
+
+  it('accepts a Binary, and the cast filter holds it', async () => {
+    const binary = new BSON.Binary(Buffer.from('abc'));
+    for (const lookup of lookups(BufferThing)) {
+      const filter: any = await lookup(binary);
+      expect(Buffer.from(filter._id.buffer).toString()).toBe('abc');
+    }
+  });
+
+  it.each([
+    ['a forged UUID-shaped plain object', { _bsontype: 'UUID', $ne: null }],
+    [
+      'a forged Binary-shaped null-prototype object',
+      Object.assign(Object.create(null), { _bsontype: 'Binary', $ne: null }),
+    ],
+    ['a real BSONRegExp', new BSON.BSONRegExp('.*')],
+    ['a real Code', new BSON.Code('true')],
+    ['a real MinKey', new BSON.MinKey()],
+    ['a real DBRef', new BSON.DBRef('things', new BSON.ObjectId())],
+  ])('rejects %s with HipBadInputs and never queries', async (_label, id) => {
+    let queried = false;
+    const model: any = {
+      findById() {
+        queried = true;
+        return fakeQuery({ found: true });
+      },
+    };
+    for (const lookup of lookups(model)) {
+      await expect(lookup(id)).rejects.toThrow(
+        new HipBadInputs('Invalid dependent resource ID')
+      );
+    }
+    expect(queried).toBe(false);
+  });
+});
+
+describe("security: strictQuery: true can't drop a scope or filter key", () => {
+  const schema = () =>
+    new mongoose.Schema(
+      { tenant: String, name: String, meta: {} },
+      { strictQuery: true }
+    );
+  const Strict = castingModel('HtStrictQueryThing', schema());
+
+  it.each([
+    [
+      'FindScoped, a typo in the scope',
+      () =>
+        FindScoped(Strict).loadResources({ queryScope: { tenantId: 't1' } }),
+    ],
+    [
+      'FindScoped, a typo in the extra filter',
+      () =>
+        FindScoped(Strict, { nam: 'n' }).loadResources({
+          queryScope: { tenant: 't1' },
+        }),
+    ],
+    [
+      'LoadScopedTo, a typo in the scope',
+      () =>
+        LoadScopedTo(Strict, 'rows').loadResources({
+          queryScope: { $or: [{ tenantId: 't1' }] },
+        }),
+    ],
+    [
+      'LoadManyTo, a typo in a spec key',
+      () =>
+        LoadManyTo(Strict, 'rows', { tenantId: ctxRef('t') }).loadResources({
+          t: 't1',
+        } as any),
+    ],
+    [
+      'LoadOneTo, a typo in a selector filter',
+      () =>
+        LoadOneTo(Strict, 'row', (ctx: { t: string }) => ({
+          tenantId: ctx.t,
+        })).loadResources({ t: 't1' }),
+    ],
+    [
+      'findOneByRequired, a typo in the field name',
+      () => ht.findOneByRequired(Strict, 'tenantId')('t1'),
+    ],
+  ])('%s fails with HipInternal instead of widening', async (_label, run) => {
+    await expect(run()).rejects.toThrow(HipInternal);
+    await expect(run()).rejects.toMatchObject({
+      detail: { reason: expect.stringMatching(/tenantId|nam/) },
+    });
+  });
+
+  it('declared keys, operators, nested and Mixed paths still pass', async () => {
+    const loaded: any = await FindScoped(Strict, {
+      $or: [{ name: 'n' }, { 'meta.anything': 1 }],
+    }).loadResources({ queryScope: { tenant: { $in: ['t1'] } } });
+    expect(loaded.scopedDocs).toEqual({
+      $and: [
+        { tenant: { $in: ['t1'] } },
+        { $or: [{ name: 'n' }, { 'meta.anything': 1 }] },
+      ],
+    });
+    const one: any = await LoadOneTo(Strict, 'row', {
+      tenant: ctxRef('t'),
+    }).loadResources({ t: 't1' } as any);
+    expect(one.row).toEqual({ tenant: { $eq: 't1' } });
+  });
+
+  it('a global strictQuery: true is covered the same way', async () => {
+    const Model = castingModel(
+      'HtGlobalStrictQueryThing',
+      new mongoose.Schema({ tenant: String })
+    );
+    await withGlobalOption('strictQuery', true, async () => {
+      await expect(
+        FindScoped(Model).loadResources({ queryScope: { tenantId: 't1' } })
+      ).rejects.toThrow(HipInternal);
+    });
+  });
+
+  it('a model with the default strictQuery: false still sends an undeclared key as-is', async () => {
+    const Model = castingModel(
+      'HtLooseQueryThing',
+      new mongoose.Schema({ tenant: String }, { strict: false })
+    );
+    const loaded: any = await LoadManyTo(Model, 'rows', {
+      legacyTenant: 't1',
+    }).loadResources({} as any);
+    expect(loaded.rows).toEqual({ legacyTenant: 't1' });
   });
 });
