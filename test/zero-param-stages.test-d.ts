@@ -205,8 +205,9 @@ describe('zero-parameter stages in HTPipe', () => {
 
   it('a stage typed `never` is still rejected, as before', () => {
     toExpressHandler(
-      // @ts-expect-error - a `never` stage is not a valid stage
+      // @ts-expect-error - and the adapter repeats the sentence
       HTPipe(
+        // @ts-expect-error - a `never` stage is not a valid stage
         { preAuthorize: null as never },
         { preAuthorize: () => true },
         Tail

@@ -8,11 +8,15 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import { finishPipe, HTPipe } from '../src/index.js';
 import type { HipAdapterGate } from '../src/index.js';
+import type { FoldErr } from '../src/pipe-state.js';
 import { toExpressHandler } from '../src/express.js';
 
 // The sentence the adapters report for T, or 'ok'.
 type Msg<T> =
   HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
+// The sentence HTPipe reports at the call for these arguments, or 'ok'.
+type CallMsg<Ts extends readonly unknown[]> =
+  FoldErr<Ts> extends { hipthrusts_error: infer M } ? M : 'ok';
 
 type User = { id: string };
 const Sanitize = { sanitizeInputs: () => ({ id: 'x' }) };
@@ -21,6 +25,11 @@ const Final = { finalAuthorize: () => true };
 const Exec = { execute: () => 1 };
 const Redact = { redactResponse: (x: number) => x };
 const Tail = { ...Final, ...Exec, ...Redact };
+// five union-typed fragments, two members each: 32 combinations
+type U<N extends number> =
+  | { preAuthorize: () => { [K in `a${N}`]: 1 } }
+  | { preAuthorize: () => { [K in `b${N}`]: 1 } };
+declare const u1: U<1>, u2: U<2>, u3: U<3>, u4: U<4>, u5: U<5>;
 
 describe('a valid handler', () => {
   it('has no sentence', () => {
@@ -154,30 +163,34 @@ describe('a context key provided with an incompatible type', () => {
 
 describe('a key an earlier stage of the same kind provides with an incompatible type', () => {
   it('names the path and both types', () => {
-    const pipe = HTPipe(
+    const args = [
       Sanitize,
       Pre,
       { loadResources: () => ({ count: 'one' }) },
       { loadResources: (ctx: { count: number }) => ({ more: ctx.count }) },
-      Tail
-    );
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
     expectTypeOf<
-      Msg<typeof pipe>
+      CallMsg<typeof args>
     >().toEqualTypeOf<'hipthrusts: loadResources reads ctx.count as number, but the loadResources before it provides it as string'>();
   });
 
   it('names a nested key it lacks', () => {
-    const pipe = HTPipe(
+    const args = [
       Sanitize,
       { preAuthorize: () => ({ principal: { id: 'u' } }) },
       {
         preAuthorize: (ctx: { principal: { id: string; role: string } }) =>
           !!ctx,
       },
-      Tail
-    );
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
     expectTypeOf<
-      Msg<typeof pipe>
+      CallMsg<typeof args>
     >().toEqualTypeOf<'hipthrusts: preAuthorize reads ctx.principal.role, but the preAuthorize before it provides no such key'>();
   });
 });
@@ -229,55 +242,160 @@ describe("redactResponse's input vs execute's output", () => {
 
 describe('a chained stage that cannot take the previous one’s output', () => {
   it('sanitizeInputs: a missing key', () => {
-    const pipe = HTPipe(
+    const args = [
       { sanitizeInputs: () => ({ id: 'x' }) },
       { sanitizeInputs: (u: { slug: string }) => u },
       Pre,
-      Tail
-    );
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
     expectTypeOf<
-      Msg<typeof pipe>
+      CallMsg<typeof args>
     >().toEqualTypeOf<'hipthrusts: sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key'>();
   });
 
   it('sanitizeInputs: a key of the wrong type', () => {
-    const pipe = HTPipe(
+    const args = [
       { sanitizeInputs: () => ({ id: 1 }) },
       { sanitizeInputs: (u: { id: string }) => u },
       Pre,
-      Tail
-    );
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
     expectTypeOf<
-      Msg<typeof pipe>
+      CallMsg<typeof args>
     >().toEqualTypeOf<'hipthrusts: sanitizeInputs reads unsafeInputs.id as string, but the sanitizeInputs before it returns it as number'>();
   });
 
   it('redactResponse: a non-object mismatch', () => {
-    const pipe = HTPipe(
+    const args = [
       Sanitize,
       Pre,
       Final,
       Exec,
       { redactResponse: (x: number) => String(x) },
-      { redactResponse: (y: number) => y }
-    );
+      { redactResponse: (y: number) => y },
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
     expectTypeOf<
-      Msg<typeof pipe>
+      CallMsg<typeof args>
     >().toEqualTypeOf<'hipthrusts: redactResponse takes unsafe as number, but the redactResponse before it returns string'>();
   });
 });
 
 describe('a stage typed never', () => {
   it('is not a stage function', () => {
-    const pipe = HTPipe(
+    const args = [
       Sanitize,
       { preAuthorize: null as never },
       { preAuthorize: () => true },
-      Tail
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<'hipthrusts: preAuthorize is typed never, so it is not a stage function'>();
+  });
+});
+
+describe('a stage that is not a function', () => {
+  it('names the stage and its type, at the HTPipe call', () => {
+    const num = [Sanitize, { preAuthorize: 5 }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...num);
+    expectTypeOf<
+      CallMsg<typeof num>
+    >().toEqualTypeOf<'hipthrusts: preAuthorize is typed 5, so it is not a stage function'>();
+    const obj = [Sanitize, Pre, { finalAuthorize: { a: 1 } }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...obj);
+    expectTypeOf<
+      CallMsg<typeof obj>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize is typed an object, so it is not a stage function'>();
+  });
+
+  it('a stage that may be a function or something else', () => {
+    const maybeFn = (() => true) as (() => true) | 'skip';
+    const args = [Sanitize, { preAuthorize: maybeFn }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<"hipthrusts: preAuthorize is typed 'skip' | a function; a stage must always be a function">();
+  });
+
+  it('an undefined stage is no stage, as before', () => {
+    const pipe = HTPipe(Sanitize, { preAuthorize: undefined }, Pre, Tail);
+    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
+  });
+});
+
+describe('a pipe result whose stages were changed afterwards', () => {
+  const withTenant = HTPipe(Sanitize, {
+    preAuthorize: () => ({ principal: { id: 'u' } as User, tenant: 't' }),
+  });
+
+  it('a stage it was composed with loses a key: says so, not that the stage reads it', () => {
+    const finished = finishPipe(withTenant, {
+      finalAuthorize: (c) => c.principal.id !== '',
+      ...Exec,
+      ...Redact,
+    });
+    // (finalAuthorize's type reads every key contributed before it)
+    const overridden = { ...finished, preAuthorize: () => true };
+    expectTypeOf<
+      Msg<typeof overridden>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+    const piped = HTPipe(withTenant, {
+      finalAuthorize: (_c: { tenant: string }) => true,
+      ...Exec,
+      ...Redact,
+    });
+    const assigned = Object.assign({}, piped, { preAuthorize: () => true });
+    expectTypeOf<
+      Msg<typeof assigned>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+    // re-piped
+    expectTypeOf<
+      Msg<ReturnType<typeof HTPipe<typeof assigned>>>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+  });
+
+  it('a stage the override adds, or a key the pipe never provided: the stage reads it', () => {
+    const piped = HTPipe(withTenant, Tail);
+    const added = {
+      ...piped,
+      finalAuthorize: (c: { tenant: string; role: string }) => !!c.role,
+    };
+    expectTypeOf<
+      Msg<typeof added>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.role, but no stage that runs before finalAuthorize provides it'>();
+    const tail = HTPipe(
+      { finalAuthorize: (c: { tenant: string }) => !!c.tenant },
+      Exec,
+      Redact
     );
+    const changed = { ...tail, execute: () => 2 };
+    const pipe = HTPipe(Sanitize, Pre, changed);
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<'hipthrusts: preAuthorize is typed never, so it is not a stage function'>();
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.tenant, but no stage that runs before finalAuthorize provides it'>();
+  });
+
+  it("a spread of finishPipe's error with a pipe repeats finishPipe's sentence", () => {
+    const unmet = finishPipe(HTPipe(Sanitize, Pre), {
+      finalAuthorize: (c: { principal: User }) => !!c.principal,
+      ...Exec,
+      ...Redact,
+    });
+    const spread = { ...unmet, ...HTPipe({ extractAmbient: () => ({}) }) };
+    expectTypeOf<
+      Msg<typeof spread>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type'>();
   });
 });
 
@@ -297,18 +415,34 @@ describe("a pre-built finishPipe stage whose declared context the pipe doesn't p
 
 describe('arguments that are not fragments', () => {
   it('a never-typed argument', () => {
+    // (every parameter type accepts a never-typed argument, so the call
+    // reports it on the HTPipe name: TS2684, with the sentence)
+    // @ts-expect-error - rejected at the HTPipe call
     const pipe = HTPipe(Sanitize, Pre, null as never, Tail);
     expectTypeOf<
       Msg<typeof pipe>
     >().toEqualTypeOf<'hipthrusts: argument 3 is typed never, so it is not a fragment'>();
   });
 
-  it('an array spread', () => {
-    const extras: Array<{ preAuthorize: () => boolean }> = [];
-    const pipe = HTPipe(Sanitize, Tail, ...extras);
+  it('past the inline limit, a problem is reported on the call', () => {
+    const chain = { sanitizeInputs: (u: { slug: string }) => u };
+    // prettier-ignore
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.slug, which the sanitizeInputs before it doesn't return
+    HTPipe(Sanitize, chain, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
+  });
+
+  it('more than 16 combinations of union-typed fragments', () => {
+    // @ts-expect-error - rejected at the HTPipe call
+    const pipe = HTPipe(Sanitize, u1, u2, u3, u4, u5, Tail);
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<"hipthrusts: HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple">();
+    >().toEqualTypeOf<'hipthrusts: this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type'>();
+  });
+
+  it('an array spread', () => {
+    const extras: Array<{ preAuthorize: () => boolean }> = [];
+    // @ts-expect-error - TS2556: a spread argument must be a tuple (as before)
+    HTPipe(Sanitize, Tail, ...extras);
   });
 });
 

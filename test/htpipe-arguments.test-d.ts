@@ -162,6 +162,152 @@ describe('a union-typed handler passes only if every member does', () => {
   });
 });
 
+describe('union-typed fragments whose members return different types', () => {
+  // A union-typed argument's stage types are inferred from one member only;
+  // the other members must still fit the call (they used to be rejected
+  // with "No overload matches this call").
+  const asAdmin = { preAuthorize: () => ({ role: 'admin' as const }) };
+  const asMember = { preAuthorize: () => ({ role: 'member' as const }) };
+  const withExtra = { preAuthorize: () => ({ principal: { id: 'a' }, x: 1 }) };
+  const withOther = {
+    preAuthorize: () => ({ principal: { id: 'b' }, y: 'z' }),
+  };
+
+  it('pipes: an inline stage after them sees what every member provides', () => {
+    const h = HTPipe(San, flag ? asAdmin : asMember, {
+      finalAuthorize: (c) => c.role === 'admin',
+      execute: () => 1,
+      redactResponse: (x) => x,
+    });
+    expectTypeOf(toExpressHandler(h)).toBeFunction();
+    const a = HTPipe(San, withExtra);
+    const b = HTPipe(San, withOther);
+    expectTypeOf(
+      toExpressHandler(
+        HTPipe(flag ? a : b, {
+          finalAuthorize: (c) => !!c.principal.id,
+          execute: (c) => c.principal.id,
+          redactResponse: (x) => x,
+        })
+      )
+    ).toBeFunction();
+  });
+
+  it('loaders and contexts with unrelated keys', () => {
+    const loadThing = { loadResources: () => ({ thing: 1 }) };
+    const loadOther = { loadResources: () => ({ other: 'x' }) };
+    expectTypeOf(
+      toExpressHandler(
+        HTPipe(San, Pre, flag ? loadThing : loadOther, {
+          finalAuthorize: () => true,
+          execute: () => 1,
+          redactResponse: (x) => x,
+        })
+      )
+    ).toBeFunction();
+    const ambient = {
+      extractAmbient: (req: { user: User | null }) => ({ user: req.user }),
+    };
+    const byRole = flag
+      ? {
+          preAuthorize: (c: { ambient: { user: User | null } }) =>
+            c.ambient.user
+              ? { principal: c.ambient.user, adminId: 'x' }
+              : false,
+        }
+      : {
+          preAuthorize: (c: { ambient: { user: User | null } }) =>
+            c.ambient.user
+              ? { principal: c.ambient.user, memberId: 'y' }
+              : false,
+        };
+    expectTypeOf(
+      toExpressHandler(
+        HTPipe(ambient, San, byRole, {
+          finalAuthorize: (c) => !!c.principal,
+          execute: () => 1,
+          redactResponse: (x) => x,
+        })
+      )
+    ).toBeFunction();
+  });
+
+  it('in finishPipe', () => {
+    expectTypeOf(
+      toExpressHandler(
+        finishPipe(HTPipe(San, flag ? asAdmin : asMember), {
+          finalAuthorize: (c) => c.role === 'admin',
+          execute: () => 1,
+          redactResponse: (x) => x,
+        })
+      )
+    ).toBeFunction();
+  });
+
+  it('a member that is invalid is still reported', () => {
+    const needsThing = {
+      finalAuthorize: (c: { thing: number }) => c.thing > 0,
+    };
+    toExpressHandler(
+      // @ts-expect-error - one member's finalAuthorize reads ctx.thing, which nothing provides
+      HTPipe(San, Pre, flag ? needsThing : Tail, Tail)
+    );
+  });
+});
+
+// a union of N fragments
+type Many<N extends number, A extends 0[] = []> = A['length'] extends N
+  ? never
+  :
+      | { preAuthorize: () => { [K in `k${A['length']}`]: 1 } }
+      | Many<N, [...A, 0]>;
+declare const sixteen: Many<16>;
+declare const seventeen: Many<17>;
+// (one union-typed argument each, with two members)
+declare const u1:
+  | { preAuthorize: () => { a1: 1 } }
+  | { preAuthorize: () => { b1: 1 } };
+declare const u2:
+  | { preAuthorize: () => { a2: 1 } }
+  | { preAuthorize: () => { b2: 1 } };
+declare const u3:
+  | { preAuthorize: () => { a3: 1 } }
+  | { preAuthorize: () => { b3: 1 } };
+declare const u4:
+  | { preAuthorize: () => { a4: 1 } }
+  | { preAuthorize: () => { b4: 1 } };
+declare const u5:
+  | { preAuthorize: () => { a5: 1 } }
+  | { preAuthorize: () => { b5: 1 } };
+
+describe('the union cap', () => {
+  // Each union-typed argument multiplies the states the types fold; past 16
+  // the call is an error with a sentence, instead of a slow check.
+
+  it('16 combinations pass', () => {
+    expectTypeOf(
+      toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail))
+    ).toBeFunction();
+  });
+
+  it('17 or more are an error at the HTPipe call, and where the pipe is used', () => {
+    // @ts-expect-error - more than 16 combinations of union-typed fragments
+    HTPipe(San, u1, u2, u3, u4, u5, Tail);
+    // @ts-expect-error - (the adapter repeats the sentence)
+    toExpressHandler(HTPipe(San, u1, u2, u3, u4, u5, Tail));
+    // past the inline limit too
+    // prettier-ignore
+    // @ts-expect-error - more than 16 combinations of union-typed fragments
+    HTPipe(San, u1, u2, u3, u4, u5, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
+  });
+
+  it('counts the members of one union-typed argument too', () => {
+    expectTypeOf(toExpressHandler(HTPipe(San, sixteen, Tail))).toBeFunction();
+    // @ts-expect-error - more than 16 combinations of union-typed fragments
+    HTPipe(San, seventeen, Tail);
+  });
+});
+
 describe('arguments that are not fragments', () => {
   it('a possibly-undefined fragment is an error at the HTPipe call', () => {
     // @ts-expect-error - maybeUndef may be undefined (HTPipe throws on it)
@@ -193,6 +339,16 @@ describe('arguments that are not fragments', () => {
     // prettier-ignore
     // @ts-expect-error - argument 18 is typed never
     toExpressHandler(HTPipe(San, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail, nothing));
+  });
+
+  it('is reported at the HTPipe call too, not only where the pipe is used', () => {
+    // @ts-expect-error - argument 3 is typed never
+    HTPipe(San, Pre, nothing, Tail);
+    // @ts-expect-error - argument 1 is typed never
+    HTPipe(ab, Pre, Tail);
+    // prettier-ignore
+    // @ts-expect-error - argument 18 is typed never
+    HTPipe(San, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail, nothing);
   });
 });
 
@@ -231,6 +387,7 @@ describe('an HTPipe result changed after the fact', () => {
   );
   const ps = HTPipe(
     { sanitizeInputs: () => ({ a: 1 }) },
+    // @ts-expect-error - the second sanitizeInputs can't take the first's output
     { sanitizeInputs: (u: { b: string }) => ({ b: u.b }) },
     Pre,
     Tail
@@ -243,8 +400,8 @@ describe('an HTPipe result changed after the fact', () => {
     toExpressHandler(HTPipe({ ...pa }, {}));
     // @ts-expect-error - nothing provides ctx.principal to redactResponse
     toExpressHandler({ ...pr });
-    // @ts-expect-error - the second sanitizeInputs can't take the first's output
-    toExpressHandler({ ...ps });
+    // (ps is rejected at its HTPipe call, so no spread can lose that.)
+    void ps;
     expectTypeOf(toExpressHandler({ ...good })).toBeFunction();
     expectTypeOf(toExpressHandler(HTPipe({ ...good }, {}))).toBeFunction();
   });

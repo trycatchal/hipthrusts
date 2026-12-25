@@ -100,10 +100,11 @@ describe('preAuthorize stages', () => {
 describe('loadResources / finalAuthorize / execute', () => {
   it('a loader reading a same-stage key with the wrong type is an error', () => {
     toExpressHandler(
-      // @ts-expect-error - `count` is a string, not a number
+      // @ts-expect-error - and the adapter repeats the sentence
       HTPipe(
         Head,
         { loadResources: () => ({ count: 'one' }) },
+        // @ts-expect-error - `count` is a string, not a number
         { loadResources: (c: { count: number }) => ({ more: c.count + 1 }) },
         Tail
       )
@@ -174,12 +175,13 @@ describe('redactResponse', () => {
 
   it("a chained redactor's input must accept the previous redactor's output", () => {
     toExpressHandler(
-      // @ts-expect-error - the first redactor returns a string
+      // @ts-expect-error - and the adapter repeats the sentence
       HTPipe(
         Head,
         { finalAuthorize: () => true },
         { execute: () => 1 },
         { redactResponse: (x: number) => String(x) },
+        // @ts-expect-error - the first redactor returns a string
         { redactResponse: (y: number) => y }
       )
     );
@@ -233,9 +235,10 @@ describe('redactResponse', () => {
 describe('sanitizeInputs', () => {
   it("a chained sanitizer's input must accept the previous sanitizer's output", () => {
     toExpressHandler(
-      // @ts-expect-error - the first sanitizer returns no `slug`
+      // @ts-expect-error - and the adapter repeats the sentence
       HTPipe(
         { sanitizeInputs: () => ({ id: 'x' }) },
+        // @ts-expect-error - the first sanitizer returns no `slug`
         { sanitizeInputs: (u: { slug: string }) => u },
         Z,
         Tail

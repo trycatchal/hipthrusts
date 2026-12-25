@@ -79,7 +79,7 @@ export interface HTPipeState<
   // the previous one's output, a stage typed `never`), as a sentence
   problem: problem;
 }
-type St = HTPipeState<
+export type St = HTPipeState<
   unknown,
   unknown,
   unknown,
@@ -289,6 +289,25 @@ type NeverStageKeys<T> = {
 type NeverStageMsg<T> = [NeverStageKeys<T>] extends [never]
   ? never
   : `${NeverStageKeys<T> & string} is typed never, so it is not a stage function`;
+// Stage keys whose value is neither a function nor `never` (`undefined`
+// still means "no stage here").
+type NonFnStageKeys<T> = {
+  [K in keyof T & AllStageKeys]-?: [T[K]] extends [never]
+    ? never
+    : [Exclude<T[K], undefined>] extends [never]
+      ? never
+      : [Exclude<T[K], undefined>] extends [Fn]
+        ? never
+        : K;
+}[keyof T & AllStageKeys];
+type NonFnStageMsg<T> = [NonFnStageKeys<T>] extends [never]
+  ? never
+  : OneOf<NonFnStageKeys<T>> extends infer K extends keyof T & string
+    ? NonFnMsg<K, Exclude<T[K], undefined>>
+    : never;
+type NonFnMsg<K extends string, V> = [Extract<V, Fn>] extends [never]
+  ? `${K} is typed ${TName<V>}, so it is not a stage function`
+  : `${K} is typed ${TName<Exclude<V, Fn>>} | a function; a stage must always be a function`;
 type FromObj<T> = Flat<{
   ambient: [Get<T, 'extractAmbient'>] extends [never]
     ? {}
@@ -328,16 +347,8 @@ type FromObj<T> = Flat<{
   iRedIn: P0<Get<T, 'redactResponse'>>;
   iRedCtx: Need<P1<Get<T, 'redactResponse'>>>;
   meta: NonStageKeys<T>;
-  problem: FirstStr<[PhantomProblem<T>, NeverStageMsg<T>]>;
+  problem: FirstStr<[NeverStageMsg<T>, NonFnStageMsg<T>]>;
 }>;
-// A problem an HTPipe result's state recorded while folding (a chained
-// stage that can't take the previous one's output, ...), kept when the
-// result's stages are re-read from its members (see StateOf).
-type PhantomProblem<T> = T extends {
-  readonly '~hipState': { problem: infer P extends string };
-}
-  ? P
-  : never;
 
 // ---- G's stages run after S's ---------------------------------------------
 type Both<S extends St, G extends St, K extends string> = [
@@ -390,9 +401,11 @@ type SameKindMsg<Stage extends string, Need, Av> =
               : never
           : never
         : never;
-type JoinProblem<S extends St, G extends St> = FirstStr<
+// The problems joining G after S introduces that no later argument (and
+// no fragment piped in front of the result) can fix, as a sentence:
+// reported at the HTPipe call, on G's argument (see CallErr).
+type PairProblem<S extends St, G extends St> = FirstStr<
   [
-    S['problem'],
     Both<S, G, 'preAuthorize'> extends [true, true]
       ? SameKindMsg<'preAuthorize', G['iPre'], S['pre']>
       : never,
@@ -408,7 +421,6 @@ type JoinProblem<S extends St, G extends St> = FirstStr<
     Both<S, G, 'redactResponse'> extends [true, true]
       ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
       : never,
-    G['problem'],
   ]
 >;
 // Distributes: a union state (from a union-typed argument) folds member by
@@ -456,7 +468,10 @@ type JoinOne<S extends St, G extends St> = Flat<{
     : G['iRedIn'];
   iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
   meta: RW<S['meta'], G['meta']>;
-  problem: JoinProblem<S, G>;
+  // Every problem found so far: CallErr reports G's at its argument, and
+  // the result's hipthrusts_broken_pipe mark (see ResultOf) carries them
+  // to wherever the result is used.
+  problem: FirstStr<[S['problem'], G['problem'], PairProblem<S, G>]>;
 }>;
 
 // ---- the phantom ----------------------------------------------------------
@@ -476,9 +491,41 @@ export type StateOf<T> =
     ? [T] extends [PipeResult<S>]
       ? [PipeResult<S>] extends [T]
         ? S
-        : FromObj<T>
-      : FromObj<T>
+        : Recomposed<T, S>
+      : Recomposed<T, S>
     : FromObj<T>;
+// A pipe result whose stages were changed afterwards (a spread override,
+// Object.assign): re-read from its stage types. An inline or finishPipe
+// stage's type reads every key contributed before it, so dropping a
+// stage that contributed one fails that stage's check. For each stage
+// still taken from the pipe, `has` gets a `~composed <stage>: <key>`
+// marker (not a stage key) per key its context had there, so the sentence
+// says that instead of claiming the stage reads the key.
+type Recomposed<T, S extends St> =
+  FromObj<T> extends infer R extends St
+    ? [ComposedMarks<T, S>] extends [never]
+      ? R
+      : WithHas<R, ComposedMarks<T, S>>
+    : never;
+type WithHas<S extends St, H extends string> = Flat<
+  Omit<S, 'has'> & { has: S['has'] | H }
+>;
+type ComposedMarks<T, S extends St> =
+  | Kept<T, S, 'preAuthorize', S['iPre'], Base<S>>
+  | Kept<T, S, 'loadResources', S['iLoad'], BeforeLoad<S>>
+  | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
+  | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
+  | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>;
+// The keys stage K was composed with (its need, minus what the pipe left
+// unmet), if T's K is still the pipe's.
+type Kept<T, S extends St, K extends string, Need, Before> = K extends keyof T
+  ? K extends keyof PipeResult<S>
+    ? [T[K], PipeResult<S>[K]] extends [PipeResult<S>[K], T[K]]
+      ? `~composed ${K}: ${Str<Exclude<keyof Need, UnmetKeys<Need, Before>>>}`
+      : never
+    : never
+  : never;
+type ComposedMark<Stage extends string, K> = `~composed ${Stage}: ${Str<K>}`;
 // A state that only carries a problem.
 type ProblemState<M extends string> = HTPipeState<
   {},
@@ -507,9 +554,16 @@ type ProblemState<M extends string> = HTPipeState<
 // whatever value it really holds) would make the whole result `never`,
 // which every adapter accepts. (An `undefined` / `null` argument, or a
 // union member that is, is rejected by the overloads' parameter types.)
+type NeverArgMsg<N extends number> =
+  `argument ${N} is typed never, so it is not a fragment`;
 type ArgState<T, N extends number> = [T] extends [never]
-  ? ProblemState<`argument ${N} is typed never, so it is not a fragment`>
-  : StateOf<T>;
+  ? ProblemState<NeverArgMsg<N>>
+  : T extends { hipthrusts_broken_pipe: `hipthrusts: ${infer M}` }
+    ? WithProblem<StateOf<T>, M>
+    : StateOf<T>;
+type WithProblem<S, M extends string> = S extends St
+  ? Flat<Omit<S, 'problem'> & { problem: M }>
+  : never;
 type ArraySpreadMsg =
   "HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple";
 export type FoldAll<
@@ -519,10 +573,123 @@ export type FoldAll<
 > = Ts extends readonly []
   ? S
   : Ts extends readonly [infer H, ...infer R]
-    ? Join<S, ArgState<H, I['length']>> extends infer N extends St
+    ? Capped<Join<S, ArgState<H, I['length']>>> extends infer N extends St
       ? FoldAll<R, N, [...I, 0]>
       : never
     : Join<S, ProblemState<ArraySpreadMsg>>;
+
+// ---- the union cap --------------------------------------------------------
+// A union-typed argument folds member by member, so k two-member union
+// arguments make 2^k states, and the check time grows with them (11 such
+// arguments: ~6M instantiations, ~7s). Past 16 states the fold stops at
+// one state that reports the cap (its contributions are `any`, so the
+// inline stages after it raise no follow-on errors).
+type UnionCapMsg =
+  'this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type';
+// More than 16 members? (Looks at no more than 17.)
+type OverCap<U, N extends 0[] = []> = [U] extends [never]
+  ? false
+  : N['length'] extends 16
+    ? true
+    : OverCap<Exclude<U, OneOf<U>>, [...N, 0]>;
+type CapState = HTPipeState<
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  AllStageKeys,
+  false,
+  unknown,
+  unknown,
+  unknown,
+  {},
+  {},
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  UnionCapMsg
+>;
+type Capped<U> = OverCap<U> extends true ? CapState : U;
+
+// ---- problems reported at the HTPipe call ------------------------------
+// What argument N (type T, state G) brings that no later argument and no
+// re-pipe can fix: its own problem (a stage typed never or not a
+// function, a failed HTPipe result's), or a chain / same-kind clash with
+// the arguments before it.
+type CallProblemOne<S extends St, G extends St> = FirstStr<
+  [G['problem'], PairProblem<S, G>]
+>;
+type CallProblem<S, T, N extends number> = S extends St
+  ? ArgState<T, N> extends infer G
+    ? G extends St
+      ? CallProblemOne<S, G>
+      : never
+    : never
+  : never;
+// Intersected into argument N's parameter type: unknown, or the sentence.
+// (Not for a union-typed argument: tsc would elaborate the mismatch against
+// one member's type and never print the sentence; the result's
+// hipthrusts_broken_pipe mark still reports it where the pipe is used.)
+export type CallErr<S, T, N extends number> = [CallProblem<S, T, N>] extends [
+  never,
+]
+  ? unknown
+  : IsUnion<T> extends true
+    ? unknown
+    : HipError<OneOf<CallProblem<S, T, N>> & string>;
+// The overloads' `this` type: unknown, or the sentence of a problem no
+// argument's parameter type can report: the union cap (as a parameter
+// type, a union-typed argument's mismatch is explained member by member,
+// without the sentence) and a never-typed argument (which every parameter
+// type accepts). A plain call's `this` is void, so tsc reports the
+// sentence on the call itself (TS2684, at the HTPipe name).
+export type CallThis<S, T, N extends number> = [S] extends [St]
+  ? ThisErr<Step<S, T, N>['problem']>
+  : never;
+// The same for the past-the-inline-limit overload, whose parameters report
+// nothing: so any problem its fold finds.
+export type CallThisAll<Ts extends readonly unknown[]> = AnyErr<
+  FoldAll<Ts>['problem']
+>;
+type AnyErr<P> =
+  IsAny<P> extends true
+    ? unknown
+    : string extends P
+      ? unknown
+      : [P] extends [never]
+        ? unknown
+        : HipError<OneOf<P> & string>;
+type ThisErr<P> =
+  IsAny<P> extends true
+    ? unknown
+    : string extends P
+      ? unknown
+      : [Extract<P, UnionCapMsg | NeverArgMsg<number>>] extends [never]
+        ? unknown
+        : HipError<
+            OneOf<Extract<P, UnionCapMsg | NeverArgMsg<number>>> & string
+          >;
+// For the tests: the sentence a call reports on its arguments (CallErr's,
+// argument by argument), or unknown.
+export type FoldErr<
+  Ts extends readonly unknown[],
+  S extends St = Init,
+  I extends 0[] = [0],
+> = Ts extends readonly []
+  ? unknown
+  : Ts extends readonly [infer H, ...infer R]
+    ? [CallProblem<S, H, I['length']>] extends [never]
+      ? Join<S, ArgState<H, I['length']>> extends infer N extends St
+        ? FoldErr<R, N, [...I, 0]>
+        : unknown
+      : HipError<OneOf<CallProblem<S, H, I['length']>> & string>
+    : HipError<ArraySpreadMsg>;
 
 // ---- what an HTPipe result looks like -------------------------------------
 type PreOut<S extends St> =
@@ -735,29 +902,40 @@ type Explain<N, P, Path extends string, D extends 0[] = []> =
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
 
-type DepMsg<Stage extends string, Need, Before> = [Need] extends [never]
+type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
+  never,
+]
   ? `the ${Stage} stages declare context types that contradict each other, so no context satisfies them all`
   : [UnmetKeys<Need, Before>] extends [never]
     ? never
     : OneOf<UnmetKeys<Need, Before>> extends infer K extends keyof Need
       ? [At<Before, K>] extends [never]
-        ? `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it`
+        ? ComposedMark<Stage, K> extends Has
+          ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it`
         : Explain<Need[K], At<Before, K>, Str<K>> extends [
               'type',
               infer Path extends string,
               infer N,
               infer P,
             ]
-          ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+          ? ComposedMark<Stage, K> extends Has
+            ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
+            : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
           : Explain<Need[K], At<Before, K>, Str<K>> extends [
                 'missing',
                 infer Path extends string,
               ]
-            ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
+            ? ComposedMark<Stage, K> extends Has
+              ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
             : // not expected (Explain names every flagged key); never let a
               // flagged key pass silently
               `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
+
+type Changed =
+  "after the pipe's stages were changed (a spread override, Object.assign), ";
 
 // The first redactor's `unsafe` input must accept the execute output.
 type RedInMsg<S extends St> =
@@ -836,12 +1014,12 @@ type StateMessageOne<S extends St> = FirstStr<
     ShadowMsg<'preAuthorize', S['pre']>,
     ShadowMsg<'loadResources', S['load']>,
     ShadowMsg<'finalAuthorize', S['final']>,
-    DepMsg<'preAuthorize', S['iPre'], Base<S>>,
-    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>>,
-    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>>,
-    DepMsg<'execute', S['iExec'], BeforeExec<S>>,
+    DepMsg<'preAuthorize', S['iPre'], Base<S>, S['has']>,
+    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has']>,
+    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has']>,
+    DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has']>,
     RedInMsg<S>,
-    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>>,
+    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has']>,
   ]
 >;
 
@@ -866,13 +1044,17 @@ export interface HipFinishPipeError<M extends string> {
 // which the per-stage deps-met checks below cover).
 type MemberMsg<T> = T extends null | undefined
   ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
-  : T extends HipPipeState<any>
-    ? StateMessage<StateOf<T>>
-    : T extends HipTrailingDepNotMet<infer Stage, infer Keys>
+  : T extends { hipthrusts_broken_pipe: `hipthrusts: ${infer M}` }
+    ? M
+    : // (before the phantom: a spread of finishPipe's error with a pipe has
+      // both, and its stages are not the finished pipe's)
+      T extends HipTrailingDepNotMet<infer Stage, infer Keys>
       ? TrailingMsg<Stage, Keys>
       : T extends HipFinishPipeError<infer M>
         ? M
-        : never;
+        : T extends HipPipeState<any>
+          ? StateMessage<StateOf<T>>
+          : never;
 // A union-typed handler (`flag ? a : b`) passes only if every member does.
 // (Distributes over an inferred copy of TConf: distributing over TConf
 // itself would make the adapters' `TConf extends HipAdapterGate<TConf, …>`
@@ -920,16 +1102,28 @@ export type ConfigDepsMet<TConf> = [GateMsg<TConf>] extends [never]
 // type params whose DEFAULT is what's available at that point (so an
 // unannotated stage sees it, and an annotated one just records what it reads).
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
+// A stage slot of the template: a function whose return type R is inferred
+// (an inline stage's later neighbours see it), or ANYTHING else. The
+// template only infers and supplies types; the fold checks the stages, and
+// the call reports a non-function stage as a sentence (NonFnStageMsg), so
+// it must not reject anything itself:
+// - `(context: C) => unknown`: for a union-typed argument whose members'
+//   stages return unrelated types, R is inferred from one member only, and
+//   the other member must still fit;
+// - NotFn: a non-function value, which the call then names.
+// (Members without call signatures don't take part in contextual typing.)
+type Slot<C, R> = ((context: C) => R) | ((context: C) => unknown) | NotFn;
+type NotFn = string | number | boolean | bigint | symbol | null | object;
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
-  extractAmbient?: (raw: any) => A;
-  extractInputs?: (canonical: any) => unknown;
-  sanitizeInputs?: (unsafeInputs: any) => Z;
-  preAuthorize?: (context: CP) => P;
-  loadResources?: (context: CL) => L;
-  finalAuthorize?: (context: CF) => F;
-  etag?: (context: CT) => unknown;
-  execute?: (context: CE) => E;
-  redactResponse?: (unsafe: CU, context: CR) => unknown;
+  extractAmbient?: Slot<any, A>;
+  extractInputs?: Slot<any, unknown>;
+  sanitizeInputs?: Slot<any, Z>;
+  preAuthorize?: Slot<CP, P>;
+  loadResources?: Slot<CL, L>;
+  finalAuthorize?: Slot<CF, F>;
+  etag?: Slot<CT, unknown>;
+  execute?: Slot<CE, E>;
+  redactResponse?: ((unsafe: CU, context: CR) => unknown) | NotFn;
 }
 type WithAZ<S extends St, A, Z> = JoinOne<
   S,
@@ -975,9 +1169,12 @@ type UnsafeAt<S extends St, E> =
 // Chained-state helpers for the generated overloads: each position's "state
 // so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
 // position k reuses position k-1's state instead of re-folding the prefix.
-export type Step<S, T, N extends number> = S extends St
+type StepRaw<S, T, N extends number> = S extends St
   ? Join<S, ArgState<T, N>>
   : never;
+// (Only a union-typed argument adds states; IsUnion<T> is also CallErr's.)
+export type Step<S, T, N extends number> =
+  IsUnion<T> extends true ? Capped<StepRaw<S, T, N>> : StepRaw<S, T, N>;
 export type CPreAt<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
 export type CLoadAt<S, A, Z, P> = S extends St ? AvLoadAt<S, A, Z, P> : never;
 export type CFinalAt<S, A, Z, P, L> = S extends St
@@ -987,6 +1184,17 @@ export type CExecAt<S, A, Z, P, L, F> = S extends St
   ? AvExecAt<S, A, Z, P, L, F>
   : never;
 export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
-export type CResult<S, T, N extends number> = S extends St
-  ? PipeResult<Join<S, ArgState<T, N>>>
+export type CResult<S, T, N extends number> = ResultOf<Step<S, T, N>>;
+// A pipe for each state; one whose fold found a problem is marked.
+export type ResultOf<J> = J extends St
+  ? [J['problem']] extends [never]
+    ? PipeResult<J>
+    : PipeResult<J> & BrokenPipe<J['problem']>
+  : never;
+// Marks an HTPipe result whose fold found a problem. A real (type-only) key,
+// unlike the phantom: a spread keeps it whatever is spread after it. Not the
+// HipError of the problem, so no adapter's constraint (which is) accepts it;
+// ArgState and MemberMsg report it wherever the result is used.
+export type BrokenPipe<M extends string> = M extends unknown
+  ? { readonly hipthrusts_broken_pipe: `hipthrusts: ${M}` }
   : never;

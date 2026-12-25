@@ -30,23 +30,44 @@ for (let n = 1; n <= N; n++) {
       `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},`
     );
     ps.push(
-      `  obj${k}: T${k} & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
+      `  obj${k}: T${k} & CallErr<S${k}, T${k}, ${k}> & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
     );
   }
   overloads.push(`// prettier-ignore
 export function HTPipe<
 ${tp.join('\n')}
 >(
+  this: CallThis<S${n}, T${n}, ${n}>,
 ${ps.join(',\n')}
 ): CResult<S${n}, T${n}, ${n}>;`);
 }
+// Past the inline limit (N + 1 arguments or more): pre-typed fragments still
+// fold exactly, but an inline, unannotated stage's `ctx` is a named, empty
+// type, so reading anything from it is an error whose text says what to do.
+// Method syntax keeps parameters bivariant, so annotated stages still fit.
+// Its N + 1 REQUIRED parameters keep a shorter call that the overloads above
+// reject from falling through to it: tsc then reports that call against its
+// one overload, on the offending argument.
+const M = N + 1;
+const ks = Array.from({ length: M }, (_, i) => i + 1);
+const all = `[${ks.map((k) => `T${k}`).join(', ')}, ...R]`;
+const past = `// Past the inline limit: pre-typed fragments still fold exactly, but an
+// inline, unannotated stage's \`ctx\` is a named, empty type, so reading
+// anything from it is an error whose text says what to do. ${M} required
+// parameters, so a shorter call the overloads above reject is reported
+// against its one overload, on the offending argument.
+// prettier-ignore
+export function HTPipe<${ks.map((k) => `T${k} extends PastInlineLimitShape`).join(', ')}, R extends PastInlineLimitShape[]>(
+  this: CallThisAll<${all}>,
+  ${ks.map((k) => `obj${k}: T${k}`).join(', ')}, ...more: R
+): ResultOf<FoldAll<${all}>>;`;
 const block = `// GEN-BEGIN (scripts/gen-htpipe-overload.mjs ${N})
 // 1 to ${N} arguments, each inline stage contextually typed from the
 // arguments before it (and its own fragment's earlier stages).
 ${overloads.join('\n')}
-// GEN-END`;
+${past} // GEN-END (a trailing comment: on its own line, tsc would emit it)`;
 let src = fs.readFileSync(file, 'utf8');
-src = src.replace(/\/\/ GEN-BEGIN[\s\S]*?\/\/ GEN-END/, block);
+src = src.replace(/\/\/ GEN-BEGIN[\s\S]*?\/\/ GEN-END[^\n]*/, block);
 src = src.replace(
   /HTPipe_has_over_[0-9]+_args_so_inline_ctx_is_untyped_nest_with_HTPipe/g,
   `HTPipe_has_over_${N}_args_so_inline_ctx_is_untyped_nest_with_HTPipe`
