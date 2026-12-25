@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "checkouts": {
+    "heyhoomin/skills": {
+      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "path": "skill-solidly/packages/heyhoomin-skills",
+      "requestedBy": [
+        "(consumer) file-pr",
+        "(consumer) review-loop",
+        "review-loop (dependency gh-pr)",
+        "review-loop.claude_reviewer (default)"
+      ]
+    },
+    "mattpocock/skills": {
+      "sha": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skill-solidly/packages/mattpocock-skills",
+      "requestedBy": [
+        "file-pr.pr_body (default)",
+        "reviewer-claude.code_review (default)"
+      ]
+    },
+    "michael-denyer/pstack-claude": {
+      "sha": "ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c",
+      "path": "skill-solidly/packages/michael-denyer-pstack-claude",
+      "requestedBy": [
+        "review-loop.triage_reference (default)"
+      ]
+    }
+  },
+  "packages": {
+    "file-pr": {
+      "repo": "heyhoomin/skills",
+      "subdir": "skills/file-pr",
+      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "path": "skill-solidly/packages/heyhoomin-skills/skills/file-pr",
+      "manifest": "package",
+      "requestedBy": [
+        "(consumer) file-pr"
+      ]
+    },
+    "review-loop": {
+      "repo": "heyhoomin/skills",
+      "subdir": "skills/review-loop",
+      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "path": "skill-solidly/packages/heyhoomin-skills/skills/review-loop",
+      "manifest": "package",
+      "requestedBy": [
+        "(consumer) review-loop"
+      ]
+    },
+    "mattpocock-skills": {
+      "repo": "mattpocock/skills",
+      "sha": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skill-solidly/packages/mattpocock-skills",
+      "manifest": "registry",
+      "registryVersion": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "requestedBy": [
+        "file-pr.pr_body (default)",
+        "reviewer-claude.code_review (default)"
+      ]
+    },
+    "gh-pr": {
+      "repo": "heyhoomin/skills",
+      "subdir": "skills/gh-pr",
+      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "path": "skill-solidly/packages/heyhoomin-skills/skills/gh-pr",
+      "manifest": "package",
+      "requestedBy": [
+        "review-loop (dependency gh-pr)"
+      ]
+    },
+    "reviewer-claude": {
+      "repo": "heyhoomin/skills",
+      "subdir": "skills/reviewer-claude",
+      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "path": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude",
+      "manifest": "package",
+      "requestedBy": [
+        "review-loop.claude_reviewer (default)"
+      ]
+    },
+    "pstack-claude": {
+      "repo": "michael-denyer/pstack-claude",
+      "sha": "ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c",
+      "path": "skill-solidly/packages/michael-denyer-pstack-claude",
+      "manifest": "registry",
+      "registryVersion": "ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c",
+      "requestedBy": [
+        "review-loop.triage_reference (default)"
+      ]
+    }
+  },
+  "bindings": {
+    "file-pr": {
+      "base_branch": "main",
+      "issue_tracker": "github",
+      "issue_linker": null,
+      "pr_body": {
+        "skill": "skill-solidly/packages/mattpocock-skills/skills/engineering/pr"
+      },
+      "after_open": {
+        "skill": "skill-solidly/packages/heyhoomin-skills/skills/review-loop/start-review"
+      }
+    },
+    "review-loop": {
+      "base_branch": "main",
+      "issue_tracker": "github",
+      "round_cap": 5,
+      "reviewers": [
+        "claude",
+        "codex"
+      ],
+      "claude_reviewer": {
+        "skill": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude"
+      },
+      "extra_patterns": null,
+      "triage_reference": {
+        "file": "skill-solidly/packages/michael-denyer-pstack-claude/plugins/pstack/skills/poteto-mode/references/bugbot-triage.md"
+      }
+    },
+    "mattpocock-skills": {},
+    "gh-pr": {},
+    "reviewer-claude": {
+      "code_review": {
+        "skill": "skill-solidly/packages/mattpocock-skills/skills/engineering/code-review"
+      }
+    },
+    "pstack-claude": {}
+  },
+  "sources": {
+    "file-pr": {
+      "base_branch": "shared setting",
+      "issue_tracker": "shared setting",
+      "issue_linker": "default",
+      "pr_body": "default",
+      "after_open": "consumer argument"
+    },
+    "review-loop": {
+      "base_branch": "shared setting",
+      "issue_tracker": "shared setting",
+      "round_cap": "default",
+      "reviewers": "consumer argument",
+      "claude_reviewer": "default",
+      "extra_patterns": "default",
+      "triage_reference": "default"
+    },
+    "mattpocock-skills": {},
+    "gh-pr": {},
+    "reviewer-claude": {
+      "code_review": "default"
+    },
+    "pstack-claude": {}
+  },
+  "context": {},
+  "dirs": {
+    "heyhoomin/skills": "skill-solidly/packages/heyhoomin-skills",
+    "mattpocock/skills": "skill-solidly/packages/mattpocock-skills",
+    "michael-denyer/pstack-claude": "skill-solidly/packages/michael-denyer-pstack-claude"
+  },
+  "wrappers": [
+    ".agents/skills/file-pr/SKILL.md",
+    ".agents/skills/review-round/SKILL.md",
+    ".claude/skills/file-pr",
+    ".claude/skills/review-round",
+    ".claude/skills/start-review/SKILL.md"
+  ]
+}

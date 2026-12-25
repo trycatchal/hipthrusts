@@ -1,0 +1,58 @@
+# From heyhoomin/skills: skills/review-loop/templates/consumer-claude-review.yml.
+#
+# The review loop's Claude reviewer. It runs when a PR comment starts with
+# `@claude /pr-review` (the filing agent posts one per round with the
+# review loop helper's `trigger` command),
+# or by hand: Actions → Claude PR Review → Run workflow. A manual run is also
+# how a PR that changes this workflow gets its Claude review before merge,
+# since issue_comment always runs the default branch's copy. Give it the
+# round's Claude trigger comment id (`pr-review.mjs status` shows it), or the
+# loop won't count its result.
+#
+# Needs the CLAUDE_CODE_OAUTH_TOKEN secret. If you also run a general `@claude`
+# workflow, make it skip comments that start with `@claude /pr-review`.
+#
+# Pin the reusable workflow to the same heyhoomin/skills commit as your
+# checkout of it (checkouts["heyhoomin/skills"].sha in
+# skill-solidly/resolved.json).
+
+name: Claude PR Review
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+      round:
+        description: Review round (the loop's round number)
+        required: true
+      trigger:
+        description: The round's Claude trigger comment id (leave empty for a review outside the loop)
+        required: false
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '@claude /pr-review'))
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+      checks: read
+      statuses: read
+    uses: heyhoomin/skills/.github/workflows/claude-review.yml@f019d0a181b52bb20a8ed052eae418d3d4226107
+    with:
+      pr: ${{ github.event.issue.number || inputs.pr }}
+      round: ${{ inputs.round }}
+      trigger: ${{ github.event.comment.id || inputs.trigger }}
+      commenter: ${{ github.event.comment.user.login }}
+      # Optional. Leave out to use claude-code-action's defaults.
+      # model: <model id>
+      # effort: <low|medium|high|xhigh|max>
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
