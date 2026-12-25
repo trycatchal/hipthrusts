@@ -736,8 +736,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
   is the same error as for a stage that is always set (it still isn't
   counted as present, or as providing anything).
 - **`HTPipe`: an `etag` stage is checked.** 1.4.0 rejected `etag` in an
-  inline `HTPipe` fragment, but accepted it in a declared one whatever
-  it returned or read. Now an `etag` result that can't be an entity-tag
+  `HTPipe` fragment, but accepted one added to a pipe
+  (`{ ...pipe, etag }`, `Object.assign`, a generic helper) whatever it
+  returned or read. Now an `etag` result that can't be an entity-tag
   (`etag returns number, but an etag stage must return a string, a {
   value, weak } object, null or undefined`), a key it reads that nothing
   before it provides, a required parameter the lifecycle never passes,
