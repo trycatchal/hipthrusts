@@ -113,6 +113,7 @@
     "@types/node": "^25.9.5",
     "@vitest/coverage-v8": "^4.1.12",
     "bluebird": "3.7.2",
+    "esbuild": "0.28.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.1.8",
     "express": "^5.2.1",

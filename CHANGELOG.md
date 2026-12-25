@@ -116,29 +116,48 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
     `process.getBuiltinModule` to load it (Node 20.16+ and 22.3+, Bun,
     Deno; `node:util` isn't imported, so edge runtimes still load the
     library). The check runs none of the value's code and holds whatever
-    the value's realm or prototype, and when an app has replaced the
-    global `Promise` (zone.js, `global.Promise = require('bluebird')`).
-    The rejection is marked handled through the built-in
-    `Promise.prototype.then`, not the value's own `then`, so a lazy
-    Promise subclass such as p-lazy isn't started. A Promise whose
-    prototype has a broken `constructor` or `Symbol.species` still fails
-    with a `500`, but its rejection can't be marked handled.
+    the value's realm or prototype, when an app has replaced the global
+    `Promise` (zone.js, `global.Promise = require('bluebird')`) before or
+    after the library loads, and when a bundler compiles `async`
+    functions to generators that call the global `new Promise` (esbuild's
+    `supported: { 'async-await': false }`, Babel's
+    `transform-async-to-generator`, TypeScript below ES2017; Angular's
+    build does this for zone.js apps). The rejection is marked handled
+    through the built-in `Promise.prototype.then`, not the value's own
+    `then`, so a lazy Promise subclass such as p-lazy isn't started. That
+    `then` is taken from a Promise the runtime's own `node:util` made (a
+    promisified no-op), or from an `async` function only where that
+    function is the engine's own, never from the global `Promise`.
+    A Promise whose prototype has a broken `constructor` or
+    `Symbol.species` still fails with a `500`, but its rejection can't be
+    marked handled.
   - An object that presents itself as a Promise (it is an `instanceof`
     the global `Promise`, or its `Symbol.toStringTag` is `'Promise'`) is
-    rejected too, failing closed, but none of its code runs, so a
-    rejection it carries isn't marked handled. The exception is an
-    instance of a Promise library installed as the global (zone.js's
-    `ZoneAwarePromise`, Bluebird as `global.Promise`), which is what
-    `() => new Promise(…)` returns there: it is marked handled through
-    that library's own `Promise.prototype.then`, since the library
-    reports an unhandled rejection to `process.on('unhandledRejection')`
-    listeners itself. The global's `then` is called on nothing else.
+    rejected too, failing closed. Telling that reads its prototype chain
+    and its `Symbol.toStringTag`, so a tag getter or a `Proxy` trap it
+    defines runs, but none of its methods is called, its `then` and its
+    `constructor` included, so a rejection it carries isn't marked
+    handled. The exception is an instance of a Promise library installed
+    as the global (zone.js's `ZoneAwarePromise`, Bluebird as
+    `global.Promise`), which is what `() => new Promise(…)` returns there:
+    it is marked handled through that library's own
+    `Promise.prototype.then`, since the library reports an unhandled
+    rejection to `process.on('unhandledRejection')` listeners itself.
+    That library's own `then` is called on nothing else.
   - Without `process.getBuiltinModule` (Node 20.0–20.15, Node 21, Node
     22.0–22.2, a runtime without Node APIs) only that second check runs.
     A native Promise still fails with a `500` and has its rejection
     marked handled, but one whose prototype was replaced (`null`,
     `Object.prototype`) doesn't present as a Promise and is stored
-    unchanged.
+    unchanged. There, in a build that compiles `async` functions to
+    generators, the built-in `Promise.prototype.then` can't be told from
+    a replacement's, so it isn't used: every stored Promise still fails
+    with a `500`, but only an instance of the global `Promise`, as it is
+    or as it was when the library loaded, has its rejection marked
+    handled. A native Promise from another realm, and one from
+    `fs.promises` where the app replaced the global before the library
+    loaded, stays unhandled and crashes the process under the default
+    `--unhandled-rejections=throw`.
 
   Only those are rejected here: any other thenable stored under a key,
   such as Fastify's `reply` or a Mongoose `Query`, is stored unchanged as

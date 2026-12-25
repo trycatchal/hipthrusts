@@ -54,13 +54,16 @@ async function runFixture(scenario: Scenario): Promise<Report> {
 const expectedCheck = (scenario: Scenario) =>
   typeof process.getBuiltinModule === 'function' ? scenario.check : 'fallback';
 
-const scenarios: Scenario[] = [
-  { global: 'zone', order: 'before', check: 'brand' },
-  { global: 'zone', order: 'after', check: 'brand' },
-  { global: 'zone', order: 'before', check: 'fallback' },
-  { global: 'bluebird', order: 'before', check: 'brand' },
-  { global: 'bluebird', order: 'before', check: 'fallback' },
-];
+const scenarios: Scenario[] = (['zone', 'bluebird'] as const).flatMap(
+  (global) =>
+    (['before', 'after'] as const).flatMap((order) =>
+      (['brand', 'fallback'] as const).map((check) => ({
+        global,
+        order,
+        check,
+      }))
+    )
+);
 
 describe.each(scenarios)(
   '$global as the global Promise, installed $order the library loads ($check check)',
@@ -104,7 +107,9 @@ describe.each(scenarios)(
         result: 'stored unchanged',
         calls: 0,
       });
-      // Only the fallback's reads of the prototype chain and the tag.
+      // Only the reads of the prototype chain and the tag that tell whether
+      // it presents as a Promise (made with either check, since the brand
+      // check says it isn't a native one).
       expect(report.proxy.result).toBe('stored unchanged');
       expect(
         report.proxy.traps.filter(

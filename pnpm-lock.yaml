@@ -34,6 +34,9 @@ importers:
       bluebird:
         specifier: 3.7.2
         version: 3.7.2
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
       eslint:
         specifier: ^10.17.0
         version: 10.17.0

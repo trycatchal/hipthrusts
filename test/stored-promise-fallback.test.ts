@@ -103,8 +103,8 @@ describe('the fallback check, at each helper', async () => {
     ],
   ];
 
-  // Not Promises, but presenting as one: a 500 too, and none of their code
-  // runs.
+  // Not Promises, but presenting as one: a 500 too, and none of their
+  // methods is called.
   const fakes: Array<[string, () => unknown, () => void]> = (() => {
     const spies = { tagged: vi.fn(), inherited: vi.fn() };
     return [
@@ -127,7 +127,7 @@ describe('the fallback check, at each helper', async () => {
     ];
   })();
 
-  // Stored unchanged, with no error and none of their code run.
+  // Stored unchanged, with no error and none of their methods called.
   class Principal {
     static constructions = 0;
     constructor() {
@@ -207,7 +207,7 @@ describe('the fallback check, at each helper', async () => {
     }
 
     for (const [label, make, verify] of fakes) {
-      it(`${site.name}: ${label} is a 500 and runs none of its code`, async () => {
+      it(`${site.name}: ${label} is a 500 and none of its methods is called`, async () => {
         expect500(site, (await runSite(hip, site, make)).error);
         verify();
       });
