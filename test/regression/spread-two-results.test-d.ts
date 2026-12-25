@@ -3,8 +3,11 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-// Spreading two HTPipe results into one object drops the LEFT result's
-// recorded problem (only the right one's '~hipState' survives the spread).
+// Spreading two HTPipe results into one object keeps both results'
+// recorded problems: the hipthrusts_broken_pipe mark is a real key, so
+// the spread keeps it whatever is spread after it. (The one `compiles
+// (hole)` note marks a result built from an array spread, which carries no
+// mark.)
 import { HTPipe, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 import { withDefaultImplementations } from '../../src/core.js';
@@ -29,13 +32,13 @@ const inputs = HTPipe(
 toExpressHandler(HTPipe(inputs, Pre, Tail));
 // main: compiles
 // @ts-expect-error - sanitizeInputs reads unsafeInputs.b, but the sanitizeInputs before it returns no such key
-toExpressHandler({ ...inputs, ...HTPipe(Pre, Tail) }); // compiles (hole)
+toExpressHandler({ ...inputs, ...HTPipe(Pre, Tail) });
 // main: an error too (TS2345)
 // @ts-expect-error - sanitizeInputs reads unsafeInputs.b, but the sanitizeInputs before it returns no such key
-toExpressHandler(HTPipe({ ...inputs, ...HTPipe(Pre, Tail) })); // compiles (hole)
+toExpressHandler(HTPipe({ ...inputs, ...HTPipe(Pre, Tail) }));
 // main: compiles
 // @ts-expect-error - sanitizeInputs reads unsafeInputs.b, but the sanitizeInputs before it returns no such key
-withDefaultImplementations({ ...inputs, ...HTPipe(Pre, Tail) }); // compiles (hole)
+withDefaultImplementations({ ...inputs, ...HTPipe(Pre, Tail) });
 toExpressHandler(
   // main: an error too (TS2345)
   // @ts-expect-error - sanitizeInputs reads unsafeInputs.b, but the sanitizeInputs before it returns no such key
@@ -47,7 +50,7 @@ toExpressHandler(
       redactResponse: (x) => x,
     }
   )
-); // compiles (hole)
+);
 
 // (b) array spread of fragments the types can't check (async preAuthorize)
 declare const extras: Array<{ preAuthorize: () => Promise<boolean> }>;
@@ -78,7 +81,7 @@ const red = HTPipe(
 toExpressHandler(red);
 // main: an error too (TS2345)
 // @ts-expect-error - redactResponse reads unsafe.s, but the redactResponse before it returns no such key
-toExpressHandler({ ...red, ...HTPipe({ execute: () => 2 }) }); // compiles (hole)
+toExpressHandler({ ...red, ...HTPipe({ execute: () => 2 }) });
 
 // (d) a never-typed argument
 declare const nothing: never;
@@ -90,7 +93,7 @@ const withNever = HTPipe({ sanitizeInputs: () => ({}) }, nothing);
 toExpressHandler(HTPipe(withNever, Pre, Tail));
 // main: compiles
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
-toExpressHandler({ ...withNever, ...HTPipe(Pre, Tail) }); // compiles (hole)
+toExpressHandler({ ...withNever, ...HTPipe(Pre, Tail) });
 
 // (e) control: an async preAuthorize IS kept (read from the member type)
 const asyncPre = HTPipe(

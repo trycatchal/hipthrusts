@@ -145,6 +145,58 @@ describe('a context key no earlier stage provides', () => {
   });
 });
 
+describe('a possibly undefined stage that could have provided the key', () => {
+  const maybeLoads = (() => ({ principal: { id: 'u' } })) as
+    | (() => { principal: User })
+    | undefined;
+  const maybeOther = (() => ({ warmed: true })) as
+    | (() => { warmed: boolean })
+    | undefined;
+  const Reads = {
+    finalAuthorize: (ctx: { principal: User }) => !!ctx.principal.id,
+  };
+  it('is named when its contribution has the key', () => {
+    const pipe = HTPipe(
+      Sanitize,
+      Pre,
+      { loadResources: maybeLoads },
+      Reads,
+      Exec,
+      Redact
+    );
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)">();
+  });
+  it("is not named when it couldn't have provided it", () => {
+    const pipe = HTPipe(
+      Sanitize,
+      Pre,
+      { loadResources: maybeOther },
+      Reads,
+      Exec,
+      Redact
+    );
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it'>();
+  });
+});
+
+describe('a fragment typed any', () => {
+  it('compiles in HTPipe, and the adapters reject the result', () => {
+    const anyFrag: any = {};
+    const pipe = HTPipe(Sanitize, anyFrag, Tail);
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<"hipthrusts: this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)">();
+    const finished = finishPipe(HTPipe(Sanitize, anyFrag), Tail);
+    expectTypeOf<
+      Msg<typeof finished>
+    >().toEqualTypeOf<"hipthrusts: this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)">();
+  });
+});
+
 describe('a context key provided with an incompatible type', () => {
   it('names the path and both types', () => {
     const pipe = HTPipe(
@@ -326,6 +378,53 @@ describe('a stage the lifecycle calls with arguments it does not declare', () =>
     expectTypeOf<
       CallMsg<typeof red>
     >().toEqualTypeOf<'hipthrusts: redactResponse requires more than two arguments, but the lifecycle calls it with two'>();
+  });
+
+  it('a member of a union-typed stage that requires one', () => {
+    type Check =
+      | ((c: unknown) => boolean)
+      | ((c: unknown, role: string) => boolean);
+    const check = (() => true) as Check;
+    const args = [Sanitize, { preAuthorize: check }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<"hipthrusts: a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one">();
+    // a spread override is checked the same way at the adapter
+    const good = HTPipe(Sanitize, Pre, Tail);
+    const spread = { ...good, preAuthorize: check };
+    expectTypeOf<
+      Msg<typeof spread>
+    >().toEqualTypeOf<"hipthrusts: a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one">();
+    type Red =
+      | ((x: number) => number)
+      | ((x: number, c: unknown, k: string) => number);
+    const red = [
+      Sanitize,
+      Pre,
+      Final,
+      Exec,
+      { redactResponse: ((x: number) => x) as Red },
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...red);
+    expectTypeOf<
+      CallMsg<typeof red>
+    >().toEqualTypeOf<"hipthrusts: a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two">();
+  });
+
+  it('a union whose members take optional or rest parameters is fine', () => {
+    type Loose =
+      | ((c: unknown) => boolean)
+      | ((c: unknown, k?: string) => boolean)
+      | ((...all: unknown[]) => boolean);
+    const pipe = HTPipe(
+      Sanitize,
+      { preAuthorize: (() => true) as Loose },
+      Tail
+    );
+    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
   });
 
   it('optional and rest parameters are fine', () => {

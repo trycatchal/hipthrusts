@@ -561,6 +561,93 @@ describe('a generic wrapper forwarding its fragment to HTPipe', () => {
   });
 });
 
+describe('a generic function that adapts a pipe built from its type parameter', () => {
+  // Inside the generic function the pipe's checks can't run (its fragment's
+  // type isn't known there), and once it is an adapter's handler nothing
+  // checks it again; so every entry point that runs a handler rejects it.
+  // Returning the pipe (above) is the way to write such a helper.
+  it('is rejected by the adapters, the factories and the core entry points', () => {
+    function adapt<T extends object>(frag: T) {
+      const pipe = HTPipe(San, Pre, frag, Tail);
+      // @ts-expect-error - this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)
+      toExpressHandler(pipe);
+      // @ts-expect-error - (the same)
+      makeExpressHandlerFactory({})(pipe);
+      // @ts-expect-error - (the same)
+      makeFastifyHandlerFactory({})(pipe);
+      // @ts-expect-error - (the same)
+      makeHonoHandlerFactory({})(pipe);
+      // @ts-expect-error - (the same)
+      makeNextHandlerFactory({})(pipe);
+      // @ts-expect-error - (the same)
+      withDefaultImplementations(pipe);
+      // @ts-expect-error - (the same)
+      executeHipthrustable(withDefaultImplementations(pipe), {});
+      // @ts-expect-error - (the same, for a finishPipe result)
+      toExpressHandler(finishPipe(HTPipe(San, Pre, frag), Tail));
+      // @ts-expect-error - (the same, with the type parameter as the pipe)
+      return toExpressHandler(finishPipe(frag, Tail));
+    }
+    expectTypeOf(adapt).toBeFunction();
+  });
+
+  it('also when the type parameter only types a stage', () => {
+    function needs<C>() {
+      return toExpressHandler(
+        // @ts-expect-error - this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)
+        HTPipe(San, Pre, { finalAuthorize: (c: C) => !!c }, Tail)
+      );
+    }
+    expectTypeOf(needs).toBeFunction();
+  });
+
+  it('still compiles when nothing depends on the type parameter', () => {
+    function counted<D>(load: () => D) {
+      return toExpressHandler(
+        HTPipe(San, Pre, { loadResources: () => ({ doc: load() }) }, Tail)
+      );
+    }
+    expectTypeOf(counted).toBeFunction();
+  });
+
+  it('a handler-typed wrapper (the CHANGELOG recipe above) still forwards', () => {
+    function wrap<
+      T extends HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>,
+    >(handler: T) {
+      return toExpressHandler(handler);
+    }
+    expectTypeOf(wrap(good)).toBeFunction();
+  });
+});
+
+describe('a fragment typed any', () => {
+  // HTPipe accepts it, as 1.x did, but nothing can check what it brings, so
+  // the entry points that run a handler reject the result. Give the
+  // fragment a type, or cast the finished handler.
+  const anyFrag: any = {};
+  it('is rejected where the handler is run, however it was combined', () => {
+    const pipe = HTPipe(San, anyFrag, Tail);
+    // @ts-expect-error - this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)
+    toExpressHandler(pipe);
+    // @ts-expect-error - (the same, spread over)
+    toExpressHandler({ ...HTPipe(San, anyFrag), ...Tail });
+    // @ts-expect-error - (the same, piped again)
+    toExpressHandler(HTPipe(HTPipe(San, anyFrag), Tail));
+    // @ts-expect-error - (the same, finished)
+    toExpressHandler(finishPipe(HTPipe(San, anyFrag), Tail));
+    // @ts-expect-error - (the same)
+    withDefaultImplementations(pipe);
+  });
+
+  it('the escape hatches compile', () => {
+    const typedFrag = anyFrag as { preAuthorize: () => boolean };
+    expectTypeOf(toExpressHandler(HTPipe(San, typedFrag, Tail))).toBeFunction();
+    expectTypeOf(
+      toExpressHandler(HTPipe(San, anyFrag, Tail) as any)
+    ).toBeFunction();
+  });
+});
+
 describe('union-typed fragments whose members declare different contexts', () => {
   it('compile', () => {
     const San2 = { sanitizeInputs: () => ({ a: 1, b: 2 }) };

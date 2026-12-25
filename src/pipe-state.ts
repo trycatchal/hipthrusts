@@ -341,16 +341,26 @@ type ArityMsg<T> = FirstStr<
 >;
 // (Flagged only if F fits neither `(a: any) => any`, which an overload or
 // optional parameters can, nor a call with `never` arguments, which a
-// parameter typed `never` can.)
+// parameter typed `never` can. A stage typed as a union of functions may be
+// any of its members, so it is flagged if one member is.)
 type TooMany<Stage extends string, F, N extends 'one' | 'two'> = [F] extends [
   never,
 ]
   ? never
   : [F] extends [Takes<N>]
     ? never
+    : true extends NeedsMore<F, N>
+      ? IsUnion<F> extends true
+        ? `a member of ${Stage}'s union type requires more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls ${Stage} with ${N}`
+        : `${Stage} requires more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls it with ${N}`
+      : never;
+type NeedsMore<F, N extends 'one' | 'two'> = F extends unknown
+  ? [F] extends [Takes<N>]
+    ? false
     : true extends AcceptsSome<NeverArgs<N>, Params<F>>
-      ? never
-      : `${Stage} ${IsUnion<F> extends true ? 'may require' : 'requires'} more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls it with ${N}`;
+      ? false
+      : true
+  : never;
 type Takes<N extends 'one' | 'two'> = N extends 'one'
   ? (a: any) => any
   : (a: any, b: any) => any;
@@ -375,16 +385,32 @@ type NonObjCtx<Stage extends string, P> =
           : never;
 // A `~maybe <stage>` marker (not a stage key) in `has` per stage typed as a
 // function or undefined, which isn't counted as a stage, so that a missing
-// required stage's sentence says it may be undefined.
+// required stage's sentence says it may be undefined; and a `~maybe <stage>
+// provides <key>` marker per context key its function would provide (`*`
+// for any key), so that a "no stage provides it" sentence says so only
+// when that stage could have provided the key.
 type MaybeMark<T> = {
   [K in keyof T & AllStageKeys]-?: [Exclude<T[K], undefined>] extends [never]
     ? never
     : [Exclude<T[K], undefined>] extends [Fn]
       ? undefined extends T[K]
-        ? `~maybe ${K & string}`
+        ?
+            | `~maybe ${K & string}`
+            | `~maybe ${K & string} provides ${MaybeProvides<K, Exclude<T[K], undefined>>}`
         : never
       : never;
 }[keyof T & AllStageKeys];
+type MaybeProvides<K, F> = K extends 'preAuthorize' | 'finalAuthorize'
+  ? KeysOrAll<AuthContrib<Ret<F>>>
+  : K extends 'loadResources'
+    ? KeysOrAll<ObjOr<Awaited<Ret<F>>>>
+    : K extends 'extractAmbient'
+      ? 'ambient'
+      : K extends 'sanitizeInputs'
+        ? 'inputs'
+        : never;
+type KeysOrAll<C> =
+  IsAny<C> extends true ? '*' : string extends keyof C ? '*' : Str<keyof C>;
 type FromObj<T> = Flat<{
   ambient: [Get<T, 'extractAmbient'>] extends [never]
     ? {}
@@ -641,8 +667,15 @@ type ArgState<T, N extends number> =
 type ArgStateOf<T, N extends number> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
   : [MarkMsg<T>] extends [never]
-    ? StateOf<T>
-    : WithProblem<StateOf<T>, OneOf<MarkMsg<T>> & string>;
+    ? ArgStateOfPipe<T>
+    : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>;
+// A result built from an `any` fragment stays unchecked when it is piped
+// again, also after a spread or Object.assign changed its stages.
+type ArgStateOfPipe<T> = T extends UncheckedPipe
+  ? StateOf<T> extends infer S extends St
+    ? WithHas<S, AnyMark>
+    : never
+  : StateOf<T>;
 type WithProblem<S, M extends string> = S extends St
   ? Flat<Omit<S, 'problem'> & { problem: M }>
   : never;
@@ -700,10 +733,13 @@ type CapState = HTPipeState<
   UnionCapMsg
 >;
 type Capped<U> = OverCap<U> extends true ? CapState : U;
-// An argument typed `any` is accepted, as in 1.x: it may have every stage
-// and contribute anything, so it brings no problem, and the stages after
-// it find every key they read provided.
-type AnyState = HTPipeState<
+type AnyMark = '~any';
+// An argument typed `any` is accepted by HTPipe, as in 1.x: it may have
+// every stage and contribute anything, so it brings no problem, and the
+// stages after it find every key they read provided. Its `~any` marker (not
+// a stage key) gives the result a hipthrusts_unchecked key, so that every
+// entry point that runs a handler rejects it (see UncheckedMsg).
+export type AnyState = HTPipeState<
   any,
   any,
   any,
@@ -712,7 +748,7 @@ type AnyState = HTPipeState<
   any,
   any,
   any,
-  AllStageKeys,
+  AllStageKeys | AnyMark,
   false,
   unknown,
   unknown,
@@ -843,9 +879,18 @@ interface StageFns<S extends St> {
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
 // hand-written handler would, with the opaque phantom last.
 export type PipeResult<S extends St> = S extends unknown
-  ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
-      HipPipeState<S>
+  ? In<AnyMark, S['has']> extends true
+    ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
+        HipPipeState<S> &
+        UncheckedPipe
+    : { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
+        HipPipeState<S>
   : never;
+// Marks a pipe result built from a fragment typed `any`. A real (type-only)
+// key, like hipthrusts_broken_pipe's, so a spread keeps it.
+export interface UncheckedPipe {
+  readonly hipthrusts_unchecked: true;
+}
 
 // ---- what each stage sees -------------------------------------------------
 // Gate view: an `any` sanitizer output satisfies any `inputs` need.
@@ -1034,7 +1079,7 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
       ? [At<Before, K>] extends [never]
         ? ComposedMark<Stage, K> extends Has
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has>}`
+          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
         : Explain<Need[K], At<Before, K>, Str<K>> extends [
               'type',
               infer Path extends string,
@@ -1050,7 +1095,7 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
               ]
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has>}`
+              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
             : // not expected (Explain names every flagged key); never let a
               // flagged key pass silently
               `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
@@ -1065,13 +1110,30 @@ type Earlier = {
   execute: Earlier['finalAuthorize'] | 'finalAuthorize';
   redactResponse: Earlier['execute'];
 };
-type MaybeNote<Stage extends string, Has> = Stage extends keyof Earlier
-  ? Exclude<MaybeStage<Has>, Has> & Earlier[Stage] extends infer K
+// (Only for a stage whose contribution could provide the key: see
+// MaybeProvides.)
+type MaybeNote<
+  Stage extends string,
+  Has,
+  Key extends string,
+> = Stage extends keyof Earlier
+  ? MaybeFor<
+      Exclude<MaybeStage<Has>, Has> & Earlier[Stage],
+      Has,
+      Key
+    > extends infer K
     ? [K] extends [never]
       ? ''
       : ` (${Str<OneOf<K>>} may be undefined, so it isn't counted as a stage)`
     : ''
   : '';
+type MaybeFor<M, Has, Key extends string> = M extends string
+  ? `~maybe ${M} provides ${Key}` extends Has
+    ? M
+    : `~maybe ${M} provides *` extends Has
+      ? M
+      : never
+  : never;
 type MaybeStage<Has> = Has extends `~maybe ${infer K}` ? K : never;
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign), ";
@@ -1186,7 +1248,9 @@ export interface HipFinishPipeError<M extends string> {
 type MemberMsg<T> = T extends null | undefined
   ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
   : [MarkMsg<T>] extends [never]
-    ? MemberMsgUnmarked<T>
+    ? T extends UncheckedPipe
+      ? UncheckedMsg
+      : MemberMsgUnmarked<T>
     : OneOf<MarkMsg<T>>;
 type MemberMsgUnmarked<T> =
   // (before the phantom: a spread of finishPipe's error with a pipe has
@@ -1218,11 +1282,21 @@ type NeverHandlerMsg =
 // (so tsc's message is the sentence). For a hand-written config: `Shape` and
 // the per-stage deps-met checks. Generic wrappers that forward a TConf with
 // the same constraint still compile.
-export type HipAdapterGate<TConf, Shape> = [GateMsg<TConf>] extends [never]
-  ? [TConf] extends [HipPipeState<any>]
-    ? Shape & HipPipeState<any>
-    : Shape & HasRequiredStages & HandWrittenDepsMet<NonPipe<TConf>>
-  : HipError<GateMsg<TConf>>;
+export type HipAdapterGate<TConf, Shape> = HipGate<
+  HipError<UncheckedMsg>,
+  TConf,
+  Shape
+>;
+// (E is the unchecked sentence's object, passed in so that when the check
+// can't be resolved, inside a generic function, tsc's message, which names
+// this alias with its type arguments, shows the sentence.)
+export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
+  ? [GateMsg<TConf>] extends [never]
+    ? [TConf] extends [HipPipeState<any>]
+      ? Shape & HipPipeState<any>
+      : Shape & HasRequiredStages & HandWrittenDepsMet<NonPipe<TConf>>
+    : HipError<GateMsg<TConf>>
+  : E;
 
 // The members of TConf that aren't HTPipe / finishPipe results (see GateMsg
 // on why it doesn't distribute over TConf directly).
@@ -1242,11 +1316,28 @@ type HandWrittenDepsMet<TConf> = [TConf] extends [HasRequiredStages]
 
 // The same check for the core entry points (executeHipthrustable,
 // withDefaultImplementations), as an intersection with their own shape.
-export type ConfigDepsMet<TConf> = [GateMsg<TConf>] extends [never]
-  ? [TConf] extends [HipPipeState<any>]
-    ? {}
-    : HandWrittenDepsMet<NonPipe<TConf>>
-  : HipError<GateMsg<TConf>>;
+export type ConfigDepsMet<TConf> = HipConfigGate<HipError<UncheckedMsg>, TConf>;
+export type HipConfigGate<E, TConf> = [Settled<TConf>] extends ['ok']
+  ? [GateMsg<TConf>] extends [never]
+    ? [TConf] extends [HipPipeState<any>]
+      ? {}
+      : HandWrittenDepsMet<NonPipe<TConf>>
+    : HipError<GateMsg<TConf>>
+  : E;
+
+// Inside a generic function, a check that depends on the function's type
+// parameter (a pipe built from a type-parameter fragment, or a stage whose
+// context parameter is typed by one) can't be resolved, and tsc relates
+// the call to the unresolved check with the type parameter replaced by a
+// wildcard that every check accepts. Settled is 'ok' when the handler's
+// first problem (or that it has none) is known, and otherwise stays
+// unresolved, with a constraint ('ok' | 'no') that isn't 'ok', so the gate
+// rejects. (A pipe whose checks don't depend on the type parameter, such as
+// one whose sanitizer returns a schema's generic output that no stage
+// reads a key of, is still accepted.)
+type Settled<TConf> = [GateMsg<TConf>] extends [GateMsg<TConf>] ? 'ok' : 'no';
+type UncheckedMsg =
+  "this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)";
 
 // ---- contextual typing of inline HTPipe arguments --------------------------
 // One positional template per argument: per-stage RETURN type params (so a

@@ -1554,6 +1554,7 @@ export type {
   HipPipeState,
   HTPipeState,
   PipeResult,
+  UncheckedPipe,
 } from './pipe-state.js';
 export type {
   Defer,

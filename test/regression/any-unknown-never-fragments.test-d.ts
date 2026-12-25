@@ -22,8 +22,9 @@ const Tail = {
 declare const anyFrag: any;
 declare const unkFrag: unknown;
 declare const neverFrag: never;
-// any fragment with nothing else (adapter takes any anyway)
-// compiles, as on main: a fragment typed any is accepted
+// any fragment: HTPipe accepts it, the adapter can't check the handler
+// main: compiles
+// @ts-expect-error - this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)
 toExpressHandler(HTPipe(San, anyFrag, Tail));
 // main: an error too (TS2345)
 // @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse); TS2345 Argument of type 'unknown' is not assignable to parameter of type 'Tpl<never, never, never, never, neve…

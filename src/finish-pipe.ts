@@ -23,6 +23,7 @@ import { HTPipe } from './index.js';
 import { ResponseMeta } from './http-adapter.js';
 import { ETagResult, PromiseOrSync, ReturnsPromiseLike } from './types.js';
 import type {
+  AnyState,
   AuthContrib,
   CtxBase,
   HipError,
@@ -40,8 +41,10 @@ import type {
 } from './pipe-state.js';
 
 // Every pipe-derived type below reads the pipe's STATE (its phantom when it
-// is an HTPipe / finishPipe result, else the state of the plain object).
-type SOf<TPipe> = StateOf<TPipe>;
+// is an HTPipe / finishPipe result, else the state of the plain object; for
+// a pipe typed `any`, HTPipe's state for an `any` argument, which the
+// adapters reject).
+type SOf<TPipe> = 0 extends 1 & TPipe ? AnyState : StateOf<TPipe>;
 // Hover shows the context's keys, not the alias chain.
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type PipeBase<TPipe> = CtxBase<SOf<TPipe>>;
