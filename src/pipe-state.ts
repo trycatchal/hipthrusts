@@ -347,15 +347,16 @@ type CtxParamMsg<T> = FirstStr<
 // context the stage needs, can be an object when one of them isn't).
 type CtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
   ? never
-  : IsUnion<F> extends true
-    ? F extends unknown
-      ? NonObjCtx<Stage, ParamOf<F, I>> extends infer M extends string
-        ? [M] extends [never]
-          ? never
-          : `a member of ${Stage}'s union type ${M extends `${string}typed never${string}` ? 'takes a context parameter typed never' : 'takes a context parameter not typed as an object'}, but the lifecycle always calls ${Stage} with the context object`
-        : never
-      : never
-    : NonObjCtx<Stage, ParamOf<F, I>>;
+  : CtxEach<Stage, F, I> extends infer M extends string
+    ? [M] extends [never]
+      ? never
+      : IsUnion<F> extends true
+        ? `a member of ${Stage}'s union type ${M extends `${string}typed never${string}` ? 'takes a context parameter typed never' : 'takes a context parameter not typed as an object'}, but the lifecycle always calls ${Stage} with the context object`
+        : M
+    : never;
+type CtxEach<Stage extends string, F, I extends 0 | 1> = F extends unknown
+  ? NonObjCtx<Stage, ParamOf<F, I>>
+  : never;
 // A stage that requires more arguments than the lifecycle passes it (the
 // context; redactResponse: the unsafe response and the context).
 type ArityMsg<T> = FirstStr<
@@ -406,15 +407,16 @@ type AcceptsSome<Args, P> = Args extends unknown
     : false
   : never;
 // An etag stage whose result the lifecycle can't use as an entity-tag.
-type EtagRetMsg<T> = [GetM<T, 'etag'>] extends [never]
+type EtagRetMsg<T> = 'etag' extends keyof T ? EtagRet<GetM<T, 'etag'>> : never;
+type EtagRet<F> = [F] extends [never]
   ? never
-  : IsAny<GetM<T, 'etag'>> extends true
+  : IsAny<F> extends true
     ? never
-    : IsAny<Ret<GetM<T, 'etag'>>> extends true
+    : IsAny<Ret<F>> extends true
       ? never
-      : [Ret<GetM<T, 'etag'>>] extends [PromiseOrSync<ETagResult>]
+      : [Ret<F>] extends [PromiseOrSync<ETagResult>]
         ? never
-        : `etag returns ${TName<Exclude<Awaited<Ret<GetM<T, 'etag'>>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
+        : `etag returns ${TName<Exclude<Awaited<Ret<F>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
 // What an etag stage reads (it is single-valued, kept in meta: the last
 // fragment's runs), with the context execute gets.
 type EtagNeed<M> = 'etag' extends keyof M ? Need<P0<GetM<M, 'etag'>>> : {};
@@ -508,16 +510,23 @@ type FromObj<T> = Flat<{
 }>;
 
 // ---- G's stages run after S's ---------------------------------------------
-type Both<S extends St, G extends St, K extends string> = [
-  In<K, S['has']>,
-  In<K, G['has']>,
-];
-// The same, but G's stage may also be one that may be undefined: it runs
-// whenever it is set, after S's.
-type BothM<S extends St, G extends St, K extends string> = [
-  In<K, S['has']>,
-  In<K, G['has']> extends true ? true : MaybeIn<K, G['has']>,
-];
+// (Written as nested conditionals, not a tuple of In<>s compared to
+// [true, true]: the fold evaluates these for every pair of states, and the
+// tuples cost about 2% of a typical handler's instantiations.)
+type Both<S extends St, G extends St, K extends string> = K extends S['has']
+  ? K extends G['has']
+    ? true
+    : false
+  : false;
+// Whether S has stage K and G's stage K runs after it: G's may also be
+// one that may be undefined (it runs whenever it is set).
+type BothM<S extends St, G extends St, K extends string> = K extends S['has']
+  ? K extends G['has']
+    ? true
+    : `~maybe ${K}` extends G['has']
+      ? true
+      : false
+  : false;
 type MaybeIn<K extends string, H extends string> = `~maybe ${K}` extends H
   ? true
   : false;
@@ -572,19 +581,19 @@ type SameKindMsg<Stage extends string, Need, Av> =
 // reported at the HTPipe call, on G's argument (see CallErr).
 type PairProblem<S extends St, G extends St> = FirstStr<
   [
-    BothM<S, G, 'preAuthorize'> extends [true, true]
+    BothM<S, G, 'preAuthorize'> extends true
       ? SameKindMsg<'preAuthorize', G['iPre'], S['pre']>
       : never,
-    BothM<S, G, 'loadResources'> extends [true, true]
+    BothM<S, G, 'loadResources'> extends true
       ? SameKindMsg<'loadResources', G['iLoad'], S['load']>
       : never,
-    BothM<S, G, 'finalAuthorize'> extends [true, true]
+    BothM<S, G, 'finalAuthorize'> extends true
       ? SameKindMsg<'finalAuthorize', G['iFinal'], S['final']>
       : never,
-    BothM<S, G, 'sanitizeInputs'> extends [true, true]
+    BothM<S, G, 'sanitizeInputs'> extends true
       ? ChainMsg<'sanitizeInputs', 'unsafeInputs', G['iUnsafe'], S['san']>
       : never,
-    BothM<S, G, 'redactResponse'> extends [true, true]
+    BothM<S, G, 'redactResponse'> extends true
       ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
       : never,
   ]
@@ -599,7 +608,7 @@ export type Join<S extends St, G extends St> = S extends unknown
 type JoinOne<S extends St, G extends St> = Flat<{
   ambient: RW<S['ambient'], G['ambient']>;
   ex: RW<S['ex'], G['ex']>;
-  san: Both<S, G, 'sanitizeInputs'> extends [true, true]
+  san: Both<S, G, 'sanitizeInputs'> extends true
     ? ChainedSanitize<S['san'], G['san']>
     : In<'sanitizeInputs', S['has']> extends true
       ? S['san']
@@ -612,12 +621,12 @@ type JoinOne<S extends St, G extends St> = Flat<{
   has: S['has'] | G['has'];
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
-  iRaw: Both<S, G, 'extractAmbient'> extends [true, true]
+  iRaw: Both<S, G, 'extractAmbient'> extends true
     ? S['iRaw'] & Omit<G['iRaw'], keyof S['ambient']>
     : In<'extractAmbient', S['has']> extends true
       ? S['iRaw']
       : G['iRaw'];
-  iEx: Both<S, G, 'extractInputs'> extends [true, true]
+  iEx: Both<S, G, 'extractInputs'> extends true
     ? S['iEx'] & Omit<G['iEx'], keyof S['ex']>
     : In<'extractInputs', S['has']> extends true
       ? S['iEx']
