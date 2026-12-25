@@ -102,8 +102,10 @@ fragment that declares it, and the composed result is itself a fragment:
 A stage that consumes a context key nothing upstream provides is a
 **compile error** that names the stage and the key (for an `HTPipe`,
 `hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before
-finalAuthorize provides it`), so a pipe can't silently lose its auth or
-its data. Inline stages in `HTPipe` arguments need no annotations: each
+finalAuthorize provides it`, reported where the pipe is handed to an
+adapter; a problem no other fragment could fix, like a sanitizer that
+can't take the previous one's output, is reported on that `HTPipe`
+argument), so a pipe can't silently lose its auth or its data. Inline stages in `HTPipe` arguments need no annotations: each
 one's `ctx` is inferred from the arguments before it. Full details,
 including shared partial pipelines and the `finishPipe` helper:
 [docs/composition.md](./docs/composition.md).

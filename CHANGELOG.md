@@ -130,9 +130,12 @@ compiled in 1.4.0 from compiling; see **Changed**.
   at most 8 arguments:
   - **No argument limit.** `HTPipe` takes any number of arguments and
     checks all of them. A spread of an array (`HTPipe(a, b, ...rest)`,
-    whose element count the types don't know) is an error that says to
-    pass the fragments as separate arguments or spread a tuple
-    (`...([x, y] as const)`), which is folded like separate arguments.
+    whose element count the types don't know) is an error: TS2556 "A
+    spread argument must either have a tuple type or be passed to a rest
+    parameter", as before, or, after 17 or more separate arguments, a
+    sentence that says to pass the fragments as separate arguments or
+    spread a tuple (`...([x, y] as const)`, which is folded like
+    separate arguments).
   - **Inline stages are inferred.** An unannotated stage in an `HTPipe`
     argument gets its `ctx` from the arguments before it (and its own
     fragment's earlier stages), up to 16 arguments; `finishPipe` is no
@@ -168,13 +171,48 @@ compiled in 1.4.0 from compiling; see **Changed**.
     in [docs/composition.md](./docs/composition.md#type-troubleshooting).
     A hand-written config (not an `HTPipe` result) is checked as before,
     with the `HipDepNotMet` / `HipReservedContextKey` markers.
+  - **Some problems are reported at the `HTPipe` call**: those no other
+    fragment can fix, piped later or in front. On the argument that
+    brings it (TS2345, with the sentence in the parameter type): a chained
+    `sanitizeInputs` or `redactResponse` that can't take the previous
+    one's output; a key an earlier stage of the same kind provides with
+    an incompatible type, or without a nested key the stage reads; a
+    stage typed `never`, or as a non-function (`preAuthorize is typed
+    number, so it is not a stage function`; `undefined` still means no
+    stage). On the `HTPipe` name (TS2684, `The 'this' context of type
+    'void' is not assignable to method's 'this' of type '{
+    hipthrusts_error: … }'`): an argument typed `never`, the union cap
+    (below), and, past 16 arguments, the problems above. A union-typed
+    argument's problem is reported only where the pipe is used. The rest
+    (a missing stage, a key nothing provides yet, an `async`
+    `preAuthorize`, …) are reported where the pipe is used, as above. The
+    failed call's result keeps the problem (as a type-only
+    `hipthrusts_broken_pipe` key, which a spread keeps), so wherever it
+    is used the sentence is reported again: `toExpressHandler(HTPipe(…))`
+    shows it twice. (A non-function stage was already an error at the
+    call, without a sentence.) See the table in
+    [docs/composition.md](./docs/composition.md#type-troubleshooting).
+  - **Union-typed fragments whose members return different types
+    compose.** `HTPipe(San, flag ? asAdmin : asMember, { finalAuthorize:
+    (c) => c.role === 'admin' })`, where `asAdmin` returns
+    `{ role: 'admin' }` and `asMember` `{ role: 'member' }`, or members
+    with unrelated keys, used to fail with "No overload matches this
+    call". An inline stage after such a fragment sees what every member
+    provides.
+  - **The union cap.** Each union-typed argument multiplies the
+    combinations the types check (11 two-member unions in one call took
+    about 7 s); a call with more than 16 is an error: `this HTPipe call
+    has more than 16 combinations of union-typed fragments (each
+    union-typed argument multiplies them); give some of those fragments a
+    single type`.
   - **Stricter checks, each matching runtime** (each can stop code that
     compiled from compiling):
     - a stage reading a key only a *later* stage of its kind contributes:
       `HTPipe({ preAuthorize: (c: { user: User }) => !!c.user }, { preAuthorize: () => ({ user }) }, …)`;
-    - a key nothing provides that a stage declares as `any` (it is always
-      `undefined` at runtime; optional and `unknown` keys nothing
-      provides were already rejected):
+    - a key nothing provides that a stage declares as `any`, or that
+      `preAuthorize` declares as `unknown` (it is always `undefined` at
+      runtime; optional keys nothing provides, and `unknown` ones in the
+      other stages, were already rejected):
       `HTPipe({ preAuthorize: (c: { revoked: any }) => !c.revoked }, …)`;
       in a pre-built `finishPipe` trailing stage too;
     - a key an earlier stage of the same kind provides with an
@@ -225,9 +263,12 @@ compiled in 1.4.0 from compiling; see **Changed**.
     property, so a spread (`{ ...pipe }`) keeps it; a result whose stages
     were changed afterwards (a spread override, `Object.assign`, an
     intersection type) is checked from the stage types it now has, plus
-    any problem its phantom recorded (an inline stage, or a `finishPipe`
-    trailing stage, counts as reading every key contributed before it, so
-    an override that drops one is an error). A possibly-`undefined` or `null`
+    any problem its `HTPipe` call reported (an inline stage, or a
+    `finishPipe` trailing stage, counts as reading every key contributed
+    before it, so an override that drops one is an error:
+    `finalAuthorize was composed with ctx.tenant in its context, but after
+    the pipe's stages were changed (a spread override, Object.assign), no
+    stage that runs before finalAuthorize provides it`). A possibly-`undefined` or `null`
     argument is an error at the `HTPipe` call (each argument count has
     its own overload, with required parameters). `finishPipe`'s own stage-local errors (an `async`
     trailing `preAuthorize`, a trailing contribution shadowing `defer`)
@@ -240,8 +281,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>` (all three
     exported from `hipthrusts`). No exported type was removed or renamed;
     `HipTrailingDepNotMet` is still exported from the same places.
-  - Type-check cost on a large application: about 24% fewer types and
-    about as many instantiations as with 1.4.0's types.
+  - Type-check cost on a large application: about 19% fewer types and
+    about 10% more instantiations than with the previous types, in about
+    the same check time.
 
 ### Added
 

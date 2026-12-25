@@ -83,8 +83,11 @@ the same context, and keeps the right result.
 
 `HTPipe` takes any number of arguments, and the types check every one of
 them. (Not an array spread, `HTPipe(a, ...rest)`, whose element count the
-types can't know: that's a compile error. Pass the fragments as separate
-arguments, or spread a tuple, `...([x, y] as const)`.) Inline context
+types can't know: that's a compile error, TS2556 "A spread argument must
+either have a tuple type or be passed to a rest parameter" (after 17 or
+more separate arguments, a hipthrusts sentence that says the same). Pass
+the fragments as separate arguments, or spread a tuple,
+`...([x, y] as const)`.) Inline context
 inference covers the first 16 arguments. Past the
 16th, an unannotated inline stage's `ctx` is a named empty type, so
 reading from it is a compile error that says what to do:
@@ -264,8 +267,16 @@ supply a declared key is rejected at compile time:
 
 ![Side by side: a pipe whose loadResources provides ctx.thing compiles; the same finalAuthorize without any loadResources is a type error](./img/stage-dep-typing.svg)
 
-For an `HTPipe` or `finishPipe` result, the adapter reports the handler's
-**first** problem as one sentence:
+For an `HTPipe` or `finishPipe` result, the problem is reported as one
+sentence starting with `hipthrusts:`, in one of two places.
+
+**Where the pipe is used** (the adapter, `executeHipthrustable`,
+`withDefaultImplementations`): problems a fragment piped on later, or in
+front, could still fix, such as a missing stage or a key nothing before
+the stage provides yet, and the few in the table below that stay visible
+in the stage types. A partial pipe (`HTPipe(San, LoadThing)`) is
+fine on its own; the handler as a whole has to be complete. The adapter
+reports the handler's **first** problem:
 
 ```
 Argument of type '…' is not assignable to parameter of type
@@ -275,7 +286,44 @@ Argument of type '…' is not assignable to parameter of type
 That means: `finalAuthorize` declares `ctx.doc`, and no stage that runs
 before it (`preAuthorize` / `loadResources`, or an earlier
 `finalAuthorize`) returns an object with a `doc`. Fix the provider (or the
-declared type), don't `as any` the handler. The sentences:
+declared type), don't `as any` the handler.
+
+**At the `HTPipe` call**: the other problems no other fragment can fix
+(the table below), on the argument that brings them:
+
+```
+Argument of type '{ sanitizeInputs: (u: { slug: string; }) => { slug: string; }; }' is not assignable to parameter of type
+'{ sanitizeInputs: …; } & { hipthrusts_error: "hipthrusts: sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key"; } & Tpl<…>'.
+```
+
+A never-typed argument, the union cap (below) and, in a call with more
+than 16 arguments, the problems above are reported on the call itself (TS2684,
+"The 'this' context of type 'void' is not assignable to method's 'this'
+of type '{ hipthrusts_error: "hipthrusts: …" }'", at the `HTPipe` name),
+because no parameter type can report them. The failed call still returns
+a typed result, which keeps the problem: wherever it is used (an
+adapter, a spread, another `HTPipe` call) the same sentence is reported
+again, so `toExpressHandler(HTPipe(…))` shows it twice. Fix the first one.
+As with any call TypeScript rejects, the inline stages in a failed
+`HTPipe` call lose their inferred `ctx`, so each may also show
+"Parameter 'c' implicitly has an 'any' type"; those go away with the
+first error.
+(A union-typed argument's problem is reported only where the pipe is
+used: tsc would explain the mismatch against one member's type, without
+the sentence.)
+
+| Problem | Reported |
+| --- | --- |
+| a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
+| an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
+| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`) | at the call |
+| an argument typed `never`; more than 16 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
+| an argument that may be `undefined` / `null`; an array spread | at the call (plain TypeScript errors; an array spread after 17 or more separate arguments, a sentence) |
+| a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
+| a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
+| an `async` `preAuthorize`; a contribution that shadows `defer`; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
+
+The sentences:
 
 | Sentence | Means |
 | --- | --- |
@@ -290,10 +338,13 @@ declared type), don't `as any` the handler. The sentences:
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
+| `preAuthorize is typed number, so it is not a stage function` / `preAuthorize is typed 'skip' \| a function; a stage must always be a function` | a stage key whose value is not (always) a function (`undefined` means no stage) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
-| `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | `HTPipe(a, ...rest)` with `rest` an array |
+| `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
+| `this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
+| `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
 
 What counts as provided matches the runtime: a stage sees only what the
 stages *before* it returned, so reading a key only a later stage of the
@@ -303,13 +354,31 @@ always `undefined` at runtime). An index-signature context
 (`Record<string, unknown>`) or an `any` context requires nothing. Piped
 `execute`s all get the same context, so a second `execute` can't read the
 first one's result. A stage typed as a union of functions needs what every
-member needs. A union-typed handler or fragment (`flag ? a : b`) is checked
-member by member and passes only if every member does; the sentence is a
-failing member's. A possibly-`undefined` `HTPipe` argument is an error at
-the `HTPipe` call (it throws at runtime). An `HTPipe` result keeps its
-checks through a spread (`{ ...pipe }`); once its stages are changed
-afterwards (`{ ...pipe, execute }`, `Object.assign`), it's checked from the
-stage types it then has.
+member needs. A possibly-`undefined` `HTPipe` argument is an error at
+the `HTPipe` call (it throws at runtime).
+
+**Union-typed fragments.** A union-typed handler or fragment
+(`flag ? asAdmin : asMember`) is checked member by member and passes only
+if every member does; the sentence is a failing member's. Members may
+return different types (`{ role: 'admin' }` / `{ role: 'member' }`, or
+unrelated keys); an inline stage after the fragment sees what every
+member provides. Each union-typed argument multiplies the combinations
+the types check (four two-member unions in one call are 16), and the
+check time grows with them, so a call with more than 16 combinations is
+an error (the cap sentence above). Give some of those fragments a single
+type (an annotation that covers every member). Nesting doesn't help: an
+`HTPipe` result of union-typed fragments is itself union-typed, with one
+member per combination.
+
+**Spreads and overrides.** An `HTPipe` result keeps its checks through a
+spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
+at its `HTPipe` call. Once its stages are changed afterwards
+(`{ ...pipe, execute }`, `Object.assign`), it's checked from the stage
+types it then has. An inline stage's type (or a `finishPipe` trailing
+stage's) reads every key contributed before it when it was composed, so
+an override that drops one of those keys is an error, with the
+`… was composed with ctx.… in its context …` sentence; build the pipe
+again from its fragments instead.
 
 A **hand-written** config (not an `HTPipe` result) is checked by the
 per-stage `*DepsMet` types instead, and the error names a branded marker:
