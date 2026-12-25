@@ -1,5 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
-import type { HipAdapterGate } from './pipe-state.js';
+import type { HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
@@ -80,6 +80,7 @@ export const defineFastifyHandler = <
 export function toFastifyHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
 >(
+  this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: HttpAdapterOptions
 ): (req: FastifyRequest, reply: FastifyReply) => Promise<never>;
@@ -200,7 +201,11 @@ export function toFastifyHandler(
 export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
   return function toFastifyHandlerWithDefaults<
     TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
-  >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HttpAdapterOptions = {}
+  ) {
     return toFastifyHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

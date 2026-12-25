@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import type { HipAdapterGate } from './pipe-state.js';
+import type { HipAdapterGate, NotNever } from './pipe-state.js';
 import {
   assertHipthrustable,
   executeHipthrustable,
@@ -157,6 +157,7 @@ function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
 export function toExpressHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
 >(
+  this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: HipExpressHandlerOptions
 ): (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -307,7 +308,11 @@ export function toExpressHandler(
 export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
   return function toExpressHandlerWithDefaults<
     TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
-  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipExpressHandlerOptions = {}
+  ) {
     return toExpressHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

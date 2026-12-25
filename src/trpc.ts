@@ -4,7 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import type { HipAdapterGate } from './pipe-state.js';
+import type { HipAdapterGate, NotNever } from './pipe-state.js';
 import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
@@ -134,6 +134,7 @@ export interface TrpcProcedureOptions {
 export function toTrpcProcedure<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape>,
 >(
+  this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: TrpcProcedureOptions
 ): <TCtx, TInput>(opts: { ctx: TCtx; input: TInput }) => Promise<unknown>;

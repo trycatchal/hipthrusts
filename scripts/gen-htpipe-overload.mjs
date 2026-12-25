@@ -30,7 +30,7 @@ for (let n = 1; n <= N; n++) {
       `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},`
     );
     ps.push(
-      `  obj${k}: T${k} & CallErr<S${k}, T${k}, ${k}> & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
+      `  obj${k}: CallErr<S${k}, T${k}, ${k}> & T${k} & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
     );
   }
   overloads.push(`// prettier-ignore
@@ -55,11 +55,13 @@ const past = `// Past the inline limit: pre-typed fragments still fold exactly, 
 // inline, unannotated stage's \`ctx\` is a named, empty type, so reading
 // anything from it is an error whose text says what to do. ${M} required
 // parameters, so a shorter call the overloads above reject is reported
-// against its one overload, on the offending argument.
+// against its one overload, on the offending argument. (T1..T${M} are
+// unconstrained, so a fragment that doesn't fit the shape is still
+// inferred as itself and folded: the result then carries its problem.)
 // prettier-ignore
-export function HTPipe<${ks.map((k) => `T${k} extends PastInlineLimitShape`).join(', ')}, R extends PastInlineLimitShape[]>(
+export function HTPipe<${ks.map((k) => `T${k}`).join(', ')}, R extends PastInlineLimitShape[]>(
   this: CallThisAll<${all}>,
-  ${ks.map((k) => `obj${k}: T${k}`).join(', ')}, ...more: R
+  ${ks.map((k) => `obj${k}: T${k} & PastInlineLimitShape`).join(', ')}, ...more: R
 ): ResultOf<FoldAll<${all}>>;`;
 const block = `// GEN-BEGIN (scripts/gen-htpipe-overload.mjs ${N})
 // 1 to ${N} arguments, each inline stage contextually typed from the

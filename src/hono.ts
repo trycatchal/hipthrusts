@@ -1,5 +1,5 @@
 import { Context } from 'hono';
-import type { HipAdapterGate } from './pipe-state.js';
+import type { HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -89,6 +89,7 @@ export const defineHonoHandler = <
 export function toHonoHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
 >(
+  this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: HipHonoHandlerOptions
 ): (c: Context) => Promise<Response>;
@@ -204,7 +205,11 @@ export function toHonoHandler(
 export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
   return function toHonoHandlerWithDefaults<
     TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
-  >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipHonoHandlerOptions = {}
+  ) {
     return toHonoHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

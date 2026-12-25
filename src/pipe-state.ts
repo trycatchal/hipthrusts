@@ -139,6 +139,9 @@ type Flat<T extends Record<keyof St, unknown>> = [{ v: T['ambient'] }, { v: T['e
 // ---- small helpers --------------------------------------------------------
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type Fn = (...args: any[]) => any;
+// What a function, a class or a value typed Function is assignable to.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+type Callable = Function;
 type UnionToIntersection<U> = (
   U extends unknown ? (u: U) => void : never
 ) extends (i: infer I) => void
@@ -303,11 +306,85 @@ type NonFnStageKeys<T> = {
 type NonFnStageMsg<T> = [NonFnStageKeys<T>] extends [never]
   ? never
   : OneOf<NonFnStageKeys<T>> extends infer K extends keyof T & string
-    ? NonFnMsg<K, Exclude<T[K], undefined>>
+    ? NonFnMsg<K>
     : never;
-type NonFnMsg<K extends string, V> = [Extract<V, Fn>] extends [never]
-  ? `${K} is typed ${TName<V>}, so it is not a stage function`
-  : `${K} is typed ${TName<Exclude<V, Fn>>} | a function; a stage must always be a function`;
+// (Says only what the check found: a value typed Function, a class or an
+// unknown can be a function at run time, and the types can't say which.)
+type NonFnMsg<K extends string> =
+  `${K}'s type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage`;
+// A stage the lifecycle calls with the context object (redactResponse:
+// as its second argument) whose parameter there can't be an object.
+type CtxParamMsg<T> = FirstStr<
+  [
+    NonObjCtx<'preAuthorize', P0<Get<T, 'preAuthorize'>>>,
+    NonObjCtx<'loadResources', P0<Get<T, 'loadResources'>>>,
+    NonObjCtx<'finalAuthorize', P0<Get<T, 'finalAuthorize'>>>,
+    NonObjCtx<'etag', P0<Get<T, 'etag'>>>,
+    NonObjCtx<'execute', P0<Get<T, 'execute'>>>,
+    NonObjCtx<'redactResponse', P1<Get<T, 'redactResponse'>>>,
+  ]
+>;
+// A stage that requires more arguments than the lifecycle passes it (the
+// context; redactResponse: the unsafe response and the context).
+type ArityMsg<T> = FirstStr<
+  [
+    TooMany<'extractAmbient', Get<T, 'extractAmbient'>, 'one'>,
+    TooMany<'extractInputs', Get<T, 'extractInputs'>, 'one'>,
+    TooMany<'sanitizeInputs', Get<T, 'sanitizeInputs'>, 'one'>,
+    TooMany<'preAuthorize', Get<T, 'preAuthorize'>, 'one'>,
+    TooMany<'loadResources', Get<T, 'loadResources'>, 'one'>,
+    TooMany<'finalAuthorize', Get<T, 'finalAuthorize'>, 'one'>,
+    TooMany<'etag', Get<T, 'etag'>, 'one'>,
+    TooMany<'execute', Get<T, 'execute'>, 'one'>,
+    TooMany<'redactResponse', Get<T, 'redactResponse'>, 'two'>,
+  ]
+>;
+// (Flagged only if F fits neither `(a: any) => any`, which an overload or
+// optional parameters can, nor a call with `never` arguments, which a
+// parameter typed `never` can.)
+type TooMany<Stage extends string, F, N extends 'one' | 'two'> = [F] extends [
+  never,
+]
+  ? never
+  : [F] extends [Takes<N>]
+    ? never
+    : true extends AcceptsSome<NeverArgs<N>, Params<F>>
+      ? never
+      : `${Stage} ${IsUnion<F> extends true ? 'may require' : 'requires'} more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls it with ${N}`;
+type Takes<N extends 'one' | 'two'> = N extends 'one'
+  ? (a: any) => any
+  : (a: any, b: any) => any;
+type Params<F> = F extends (...a: infer A) => any ? A : never;
+type NeverArgs<N extends 'one' | 'two'> = N extends 'one'
+  ? [] | [never]
+  : [] | [never] | [never, never];
+type AcceptsSome<Args, P> = Args extends unknown
+  ? [Args] extends [P]
+    ? true
+    : false
+  : never;
+type NonObjCtx<Stage extends string, P> =
+  IsAny<P> extends true
+    ? never
+    : unknown extends P
+      ? never
+      : [P] extends [never]
+        ? `${Stage}'s context parameter is typed never, but the lifecycle always calls ${Stage} with the context object`
+        : [Extract<P, object>] extends [never]
+          ? `${Stage}'s context parameter is not typed as an object, but the lifecycle always calls ${Stage} with the context object`
+          : never;
+// A `~maybe <stage>` marker (not a stage key) in `has` per stage typed as a
+// function or undefined, which isn't counted as a stage, so that a missing
+// required stage's sentence says it may be undefined.
+type MaybeMark<T> = {
+  [K in keyof T & AllStageKeys]-?: [Exclude<T[K], undefined>] extends [never]
+    ? never
+    : [Exclude<T[K], undefined>] extends [Fn]
+      ? undefined extends T[K]
+        ? `~maybe ${K & string}`
+        : never
+      : never;
+}[keyof T & AllStageKeys];
 type FromObj<T> = Flat<{
   ambient: [Get<T, 'extractAmbient'>] extends [never]
     ? {}
@@ -335,7 +412,8 @@ type FromObj<T> = Flat<{
     | HasK<T, 'loadResources'>
     | HasK<T, 'finalAuthorize'>
     | HasK<T, 'execute'>
-    | HasK<T, 'redactResponse'>;
+    | HasK<T, 'redactResponse'>
+    | MaybeMark<T>;
   preAsync: ReturnsPromiseLike<Ret<Get<T, 'preAuthorize'>>>;
   iRaw: P0<Get<T, 'extractAmbient'>>;
   iEx: P0<Get<T, 'extractInputs'>>;
@@ -347,7 +425,9 @@ type FromObj<T> = Flat<{
   iRedIn: P0<Get<T, 'redactResponse'>>;
   iRedCtx: Need<P1<Get<T, 'redactResponse'>>>;
   meta: NonStageKeys<T>;
-  problem: FirstStr<[NeverStageMsg<T>, NonFnStageMsg<T>]>;
+  problem: FirstStr<
+    [NeverStageMsg<T>, NonFnStageMsg<T>, ArityMsg<T>, CtxParamMsg<T>]
+  >;
 }>;
 
 // ---- G's stages run after S's ---------------------------------------------
@@ -556,11 +636,13 @@ type ProblemState<M extends string> = HTPipeState<
 // union member that is, is rejected by the overloads' parameter types.)
 type NeverArgMsg<N extends number> =
   `argument ${N} is typed never, so it is not a fragment`;
-type ArgState<T, N extends number> = [T] extends [never]
+type ArgState<T, N extends number> =
+  IsAny<T> extends true ? AnyState : ArgStateOf<T, N>;
+type ArgStateOf<T, N extends number> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
-  : T extends { hipthrusts_broken_pipe: `hipthrusts: ${infer M}` }
-    ? WithProblem<StateOf<T>, M>
-    : StateOf<T>;
+  : [MarkMsg<T>] extends [never]
+    ? StateOf<T>
+    : WithProblem<StateOf<T>, OneOf<MarkMsg<T>> & string>;
 type WithProblem<S, M extends string> = S extends St
   ? Flat<Omit<S, 'problem'> & { problem: M }>
   : never;
@@ -580,16 +662,18 @@ export type FoldAll<
 
 // ---- the union cap --------------------------------------------------------
 // A union-typed argument folds member by member, so k two-member union
-// arguments make 2^k states, and the check time grows with them (11 such
-// arguments: ~6M instantiations, ~7s). Past 16 states the fold stops at
-// one state that reports the cap (its contributions are `any`, so the
-// inline stages after it raise no follow-on errors).
+// arguments make 2^k states, and the check time grows with them (with no
+// cap, 11 such arguments took ~6M instantiations, ~7s). Past 8 states the
+// fold stops at one state that reports the cap. Its contributions are
+// `any`, so the fold reports nothing else after it; tsc still reports an
+// implicit `any` (TS7006) for an unannotated inline stage after it, as it
+// does after any failed call.
 type UnionCapMsg =
-  'this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type';
-// More than 16 members? (Looks at no more than 17.)
+  'this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type';
+// More than 8 members? (Looks at no more than 9.)
 type OverCap<U, N extends 0[] = []> = [U] extends [never]
   ? false
-  : N['length'] extends 16
+  : N['length'] extends 8
     ? true
     : OverCap<Exclude<U, OneOf<U>>, [...N, 0]>;
 type CapState = HTPipeState<
@@ -616,12 +700,39 @@ type CapState = HTPipeState<
   UnionCapMsg
 >;
 type Capped<U> = OverCap<U> extends true ? CapState : U;
+// An argument typed `any` is accepted, as in 1.x: it may have every stage
+// and contribute anything, so it brings no problem, and the stages after
+// it find every key they read provided.
+type AnyState = HTPipeState<
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  any,
+  AllStageKeys,
+  false,
+  unknown,
+  unknown,
+  unknown,
+  {},
+  {},
+  {},
+  {},
+  unknown,
+  {},
+  {},
+  never
+>;
 
 // ---- problems reported at the HTPipe call ------------------------------
 // What argument N (type T, state G) brings that no later argument and no
 // re-pipe can fix: its own problem (a stage typed never or not a
-// function, a failed HTPipe result's), or a chain / same-kind clash with
-// the arguments before it.
+// function, one with a required parameter the lifecycle never passes or a
+// context parameter that can't be an object, a failed HTPipe result's), or
+// a chain / same-kind clash with the arguments before it.
 type CallProblemOne<S extends St, G extends St> = FirstStr<
   [G['problem'], PairProblem<S, G>]
 >;
@@ -632,49 +743,58 @@ type CallProblem<S, T, N extends number> = S extends St
       : never
     : never
   : never;
+// The call-site checks below report problem P (a union of sentences, or
+// never) for an argument of type T. When T is a type parameter (a generic
+// wrapper forwarding its own fragment: `<T extends object>(frag: T) =>
+// HTPipe(San, frag)`), tsc can't resolve the check, and relates the call's
+// `this` / argument to the unresolved conditional type. It then skips the
+// HipError branch only if the check, with every type parameter replaced
+// by a wildcard `any`, is not `[never]`; Ok is written so that it then
+// gives 'ok' (`T extends unknown ? …` short-circuits to the wildcard, and
+// `[0]` is assignable to it), so such a call is accepted, as on 1.x, and
+// the check happens where the wrapper is called with a concrete type. For
+// a concrete T, Ok is never exactly when P isn't (or T is never).
+type Report<Ok, P> = [Ok] extends [never]
+  ? HipError<OneOf<P> & string>
+  : unknown;
+type Ok<T, P> = [0] extends [T extends unknown ? Zero<P> : never]
+  ? 'ok'
+  : never;
+type Zero<P> = [P] extends [never] ? 0 : never;
+
 // Intersected into argument N's parameter type: unknown, or the sentence.
 // (Not for a union-typed argument: tsc would elaborate the mismatch against
 // one member's type and never print the sentence; the result's
 // hipthrusts_broken_pipe mark still reports it where the pipe is used.)
-export type CallErr<S, T, N extends number> = [CallProblem<S, T, N>] extends [
-  never,
-]
-  ? unknown
-  : IsUnion<T> extends true
-    ? unknown
-    : HipError<OneOf<CallProblem<S, T, N>> & string>;
+export type CallErr<S, T, N extends number> = Report<
+  Ok<T, IsUnion<T> extends true ? never : CallProblem<S, T, N>>,
+  CallProblem<S, T, N>
+>;
 // The overloads' `this` type: unknown, or the sentence of a problem no
 // argument's parameter type can report: the union cap (as a parameter
 // type, a union-typed argument's mismatch is explained member by member,
 // without the sentence) and a never-typed argument (which every parameter
 // type accepts). A plain call's `this` is void, so tsc reports the
 // sentence on the call itself (TS2684, at the HTPipe name).
-export type CallThis<S, T, N extends number> = [S] extends [St]
-  ? ThisErr<Step<S, T, N>['problem']>
+export type CallThis<S, T, N extends number> = Report<
+  Ok<T, ThisProblem<S, T, N>>,
+  ThisProblem<S, T, N>
+>;
+type ThisProblem<S, T, N extends number> = [S] extends [St]
+  ? ThisP<Step<S, T, N>['problem']>
   : never;
 // The same for the past-the-inline-limit overload, whose parameters report
 // nothing: so any problem its fold finds.
-export type CallThisAll<Ts extends readonly unknown[]> = AnyErr<
-  FoldAll<Ts>['problem']
+// (Ts[number]: a union of the argument types, which is the wildcard when
+// one of them is.)
+export type CallThisAll<Ts extends readonly unknown[]> = Report<
+  Ok<Ts[number], AnyP<FoldAll<Ts>['problem']>>,
+  AnyP<FoldAll<Ts>['problem']>
 >;
-type AnyErr<P> =
-  IsAny<P> extends true
-    ? unknown
-    : string extends P
-      ? unknown
-      : [P] extends [never]
-        ? unknown
-        : HipError<OneOf<P> & string>;
-type ThisErr<P> =
-  IsAny<P> extends true
-    ? unknown
-    : string extends P
-      ? unknown
-      : [Extract<P, UnionCapMsg | NeverArgMsg<number>>] extends [never]
-        ? unknown
-        : HipError<
-            OneOf<Extract<P, UnionCapMsg | NeverArgMsg<number>>> & string
-          >;
+// A fold's problem (never for none; an `any` or `string` one, from an
+// argument typed `any`, isn't a sentence).
+type AnyP<P> = IsAny<P> extends true ? never : string extends P ? never : P;
+type ThisP<P> = Extract<AnyP<P>, UnionCapMsg | NeverArgMsg<number>>;
 // For the tests: the sentence a call reports on its arguments (CallErr's,
 // argument by argument), or unknown.
 export type FoldErr<
@@ -773,43 +893,45 @@ type Str<K> = K extends string | number ? `${K}` : 'symbol';
 type TName<T> =
   IsAny<T> extends true
     ? 'any'
-    : [T] extends [never]
-      ? 'never'
-      : [T] extends [string]
-        ? string extends T
-          ? 'string'
-          : IsUnion<T> extends true
-            ? LitUnion<T>
-            : `'${T & string}'`
-        : [T] extends [number]
-          ? number extends T
-            ? 'number'
+    : unknown extends T
+      ? 'unknown'
+      : [T] extends [never]
+        ? 'never'
+        : [T] extends [string]
+          ? string extends T
+            ? 'string'
             : IsUnion<T> extends true
               ? LitUnion<T>
-              : `${T & number}`
-          : [T] extends [boolean]
-            ? boolean extends T
-              ? 'boolean'
-              : `${T & boolean}`
-            : [T] extends [bigint]
-              ? 'bigint'
-              : [T] extends [null]
-                ? 'null'
-                : [T] extends [undefined]
-                  ? 'undefined'
-                  : [T] extends [symbol]
-                    ? 'symbol'
-                    : [T] extends [Fn]
-                      ? 'a function'
-                      : [T] extends [readonly unknown[]]
-                        ? 'an array'
-                        : [T] extends [object]
-                          ? 'an object'
-                          : [Exclude<T, null | undefined>] extends [never]
-                            ? 'null | undefined'
-                            : [T] extends [Exclude<T, null | undefined>]
-                              ? 'a union'
-                              : `${TName<Exclude<T, null | undefined>>} | ${TName<Extract<T, null | undefined>>}`;
+              : `'${T & string}'`
+          : [T] extends [number]
+            ? number extends T
+              ? 'number'
+              : IsUnion<T> extends true
+                ? LitUnion<T>
+                : `${T & number}`
+            : [T] extends [boolean]
+              ? boolean extends T
+                ? 'boolean'
+                : `${T & boolean}`
+              : [T] extends [bigint]
+                ? 'bigint'
+                : [T] extends [null]
+                  ? 'null'
+                  : [T] extends [undefined]
+                    ? 'undefined'
+                    : [T] extends [symbol]
+                      ? 'symbol'
+                      : [T] extends [Callable]
+                        ? 'a function'
+                        : [T] extends [readonly unknown[]]
+                          ? 'an array'
+                          : [T] extends [object]
+                            ? 'an object'
+                            : [Exclude<T, null | undefined>] extends [never]
+                              ? 'null | undefined'
+                              : [T] extends [Exclude<T, null | undefined>]
+                                ? 'a union'
+                                : `${TName<Exclude<T, null | undefined>>} | ${TName<Extract<T, null | undefined>>}`;
 
 // "a" | "b" | "c" (up to 4 members, else a summary).
 type LitUnion<T, D extends 0[] = []> = D['length'] extends 4
@@ -912,7 +1034,7 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
       ? [At<Before, K>] extends [never]
         ? ComposedMark<Stage, K> extends Has
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it`
+          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has>}`
         : Explain<Need[K], At<Before, K>, Str<K>> extends [
               'type',
               infer Path extends string,
@@ -928,12 +1050,29 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
               ]
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
+              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has>}`
             : // not expected (Explain names every flagged key); never let a
               // flagged key pass silently
               `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
+// An earlier stage typed as a function or undefined isn't counted (see
+// MaybeMark), which the "no stage provides it" sentences then say.
+type Earlier = {
+  preAuthorize: 'extractAmbient' | 'extractInputs' | 'sanitizeInputs';
+  loadResources: Earlier['preAuthorize'] | 'preAuthorize';
+  finalAuthorize: Earlier['loadResources'] | 'loadResources';
+  execute: Earlier['finalAuthorize'] | 'finalAuthorize';
+  redactResponse: Earlier['execute'];
+};
+type MaybeNote<Stage extends string, Has> = Stage extends keyof Earlier
+  ? Exclude<MaybeStage<Has>, Has> & Earlier[Stage] extends infer K
+    ? [K] extends [never]
+      ? ''
+      : ` (${Str<OneOf<K>>} may be undefined, so it isn't counted as a stage)`
+    : ''
+  : '';
+type MaybeStage<Has> = Has extends `~maybe ${infer K}` ? K : never;
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign), ";
 
@@ -1007,7 +1146,9 @@ type StateMessageOne<S extends St> = FirstStr<
     S['problem'],
     [FirstMissing<S['has']>] extends [never]
       ? never
-      : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
+      : `~maybe ${FirstMissing<S['has']>}` extends S['has']
+        ? `the handler's ${FirstMissing<S['has']>} stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`
+        : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
     S['preAsync'] extends true
       ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
       : never,
@@ -1044,22 +1185,33 @@ export interface HipFinishPipeError<M extends string> {
 // which the per-stage deps-met checks below cover).
 type MemberMsg<T> = T extends null | undefined
   ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
-  : T extends { hipthrusts_broken_pipe: `hipthrusts: ${infer M}` }
-    ? M
-    : // (before the phantom: a spread of finishPipe's error with a pipe has
-      // both, and its stages are not the finished pipe's)
-      T extends HipTrailingDepNotMet<infer Stage, infer Keys>
-      ? TrailingMsg<Stage, Keys>
-      : T extends HipFinishPipeError<infer M>
-        ? M
-        : T extends HipPipeState<any>
-          ? StateMessage<StateOf<T>>
-          : never;
+  : [MarkMsg<T>] extends [never]
+    ? MemberMsgUnmarked<T>
+    : OneOf<MarkMsg<T>>;
+type MemberMsgUnmarked<T> =
+  // (before the phantom: a spread of finishPipe's error with a pipe has
+  // both, and its stages are not the finished pipe's)
+  T extends HipTrailingDepNotMet<infer Stage, infer Keys>
+    ? TrailingMsg<Stage, Keys>
+    : T extends HipFinishPipeError<infer M>
+      ? M
+      : T extends HipPipeState<any>
+        ? StateMessage<StateOf<T>>
+        : never;
 // A union-typed handler (`flag ? a : b`) passes only if every member does.
 // (Distributes over an inferred copy of TConf: distributing over TConf
 // itself would make the adapters' `TConf extends HipAdapterGate<TConf, …>`
 // constraint circular.)
 type GateMsg<TConf> = [TConf] extends [infer U] ? OneOf<MemberMsg<U>> : never;
+// The `this` of every entry point that takes a handler. A `never` argument
+// satisfies any constraint, HipAdapterGate's and ConfigDepsMet's included
+// (whatever they compute), so the entry points reject it through their
+// `this` instead.
+// (In Report's form, so that a generic wrapper forwarding its own handler
+// type still compiles.)
+export type NotNever<T> = Report<Ok<T, never>, NeverHandlerMsg>;
+type NeverHandlerMsg =
+  'this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never';
 
 // What every adapter requires of its argument. For an HTPipe / finishPipe
 // result: `Shape` when the handler is valid, else ONLY the sentence object
@@ -1102,28 +1254,30 @@ export type ConfigDepsMet<TConf> = [GateMsg<TConf>] extends [never]
 // type params whose DEFAULT is what's available at that point (so an
 // unannotated stage sees it, and an annotated one just records what it reads).
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
-// A stage slot of the template: a function whose return type R is inferred
-// (an inline stage's later neighbours see it), or ANYTHING else. The
-// template only infers and supplies types; the fold checks the stages, and
-// the call reports a non-function stage as a sentence (NonFnStageMsg), so
-// it must not reject anything itself:
+// A stage slot of the template: a function of the context whose return
+// type R is inferred (an inline stage's later neighbours see it), or any
+// other function. The template only infers and supplies types; the fold
+// checks the stages (their context needs, a required parameter the
+// lifecycle never passes, a context parameter that can't be the context),
+// so for functions it must not reject anything itself:
 // - `(context: C) => unknown`: for a union-typed argument whose members'
 //   stages return unrelated types, R is inferred from one member only, and
 //   the other member must still fit;
-// - NotFn: a non-function value, which the call then names.
-// (Members without call signatures don't take part in contextual typing.)
-type Slot<C, R> = ((context: C) => R) | ((context: C) => unknown) | NotFn;
-type NotFn = string | number | boolean | bigint | symbol | null | object;
+// - Callable (`Function`): a member whose declared context differs from
+//   the one C was inferred from, and any other function. It has no call
+//   signature, so it takes no part in contextual typing.
+// A value that isn't a function is rejected here, by tsc's own message.
+type Slot<C, R> = ((context: C) => R) | ((context: C) => unknown) | Callable;
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   extractAmbient?: Slot<any, A>;
-  extractInputs?: Slot<any, unknown>;
+  extractInputs?: (canonical: any) => unknown;
   sanitizeInputs?: Slot<any, Z>;
   preAuthorize?: Slot<CP, P>;
   loadResources?: Slot<CL, L>;
   finalAuthorize?: Slot<CF, F>;
   etag?: Slot<CT, unknown>;
   execute?: Slot<CE, E>;
-  redactResponse?: ((unsafe: CU, context: CR) => unknown) | NotFn;
+  redactResponse?: ((unsafe: CU, context: CR) => unknown) | Callable;
 }
 type WithAZ<S extends St, A, Z> = JoinOne<
   S,
@@ -1195,6 +1349,21 @@ export type ResultOf<J> = J extends St
 // unlike the phantom: a spread keeps it whatever is spread after it. Not the
 // HipError of the problem, so no adapter's constraint (which is) accepts it;
 // ArgState and MemberMsg report it wherever the result is used.
+// The mark is an object with one key per sentence, so two marked results
+// combined (Object.assign, an intersection type, HTPipe(a, b) whose meta
+// keeps one mark next to the result's own) have both keys; a property of
+// two different literal types would make the whole object `never`.
 export type BrokenPipe<M extends string> = M extends unknown
-  ? { readonly hipthrusts_broken_pipe: `hipthrusts: ${M}` }
+  ? {
+      readonly hipthrusts_broken_pipe: {
+        readonly [K in `hipthrusts: ${M}`]: true;
+      };
+    }
   : never;
+// The sentences a (possibly combined) mark carries.
+type MarkMsg<T> = T extends {
+  readonly hipthrusts_broken_pipe: infer B extends object;
+}
+  ? MarkKey<keyof B>
+  : never;
+type MarkKey<K> = K extends `hipthrusts: ${infer M}` ? M : never;

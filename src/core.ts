@@ -7,7 +7,7 @@ import {
   INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
-import type { ConfigDepsMet } from './pipe-state.js';
+import type { ConfigDepsMet, NotNever } from './pipe-state.js';
 import {
   HasAllStagesDefined,
   HasExecute,
@@ -45,7 +45,7 @@ export function withDefaultImplementations<
   TStrategy extends OptionalStagesShape &
     HasRequiredStages &
     ConfigDepsMet<TStrategy>,
->(strategy: TStrategy): HasAllStagesDefined {
+>(this: NotNever<TStrategy>, strategy: TStrategy): HasAllStagesDefined {
   return {
     ...(strategy as any),
     extractAmbient:
@@ -276,6 +276,7 @@ export async function executeHipthrustable<
   TConf extends HasAllStagesDefined & ConfigDepsMet<TConf>,
   TRaw,
 >(
+  this: NotNever<TConf>,
   requestHandler: TConf,
   raw: TRaw,
   options: LifecycleOptions = {}

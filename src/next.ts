@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server.js';
-import type { HipAdapterGate } from './pipe-state.js';
+import type { HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -100,6 +100,7 @@ export const defineNextHandler = <
 export function toNextHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
 >(
+  this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: HipNextHandlerOptions
 ): (req: NextRequest, routeContext?: NextRouteContext) => Promise<NextResponse>;
@@ -249,7 +250,11 @@ async function scheduleAfterResponse(
 export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
   return function toNextHandlerWithDefaults<
     TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
-  >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipNextHandlerOptions = {}
+  ) {
     return toNextHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

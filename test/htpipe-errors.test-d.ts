@@ -25,11 +25,11 @@ const Final = { finalAuthorize: () => true };
 const Exec = { execute: () => 1 };
 const Redact = { redactResponse: (x: number) => x };
 const Tail = { ...Final, ...Exec, ...Redact };
-// five union-typed fragments, two members each: 32 combinations
+// union-typed fragments, two members each (four: 16 combinations)
 type U<N extends number> =
   | { preAuthorize: () => { [K in `a${N}`]: 1 } }
   | { preAuthorize: () => { [K in `b${N}`]: 1 } };
-declare const u1: U<1>, u2: U<2>, u3: U<3>, u4: U<4>, u5: U<5>;
+declare const u1: U<1>, u2: U<2>, u3: U<3>, u4: U<4>;
 
 describe('a valid handler', () => {
   it('has no sentence', () => {
@@ -302,20 +302,88 @@ describe('a stage typed never', () => {
   });
 });
 
+describe('a stage the lifecycle calls with arguments it does not declare', () => {
+  it('a required parameter the lifecycle never passes', () => {
+    const args = [
+      Sanitize,
+      { preAuthorize: (_c: unknown, token: string) => token.length > 0 },
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<'hipthrusts: preAuthorize requires more than one argument, but the lifecycle calls it with one'>();
+    const red = [
+      Sanitize,
+      Pre,
+      Final,
+      Exec,
+      { redactResponse: (x: number, _c: unknown, k: string) => x + k },
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...red);
+    expectTypeOf<
+      CallMsg<typeof red>
+    >().toEqualTypeOf<'hipthrusts: redactResponse requires more than two arguments, but the lifecycle calls it with two'>();
+  });
+
+  it('optional and rest parameters are fine', () => {
+    const pipe = HTPipe(
+      Sanitize,
+      { preAuthorize: (_c: unknown, token?: string) => !token },
+      { finalAuthorize: (...all: unknown[]) => all.length > 0 },
+      Exec,
+      Redact
+    );
+    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
+  });
+
+  it('a context parameter typed as a non-object', () => {
+    const args = [
+      Sanitize,
+      Pre,
+      { loadResources: (n: number) => ({ d: n }) },
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<"hipthrusts: loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object">();
+  });
+
+  it('a context parameter typed never', () => {
+    const args = [
+      Sanitize,
+      Pre,
+      { loadResources: (n: never) => ({ d: n }) },
+      Tail,
+    ] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<"hipthrusts: loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object">();
+  });
+});
+
 describe('a stage that is not a function', () => {
-  it('names the stage and its type, at the HTPipe call', () => {
+  // (tsc's own message at the call; the sentence names only the stage: a
+  // value typed Function, a class or unknown may be a function at run time.)
+  it('is rejected at the HTPipe call, and named', () => {
     const num = [Sanitize, { preAuthorize: 5 }, Tail] as const;
     // @ts-expect-error - rejected at the HTPipe call
     HTPipe(...num);
     expectTypeOf<
       CallMsg<typeof num>
-    >().toEqualTypeOf<'hipthrusts: preAuthorize is typed 5, so it is not a stage function'>();
+    >().toEqualTypeOf<"hipthrusts: preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage">();
     const obj = [Sanitize, Pre, { finalAuthorize: { a: 1 } }, Tail] as const;
     // @ts-expect-error - rejected at the HTPipe call
     HTPipe(...obj);
     expectTypeOf<
       CallMsg<typeof obj>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize is typed an object, so it is not a stage function'>();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage">();
   });
 
   it('a stage that may be a function or something else', () => {
@@ -325,7 +393,49 @@ describe('a stage that is not a function', () => {
     HTPipe(...args);
     expectTypeOf<
       CallMsg<typeof args>
-    >().toEqualTypeOf<"hipthrusts: preAuthorize is typed 'skip' | a function; a stage must always be a function">();
+    >().toEqualTypeOf<"hipthrusts: preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage">();
+  });
+
+  it('a value typed Function, or a class, is named the same way', () => {
+    // (Either may be a function at run time; the sentence says only what
+    // the types show.)
+    class Ctor {}
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+    const fnTyped = (() => true) as Function;
+    const args = [Sanitize, { preAuthorize: fnTyped }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...args);
+    expectTypeOf<
+      CallMsg<typeof args>
+    >().toEqualTypeOf<"hipthrusts: preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage">();
+    const cls = [Sanitize, { preAuthorize: Ctor }, Tail] as const;
+    // @ts-expect-error - rejected at the HTPipe call
+    HTPipe(...cls);
+    expectTypeOf<CallMsg<typeof cls>>().toEqualTypeOf<CallMsg<typeof args>>();
+  });
+
+  it('a stage typed as a function or undefined may be absent', () => {
+    const maybe = (() => true) as (() => true) | undefined;
+    const pipe = HTPipe(Sanitize, { preAuthorize: maybe }, Tail);
+    expectTypeOf<
+      Msg<typeof pipe>
+    >().toEqualTypeOf<"hipthrusts: the handler's preAuthorize stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)">();
+    const maybeLoad = (() => ({ user: { id: 'u' } })) as
+      | (() => { user: User })
+      | undefined;
+    const reads = HTPipe(
+      Sanitize,
+      Pre,
+      { loadResources: maybeLoad },
+      {
+        ...Final,
+        execute: (c: { user: User }) => c.user.id.length,
+        ...Redact,
+      }
+    );
+    expectTypeOf<
+      Msg<typeof reads>
+    >().toEqualTypeOf<"hipthrusts: execute reads ctx.user, but no stage that runs before execute provides it (loadResources may be undefined, so it isn't counted as a stage)">();
   });
 
   it('an undefined stage is no stage, as before', () => {
@@ -431,12 +541,12 @@ describe('arguments that are not fragments', () => {
     HTPipe(Sanitize, chain, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
-  it('more than 16 combinations of union-typed fragments', () => {
+  it('more than 8 combinations of union-typed fragments', () => {
     // @ts-expect-error - rejected at the HTPipe call
-    const pipe = HTPipe(Sanitize, u1, u2, u3, u4, u5, Tail);
+    const pipe = HTPipe(Sanitize, u1, u2, u3, u4, Tail);
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<'hipthrusts: this HTPipe call has more than 16 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type'>();
+    >().toEqualTypeOf<'hipthrusts: this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type'>();
   });
 
   it('an array spread', () => {

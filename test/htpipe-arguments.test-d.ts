@@ -261,8 +261,8 @@ type Many<N extends number, A extends 0[] = []> = A['length'] extends N
   :
       | { preAuthorize: () => { [K in `k${A['length']}`]: 1 } }
       | Many<N, [...A, 0]>;
-declare const sixteen: Many<16>;
-declare const seventeen: Many<17>;
+declare const eight: Many<8>;
+declare const nine: Many<9>;
 // (one union-typed argument each, with two members)
 declare const u1:
   | { preAuthorize: () => { a1: 1 } }
@@ -281,30 +281,32 @@ declare const u5:
   | { preAuthorize: () => { b5: 1 } };
 
 describe('the union cap', () => {
-  // Each union-typed argument multiplies the states the types fold; past 16
+  // Each union-typed argument multiplies the states the types fold; past 8
   // the call is an error with a sentence, instead of a slow check.
 
-  it('16 combinations pass', () => {
+  it('8 combinations pass', () => {
     expectTypeOf(
-      toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail))
+      toExpressHandler(HTPipe(San, u1, u2, u3, Tail))
     ).toBeFunction();
   });
 
-  it('17 or more are an error at the HTPipe call, and where the pipe is used', () => {
-    // @ts-expect-error - more than 16 combinations of union-typed fragments
-    HTPipe(San, u1, u2, u3, u4, u5, Tail);
+  it('9 or more are an error at the HTPipe call, and where the pipe is used', () => {
+    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    HTPipe(San, u1, u2, u3, u4, Tail);
     // @ts-expect-error - (the adapter repeats the sentence)
-    toExpressHandler(HTPipe(San, u1, u2, u3, u4, u5, Tail));
+    toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail));
+    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    HTPipe(San, u1, u2, u3, u4, u5, Tail);
     // past the inline limit too
     // prettier-ignore
-    // @ts-expect-error - more than 16 combinations of union-typed fragments
-    HTPipe(San, u1, u2, u3, u4, u5, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
+    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    HTPipe(San, u1, u2, u3, u4, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
   it('counts the members of one union-typed argument too', () => {
-    expectTypeOf(toExpressHandler(HTPipe(San, sixteen, Tail))).toBeFunction();
-    // @ts-expect-error - more than 16 combinations of union-typed fragments
-    HTPipe(San, seventeen, Tail);
+    expectTypeOf(toExpressHandler(HTPipe(San, eight, Tail))).toBeFunction();
+    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    HTPipe(San, nine, Tail);
   });
 });
 
@@ -512,5 +514,73 @@ describe('a generic wrapper over an adapter (the CHANGELOG recipe)', () => {
     wrap(asyncPre);
     // @ts-expect-error - one member has no preAuthorize
     wrap(flag ? good : noPre);
+  });
+});
+
+describe('a handler typed never', () => {
+  // Every constraint accepts `never`, so the entry points check it through
+  // their `this` (TS2684, on the call).
+  it('is rejected by the adapters, the factories and the core entry points', () => {
+    // @ts-expect-error - this handler is typed never, so there are no stages to check
+    toExpressHandler(nothing);
+    // @ts-expect-error - (the same, through a factory)
+    makeExpressHandlerFactory({})(nothing);
+    // @ts-expect-error - (the same)
+    withDefaultImplementations(nothing);
+    // @ts-expect-error - (the same)
+    executeHipthrustable(nothing, {});
+  });
+
+  it('two results with different problems combine into a marked handler, not never', () => {
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.s, but the sanitizeInputs before it returns no such key
+    const chainS = HTPipe(San, { sanitizeInputs: (u: { s: string }) => u });
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.t, but the sanitizeInputs before it returns no such key
+    const chainT = HTPipe(San, { sanitizeInputs: (u: { t: string }) => u });
+    const both = Object.assign({}, chainS, chainT);
+    expectTypeOf<[typeof both] extends [never] ? 1 : 0>().toEqualTypeOf<0>();
+    // @ts-expect-error - (one of the two sentences)
+    toExpressHandler(HTPipe(both, Pre, Tail));
+    type Both = typeof chainS & typeof chainT;
+    expectTypeOf<[Both] extends [never] ? 1 : 0>().toEqualTypeOf<0>();
+  });
+});
+
+describe('a generic wrapper forwarding its fragment to HTPipe', () => {
+  // A type-parameter argument isn't checked at the call (its type isn't
+  // known there); the result is checked where it's used.
+  function withSan<T extends object>(frag: T) {
+    return HTPipe(San, frag);
+  }
+  it('compiles, and its result is checked with the concrete type', () => {
+    expectTypeOf(toExpressHandler(withSan({ ...Pre, ...Tail }))).toBeFunction();
+    // @ts-expect-error - the handler has no preAuthorize stage
+    toExpressHandler(withSan(Tail));
+    const zz = HTPipe({ sanitizeInputs: (u: { zz: string }) => u }, Pre, Tail);
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.zz, but the sanitizeInputs before it returns no such key
+    toExpressHandler(withSan(zz));
+  });
+});
+
+describe('union-typed fragments whose members declare different contexts', () => {
+  it('compile', () => {
+    const San2 = { sanitizeInputs: () => ({ a: 1, b: 2 }) };
+    const preA = {
+      preAuthorize: (c: { inputs: { a: number } }) => c.inputs.a > 0,
+    };
+    const preB = {
+      preAuthorize: (c: { inputs: { b: number } }) => c.inputs.b > 0,
+    };
+    expectTypeOf(
+      toExpressHandler(HTPipe(San2, flag ? preA : preB, Tail))
+    ).toBeFunction();
+    const loadA = {
+      loadResources: (c: { inputs: { a: number } }) => ({ d: c.inputs.a }),
+    };
+    const loadB = {
+      loadResources: (c: { inputs: { b: number } }) => ({ d: c.inputs.b }),
+    };
+    expectTypeOf(
+      toExpressHandler(HTPipe(San2, Pre, flag ? loadA : loadB, Tail))
+    ).toBeFunction();
   });
 });

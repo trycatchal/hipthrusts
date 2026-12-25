@@ -564,7 +564,7 @@ export function HTPipe<
   CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
 >(
   this: CallThis<S1, T1, 1>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>
 ): CResult<S1, T1, 1>;
 // prettier-ignore
 export function HTPipe<
@@ -578,8 +578,8 @@ export function HTPipe<
   CE2 = CExecAt<S2, A2, Z2, P2, L2, F2>, CR2 = CE2, CU2 = CUnsafeAt<S2, E2>, CT2 = CE2,
 >(
   this: CallThis<S2, T2, 2>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>
 ): CResult<S2, T2, 2>;
 // prettier-ignore
 export function HTPipe<
@@ -597,9 +597,9 @@ export function HTPipe<
   CE3 = CExecAt<S3, A3, Z3, P3, L3, F3>, CR3 = CE3, CU3 = CUnsafeAt<S3, E3>, CT3 = CE3,
 >(
   this: CallThis<S3, T3, 3>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>
 ): CResult<S3, T3, 3>;
 // prettier-ignore
 export function HTPipe<
@@ -621,10 +621,10 @@ export function HTPipe<
   CE4 = CExecAt<S4, A4, Z4, P4, L4, F4>, CR4 = CE4, CU4 = CUnsafeAt<S4, E4>, CT4 = CE4,
 >(
   this: CallThis<S4, T4, 4>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>
 ): CResult<S4, T4, 4>;
 // prettier-ignore
 export function HTPipe<
@@ -650,11 +650,11 @@ export function HTPipe<
   CE5 = CExecAt<S5, A5, Z5, P5, L5, F5>, CR5 = CE5, CU5 = CUnsafeAt<S5, E5>, CT5 = CE5,
 >(
   this: CallThis<S5, T5, 5>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>
 ): CResult<S5, T5, 5>;
 // prettier-ignore
 export function HTPipe<
@@ -684,12 +684,12 @@ export function HTPipe<
   CE6 = CExecAt<S6, A6, Z6, P6, L6, F6>, CR6 = CE6, CU6 = CUnsafeAt<S6, E6>, CT6 = CE6,
 >(
   this: CallThis<S6, T6, 6>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>
 ): CResult<S6, T6, 6>;
 // prettier-ignore
 export function HTPipe<
@@ -723,13 +723,13 @@ export function HTPipe<
   CE7 = CExecAt<S7, A7, Z7, P7, L7, F7>, CR7 = CE7, CU7 = CUnsafeAt<S7, E7>, CT7 = CE7,
 >(
   this: CallThis<S7, T7, 7>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>
 ): CResult<S7, T7, 7>;
 // prettier-ignore
 export function HTPipe<
@@ -767,14 +767,14 @@ export function HTPipe<
   CE8 = CExecAt<S8, A8, Z8, P8, L8, F8>, CR8 = CE8, CU8 = CUnsafeAt<S8, E8>, CT8 = CE8,
 >(
   this: CallThis<S8, T8, 8>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>
 ): CResult<S8, T8, 8>;
 // prettier-ignore
 export function HTPipe<
@@ -816,15 +816,15 @@ export function HTPipe<
   CE9 = CExecAt<S9, A9, Z9, P9, L9, F9>, CR9 = CE9, CU9 = CUnsafeAt<S9, E9>, CT9 = CE9,
 >(
   this: CallThis<S9, T9, 9>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>
 ): CResult<S9, T9, 9>;
 // prettier-ignore
 export function HTPipe<
@@ -870,16 +870,16 @@ export function HTPipe<
   CE10 = CExecAt<S10, A10, Z10, P10, L10, F10>, CR10 = CE10, CU10 = CUnsafeAt<S10, E10>, CT10 = CE10,
 >(
   this: CallThis<S10, T10, 10>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>
 ): CResult<S10, T10, 10>;
 // prettier-ignore
 export function HTPipe<
@@ -929,17 +929,17 @@ export function HTPipe<
   CE11 = CExecAt<S11, A11, Z11, P11, L11, F11>, CR11 = CE11, CU11 = CUnsafeAt<S11, E11>, CT11 = CE11,
 >(
   this: CallThis<S11, T11, 11>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>
 ): CResult<S11, T11, 11>;
 // prettier-ignore
 export function HTPipe<
@@ -993,18 +993,18 @@ export function HTPipe<
   CE12 = CExecAt<S12, A12, Z12, P12, L12, F12>, CR12 = CE12, CU12 = CUnsafeAt<S12, E12>, CT12 = CE12,
 >(
   this: CallThis<S12, T12, 12>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
-  obj12: T12 & CallErr<S12, T12, 12> & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12: CallErr<S12, T12, 12> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>
 ): CResult<S12, T12, 12>;
 // prettier-ignore
 export function HTPipe<
@@ -1062,19 +1062,19 @@ export function HTPipe<
   CE13 = CExecAt<S13, A13, Z13, P13, L13, F13>, CR13 = CE13, CU13 = CUnsafeAt<S13, E13>, CT13 = CE13,
 >(
   this: CallThis<S13, T13, 13>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
-  obj12: T12 & CallErr<S12, T12, 12> & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
-  obj13: T13 & CallErr<S13, T13, 13> & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12: CallErr<S12, T12, 12> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
+  obj13: CallErr<S13, T13, 13> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>
 ): CResult<S13, T13, 13>;
 // prettier-ignore
 export function HTPipe<
@@ -1136,20 +1136,20 @@ export function HTPipe<
   CE14 = CExecAt<S14, A14, Z14, P14, L14, F14>, CR14 = CE14, CU14 = CUnsafeAt<S14, E14>, CT14 = CE14,
 >(
   this: CallThis<S14, T14, 14>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
-  obj12: T12 & CallErr<S12, T12, 12> & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
-  obj13: T13 & CallErr<S13, T13, 13> & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
-  obj14: T14 & CallErr<S14, T14, 14> & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12: CallErr<S12, T12, 12> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
+  obj13: CallErr<S13, T13, 13> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
+  obj14: CallErr<S14, T14, 14> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>
 ): CResult<S14, T14, 14>;
 // prettier-ignore
 export function HTPipe<
@@ -1215,21 +1215,21 @@ export function HTPipe<
   CE15 = CExecAt<S15, A15, Z15, P15, L15, F15>, CR15 = CE15, CU15 = CUnsafeAt<S15, E15>, CT15 = CE15,
 >(
   this: CallThis<S15, T15, 15>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
-  obj12: T12 & CallErr<S12, T12, 12> & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
-  obj13: T13 & CallErr<S13, T13, 13> & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
-  obj14: T14 & CallErr<S14, T14, 14> & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
-  obj15: T15 & CallErr<S15, T15, 15> & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12: CallErr<S12, T12, 12> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
+  obj13: CallErr<S13, T13, 13> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
+  obj14: CallErr<S14, T14, 14> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
+  obj15: CallErr<S15, T15, 15> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>
 ): CResult<S15, T15, 15>;
 // prettier-ignore
 export function HTPipe<
@@ -1299,32 +1299,34 @@ export function HTPipe<
   CE16 = CExecAt<S16, A16, Z16, P16, L16, F16>, CR16 = CE16, CU16 = CUnsafeAt<S16, E16>, CT16 = CE16,
 >(
   this: CallThis<S16, T16, 16>,
-  obj1: T1 & CallErr<S1, T1, 1> & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  obj2: T2 & CallErr<S2, T2, 2> & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
-  obj3: T3 & CallErr<S3, T3, 3> & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
-  obj4: T4 & CallErr<S4, T4, 4> & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
-  obj5: T5 & CallErr<S5, T5, 5> & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
-  obj6: T6 & CallErr<S6, T6, 6> & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
-  obj7: T7 & CallErr<S7, T7, 7> & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
-  obj8: T8 & CallErr<S8, T8, 8> & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
-  obj9: T9 & CallErr<S9, T9, 9> & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
-  obj10: T10 & CallErr<S10, T10, 10> & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
-  obj11: T11 & CallErr<S11, T11, 11> & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
-  obj12: T12 & CallErr<S12, T12, 12> & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
-  obj13: T13 & CallErr<S13, T13, 13> & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
-  obj14: T14 & CallErr<S14, T14, 14> & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
-  obj15: T15 & CallErr<S15, T15, 15> & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>,
-  obj16: T16 & CallErr<S16, T16, 16> & Tpl<A16, Z16, P16, L16, F16, E16, CP16, CL16, CF16, CE16, CR16, CU16, CT16>
+  obj1: CallErr<S1, T1, 1> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  obj2: CallErr<S2, T2, 2> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
+  obj3: CallErr<S3, T3, 3> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
+  obj4: CallErr<S4, T4, 4> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
+  obj5: CallErr<S5, T5, 5> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
+  obj6: CallErr<S6, T6, 6> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
+  obj7: CallErr<S7, T7, 7> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
+  obj8: CallErr<S8, T8, 8> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
+  obj9: CallErr<S9, T9, 9> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
+  obj10: CallErr<S10, T10, 10> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
+  obj11: CallErr<S11, T11, 11> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
+  obj12: CallErr<S12, T12, 12> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
+  obj13: CallErr<S13, T13, 13> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
+  obj14: CallErr<S14, T14, 14> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
+  obj15: CallErr<S15, T15, 15> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>,
+  obj16: CallErr<S16, T16, 16> & T16 & Tpl<A16, Z16, P16, L16, F16, E16, CP16, CL16, CF16, CE16, CR16, CU16, CT16>
 ): CResult<S16, T16, 16>;
 // Past the inline limit: pre-typed fragments still fold exactly, but an
 // inline, unannotated stage's `ctx` is a named, empty type, so reading
 // anything from it is an error whose text says what to do. 17 required
 // parameters, so a shorter call the overloads above reject is reported
-// against its one overload, on the offending argument.
+// against its one overload, on the offending argument. (T1..T17 are
+// unconstrained, so a fragment that doesn't fit the shape is still
+// inferred as itself and folded: the result then carries its problem.)
 // prettier-ignore
-export function HTPipe<T1 extends PastInlineLimitShape, T2 extends PastInlineLimitShape, T3 extends PastInlineLimitShape, T4 extends PastInlineLimitShape, T5 extends PastInlineLimitShape, T6 extends PastInlineLimitShape, T7 extends PastInlineLimitShape, T8 extends PastInlineLimitShape, T9 extends PastInlineLimitShape, T10 extends PastInlineLimitShape, T11 extends PastInlineLimitShape, T12 extends PastInlineLimitShape, T13 extends PastInlineLimitShape, T14 extends PastInlineLimitShape, T15 extends PastInlineLimitShape, T16 extends PastInlineLimitShape, T17 extends PastInlineLimitShape, R extends PastInlineLimitShape[]>(
+export function HTPipe<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, R extends PastInlineLimitShape[]>(
   this: CallThisAll<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, ...R]>,
-  obj1: T1, obj2: T2, obj3: T3, obj4: T4, obj5: T5, obj6: T6, obj7: T7, obj8: T8, obj9: T9, obj10: T10, obj11: T11, obj12: T12, obj13: T13, obj14: T14, obj15: T15, obj16: T16, obj17: T17, ...more: R
+  obj1: T1 & PastInlineLimitShape, obj2: T2 & PastInlineLimitShape, obj3: T3 & PastInlineLimitShape, obj4: T4 & PastInlineLimitShape, obj5: T5 & PastInlineLimitShape, obj6: T6 & PastInlineLimitShape, obj7: T7 & PastInlineLimitShape, obj8: T8 & PastInlineLimitShape, obj9: T9 & PastInlineLimitShape, obj10: T10 & PastInlineLimitShape, obj11: T11 & PastInlineLimitShape, obj12: T12 & PastInlineLimitShape, obj13: T13 & PastInlineLimitShape, obj14: T14 & PastInlineLimitShape, obj15: T15 & PastInlineLimitShape, obj16: T16 & PastInlineLimitShape, obj17: T17 & PastInlineLimitShape, ...more: R
 ): ResultOf<FoldAll<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, ...R]>>; // GEN-END (a trailing comment: on its own line, tsc would emit it)
 export function HTPipe(...objs: any[]) {
   if (objs.length === 0) {
