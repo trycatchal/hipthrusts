@@ -1119,6 +1119,84 @@ function mongooseHiding(keys: string[]) {
   return Object.create(mongoose, { Schema: { value: HidingSchema } });
 }
 
+describe('security: a plain object in a union is refused', () => {
+  const Union = (mongoose.Schema.Types as any).Union;
+  const message = (index: number, path: string) =>
+    new TypeError(
+      `hipthrusts/mongoose: member ${index} of the union at "${path}" is a ` +
+        'plain object, which mongoose makes Mixed, so unknown fields would ' +
+        'pass through it. Declare it as new Schema({ … }, { strict: true }), ' +
+        'or as Schema.Types.Mixed if any value is meant.'
+    );
+
+  it.each([
+    ['{ h: String }', { h: String }],
+    ['{}', {}],
+    ['{ type: { h: String } }', { type: { h: String } }],
+  ])('refuses a %s member at definition time', (_label, member) => {
+    for (const factory of [
+      ht.documentFactoryFromForRequest,
+      ht.documentFactoryFromForResponse,
+    ]) {
+      expect(() =>
+        factory({ u: { type: Union, of: [Number, member] } })
+      ).toThrow(message(2, 'u'));
+    }
+  });
+
+  it('refuses one behind a Map and inside a strict caller Schema', () => {
+    expect(() =>
+      ht.documentFactoryFromForRequest({
+        m: { type: Map, of: { type: Union, of: [{ h: String }, Number] } },
+      })
+    ).toThrow(message(1, 'm.$*'));
+    const Outer = new mongoose.Schema(
+      { u: { type: Union, of: [Number, { h: String }] } },
+      { _id: false, strict: true }
+    );
+    expect(() => ht.documentFactoryFromForRequest({ o: Outer })).toThrow(
+      message(2, 'o.u')
+    );
+    const Dollar = new mongoose.Schema(
+      { u: { $type: Union, of: [Number, { h: String }] } },
+      { _id: false, strict: true, typeKey: '$type' }
+    );
+    expect(() => ht.documentFactoryFromForRequest({ o: Dollar })).toThrow(
+      message(2, 'o.u')
+    );
+  });
+
+  it('accepts an explicit Mixed member and a strict Schema member', () => {
+    const Mixed = mongoose.Schema.Types.Mixed;
+    for (const member of [Mixed, 'Mixed', { type: Mixed }]) {
+      expect(() =>
+        ht.documentFactoryFromForRequest({
+          u: { type: Union, of: [Number, member] },
+        })
+      ).not.toThrow();
+    }
+    const Dollar = new mongoose.Schema(
+      { u: { $type: Union, of: [Number, { $type: Mixed }] } },
+      { _id: false, strict: true, typeKey: '$type' }
+    );
+    expect(() => ht.documentFactoryFromForRequest({ o: Dollar })).not.toThrow();
+    const factory = ht.documentFactoryFromForRequest({
+      u: {
+        type: Union,
+        of: [
+          Number,
+          new mongoose.Schema({ h: String }, { _id: false, strict: true }),
+        ],
+      },
+    });
+    expect(
+      ht.SanitizeInputsWithMongoose(factory).sanitizeInputs({
+        u: { h: 'h', isAdmin: true },
+      } as any)
+    ).toEqual({ u: { h: 'h' } });
+  });
+});
+
 describe('security: a container the walker cannot see into fails closed', () => {
   const elementKeys = ['caster', '$embeddedSchemaType', 'embeddedSchemaType'];
 
@@ -1406,6 +1484,29 @@ describe("security: strictQuery: true can't drop a scope or filter key", () => {
       legacyTenant: 't1',
     }).loadResources({} as any);
     expect(loaded.rows).toEqual({ legacyTenant: 't1' });
+  });
+
+  it('a top-level $ operator in a scope under the pin is rejected or sent as written, never dropped', async () => {
+    // Mongoose 8.24.1 rejects an unknown top-level operator under
+    // strictQuery: 'throw'; 8.24.15 and 9 pass it through. Either is fine;
+    // dropping it (and widening the scope) is not.
+    for (const operator of ['$jsonSchema', '$alwaysTrue', '$foo']) {
+      const queryScope = {
+        tenant: 't1',
+        [operator]: operator === '$jsonSchema' ? {} : 1,
+      };
+      const outcome = await FindScoped(Strict)
+        .loadResources({ queryScope: { ...queryScope } })
+        .then(
+          (loaded: any) => loaded.scopedDocs,
+          (error: unknown) => error
+        );
+      if (outcome instanceof Error) {
+        expect(outcome).toBeInstanceOf(HipInternal);
+      } else {
+        expect(outcome).toEqual(queryScope);
+      }
+    }
   });
 
   it("the schema's own strictQuery: false wins over a global strictQuery: true", async () => {

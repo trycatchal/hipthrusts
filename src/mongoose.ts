@@ -257,9 +257,13 @@ function checkResourceId(id: unknown): string | number | object {
 // `false` (mongoose's default) alone: such a model sends unknown keys
 // to MongoDB as they are, where a typo matches nothing (it fails closed),
 // and pinning 'throw' there would reject legitimate filters on fields the
-// schema doesn't declare (a `strict: false` model, `$jsonSchema`). The
-// lookup mirrors the order mongoose 8 and 9 use: the schema's own option,
-// then the global, then the schema's default.
+// schema doesn't declare (a `strict: false` model). The lookup mirrors the
+// order mongoose 8 and 9 use: the schema's own option, then the global,
+// then the schema's default.
+// An unknown top-level `$` operator (`$jsonSchema`, `$alwaysTrue`) under
+// the pin depends on the mongoose release: 8.24.1 rejects it (so a 500
+// here), while 8.24.15 and 9 send it to MongoDB as written. Neither drops
+// it, so it can't widen the query the way a dropped key does.
 function silentlyDropsUnknownFilterKeys(Model: any): boolean {
   const schema = Model?.schema;
   if (schema === null || typeof schema !== 'object') {
@@ -775,17 +779,69 @@ export function htMongooseFactory(mongoose: any) {
     return undefined;
   }
 
+  // Shapes the walker can't vouch for, reported so the factory's own walk
+  // can fail closed. `opaque`: a container in which no inner type turns up
+  // (the shape of a mongoose version this code doesn't know).
+  // `plainUnionMember`: a union member mongoose made `Mixed` from a plain
+  // object, which takes any fields whatever `strict` says.
+  interface Refusals {
+    opaque(schemaType: any, kind: string): void;
+    plainUnionMember(schemaType: any, index: number): void;
+  }
+
+  function isPlainObject(value: unknown): value is Record<string, unknown> {
+    if (value === null || typeof value !== 'object') {
+      return false;
+    }
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+  }
+
+  // A union member definition that mongoose turns into `Mixed` because it
+  // is a plain object: `{ h: String }`, `{}`, `{ type: { h: String } }`. An
+  // explicit `Schema.Types.Mixed` (`Mixed`, `'Mixed'`, `{ type: Mixed }`)
+  // is the caller's choice and isn't one.
+  function isPlainObjectMember(definition: unknown, typeKey: string) {
+    if (!isPlainObject(definition)) {
+      return false;
+    }
+    return (
+      !Object.hasOwn(definition, typeKey) || isPlainObject(definition[typeKey])
+    );
+  }
+
+  // A union's `Mixed` members, each checked against its definition in the
+  // union's `of`. Without a definition to match, a `Mixed` member can't be
+  // told apart from a plain object, so the union counts as opaque.
+  function checkUnionMembers(schemaType: any, refuse: Refusals) {
+    const members: any[] = schemaType.schemaTypes;
+    const definitions = schemaType.options?.of;
+    const typeKey = schemaType.parentSchema?.options?.typeKey ?? 'type';
+    members.forEach((member, index) => {
+      if (member?.instance !== 'Mixed') {
+        return;
+      }
+      if (
+        !Array.isArray(definitions) ||
+        definitions.length !== members.length
+      ) {
+        refuse.opaque(schemaType, 'union');
+      } else if (isPlainObjectMember(definitions[index], typeKey)) {
+        refuse.plainUnionMember(schemaType, index);
+      }
+    });
+  }
+
   // Calls `visit` with each sub-schema a schema type holds, through every
   // container mongoose nests, at any depth: a subdocument or document array
   // (`schema`), an array's element type, a Map's value type and a union's
-  // members (`schemaTypes`). A container in which none of these turns up
-  // (the shape of a mongoose version this code doesn't know) goes to
-  // `onOpaque`, so the caller can fail closed rather than skip it.
+  // members (`schemaTypes`). Shapes it can't vouch for go to `refuse` (see
+  // Refusals), so the caller can fail closed rather than skip them.
   function forEachSchemaIn(
     schemaType: any,
     visit: (schema: any, path: string) => void,
     seenTypes: Set<any>,
-    onOpaque?: (schemaType: any, kind: string) => void
+    refuse?: Refusals
   ) {
     if (seenTypes.has(schemaType)) {
       return;
@@ -803,12 +859,18 @@ export function htMongooseFactory(mongoose: any) {
     for (const type of inner) {
       if (type instanceof mongoose.SchemaType) {
         foundInner = true;
-        forEachSchemaIn(type, visit, seenTypes, onOpaque);
+        forEachSchemaIn(type, visit, seenTypes, refuse);
       }
     }
+    if (!refuse) {
+      return;
+    }
     const kind = foundInner ? undefined : containerKind(schemaType);
-    if (kind !== undefined && onOpaque) {
-      onOpaque(schemaType, kind);
+    if (kind !== undefined) {
+      refuse.opaque(schemaType, kind);
+    }
+    if (Array.isArray(schemaType.schemaTypes)) {
+      checkUnionMembers(schemaType, refuse);
     }
   }
 
@@ -818,11 +880,11 @@ export function htMongooseFactory(mongoose: any) {
   function forEachSubschema(
     schema: any,
     visit: (schema: any, path: string) => void,
-    onOpaque?: (schemaType: any, kind: string) => void
+    refuse?: Refusals
   ) {
     const seenTypes = new Set<any>();
     schema.eachPath((_path: string, schemaType: any) =>
-      forEachSchemaIn(schemaType, visit, seenTypes, onOpaque)
+      forEachSchemaIn(schemaType, visit, seenTypes, refuse)
     );
     for (const discriminator of Object.values(schema.discriminators ?? {})) {
       if (isSchema(discriminator)) {
@@ -886,14 +948,25 @@ export function htMongooseFactory(mongoose: any) {
     const join = (label: string, path: string) =>
       label && path ? `${label}.${path}` : label || path;
     function walk(schema: any, label: string, ours: boolean) {
-      const refuseOpaque = (schemaType: any, kind: string) => {
-        throw new TypeError(
-          `hipthrusts/mongoose: can't see inside the ${kind} at ` +
-            `"${join(label, schemaType.path)}" on mongoose ` +
-            `${mongoose.version ?? '(unknown version)'}, so hipthrusts ` +
-            "can't verify that the sub-schemas behind it are strict. " +
-            'hipthrusts/mongoose supports mongoose 8 and 9.'
-        );
+      const refuse: Refusals = {
+        opaque(schemaType, kind) {
+          throw new TypeError(
+            `hipthrusts/mongoose: can't see inside the ${kind} at ` +
+              `"${join(label, schemaType.path)}" on mongoose ` +
+              `${mongoose.version ?? '(unknown version)'}, so hipthrusts ` +
+              "can't verify that the sub-schemas behind it are strict. " +
+              'hipthrusts/mongoose supports mongoose 8 and 9.'
+          );
+        },
+        plainUnionMember(schemaType, index) {
+          throw new TypeError(
+            `hipthrusts/mongoose: member ${index + 1} of the union at ` +
+              `"${join(label, schemaType.path)}" is a plain object, which ` +
+              'mongoose makes Mixed, so unknown fields would pass through ' +
+              'it. Declare it as new Schema({ … }, { strict: true }), or as ' +
+              'Schema.Types.Mixed if any value is meant.'
+          );
+        },
       };
       forEachSubschema(
         schema,
@@ -921,7 +994,7 @@ export function htMongooseFactory(mongoose: any) {
           }
           walk(child, childLabel, childIsOurs);
         },
-        refuseOpaque
+        refuse
       );
     }
     walk(root, '', true);

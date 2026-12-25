@@ -39,7 +39,14 @@ embedded discriminators. A container it can't see into (an array, Map,
 union, subdocument or document array showing none of the inner types
 mongoose 8 and 9 expose, as a future mongoose version could) is a
 `TypeError` at definition time too, naming the path, rather than being
-skipped. Inside your own `Schema`, a Map's `of: { … }`
+skipped. A plain object in a union's `of` (`{ type: Union, of: [Number,
+{ h: String }] }`, also `{}` or `{ type: { h: String } }`) is refused
+the same way, in your config or inside your own `Schema`: mongoose makes
+it `Mixed`, which takes any fields whatever `strict` says. Declare that
+member as `new Schema({ … }, { strict: true })`. An explicit
+`Schema.Types.Mixed` member (`Mixed`, `'Mixed'` or `{ type: Mixed }`) is
+your choice of "any value" and is accepted, like a `Mixed` path anywhere
+else. Inside your own `Schema`, a Map's `of: { … }`
 took the global `strict` when mongoose built your schema, so if that was
 `false` the factory refuses it too: declare that object as
 `new Schema({ … }, { strict: true })`.
