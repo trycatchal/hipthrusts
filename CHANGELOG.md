@@ -18,7 +18,8 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 
 - every synchronous stage now rejects a Promise at runtime, which breaks
   an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
-  awaited, and an `async` `redactResponse` on tRPC;
+  awaited, an `async` projector of a sync `*To` / `*FromTo` helper or
+  `SanitizeInputsSlices` slice, and an `async` `redactResponse` on tRPC;
 - an authorization stage that returns an array, `Map`, `Set`, generator,
   effect value or `Error` now fails. Such a stage passed whatever it held
   (an empty array passed), so it could never deny: this makes a check
@@ -62,7 +63,7 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   object type whose `then` member isn't `undefined`.) A projector whose
   return type is a generic type parameter, or is widened to `object` /
   `boolean | object` (e.g. a `const check: (ctx) => boolean | object =
-  async …`), isn't checked at compile time: the Promise is erased from
+async …`), isn't checked at compile time: the Promise is erased from
   the type. The runtime `500` still catches it.
 - **Every sync stage that returns a Promise fails the request with a
   `500` at runtime**: `extractAmbient`, `extractInputs`,
@@ -92,9 +93,44 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   `detail.reason` (for `onError`; the response body stays generic). A
   native Promise has its rejection marked handled; a lazy thenable (a
   Mongoose `Query`, a Knex builder) is not started, so a query a stage
-  returned by mistake never runs. The check is on a stage's result: a
-  Promise *nested* inside it (a sync `*To` helper's stored value, a
-  `SanitizeInputsSlices` slice) is not caught.
+  returned by mistake never runs.
+- **A sync stage helper's projector or slice sanitizer that returns a
+  Promise is a `500` too.** `ExtractAmbientTo`, `ExtractInputsTo`,
+  `SanitizeInputsTo`, `RedactResponseTo` and their `FromTo` variants
+  store the projector's result under a key, and `SanitizeInputsSlices`
+  stores each slice's, so the check on the stage's own result missed a
+  Promise there. It was stored as the value, and a rejecting one went
+  unhandled:
+  `SanitizeInputsSlices({ body: async () => { throw new Error() } })`
+  answered `200` and left an unhandled rejection. Now a stored value that
+  is a native Promise (what an `async` function returns, including a
+  Promise subclass or one from another realm) has its rejection marked
+  handled and fails the request with a `500`. The `HipInternal`'s
+  `detail.reason` names the stage and where the Promise came from:
+  `extractAmbient projector returned a Promise (ExtractAmbientTo);
+projectors must be synchronous` (likewise for each helper), or
+  `sanitizeInputs slice "body" returned a Promise; slices must be
+synchronous`. A native Promise is recognized by its internal brand,
+  whatever its prototype; an object that presents itself as a Promise (it
+  inherits `Promise.prototype`, or its `Symbol.toStringTag` is
+  `'Promise'`) is rejected too. Only those are rejected here: any other
+  thenable stored under a key, such as Fastify's `reply` or a Mongoose
+  `Query`, is stored unchanged as in 1.4.0, and its `then` is never
+  called. A value whose type can't be read without a throw (a revoked
+  `Proxy`, a `Proxy` that throws on unknown keys) isn't a Promise either,
+  and is stored unchanged too. **This can break code that worked, with
+  no compile error:** an `async` projector whose stored Promise later
+  stages awaited now fails with a `500`; migrate it the same way as an
+  `async` stage. Two gaps remain,
+  because the check reads only the stored value itself:
+  - a Promise nested deeper, such as
+    `ExtractAmbientTo(() => ({ p: fetchUser() }), 'user')` or a key of an
+    object a stage built itself, isn't caught. It's stored as is, and if
+    it rejects the rejection is unhandled, which crashes a Node process
+    under the default `--unhandled-rejections=throw`;
+  - a non-native eager thenable, such as a Bluebird promise, isn't
+    rejected, and its rejection isn't marked handled: telling an eager
+    thenable from a lazy one would mean calling its `then`.
 - **Values that are never a pass now fail an authorization stage.** If
   `preAuthorize` or `finalAuthorize` returns an iterable (an array, even
   an empty one; a `Map` or `Set`; a generator object; an effect-library
@@ -144,10 +180,10 @@ narrowing).
   `hipthrusts` and `hipthrusts/errors` with its options type
   `HipTooManyRequestsOptions`.
 - **App-declared error kinds.** `defineErrorKinds({ paymentRequired: 402,
-  locked: 423 })` declares an app's own kinds and statuses once, and
+locked: 423 })` declares an app's own kinds and statuses once, and
   returns a `HipCustomError` class whose `kind` is typed to exactly those
   kinds (`new HipCustomError('locked', 'Locked')`, or `class
-  HipPaymentRequired extends HipCustomError<'paymentRequired'>`), plus an
+HipPaymentRequired extends HipCustomError<'paymentRequired'>`), plus an
   `isAppHipError` guard that narrows to the built-in kinds and the declared
   ones. Each error carries its status (`error.status`), so every HTTP
   adapter, factory or plain call, maps it with no configuration, and tRPC
@@ -182,7 +218,7 @@ narrowing).
 
 - **`HipErrorKind` gains `'tooManyRequests'`.** Code that switches
   exhaustively on `error.kind` with a `never` check (`const x: never =
-  error.kind`) no longer compiles until it handles the new case. Runtime
+error.kind`) no longer compiles until it handles the new case. Runtime
   behaviour of existing code is unchanged.
 - **`isHipError` narrows `kind` to `string`.** It matches every
   `HipError`, app-declared kinds included, so claiming the built-in kinds
@@ -209,15 +245,15 @@ a TypeScript minimum, and `afterResponse` timing).
 
 - **`finishPipe`: a spread-in redactor no longer erases the trailing
   handler's context to `any`.** `finishPipe(pipe, { execute: (ctx) => …,
-  ...RedactResponseWithZod(Out) })` typed `ctx` as `any` in every trailing
+...RedactResponseWithZod(Out) })` typed `ctx` as `any` in every trailing
   stage, silently, with `tsc` green. The cause was not `RedactResponseWithZod`'s
   generic order: any pre-built redactor whose `context` parameter is `any`
   (which every `RedactResponse` built outside a contextual position has)
   inferred `any` back into `finishPipe`'s `TPre` / `TLoad` / `TFinal`. The
   trailing handler's context parameters are now `NoInfer`, so stage types come
-  from stage *returns* only. A pre-built stage's declared context requirement
+  from stage _returns_ only. A pre-built stage's declared context requirement
   (a spread `RedactResponseSwitch`, a shared `FinalAuthorize((ctx: { doc }) =>
-  …)`) is inferred into its own type parameter and checked against the real
+…)`) is inferred into its own type parameter and checked against the real
   context once inference is complete: when nothing provides a key it needs,
   `finishPipe` returns the new branded `HipTrailingDepNotMet<stage, keys>`,
   and handing that to an adapter is the compile error. `RedactResponseWithZod`'s
@@ -356,7 +392,7 @@ a TypeScript minimum, and `afterResponse` timing).
   `CtxRef` / `CtxRefReq`, and `SpecReq` (derives a filter spec's combined
   deps-met context requirement). Alternative-backend loader flavors (a
   non-mongoose ODM, a hand-rolled loader) can now emit and recognize the
-  *same* markers the built-in mongoose loaders use — the marker is keyed by
+  _same_ markers the built-in mongoose loaders use — the marker is keyed by
   the shared `Symbol.for('hipthrusts.ctxRef')` registry — without importing
   the mongoose entrypoint or restating any private machinery. `isCtxRef` and
   `SpecReq` are newly exported here; `ctxRef` / `CtxRef` / `CtxRefReq`
@@ -469,8 +505,8 @@ up._
   pass through verbatim (the operator-filter escape hatch); a selector-
   function overload remains for computed filters.
 - Scoped finder query options: `FindScoped(Model, extraFilter?, { sort,
-  limit, skip, projection, lean, docsKey })` and `LoadScopedTo(Model, key,
-  extraFilter?, options?)`, so real list endpoints keep pagination and
+limit, skip, projection, lean, docsKey })` and `LoadScopedTo(Model, key,
+extraFilter?, options?)`, so real list endpoints keep pagination and
   ordering. `queryScope` stays type-required. PascalCase names are now
   canonical (matching every other fragment factory); the camelCase
   `findScoped`/`loadScopedTo` factory entries remain as aliases, and a bare
@@ -537,7 +573,7 @@ dogfooding-feedback fixes into the 0.12.0 release._
   `SanitizeInputsSlicesWithZod` / `SanitizeInputsSlicesWithMongoose`:
   per-slice sanitization with every slice key named in the return type.
 - Tenant-scoping helpers in `htMongooseFactory`: `findScoped(Model,
-  extraFilter?)` and `loadScopedTo(Model, key, extraFilter?)` compose
+extraFilter?)` and `loadScopedTo(Model, key, extraFilter?)` compose
   `ctx.queryScope` into the query and type-REQUIRE it, making a missing
   tenant filter a compile error.
 - Readable deps-met diagnostics: an unmet context dependency now surfaces as

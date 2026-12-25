@@ -22,7 +22,9 @@ import {
 } from './lifecycle-functions.js';
 import {
   assertNotThenable,
+  assertStoredValueNotPromise,
   projectedAuthorizationPassed,
+  type StoredValueSource,
 } from './stage-results.js';
 import {
   AllStageKeys,
@@ -49,6 +51,16 @@ import {
   UNSAFE_SLICES,
   SyncAuthorizeResult,
 } from './types.js';
+
+// The sync-stage helpers below store a projector's (or a slice sanitizer's)
+// result under a key, where the lifecycle's own check on the stage's result
+// can't see it. A native Promise there is a 500, its rejection marked
+// handled; any other value, a lazy thenable included, is stored unchanged.
+// See assertStoredValueNotPromise.
+function notPromise<T>(value: T, source: StoredValueSource): T {
+  assertStoredValueNotPromise(value, source);
+  return value;
+}
 
 type FunctionTaking<TIn> = (param: TIn) => any;
 
@@ -92,7 +104,12 @@ export function ExtractAmbientTo<
   TContextOut extends object,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return ExtractAmbient((htCtx: TContextIn) => {
-    return { [whereToStore]: projector(htCtx) };
+    return {
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'extractAmbient',
+        helper: 'ExtractAmbientTo',
+      }),
+    };
   });
 }
 
@@ -107,7 +124,12 @@ export function ExtractAmbientFromTo<
   whereToStore: TWhereToStore
 ) {
   return ExtractAmbient((htCtx: TContextIn) => {
-    return { [whereToStore]: projector(htCtx[whereToLook]) };
+    return {
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'extractAmbient',
+        helper: 'ExtractAmbientFromTo',
+      }),
+    };
   });
 }
 
@@ -128,7 +150,12 @@ export function ExtractInputsTo<
   TContextOut extends object,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return ExtractInputs((htCtx: TContextIn) => {
-    return { [whereToStore]: projector(htCtx) };
+    return {
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'extractInputs',
+        helper: 'ExtractInputsTo',
+      }),
+    };
   });
 }
 
@@ -143,7 +170,12 @@ export function ExtractInputsFromTo<
   whereToStore: TWhereToStore
 ) {
   return ExtractInputs((htCtx: TContextIn) => {
-    return { [whereToStore]: projector(htCtx[whereToLook]) };
+    return {
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'extractInputs',
+        helper: 'ExtractInputsFromTo',
+      }),
+    };
   });
 }
 
@@ -165,7 +197,10 @@ export function SanitizeInputsTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return SanitizeInputs((htCtx: TContextIn) => {
     return {
-      [whereToStore]: projector(htCtx),
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'sanitizeInputs',
+        helper: 'SanitizeInputsTo',
+      }),
     };
   });
 }
@@ -182,7 +217,10 @@ export function SanitizeInputsFromTo<
 ) {
   return SanitizeInputs((htCtx: TContextIn) => {
     return {
-      [whereToStore]: projector(htCtx[whereToLook]),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'sanitizeInputs',
+        helper: 'SanitizeInputsFromTo',
+      }),
     };
   });
 }
@@ -215,7 +253,10 @@ export function SanitizeInputsSlices<
         : unsafeInputs;
       const out: Record<PropertyKey, any> = chained ? { ...unsafeInputs } : {};
       for (const sliceName of Object.keys(sanitizers)) {
-        out[sliceName] = sanitizers[sliceName](rawSlices[sliceName]);
+        out[sliceName] = notPromise(
+          sanitizers[sliceName](rawSlices[sliceName]),
+          { stage: 'sanitizeInputs', slice: sliceName }
+        );
       }
       out[UNSAFE_SLICES] = rawSlices;
       return out as SafeSlices & HasUnsafeSlices;
@@ -480,7 +521,10 @@ export function RedactResponseTo<
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return RedactResponse((htCtx: TContextIn) => {
     return {
-      [whereToStore]: projector(htCtx),
+      [whereToStore]: notPromise(projector(htCtx), {
+        stage: 'redactResponse',
+        helper: 'RedactResponseTo',
+      }),
     };
   });
 }
@@ -497,7 +541,10 @@ export function RedactResponseFromTo<
 ) {
   return RedactResponse((htCtx: TContextIn) => {
     return {
-      [whereToStore]: projector(htCtx[whereToLook]),
+      [whereToStore]: notPromise(projector(htCtx[whereToLook]), {
+        stage: 'redactResponse',
+        helper: 'RedactResponseFromTo',
+      }),
     };
   });
 }
