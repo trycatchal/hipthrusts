@@ -74,7 +74,11 @@ error). See **Changed**.
   **Changed**), only a Promise gets the handler, and through the built-in
   `Promise.prototype.then`, so one whose own `then` is overridden is
   marked too, and a lazy thenable that `onError` returns is not started.
-  **Workaround for older versions:** catch inside
+  The same limit applies as there: without `process.getBuiltinModule`,
+  in a build that compiles `async` functions to generators, only an
+  instance of the global `Promise` is marked, so catch inside an
+  `onError` that may return another realm's or a library's native
+  Promise. **Workaround for older versions:** catch inside
   `onError` (`async (e) => { try { … } catch {} }`).
 - **Fastify no longer sends a serialization error's message to the
   client.** When a response body failed to serialize (a `toJSON` that
@@ -391,6 +395,8 @@ error). See **Changed**.
     `fs.promises` where the app replaced the global before the library
     loaded, stays unhandled and crashes the process under the default
     `--unhandled-rejections=throw`.
+  - A global `Promise` whose getter throws doesn't change this: a value
+    that presents as a Promise still fails with a `500`.
 
   Only those are rejected here: any other thenable stored under a key,
   such as Fastify's `reply` or a Mongoose `Query`, is stored unchanged as
