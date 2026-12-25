@@ -11,6 +11,7 @@
 // Type-only module: nothing here exists at runtime.
 import type {
   AllStageKeys,
+  ETagResult,
   ExecuteDepsMet,
   FinalAuthorizeDepsMet,
   HasDefer,
@@ -284,25 +285,42 @@ type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys | '~hipState'>;
 type Get<T, K extends string> = T extends { [P in K]: infer F extends Fn }
   ? F
   : never;
+// The stage function at K, also when the property may be undefined (`F |
+// undefined`, an optional `?:` property, a Partial<…>): such a stage isn't
+// counted as present (Get, HasK), but it runs whenever it is set, so every
+// check on the function itself (its arity, its context parameter, what it
+// reads, a chained stage's input, an async preAuthorize) reads it through
+// this. (Not through an index signature, whose keys aren't declared stages.)
+type GetM<T, K extends string> = T extends unknown
+  ? K extends keyof T
+    ? string extends keyof T
+      ? Get<T, K>
+      : [Exclude<T[K], undefined>] extends [infer F extends Fn]
+        ? F
+        : never
+    : never
+  : never;
 type HasK<T, K extends string> = [Get<T, K>] extends [never] ? never : K;
+// The keys whose value the lifecycle calls (the stages, and etag).
+type CalledKeys = AllStageKeys | 'etag';
 // Stage keys a fragment has but typed `never` (not a function at all).
 type NeverStageKeys<T> = {
-  [K in keyof T & AllStageKeys]-?: [T[K]] extends [never] ? K : never;
-}[keyof T & AllStageKeys];
+  [K in keyof T & CalledKeys]-?: [T[K]] extends [never] ? K : never;
+}[keyof T & CalledKeys];
 type NeverStageMsg<T> = [NeverStageKeys<T>] extends [never]
   ? never
   : `${NeverStageKeys<T> & string} is typed never, so it is not a stage function`;
 // Stage keys whose value is neither a function nor `never` (`undefined`
 // still means "no stage here").
 type NonFnStageKeys<T> = {
-  [K in keyof T & AllStageKeys]-?: [T[K]] extends [never]
+  [K in keyof T & CalledKeys]-?: [T[K]] extends [never]
     ? never
     : [Exclude<T[K], undefined>] extends [never]
       ? never
       : [Exclude<T[K], undefined>] extends [Fn]
         ? never
         : K;
-}[keyof T & AllStageKeys];
+}[keyof T & CalledKeys];
 type NonFnStageMsg<T> = [NonFnStageKeys<T>] extends [never]
   ? never
   : OneOf<NonFnStageKeys<T>> extends infer K extends keyof T & string
@@ -316,27 +334,41 @@ type NonFnMsg<K extends string> =
 // as its second argument) whose parameter there can't be an object.
 type CtxParamMsg<T> = FirstStr<
   [
-    NonObjCtx<'preAuthorize', P0<Get<T, 'preAuthorize'>>>,
-    NonObjCtx<'loadResources', P0<Get<T, 'loadResources'>>>,
-    NonObjCtx<'finalAuthorize', P0<Get<T, 'finalAuthorize'>>>,
-    NonObjCtx<'etag', P0<Get<T, 'etag'>>>,
-    NonObjCtx<'execute', P0<Get<T, 'execute'>>>,
-    NonObjCtx<'redactResponse', P1<Get<T, 'redactResponse'>>>,
+    CtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
+    CtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
+    CtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
+    CtxOf<'etag', GetM<T, 'etag'>, 0>,
+    CtxOf<'execute', GetM<T, 'execute'>, 0>,
+    CtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
   ]
 >;
+// A stage typed as a union of functions may be any of them, so each
+// member's context parameter is checked on its own (their intersection, the
+// context the stage needs, can be an object when one of them isn't).
+type CtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
+  ? never
+  : IsUnion<F> extends true
+    ? F extends unknown
+      ? NonObjCtx<Stage, ParamOf<F, I>> extends infer M extends string
+        ? [M] extends [never]
+          ? never
+          : `a member of ${Stage}'s union type ${M extends `${string}typed never${string}` ? 'takes a context parameter typed never' : 'takes a context parameter not typed as an object'}, but the lifecycle always calls ${Stage} with the context object`
+        : never
+      : never
+    : NonObjCtx<Stage, ParamOf<F, I>>;
 // A stage that requires more arguments than the lifecycle passes it (the
 // context; redactResponse: the unsafe response and the context).
 type ArityMsg<T> = FirstStr<
   [
-    TooMany<'extractAmbient', Get<T, 'extractAmbient'>, 'one'>,
-    TooMany<'extractInputs', Get<T, 'extractInputs'>, 'one'>,
-    TooMany<'sanitizeInputs', Get<T, 'sanitizeInputs'>, 'one'>,
-    TooMany<'preAuthorize', Get<T, 'preAuthorize'>, 'one'>,
-    TooMany<'loadResources', Get<T, 'loadResources'>, 'one'>,
-    TooMany<'finalAuthorize', Get<T, 'finalAuthorize'>, 'one'>,
-    TooMany<'etag', Get<T, 'etag'>, 'one'>,
-    TooMany<'execute', Get<T, 'execute'>, 'one'>,
-    TooMany<'redactResponse', Get<T, 'redactResponse'>, 'two'>,
+    TooMany<'extractAmbient', GetM<T, 'extractAmbient'>, 'one'>,
+    TooMany<'extractInputs', GetM<T, 'extractInputs'>, 'one'>,
+    TooMany<'sanitizeInputs', GetM<T, 'sanitizeInputs'>, 'one'>,
+    TooMany<'preAuthorize', GetM<T, 'preAuthorize'>, 'one'>,
+    TooMany<'loadResources', GetM<T, 'loadResources'>, 'one'>,
+    TooMany<'finalAuthorize', GetM<T, 'finalAuthorize'>, 'one'>,
+    TooMany<'etag', GetM<T, 'etag'>, 'one'>,
+    TooMany<'execute', GetM<T, 'execute'>, 'one'>,
+    TooMany<'redactResponse', GetM<T, 'redactResponse'>, 'two'>,
   ]
 >;
 // (Flagged only if F fits neither `(a: any) => any`, which an overload or
@@ -373,6 +405,19 @@ type AcceptsSome<Args, P> = Args extends unknown
     ? true
     : false
   : never;
+// An etag stage whose result the lifecycle can't use as an entity-tag.
+type EtagRetMsg<T> = [GetM<T, 'etag'>] extends [never]
+  ? never
+  : IsAny<GetM<T, 'etag'>> extends true
+    ? never
+    : IsAny<Ret<GetM<T, 'etag'>>> extends true
+      ? never
+      : [Ret<GetM<T, 'etag'>>] extends [PromiseOrSync<ETagResult>]
+        ? never
+        : `etag returns ${TName<Exclude<Awaited<Ret<GetM<T, 'etag'>>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
+// What an etag stage reads (it is single-valued, kept in meta: the last
+// fragment's runs), with the context execute gets.
+type EtagNeed<M> = 'etag' extends keyof M ? Need<P0<GetM<M, 'etag'>>> : {};
 type NonObjCtx<Stage extends string, P> =
   IsAny<P> extends true
     ? never
@@ -440,19 +485,25 @@ type FromObj<T> = Flat<{
     | HasK<T, 'execute'>
     | HasK<T, 'redactResponse'>
     | MaybeMark<T>;
-  preAsync: ReturnsPromiseLike<Ret<Get<T, 'preAuthorize'>>>;
+  preAsync: ReturnsPromiseLike<Ret<GetM<T, 'preAuthorize'>>>;
   iRaw: P0<Get<T, 'extractAmbient'>>;
   iEx: P0<Get<T, 'extractInputs'>>;
-  iUnsafe: P0<Get<T, 'sanitizeInputs'>>;
-  iPre: Need<P0<Get<T, 'preAuthorize'>>>;
-  iLoad: Need<P0<Get<T, 'loadResources'>>>;
-  iFinal: Need<P0<Get<T, 'finalAuthorize'>>>;
-  iExec: Need<P0<Get<T, 'execute'>>>;
-  iRedIn: P0<Get<T, 'redactResponse'>>;
-  iRedCtx: Need<P1<Get<T, 'redactResponse'>>>;
+  iUnsafe: P0<GetM<T, 'sanitizeInputs'>>;
+  iPre: Need<P0<GetM<T, 'preAuthorize'>>>;
+  iLoad: Need<P0<GetM<T, 'loadResources'>>>;
+  iFinal: Need<P0<GetM<T, 'finalAuthorize'>>>;
+  iExec: Need<P0<GetM<T, 'execute'>>>;
+  iRedIn: P0<GetM<T, 'redactResponse'>>;
+  iRedCtx: Need<P1<GetM<T, 'redactResponse'>>>;
   meta: NonStageKeys<T>;
   problem: FirstStr<
-    [NeverStageMsg<T>, NonFnStageMsg<T>, ArityMsg<T>, CtxParamMsg<T>]
+    [
+      NeverStageMsg<T>,
+      NonFnStageMsg<T>,
+      ArityMsg<T>,
+      CtxParamMsg<T>,
+      EtagRetMsg<T>,
+    ]
   >;
 }>;
 
@@ -461,6 +512,15 @@ type Both<S extends St, G extends St, K extends string> = [
   In<K, S['has']>,
   In<K, G['has']>,
 ];
+// The same, but G's stage may also be one that may be undefined: it runs
+// whenever it is set, after S's.
+type BothM<S extends St, G extends St, K extends string> = [
+  In<K, S['has']>,
+  In<K, G['has']> extends true ? true : MaybeIn<K, G['has']>,
+];
+type MaybeIn<K extends string, H extends string> = `~maybe ${K}` extends H
+  ? true
+  : false;
 // A chained stage (sanitizeInputs, redactResponse) takes the previous one's
 // output: its declared input must accept it.
 type ChainMsg<Stage extends string, Root extends string, Need, Got> =
@@ -512,19 +572,19 @@ type SameKindMsg<Stage extends string, Need, Av> =
 // reported at the HTPipe call, on G's argument (see CallErr).
 type PairProblem<S extends St, G extends St> = FirstStr<
   [
-    Both<S, G, 'preAuthorize'> extends [true, true]
+    BothM<S, G, 'preAuthorize'> extends [true, true]
       ? SameKindMsg<'preAuthorize', G['iPre'], S['pre']>
       : never,
-    Both<S, G, 'loadResources'> extends [true, true]
+    BothM<S, G, 'loadResources'> extends [true, true]
       ? SameKindMsg<'loadResources', G['iLoad'], S['load']>
       : never,
-    Both<S, G, 'finalAuthorize'> extends [true, true]
+    BothM<S, G, 'finalAuthorize'> extends [true, true]
       ? SameKindMsg<'finalAuthorize', G['iFinal'], S['final']>
       : never,
-    Both<S, G, 'sanitizeInputs'> extends [true, true]
+    BothM<S, G, 'sanitizeInputs'> extends [true, true]
       ? ChainMsg<'sanitizeInputs', 'unsafeInputs', G['iUnsafe'], S['san']>
       : never,
-    Both<S, G, 'redactResponse'> extends [true, true]
+    BothM<S, G, 'redactResponse'> extends [true, true]
       ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
       : never,
   ]
@@ -569,9 +629,15 @@ type JoinOne<S extends St, G extends St> = Flat<{
   iLoad: And<S['iLoad'], Missing<G['iLoad'], S['load']>>;
   iFinal: And<S['iFinal'], Missing<G['iFinal'], S['final']>>;
   iExec: And<S['iExec'], G['iExec']>;
+  // (After a redactor that may be undefined, the next one may get the
+  // execute output too.)
   iRedIn: In<'redactResponse', S['has']> extends true
     ? S['iRedIn']
-    : G['iRedIn'];
+    : MaybeIn<'redactResponse', S['has']> extends true
+      ? In<'redactResponse', G['has']> extends true
+        ? S['iRedIn'] & G['iRedIn']
+        : S['iRedIn']
+      : G['iRedIn'];
   iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
   meta: RW<S['meta'], G['meta']>;
   // Every problem found so far: CallErr reports G's at its argument, and
@@ -1220,6 +1286,7 @@ type StateMessageOne<S extends St> = FirstStr<
     DepMsg<'preAuthorize', S['iPre'], Base<S>, S['has']>,
     DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has']>,
     DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has']>,
+    DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has']>,
     DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has']>,
     RedInMsg<S>,
     DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has']>,
