@@ -56,6 +56,320 @@ export function assertNotThenable(
   });
 }
 
+// Where a sync stage helper got a value it stores under a key: a `*To` /
+// `*FromTo` helper's projector, or one slice sanitizer of
+// SanitizeInputsSlices. Named in the 500's reason.
+export type StoredValueSource =
+  | { stage: SyncStageName; helper: string }
+  | { stage: 'sanitizeInputs'; slice: string };
+
+// The sync stage helpers store a projector's (or a slice sanitizer's) result
+// under a key, where assertNotThenable on the stage's own result can't see
+// it. A native Promise there is an `async` projector or slice: it would be
+// stored as the value, and a rejecting one would go unhandled, which
+// terminates a Node process by default. So a native Promise (a subclass, one
+// from another realm, and with the brand check below one with a replaced
+// prototype) has its rejection marked handled and fails the request with a
+// 500.
+// Unlike a stage's result, a value stored under a key can be a legitimate
+// thenable that isn't a Promise: Fastify's `reply` (its `then` resolves when
+// the response finishes), a Mongoose `Query`. Telling one from a mistake
+// would mean calling `then`, which starts a lazy one, so any non-Promise
+// thenable is stored unchanged and its `then` is never read.
+// An object that presents itself as a Promise without being one (see
+// presentsAsPromise) fails the request too, failing closed. Telling that it
+// presents as one reads its prototype chain and Symbol.toStringTag, which
+// runs a tag getter or Proxy trap it defines, but none of its methods is
+// called (`then`, its `constructor`), so a rejection it may carry isn't
+// marked handled; the one exception is an instance of a replaced global
+// `Promise` (see markGlobalPromiseInstance).
+export function assertStoredValueNotPromise(
+  value: unknown,
+  source: StoredValueSource
+): void {
+  if (!markPromiseRejectionHandled(value)) {
+    return;
+  }
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason:
+      'slice' in source
+        ? `${source.stage} slice ${JSON.stringify(source.slice)} returned a Promise; slices must be synchronous`
+        : `${source.stage} projector returned a Promise (${source.helper}); projectors must be synchronous`,
+  });
+}
+
+// Whether `value` is a native Promise or presents itself as one (see
+// assertStoredValueNotPromise); if so, its rejection is marked handled
+// where that can be done without calling any of its own methods: a native
+// Promise through %Promise.prototype%.then (see markRejectionHandled), an
+// instance of a replaced global `Promise` through that global's `then` (see
+// markGlobalPromiseInstance). Any other value is left alone, and its `then`
+// is never read, so a lazy thenable (a Mongoose `Query`, a Knex builder) is
+// not started. Never throws. Used for what assertStoredValueNotPromise
+// checks, and by the HTTP adapters for what `onError` returns.
+export function markPromiseRejectionHandled(value: unknown): boolean {
+  if (
+    value === null ||
+    (typeof value !== 'object' && typeof value !== 'function')
+  ) {
+    return false;
+  }
+  const isNative = isPromiseBrand ? isPromiseBrand(value) : false;
+  if (!isNative && !presentsAsPromise(value)) {
+    return false;
+  }
+  // Without the brand check a value that presents as a Promise may be a
+  // native one, so it is marked too, where %Promise.prototype% is known. On
+  // one that isn't, the built-in `then` throws its brand check before
+  // running any of the value's code.
+  if (isNative || !isPromiseBrand) {
+    markRejectionHandled(value);
+  }
+  if (!isNative) {
+    markGlobalPromiseInstance(value);
+  }
+  return true;
+}
+
+// %Promise.prototype%, the prototype of the engine's own Promises, whose
+// `then` marks a rejection handled (see markRejectionHandled). It is never
+// taken from the global `Promise`, which an app may have replaced (zone.js,
+// `global.Promise = require('bluebird')`), and never from syntax alone:
+// a bundler can compile `async` functions to a generator helper that calls
+// `new Promise(...)` on the global (esbuild's `supported: { 'async-await':
+// false }`, Babel's transform-async-to-generator, TypeScript below ES2017;
+// Angular's build does this for zone.js apps). It comes from, in order:
+// - a Promise made by Node's own code (a promisified no-op from node:util,
+//   built on the Promise Node captured before any app code ran), where
+//   the brand check below loads and confirms it is a Promise;
+// - what an `async` function of this module returns, where that function
+//   is the engine's own (an AsyncFunction, not compiled to a generator).
+// Where neither holds (a build that compiles `async` away, on a runtime
+// without process.getBuiltinModule) it is undefined, and no value is passed
+// to any `then` but an instance of the global `Promise`, now or as it was
+// when this module loaded (see markGlobalPromiseInstance).
+type PromisePrototype = { then: unknown; constructor: unknown };
+
+const asyncArrow = async () => {};
+
+// An AsyncFunction's prototype is %AsyncFunction.prototype%, whose own
+// Symbol.toStringTag is 'AsyncFunction'; a compiled one is a plain
+// function. Reads only this module's own function and the engine's
+// prototypes, through descriptors, so no getter runs.
+function isEngineAsyncFunction(fn: () => unknown): boolean {
+  const proto: unknown = Object.getPrototypeOf(fn);
+  return (
+    proto !== Function.prototype &&
+    proto !== null &&
+    typeof proto === 'object' &&
+    Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)?.value ===
+      'AsyncFunction'
+  );
+}
+
+const asyncSample: object | undefined = isEngineAsyncFunction(asyncArrow)
+  ? asyncArrow()
+  : undefined;
+
+// The engine's check for a Promise's internal slot: node:util's
+// types.isPromise. It runs none of the value's code (no property read, no
+// Proxy trap), never throws, and answers by the slot alone, whatever
+// the value's realm or prototype and whatever the global `Promise` is.
+// node:util isn't imported: this module runs on edge runtimes too (the Hono
+// adapter), so the check is looked up through process.getBuiltinModule
+// (Node 20.16+ and 22.3+, Bun, Deno). It is used only if it tells a known
+// Promise (from Node's code, else from an engine `async` function) from an
+// object that merely inherits that Promise's prototype or has a `then`, so
+// a polyfill that guesses isn't taken for it. Anywhere else (Node
+// 20.0-20.15, 21, 22.0-22.2, a runtime without Node APIs) it is undefined
+// and presentsAsPromise decides alone.
+function loadPromiseBrandCheck():
+  | { check: (value: unknown) => boolean; prototype: PromisePrototype }
+  | undefined {
+  try {
+    const proc = (globalThis as { process?: { getBuiltinModule?: unknown } })
+      .process;
+    if (typeof proc?.getBuiltinModule !== 'function') {
+      return undefined;
+    }
+    const util = proc.getBuiltinModule.call(proc, 'node:util') as
+      | { types?: { isPromise?: unknown }; promisify?: unknown }
+      | null
+      | undefined;
+    const isPromise = util?.types?.isPromise;
+    if (typeof isPromise !== 'function') {
+      return undefined;
+    }
+    const check = isPromise as (value: unknown) => boolean;
+    for (const sample of [nodePromiseSample(util!), asyncSample]) {
+      if (
+        sample === null ||
+        typeof sample !== 'object' ||
+        check(sample) !== true
+      ) {
+        continue;
+      }
+      const prototype = Object.getPrototypeOf(sample) as PromisePrototype;
+      if (
+        check(Object.create(prototype)) === false &&
+        check({ then() {} }) === false
+      ) {
+        return { check, prototype };
+      }
+    }
+  } catch {
+    // no usable node:util; fall back
+  }
+  return undefined;
+}
+
+// A Promise made by node:util's promisify: Node builds it with the Promise
+// it captured at startup, whatever the global is now. The no-op calls back
+// at once, so the Promise resolves and nothing is scheduled.
+function nodePromiseSample(util: { promisify?: unknown }): unknown {
+  try {
+    if (typeof util.promisify !== 'function') {
+      return undefined;
+    }
+    const promisify = util.promisify as (
+      fn: (done: (error: null) => void) => void
+    ) => () => unknown;
+    return promisify((done) => done(null))();
+  } catch {
+    return undefined;
+  }
+}
+
+const brandCheck = loadPromiseBrandCheck();
+const isPromiseBrand = brandCheck?.check;
+const intrinsicPromisePrototype: PromisePrototype | undefined =
+  brandCheck?.prototype ??
+  (asyncSample
+    ? (Object.getPrototypeOf(asyncSample) as PromisePrototype)
+    : undefined);
+const intrinsicPromise = intrinsicPromisePrototype?.constructor;
+
+// Where %Promise.prototype% is unknown: the global `Promise` as it was when
+// this module loaded. If an app replaces the global only after that, this
+// one may be the engine's, and a native Promise (from fs.promises, say) is
+// an instance of it; see markGlobalPromiseInstance.
+const loadTimeGlobalPromise: unknown = intrinsicPromisePrototype
+  ? undefined
+  : globalThis.Promise;
+
+// Which check this module uses. For the tests; no entry point exports it.
+export const storedPromiseCheck: 'brand' | 'fallback' = isPromiseBrand
+  ? 'brand'
+  : 'fallback';
+
+// The fallback, and with the brand check, what fails closed: an object that
+// presents itself as a Promise. That is an `instanceof` the global `Promise`
+// (which includes a Promise library installed as the global, zone.js's
+// ZoneAwarePromise or Bluebird) or one whose tag is `[object Promise]`
+// (Promise.prototype in its chain, a Promise from another realm). This reads
+// the prototype chain and Symbol.toStringTag, so it can run a Proxy trap or
+// a getter; a read that throws (a revoked Proxy, a "strict" Proxy whose
+// `get` throws on unknown keys, a throwing tag getter) means "not a
+// Promise", and the value is stored unchanged as before this check. Letting
+// the throw out would turn it into a 422 for the input stages.
+function presentsAsPromise(value: object): boolean {
+  try {
+    if (value instanceof Promise) {
+      return true;
+    }
+  } catch {
+    // e.g. a revoked Proxy (its getPrototypeOf throws)
+  }
+  try {
+    return Object.prototype.toString.call(value) === '[object Promise]';
+  } catch {
+    return false;
+  }
+}
+
+// Attaches a no-op rejection handler through the built-in
+// Promise.prototype.then, not the value's own `then`: a subclass's override
+// isn't called, so a lazy Promise subclass (p-lazy, whose `then` starts its
+// work) isn't started. Where an app's zone.js has wrapped the built-in
+// `then`, the wrapper calls the original on the value inside a Promise of
+// its own, which still marks it, and turns a throw into a rejection of that
+// Promise, which the no-op handler handles.
+// The built-in `then` reads the value's `constructor` and Symbol.species and
+// builds the derived Promise with them (one more construction of a
+// subclass). If that throws (a broken `constructor`, or a constructor that
+// ignores its executor, as p-lazy's does) the rejection can't be marked; on
+// a value that isn't a Promise (only reached without the brand check) its
+// own brand check throws before anything is read. Either way the 500
+// follows. Where %Promise.prototype% is unknown nothing is called here.
+function markRejectionHandled(value: object): void {
+  if (!intrinsicPromisePrototype) {
+    return;
+  }
+  try {
+    (intrinsicPromisePrototype.then as (...args: unknown[]) => unknown).call(
+      value,
+      undefined,
+      () => {}
+    );
+  } catch {
+    // see above
+  }
+}
+
+// Where an app has replaced the global `Promise` with a Promise library
+// (zone.js's ZoneAwarePromise, Bluebird), a projector that returns one of
+// its instances (`() => new Promise(...)`, `() => Promise.reject(...)`)
+// made the same mistake as an `async` one. Such an instance has no native
+// slot, so it is rejected as presenting as a Promise; its rejection is
+// marked handled through the library's own Promise.prototype.then, because
+// the library reports an unhandled one itself (Bluebird emits
+// process 'unhandledRejection', which an app may log and exit on). Only a
+// value that is an `instanceof` the replaced global gets that call: the
+// global's `then` never runs on anything else, and a fake of the built-in
+// Promise stays unmarked.
+// Where %Promise.prototype% is unknown, the global `Promise` may be the
+// engine's or a replacement, so an instance of it is marked through its
+// `then` either way; so is an instance of the global as it was when this
+// module loaded (a native Promise, if the app replaced the global only
+// after that).
+function markGlobalPromiseInstance(value: object): void {
+  let GlobalPromise: unknown;
+  try {
+    GlobalPromise = globalThis.Promise;
+  } catch {
+    // a getter on globalThis that throws; the value is still a Promise, so
+    // the 500 follows, not this error
+  }
+  if (
+    !markInstanceOf(GlobalPromise, value) &&
+    loadTimeGlobalPromise !== GlobalPromise
+  ) {
+    markInstanceOf(loadTimeGlobalPromise, value);
+  }
+}
+
+// Whether `value` is an instance of `Ctor`, a global `Promise` not known to
+// be the engine's; if it is, it is marked through Ctor's own `then`.
+function markInstanceOf(Ctor: unknown, value: object): boolean {
+  let isInstance = false;
+  try {
+    isInstance =
+      typeof Ctor === 'function' &&
+      Ctor !== intrinsicPromise &&
+      value instanceof Ctor;
+    if (isInstance) {
+      (
+        (Ctor as { prototype: PromisePrototype }).prototype.then as (
+          ...args: unknown[]
+        ) => unknown
+      ).call(value, undefined, () => {});
+    }
+  } catch {
+    // a broken library or instance; the 500 follows either way
+  }
+  return isInstance;
+}
+
 // What the PreAuthorizeTo / FinalAuthorizeTo helpers (and their From
 // variants) decide from a projector's result. The value is stored under a
 // key, not spread into the context, so `true` and any object pass as before,

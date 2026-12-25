@@ -10,6 +10,7 @@ import {
 } from './errors.js';
 import { HipBadInputs } from './errors.js';
 import {
+  assertSendableHeaders,
   composeHttpHipthrustable,
   FinallyInfo,
   HasResponseMeta,
@@ -17,11 +18,13 @@ import {
   HttpAdapterOptions,
   HttpHandlerConfig,
   HttpRawInputs,
+  INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
   resolveResponseMeta,
   responseHeaders,
   safeInvokeOnError,
   withKnownErrorKind,
+  withSendableHeaders,
 } from './http-adapter.js';
 import {
   HasRequiredStages,
@@ -54,7 +57,6 @@ export interface HipNextHandlerOptions extends HttpAdapterOptions {
 }
 
 const BODYLESS_METHODS = ['GET', 'HEAD', 'DELETE'];
-const REDIRECT_CODES = [301, 302, 303, 307, 308];
 
 function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
   return {
@@ -164,6 +166,7 @@ export function toNextHandler(
       );
       const meta = resolveResponseMeta(responseMeta, lifecycle.context);
       const responseHeadersOut = responseHeaders(meta.headers, lifecycle.etag);
+      assertSendableHeaders(responseHeadersOut, 'responseMeta');
       if (lifecycle.notModified) {
         // 304 carries no body (a Response with one is rejected outright).
         response = new NextResponse(null, {
@@ -180,33 +183,36 @@ export function toNextHandler(
         info = { raw, outcome: 'success', status };
       }
     } catch (thrown) {
-      const exception = withKnownErrorKind(thrown);
+      const exception = withSendableHeaders(withKnownErrorKind(thrown));
       lifecycle = undefined;
       if (!(exception instanceof HipRedirect)) {
         safeInvokeOnError(options.onError, exception, { raw });
       }
-      if (exception instanceof HipRedirect) {
-        const code = REDIRECT_CODES.includes(exception.redirectCode)
-          ? exception.redirectCode
-          : 302;
-        response = NextResponse.redirect(
-          exception.redirectUrl,
-          code as 301 | 302 | 303 | 307 | 308
-        );
-        info = { raw, outcome: 'redirect', status: code };
-      } else if (isHipError(exception)) {
-        const status = hipErrorToStatus(exception);
-        response = NextResponse.json(hipErrorToBody(exception), {
-          status,
-          headers: hipErrorToHeaders(exception),
-        });
-        info = { raw, outcome: 'error', status, error: exception };
-      } else {
-        response = NextResponse.json(
-          { error: 'Internal server error' },
-          { status: 500 }
-        );
-        info = { raw, outcome: 'error', status: 500, error: exception };
+      try {
+        if (exception instanceof HipRedirect) {
+          response = NextResponse.redirect(
+            exception.redirectUrl,
+            exception.redirectCode
+          );
+          info = { raw, outcome: 'redirect', status: exception.redirectCode };
+        } else if (isHipError(exception)) {
+          const status = hipErrorToStatus(exception);
+          response = NextResponse.json(hipErrorToBody(exception), {
+            status,
+            headers: hipErrorToHeaders(exception),
+          });
+          info = { raw, outcome: 'error', status, error: exception };
+        } else {
+          response = NextResponse.json(INTERNAL_ERROR_BODY, { status: 500 });
+          info = { raw, outcome: 'error', status: 500, error: exception };
+        }
+      } catch (failure) {
+        // Building the error response failed (an exposed detail that can't
+        // be serialized, a redirect URL that isn't absolute): answer the
+        // generic 500 rather than reject the route handler.
+        safeInvokeOnError(options.onError, failure, { raw });
+        response = NextResponse.json(INTERNAL_ERROR_BODY, { status: 500 });
+        info = { raw, outcome: 'error', status: 500, error: failure };
       }
     }
     // Scheduled once the response is built, so deferred tasks and

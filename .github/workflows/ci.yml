@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +22,27 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  # The hipthrusts/mongoose fail-closed checks rely on mongoose internals,
+  # so they run on every supported major. The lockfile pins mongoose 8
+  # (the jobs above); this job swaps in mongoose 9 for the run only and
+  # commits nothing. The version is pinned exactly (a release at least a
+  # week old when chosen), and bumping it is manual: update it here and in
+  # scripts/test-mongoose9.mjs together.
+  mongoose-9:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add -D mongoose@9.13.6
+      - run: node -e "const v = require('mongoose/package.json').version; console.log('mongoose', v); if (v !== '9.13.6') process.exit(1)"
+      - run: pnpm typecheck
       - run: pnpm test
 
   lint:
@@ -48,3 +72,44 @@ jobs:
       - run: pnpm build
       - run: pnpm check:exports
       - run: pnpm smoke
+
+  # The Fastify adapter serializes by the rules of the Fastify version it
+  # runs on, and Fastify changed those rules within 5.x (5.9, 5.10, 5.11,
+  # 5.12.9). This runs the Fastify tests on each version below. The list is
+  # manual: for each version where Fastify changed its serialization rules,
+  # it must include that version or a later one before the next change
+  # (5.12.10 covers 5.12.9), and the latest release; src/fastify.ts must
+  # follow each change.
+  fastify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fastify: [5.0.0, 5.8.5, 5.9.0, 5.10.0, 5.11.3, 5.12.8, 5.12.10, devDependency]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install fastify ${{ matrix.fastify }} (not committed)
+        if: matrix.fastify != 'devDependency'
+        run: pnpm add -D fastify@${{ matrix.fastify }}
+      - name: Check the installed fastify version
+        env:
+          EXPECTED: ${{ matrix.fastify }}
+        run: |
+          node -e '
+            const installed = require("fastify/package.json").version;
+            let expected = process.env.EXPECTED;
+            if (expected === "devDependency") {
+              const lock = require("fs").readFileSync("pnpm-lock.yaml", "utf8");
+              expected = /\n {6}fastify:\n {8}specifier: .*\n {8}version: ([^\s(]+)/.exec(lock)[1];
+            }
+            console.log(`fastify ${installed} (expected ${expected})`);
+            if (installed !== expected) process.exit(1);
+          '
+      - name: Run the Fastify tests
+        run: pnpm exec vitest run --typecheck.enabled=false $(grep -lE "from 'fastify'|src/fastify" test/*.test.ts)

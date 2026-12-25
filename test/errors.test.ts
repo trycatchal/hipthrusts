@@ -371,6 +371,19 @@ describe('HipRedirect', () => {
     expect(r.redirectCode).toBe(302);
     expect(new HipRedirect('/x', 307).redirectCode).toBe(307);
   });
+
+  it('accepts exactly 301, 302, 303, 307 and 308', () => {
+    for (const code of [301, 302, 303, 307, 308] as const) {
+      expect(new HipRedirect('/x', code).redirectCode).toBe(code);
+    }
+  });
+
+  it.each([300, 304, 305, 306, 200, 999, 302.5, NaN, '302', null])(
+    'throws a RangeError for redirectCode %s',
+    (code) => {
+      expect(() => new HipRedirect('/x', code as any)).toThrow(RangeError);
+    }
+  );
 });
 
 describe('hipErrorToBody (Finding P0-3)', () => {

@@ -46,7 +46,7 @@ from any stage and the adapter takes care of the HTTP details:
 | `HipConflict()`      | 409                   | `Conflict`              | The request conflicts with current state.        |
 | `HipTooManyRequests()` | 429                 | `Too many requests`     | A rate limit or quota was hit.                   |
 | `HipInternal()`      | 500                   | `Internal server error` | Unexpected failure (default for anything else).  |
-| `new HipRedirect(u)` | 302 (or what you set) | —                       | Control-flow signal; HTTP-style adapters honor.  |
+| `new HipRedirect(u)` | 302 (or the code you pass: 301, 303, 307, 308) | — | Control-flow signal; HTTP-style adapters honor.  |
 
 The message is optional: constructed without one, each subclass uses its own
 default (above), so the HTTP status and the message a client sees stay bound to
@@ -185,10 +185,15 @@ The rules:
   never sends its headers, just as it never sends `detail`.
 - **Success `responseMeta` is not applied to errors.** An error response
   carries only the error's own headers.
-- **Otherwise they are set like success headers.** The adapters set them
-  the same way they set `responseMeta` headers, so an invalid header name
-  or a value with CR / LF is rejected by the framework, as it would be on a
-  success.
+- **Invalid headers make the response a generic 500.** Before setting
+  anything, the adapters check every header name (an RFC 9110 token) and
+  value (only HTAB, U+0020–U+007E and U+0080–U+00FF: no CR, LF, other
+  C0 control character or DEL). An error with an invalid
+  one answers `500` `{ "error": "Internal server error" }` with none of its
+  headers, and `onError` receives a `HipInternal` whose `cause` is the
+  original error and whose `detail.reason` names the problem. The same
+  check applies to `responseMeta` headers on a success. A `HipRedirect`
+  has its own rules: see [Redirects](./adapters.md#redirects).
 - The headers are frozen on the instance (`error.headers`).
   `HipTooManyRequests` also exposes the rounded `error.retryAfterSeconds`
   for transports without headers.

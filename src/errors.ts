@@ -375,11 +375,28 @@ export function hipErrorToBody(error: HipError<string>): HipErrorBody {
   return body;
 }
 
+// The statuses a HipRedirect can answer with: the redirects that send the
+// client on to the Location. (300 Multiple Choices, 304 Not Modified and the
+// obsolete 305 / 306 don't.)
+export type HipRedirectCode = 301 | 302 | 303 | 307 | 308;
+
+const REDIRECT_CODES: readonly unknown[] = [301, 302, 303, 307, 308];
+
 // Control-flow signal, not an error: instructs HTTP-style adapters to issue a
-// redirect. Non-HTTP adapters treat it as an internal error.
+// redirect. Non-HTTP adapters treat it as an internal error. Throws a
+// RangeError for a code that isn't a HipRedirectCode (reachable only past the
+// types).
 export class HipRedirect {
   constructor(
     public readonly redirectUrl: string,
-    public readonly redirectCode = 302
-  ) {}
+    public readonly redirectCode: HipRedirectCode = 302
+  ) {
+    if (!REDIRECT_CODES.includes(redirectCode)) {
+      throw new RangeError(
+        `HipRedirect redirectCode must be 301, 302, 303, 307 or 308, not ${
+          typeof redirectCode === 'number' ? redirectCode : typeof redirectCode
+        }`
+      );
+    }
+  }
 }

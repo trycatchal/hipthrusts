@@ -110,9 +110,76 @@ terminates a Node process by default. Now:
   crash the process. A lazy thenable, such as a Mongoose `Query`, is not
   started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
   `redactResponse` this runtime `500` is the only check: the types
-  don't catch an `async` one. The check is on the stage's result, so a
-  Promise nested inside it (say, one slice of `SanitizeInputsSlices`)
-  isn't caught.
+  don't catch an `async` one.
+- The helpers that store a value under a key check that value too: the
+  projector of `ExtractAmbientTo`, `ExtractInputsTo`, `SanitizeInputsTo`,
+  `RedactResponseTo` and their `FromTo` variants, and each slice
+  sanitizer of `SanitizeInputsSlices`. A native Promise there (including
+  a Promise subclass or one from another realm) has its rejection marked
+  handled and fails the request with a `500`. `detail.reason` names the
+  stage and the helper or slice, for example `extractAmbient projector
+  returned a Promise (ExtractAmbientTo); projectors must be synchronous`
+  or `sanitizeInputs slice "body" returned a Promise; slices must be
+  synchronous`. A native Promise is recognized by the engine's own
+  check, `util.types.isPromise`, where the runtime has
+  `process.getBuiltinModule` to load it (Node 20.16+ and 22.3+, Bun,
+  Deno). That check runs none of the value's code and holds whatever the
+  value's realm or prototype, even when your app has replaced the global
+  `Promise` (zone.js, Bluebird) before or after the library loads, and
+  when your bundler compiles `async` functions to generators that call
+  the global `new Promise` (esbuild's
+  `supported: { 'async-await': false }`, Babel's
+  `transform-async-to-generator`, TypeScript below ES2017, Angular's
+  build for zone.js apps). The rejection is marked handled
+  through the built-in `Promise.prototype.then`, not the value's own
+  `then`, so a lazy Promise subclass such as p-lazy isn't started. That
+  `then` is taken from a Promise the runtime's own `node:util` made, or
+  from an `async` function only where that function is the engine's
+  own, never from the global `Promise`. A Promise whose
+  prototype has a broken `constructor` or `Symbol.species` still fails
+  with a `500`, but its rejection can't be marked handled.
+- An object that presents itself as a Promise (it is an `instanceof` the
+  global `Promise`, or its `Symbol.toStringTag` is `'Promise'`) is
+  rejected too, failing closed. Telling that reads its prototype chain
+  and its `Symbol.toStringTag`, so a tag getter or a `Proxy` trap it
+  defines runs, but none of its methods is called, its `then` and its
+  `constructor` included, so a rejection it carries isn't marked
+  handled. The exception is an instance of a Promise library installed
+  as the global (zone.js's `ZoneAwarePromise`, Bluebird as
+  `global.Promise`), which is what `() => new Promise(…)` returns there:
+  it is marked handled through that library's own
+  `Promise.prototype.then`, because the library reports an unhandled
+  rejection to your `process.on('unhandledRejection')` listeners itself.
+  That library's own `then` is called on nothing else.
+- Without `process.getBuiltinModule` (Node 20.0–20.15, 21, 22.0–22.2, or
+  a runtime without Node APIs) only this second check runs: a native
+  Promise is still a `500` with its rejection marked handled, but one
+  whose prototype was replaced (`null`, `Object.prototype`) doesn't
+  present as a Promise and is stored unchanged. If your build there also
+  compiles `async` functions to generators, the built-in
+  `Promise.prototype.then` can't be told from a replacement's, so it
+  isn't used: every stored Promise is still a `500`, but only an
+  instance of the global `Promise`, as it is or as it was when the
+  library loaded, has its rejection marked handled. A native Promise
+  from another realm, and one from `fs.promises` if your app replaced
+  the global before the library loaded, stays unhandled and crashes the
+  process under the default `--unhandled-rejections=throw`.
+- Only those are rejected here. Any other thenable you store under a
+  key, such as Fastify's `reply` or a Mongoose `Query`, is stored
+  unchanged, and its `then` is never called, so
+  `ExtractAmbientTo((raw) => raw.reply, 'reply')` still lets `execute`
+  set a header. A value whose type can't be read without a throw, such
+  as a revoked `Proxy` or a `Proxy` that throws on unknown keys, isn't a
+  Promise either, and is stored unchanged too.
+- Neither check walks a value. A Promise nested deeper, such as
+  `ExtractAmbientTo(() => ({ p: fetchUser() }), 'user')` or a key of an
+  object your stage built itself, isn't caught: it's stored as is, and
+  if it rejects, the rejection is unhandled, which crashes a Node
+  process under the default `--unhandled-rejections=throw`.
+- A non-native eager thenable stored by a helper, such as a Bluebird
+  promise, isn't rejected either unless it presents itself as a Promise,
+  and its rejection isn't marked handled: telling an eager thenable from
+  a lazy one would mean calling its `then`.
 
 Some return values from `preAuthorize` or `finalAuthorize` are never a
 pass. They look like a deny that slipped through, so they also fail the
