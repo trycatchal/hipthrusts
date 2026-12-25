@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +22,27 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  # The hipthrusts/mongoose fail-closed checks rely on mongoose internals,
+  # so they run on every supported major. The lockfile pins mongoose 8
+  # (the jobs above); this job swaps in mongoose 9 for the run only and
+  # commits nothing. The version is pinned exactly (a release at least a
+  # week old when chosen), and bumping it is manual: update it here and in
+  # scripts/test-mongoose9.mjs together.
+  mongoose-9:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add -D mongoose@9.13.6
+      - run: node -e "const v = require('mongoose/package.json').version; console.log('mongoose', v); if (v !== '9.13.6') process.exit(1)"
+      - run: pnpm typecheck
       - run: pnpm test
 
   lint:

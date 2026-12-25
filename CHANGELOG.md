@@ -14,7 +14,9 @@ but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
 vulnerability. Read **Changed** before upgrading. The release also
 hardens nearby checks, and each of these can turn code that ran in 1.4.0
-into a `500` (or, for the `PreAuthorize` helpers, a compile error):
+into an error: a `500`, a `422` (a `hipthrusts/mongoose` id), a compile
+error (the `PreAuthorize` helpers) or a `TypeError` when a
+`hipthrusts/mongoose` fragment or schema factory is defined:
 
 - every synchronous stage now rejects a Promise at runtime, which breaks
   an `async` `extractAmbient` / `sanitizeInputs` whose result later stages
@@ -27,7 +29,15 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
 - `PreAuthorize(…)` and its `From` / `To` / `FromTo` variants no longer
   compile with a projector whose return type has a `then` member that
   isn't `undefined`;
-- the exported `authorizationPassed` can throw.
+- the exported `authorizationPassed` can throw;
+- the `hipthrusts/mongoose` loaders and scoped finders now fail closed
+  where they used to widen a query (a `500`, or a `422` for an id that
+  isn't a scalar), `LoadManyTo` / `LoadOneTo` refuse a spec literal that
+  holds `undefined` when they are called, and the schema factories refuse
+  a non-strict sub-schema at definition time (see **Security**).
+
+It also narrows the `mongoose` peer range to `>=8 <10`: mongoose 5, 6
+and 7 are no longer supported (see **Changed**).
 
 ### Security
 
@@ -47,8 +57,143 @@ into a `500` (or, for the `PreAuthorize` helpers, a compile error):
   rejection is marked handled. **Workaround for older versions:** make
   `preAuthorize` synchronous and move async checks to `finalAuthorize`.
 
+- **`findByIdRequired` no longer accepts an operator object as the id.**
+  `findByIdRequired(Model)({ $ne: null })` queried `{ _id: { $ne: null } }`
+  and returned the first document. It, `LoadByIdRequiredTo` and
+  `LoadDocByIdRequiredTo` now accept only a non-empty string, a finite
+  number or a real BSON value of type `ObjectId`, `Binary` (a `UUID` is
+  one), `Long`, `Decimal128`, `Int32` or `Double`, and answer anything
+  else with a `422` (`HipBadInputs`) before querying. The loaders already
+  rejected plain objects and arrays with a `422`. A null-prototype object
+  (`Object.create(null)`) never reached a query either: it failed with a
+  `TypeError` (a `500`), in the loaders and in `findByIdRequired`, and is
+  now a `422` too.
+- **`LoadScopedTo` / `FindScoped` can no longer widen the query scope.**
+  The filter was `{ ...ctx.queryScope, ...extraFilter }`, so an extra
+  filter on the same key, or its own `$or`, replaced the scope's. It is
+  now `{ $and: [ctx.queryScope, extraFilter] }` (the scope alone when there
+  is no extra filter), so the extra filter can only narrow. A
+  `queryScope` that is missing, isn't an object, or holds an `undefined`
+  anywhere now fails with a `500` (`HipInternal`) before any query runs.
+- **A filter-spec value that is `undefined` no longer drops its key.**
+  In `LoadManyTo` / `LoadOneTo` specs, a `ctxRef` that resolved to
+  `undefined` (or a literal `undefined`) was pruned, which widened the
+  filter, and with every key pruned it became `{}` and matched every
+  document. Such a `ctxRef` now fails with a `500` (`HipInternal`) before
+  any query runs. A literal that is or holds `undefined` (inside plain
+  objects and arrays) is a `TypeError` when `LoadManyTo` / `LoadOneTo` is
+  called. Selector-function filters aren't checked for `undefined`.
+- **A `ctxRef` through a `null` parent no longer matches missing
+  fields.** A spec `ctxRef` whose path ran through a `null` parent
+  (`ambient.user.tenantId` with `ambient.user = null`) resolved to `null`
+  and became `{ $eq: null }`, which matches every document whose field is
+  `null` or missing. A `null` or `undefined` parent now fails with a
+  `500` (`HipInternal`) before any query runs. A `null` leaf is still a
+  value and is still `$eq`-wrapped.
+- **A model with `strictQuery: true` can no longer drop a scope or filter
+  key.** With `strictQuery: true` on the schema or set globally, mongoose
+  deletes filter keys the schema doesn't declare, so a typo'd scope key
+  (`tenantId` for `tenant`) vanished, and a scope made only of such keys
+  became `{}`, which matches every document. On a model whose effective
+  `strictQuery` is truthy (and not already `'throw'`), `LoadManyTo`,
+  `LoadOneTo`, `LoadScopedTo`, `FindScoped` and `findOneByRequired` now
+  set `strictQuery: 'throw'` on their query, and the `StrictModeError`
+  becomes a `500` (`HipInternal`). A model whose `strictQuery` is `false`
+  (mongoose's default) is left alone: it sends an undeclared key
+  to MongoDB as written, where a typo matches nothing.
+- **A global `mongoose.set('strict', false)` no longer defeats the
+  sanitizer and the redactor.** The schemas that
+  `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
+  build inherited the global, so `SanitizeInputsWithMongoose` /
+  `SanitizeInputsSlicesWithMongoose` let unknown fields through (mass
+  assignment) and `RedactResponseWithMongoose` returned fields outside
+  its schema (a `passwordHash`, say). Those schemas now pin
+  `strict: true`, and so does every sub-schema mongoose builds for them
+  from a plain object, at any depth: nested paths, arrays of objects, and
+  a Map's `of: { … }`. A `Schema` instance in the config, and every
+  sub-schema inside one, keeps its own options, so the factories now
+  throw a `TypeError` at definition time for one that isn't strict
+  (`true` or `'throw'`). The check reaches a sub-schema at any depth,
+  behind arrays of arrays (`[[S]]`), arrays of Maps, Maps, union members
+  and embedded discriminators, on mongoose 8 and 9. A container it can't
+  see into (an array, Map, union, subdocument or document array that
+  shows none of the inner types mongoose 8 and 9 expose, as a future
+  mongoose could) is a `TypeError` at definition time too, rather than
+  skipped.
+  **Workaround for older versions:** don't set `strict: false`
+  globally, don't use `strictQuery: true` (globally or on the models the
+  helpers query), check `queryScope` and context ids yourself, and pass
+  a selector function in place of a ctxRef spec.
+- **A type mongoose makes `Mixed` by its fallback no longer lets unknown
+  fields through the sanitizer and the redactor.** `Mixed` takes any
+  fields whatever `strict` says, and mongoose falls back to it, with no
+  error, for a plain object in a union's `of` (`{ h: String }`, `{}`,
+  `{ type: { h: String } }`), and for a union member, a Map's `of` or
+  an array's element type that is `undefined` or another falsy value,
+  alone or as its `type`. `undefined` is what an import cycle or a name
+  that doesn't exist leaves in `of: [Number, { type: AddressSchema }]`,
+  `{ type: Map, of: { type: AddressSchema } }` or
+  `{ type: [AddressSchema] }`; on a plain path mongoose throws for it,
+  but not there. The same goes for a Map's `of: {}` or
+  `of: { type: { h: String } }`, for an element type mongoose ignores
+  (`of` beside `type: Schema.Types.Array` or `type: []`), and for
+  `type: 'Array'`, capitalized (also `['Array']` or a Map's
+  `of: 'Array'`), which mongoose reads as an array of arrays of `Mixed`,
+  ignoring `of`: only `'array'` is recognized. The factories now throw a
+  `TypeError` at definition time for each of these, and for any array
+  or Map of `Mixed` whose definition they can't read, in the config or
+  inside a caller's `Schema`, naming the path, the union member if it
+  sits in one, and what was given. An explicit `Mixed` is still
+  accepted: `Schema.Types.Mixed`, `Object`, `'Mixed'`, `'mixed'`,
+  `'Object'`, `'object'`, a `Mixed` SchemaType instance, one of those
+  as the `type`, a Map with no `of` (`Map`, `Schema.Types.Map`, `'Map'`
+  or `'map'`), and an array with no element type (`[]`, `Array`,
+  `'array'` or `Schema.Types.Array`) or with `[{}]`. This predates the
+  release. **Workaround for older versions:** declare each union member,
+  Map value and array element as a strict `Schema`
+  (`new Schema({ … }, { strict: true })`) or as an explicit `Mixed`;
+  don't put a plain object in a union's `of`, write an array's element
+  type inside the array (`type: [X]`) rather than beside
+  `type: 'Array'` or `Schema.Types.Array`, and check that every schema
+  or type you import there is defined where you use it.
+
 ### Changed
 
+- **BREAKING: the `mongoose` peer range is now `>=8 <10`; mongoose 5, 6
+  and 7 are no longer supported.** It was `>=5 <10`. The
+  `hipthrusts/mongoose` fail-closed checks rely on mongoose internals:
+  how it nests sub-schemas behind arrays and Maps, and how it resolves
+  `strictQuery`. Those are verified on mongoose 8 and 9 only, and they
+  differ on the older majors. On mongoose 5–7 an array of Maps (and on
+  5, a Map of Maps) has no typed values, so unknown fields pass even
+  through a strict sub-schema, and mongoose 5 and 6 resolve
+  `strictQuery` differently. The helpers have no version-specific code
+  for them. Upgrade mongoose to 8 or 9 before upgrading hipthrusts.
+- **The `hipthrusts/mongoose` hardening can turn working code into an
+  error.** A `LoadManyTo` / `LoadOneTo` spec that relied on pruning for
+  an optional filter (`status: ctxRef('inputs.query.status')` with no
+  `status` in the query) now fails with a `500`: use a selector function
+  that leaves the key out. A spec literal that is or holds `undefined`
+  (`{ tenant: process.env.TENANT }` with the variable unset) is a
+  `TypeError` when `LoadManyTo` / `LoadOneTo` is called. A `ctxRef`
+  through a `null` parent is a `500`. A `findByIdRequired` or
+  `RequiredTo` id that is a boolean, `NaN`, a `Buffer`, a `Date`, a BSON
+  value of another type (`BSONRegExp`, `Code`, `BSONSymbol`, `MinKey`,
+  `MaxKey`, `DBRef`, `Timestamp`) or another class instance is now a
+  `422`. On a model whose effective `strictQuery` is truthy, a filter key
+  the schema doesn't declare is now a `500` where it used to be dropped.
+  `LoadScopedTo` / `FindScoped` pass `Model.find` an `$and` filter
+  whenever there is a non-empty extra filter.
+  `documentFactoryFromForRequest` / `documentFactoryFromForResponse`
+  throw a `TypeError` for a sub-schema, at any depth, whose `strict`
+  isn't `true` or `'throw'` (including one built while `strict: false`
+  was set globally), for a container they can't see into, and for a
+  union member, Map value or array element that mongoose made `Mixed`
+  without being asked to. Unknown
+  fields in the factory's own config,
+  including its Maps of plain objects, are now stripped even when the
+  global `strict` is `'throw'`; a `Schema` instance built under that
+  global keeps `'throw'`.
 - **A Promise-returning `preAuthorize` is a compile error.** Adapters
   reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
   `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and

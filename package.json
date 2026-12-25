@@ -59,6 +59,7 @@
     "clean": "rimraf lib dist .tshy .tshy-build .tsbuildinfo coverage doc test-build",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:mongoose9": "node scripts/test-mongoose9.mjs",
     "test:coverage": "vitest run --coverage",
     "build": "tshy",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
@@ -78,7 +79,7 @@
     "fastify": "^5.0.0",
     "hono": "^4.0.0",
     "json-mask": "^2.0.0",
-    "mongoose": ">=5 <10",
+    "mongoose": ">=8 <10",
     "next": ">=14 <17",
     "zod": "^4.0.0"
   },
