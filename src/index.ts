@@ -110,7 +110,7 @@ export function ExtractAmbientTo<
         stage: 'extractAmbient',
         helper: 'ExtractAmbientTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -130,7 +130,7 @@ export function ExtractAmbientFromTo<
         stage: 'extractAmbient',
         helper: 'ExtractAmbientFromTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -156,7 +156,7 @@ export function ExtractInputsTo<
         stage: 'extractInputs',
         helper: 'ExtractInputsTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -176,7 +176,7 @@ export function ExtractInputsFromTo<
         stage: 'extractInputs',
         helper: 'ExtractInputsFromTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -202,7 +202,7 @@ export function SanitizeInputsTo<
         stage: 'sanitizeInputs',
         helper: 'SanitizeInputsTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -222,7 +222,7 @@ export function SanitizeInputsFromTo<
         stage: 'sanitizeInputs',
         helper: 'SanitizeInputsFromTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -352,9 +352,9 @@ export function PreAuthorizeTo<
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx);
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
-      ? {
+      ? ({
           [whereToStore]: preAuthorizeResult,
-        }
+        } as Record<TWhereToStore, TContextOut>)
       : false;
   });
 }
@@ -372,7 +372,10 @@ export function PreAuthorizeFromTo<
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx[whereToLook]);
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
-      ? { [whereToStore]: preAuthorizeResult }
+      ? ({ [whereToStore]: preAuthorizeResult } as Record<
+          TWhereToStore,
+          TContextOut
+        >)
       : false;
   });
 }
@@ -396,7 +399,7 @@ export function LoadResourcesTo<
   return LoadResources(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx)),
-    };
+    } as Record<TWhereToStore, Awaited<TContextOut>>;
   });
 }
 
@@ -413,7 +416,7 @@ export function LoadResourcesFromTo<
   return LoadResources(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx[whereToLook])),
-    };
+    } as Record<TWhereToStore, Awaited<TContextOut>>;
   });
 }
 
@@ -436,7 +439,10 @@ export function FinalAuthorizeTo<
   return FinalAuthorize(async (htCtx: TContextIn) => {
     const finalAuthorizeResult = await Promise.resolve(projector(htCtx));
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
-      ? { [whereToStore]: finalAuthorizeResult }
+      ? ({ [whereToStore]: finalAuthorizeResult } as Record<
+          TWhereToStore,
+          Awaited<TContextOut>
+        >)
       : false;
   });
 }
@@ -456,7 +462,10 @@ export function FinalAuthorizeFromTo<
       projector(htCtx[whereToLook])
     );
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
-      ? { [whereToStore]: finalAuthorizeResult }
+      ? ({ [whereToStore]: finalAuthorizeResult } as Record<
+          TWhereToStore,
+          Awaited<TContextOut>
+        >)
       : false;
   });
 }
@@ -483,7 +492,7 @@ export function ExecuteTo<
   return Execute(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx)),
-    };
+    } as Record<TWhereToStore, Awaited<TUnsafeResponse>>;
   });
 }
 
@@ -500,7 +509,7 @@ export function ExecuteFromTo<
   return Execute(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx[whereToLook])),
-    };
+    } as Record<TWhereToStore, Awaited<TUnsafeResponse>>;
   });
 }
 
@@ -526,7 +535,7 @@ export function RedactResponseTo<
         stage: 'redactResponse',
         helper: 'RedactResponseTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 
@@ -546,7 +555,7 @@ export function RedactResponseFromTo<
         stage: 'redactResponse',
         helper: 'RedactResponseFromTo',
       }),
-    };
+    } as Record<TWhereToStore, TContextOut>;
   });
 }
 

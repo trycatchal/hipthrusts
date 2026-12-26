@@ -70,7 +70,10 @@ export function htZodFactory() {
     TPojoKey extends string,
     TSchema extends z.ZodType<any, any, any>,
     TContextIn extends { [key in TPojoKey]: any },
-  >(pojoKey: TPojoKey, schema: TSchema, newValidatedKey: string) {
+    // (the key it stores the parsed data under, so that the result is
+    // typed with it and a later stage can read it)
+    TNewKey extends string = string,
+  >(pojoKey: TPojoKey, schema: TSchema, newValidatedKey: TNewKey) {
     return LoadResources((context: TContextIn) => {
       const parseResult = schema.safeParse(context[pojoKey]);
       if (!parseResult.success) {
@@ -78,7 +81,7 @@ export function htZodFactory() {
       }
       return {
         [newValidatedKey]: parseResult.data,
-      };
+      } as Record<TNewKey, z.output<TSchema>>;
     });
   }
 
