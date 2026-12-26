@@ -50,17 +50,21 @@ saves you a round trip.
   writing a stage's type and placing it that the script lists (`SHAPES`:
   a plain function, a union, an optional property, a nested `HTPipe`, a
   spread, `Object.assign` or an intersection type over a pipe's stage, an
-  index signature next to the stage, the only stage of its kind, …)
-  crossed with the defects it lists (`DEFECTS`: what a stage takes and
-  reads, and what it returns to a later stage), through `toExpressHandler`;
-  a sample goes through the other entry points. The test files hold a
-  sample of the cases, and `pnpm check:matrix` (run in CI) checks that
-  they are what the script writes and that each case's error has the
-  sentence the script expects. After changing a check, also run the
-  script with `--check-against <src of a 1.x checkout>`, which
-  type-checks the whole matrix against the 1.x types and these, and
-  reports any defect 1.x rejected that these accept (`KNOWN` lists the
-  ones accepted on purpose, with the reason).
+  index signature next to the stage, the only stage of its kind, …, and
+  each pair of the modifiers in `AXES`: a non-stage key added by a spread
+  or `Object.assign`, an optional property, a union with another function,
+  a union return) crossed with the defects it lists (`DEFECTS`: what a
+  stage takes and reads, and what it returns to a later stage), through
+  `toExpressHandler`; a sample goes through the other entry points. The
+  test files hold a sample of the cases, and `pnpm check:matrix` (run in
+  CI) checks that they are what the script writes and that every case of
+  the matrix gets the error sentence the script expects (or none). After
+  changing a check, also run the script with
+  `--check-against <src of a 1.x checkout>`, which type-checks the whole
+  matrix against the 1.x types and these, and reports any defect 1.x
+  rejected that these accept (`KNOWN` lists the ones accepted on purpose,
+  with the reason); `--only <regex>` limits it to the cases whose id
+  matches.
 - Keep the required-lifecycle-stage guarantee intact: nothing may make a
   handler runnable without `sanitizeInputs`, `preAuthorize`,
   `finalAuthorize`, `execute`, and `redactResponse`.

@@ -185,6 +185,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: { (c: { inputs: { id: string } }): { ok: boolean }; (c: { inputs: { id: string } }, more?: 1): { ok: boolean } } }>(), Red)); }
 
+// express/execute/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
+
+// express/execute/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
+
 // express/execute/or-undef/arity
 // main: an error too
 // prettier-ignore
@@ -226,6 +274,36 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(HTPipe(San, Pre, Fin, { execute: (c: unknown, extra: string) => v<{ ok: boolean }>() }, Red)); }
+
+// express/execute/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-assign+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
 
 // express/execute/partial/nonfn
 // main: an error too
@@ -275,6 +353,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: { (c: number): { ok: boolean }; (c: number, more?: 1): { ok: boolean } } }>(), Red)); }
 
+// express/execute/meta-assign+maybe/ctx-number
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: number) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-assign+ret-union/ctx-number
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: number) => { ok: boolean } | { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
 // express/execute/fn/ctx-never
 // main: an error too
 // prettier-ignore
@@ -304,6 +394,30 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - a member of execute's union type takes a context parameter typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: never) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/meta-spread+maybe/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: never) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-spread+ret-union/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: never) => { ok: boolean } | { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/maybe+union-fn/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of execute's union type takes a context parameter typed never, but the lifecycle always calls execute with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: never) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/ret-union/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: never) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
 
 // express/execute/partial/ctx-string
 // main: compiles
@@ -335,6 +449,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, { execute: (c: string) => v<{ ok: boolean }>() }, Red)); }
 
+// express/execute/meta-assign/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: string) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/union-fn+ret-union/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - a member of execute's union type takes a context parameter not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: string) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
 // express/execute/optional/ctx-union
 // main: compiles
 // prettier-ignore
@@ -364,6 +490,18 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: string | number) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/meta-spread/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: string | number) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/maybe+ret-union/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: string | number) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
 
 // express/execute/or-undef/dep
 // main: compiles
@@ -418,6 +556,36 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: { (c: { principal: User }): { ok: boolean }; (c: { principal: User }, more?: 1): { ok: boolean } } }>(), Red)); }
+
+// express/execute/meta-spread+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal: User }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-assign+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal: User }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/meta-assign+union-fn/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { principal: User }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/execute/maybe+union-fn/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal: User }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/maybe+ret-union/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal: User }) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
 
 // express/execute/union/out-type
 // main: compiles
@@ -484,6 +652,66 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/meta-spread+maybe/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/meta-spread+ret-union/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/union-fn+ret-union/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/fn/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { principal?: User }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/cond-undef/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: { principal?: User }) => { ok: boolean })>() : undefined }, Red)); }
+
+// express/execute/assign-over/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: { principal?: User }) => { ok: boolean })>() })); }
+
+// express/execute/repipe/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { principal?: User }) => { ok: boolean }) }>()), Red)); }
+
+// express/execute/lone-fn/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: { principal?: User }) => { ok: boolean }) }>(), Red)); }
+
+// express/execute/meta-spread+maybe/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal?: User }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
+
+// express/execute/maybe+union-fn/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal?: User }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
 
 // express/redactResponse/fn/control
 // prettier-ignore
@@ -597,6 +825,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: { (u: { ok: boolean }, c: { inputs: { id: string } }): { ok: boolean }; (u: { ok: boolean }, c: { inputs: { id: string } }, more?: 1): { ok: boolean } } }>())); }
 
+// express/redactResponse/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>())); }
+
+// express/redactResponse/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>())); }
+
 // express/redactResponse/or-undef/arity
 // main: an error too
 // prettier-ignore
@@ -644,6 +920,36 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) }>())); }
+
+// express/redactResponse/union-fn+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/cond-undef/nonfn
 // main: an error too
@@ -693,6 +999,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: number) => { ok: boolean }) }>())); }
 
+// express/redactResponse/meta-spread+union-fn/ctx-number
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: number) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
 // express/redactResponse/arrow/ctx-never
 // main: an error too
 // prettier-ignore
@@ -722,6 +1034,18 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: { (u: { ok: boolean }, c: never): { ok: boolean }; (u: { ok: boolean }, c: never, more?: 1): { ok: boolean } } }>())); }
+
+// express/redactResponse/meta-assign+maybe/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: never) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/meta-assign+ret-union/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: never) => { ok: boolean } | { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
 
 // express/redactResponse/fn/ctx-string
 // main: compiles
@@ -753,6 +1077,30 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
+// express/redactResponse/meta-spread+maybe/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: string) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-spread+ret-union/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean } | { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/maybe+union-fn/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/ret-union/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean } | { ok: boolean }) }>())); }
+
 // express/redactResponse/partial/ctx-union
 // main: compiles
 // prettier-ignore
@@ -782,6 +1130,18 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, { redactResponse: (u: { ok: boolean }, c: string | number) => v<{ ok: boolean }>() })); }
+
+// express/redactResponse/meta-assign/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/union-fn+ret-union/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/or-undef/dep
 // main: compiles
@@ -836,6 +1196,36 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/meta-spread/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-spread+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-assign+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/maybe+union-fn/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/maybe+ret-union/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal: User }) => { ok: boolean } | { ok: boolean }) }>())); }
 
 // express/redactResponse/fn/chain
 // main: compiles
@@ -927,10 +1317,28 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: { (u: { nope: string }): { ok: boolean }; (u: { nope: string }, c?: {}): { ok: boolean } } }>())); }
 
+// express/redactResponse/meta-spread/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { nope: string }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/meta-spread+union-fn/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { nope: string }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
+
+// express/redactResponse/maybe+union-fn/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { nope: string }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
 // express/redactResponse/or-undef/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has it as string
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }) => { ok: string }) | undefined }>(), Red)); }
 
 // express/redactResponse/cond-alt/out-type
@@ -956,6 +1364,66 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: { (u: { ok: boolean }): { ok: string }; (u: { ok: boolean }, c?: {}): { ok: string } } }>(), Red)); }
+
+// express/redactResponse/meta-assign+maybe/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }) => { ok: string }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/meta-assign+ret-union/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }) => { ok: string } | { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/ret-union/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }) => { ok: string } | { ok: boolean }) }>(), Red)); }
+
+// express/redactResponse/arrow/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: (u: { ok: boolean }, c: { principal?: User }) => v<{ ok: boolean }>() })); }
+
+// express/redactResponse/cond-alt/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
+
+// express/redactResponse/and-type/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean }) }>()); }
+
+// express/redactResponse/nested/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean }) }>()))); }
+
+// express/redactResponse/lone-arrow/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { redactResponse: (u: { ok: boolean }, c: { principal?: User }) => v<{ ok: boolean }>() })); }
+
+// express/redactResponse/meta-assign+maybe/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
+
+// express/redactResponse/maybe+ret-union/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean } | { ok: boolean }) }>())); }
 
 describe('stage-shape-matrix-3', () => {
   it('type-checks as recorded', () => {

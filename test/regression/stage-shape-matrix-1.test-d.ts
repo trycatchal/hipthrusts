@@ -185,6 +185,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): { tenant: string }; (raw: unknown, more?: 1): { tenant: string } } }>(), San, Pre, Fin, Exec, Red)); }
 
+// express/extractAmbient/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string } | {}) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
 // express/extractAmbient/or-undef/arity
 // main: an error too
 // prettier-ignore
@@ -232,6 +280,36 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown, extra: string): { tenant: string }; (raw: unknown, extra: string, more?: 1): { tenant: string } } }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown, extra: string) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown, extra: string) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of extractAmbient's union type requires more than one argument, but the lifecycle calls extractAmbient with one
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown, extra: string) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown, extra: string) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown, extra: string) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/cond-alt/nonfn
 // main: an error too
@@ -281,6 +359,24 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string
 { function mk<T extends object>(frag: T) { return HTPipe(Amb, frag, San, Pre, Fin, Exec, Red); } toExpressHandler(mk(v<{ extractAmbient: ((raw: { tenant: number }) => { tenant: string }) }>())); }
 
+// express/extractAmbient/meta-assign/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: { tenant: number }) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+union-fn/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: { tenant: number }) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/maybe+ret-union/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: { tenant: number }) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
 // express/extractAmbient/fn/out-type
 // main: an error too
 // prettier-ignore
@@ -316,6 +412,24 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
 { toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { tenant: number }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-spread/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: number }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+union-fn/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: number }) | ((raw: unknown) => { tenant: string }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/maybe+union-fn/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: number }) | ((raw: unknown) => { tenant: string }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/fn/control
 // prettier-ignore
@@ -429,6 +543,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(v<{ extractInputs: { (raw: unknown): { q: string }; (raw: unknown, more?: 1): { q: string } } }>(), San, Pre, Fin, Exec, Red)); }
 
+// express/extractInputs/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string } | {}) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
 // express/extractInputs/fn/arity
 // main: an error too
 // prettier-ignore
@@ -477,6 +639,30 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - extractInputs requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs?: ((raw: unknown, extra: string) => { q: string }) }>()), San, Pre, Fin, Exec, Red)); }
 
+// express/extractInputs/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown, extra: string) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs?: ((raw: unknown, extra: string) => { q: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of extractInputs's union type requires more than one argument, but the lifecycle calls extractInputs with one
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown, extra: string) => { q: string }) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - extractInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown, extra: string) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red)); }
+
 // express/extractInputs/index-req/nonfn
 // main: an error too
 // prettier-ignore
@@ -506,6 +692,24 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - extractInputs reads canonical.q as number, but the extractInputs before it returns it as string
 { class C { extractInputs = v<((raw: { q: number }) => { q: string })>(); } toExpressHandler(HTPipe(Inp, new C(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/meta-spread+maybe/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractInputs reads canonical.q as number, but the extractInputs before it returns it as string
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: { q: number }) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+ret-union/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractInputs reads canonical.q as number, but the extractInputs before it returns it as string
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: { q: number }) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/union-fn+ret-union/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - extractInputs reads canonical.q as number, but the extractInputs before it returns it as string
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: { q: number }) => { q: string } | {}) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/fn/any-value
 // main: compiles
@@ -624,6 +828,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(v<{ sanitizeInputs: { (u: { id: string }): { id: string }; (u: { id: string }, more?: 1): { id: string } } }>(), Pre, Fin, Exec, Red)); }
 
+// express/sanitizeInputs/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
+// express/sanitizeInputs/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
+// express/sanitizeInputs/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string } | { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
+// express/sanitizeInputs/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
 // express/sanitizeInputs/arrow/arity
 // main: an error too
 // prettier-ignore
@@ -672,6 +924,36 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - sanitizeInputs requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(HTPipe(San, HTPipe(v<{ sanitizeInputs?: ((u: { id: string }, extra: string) => { id: string }) }>()), Pre, Fin, Exec, Red)); }
 
+// express/sanitizeInputs/meta-spread/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }, extra: string) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }, extra: string) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/sanitizeInputs/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }, extra: string) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of sanitizeInputs's union type requires more than one argument, but the lifecycle calls sanitizeInputs with one
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }, extra: string) => { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
+// express/sanitizeInputs/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }, extra: string) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
 // express/sanitizeInputs/fn/nonfn
 // main: an error too
 // prettier-ignore
@@ -708,6 +990,24 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - sanitizeInputs reads unsafeInputs.nope, but the sanitizeInputs before it returns no such key
 { class C { sanitizeInputs(u: { nope: string }): { id: string } { return v<{ id: string }>(); } } toExpressHandler(HTPipe(San, new C(), Pre, Fin, Exec, Red)); }
 
+// express/sanitizeInputs/meta-assign+maybe/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.nope, but the sanitizeInputs before it returns no such key
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs?: ((u: { nope: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/meta-assign+ret-union/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.nope, but the sanitizeInputs before it returns no such key
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { nope: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/ret-union/chain
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.nope, but the sanitizeInputs before it returns no such key
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs: ((u: { nope: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red)); }
+
 // express/sanitizeInputs/arrow/out-type
 // main: an error too
 // prettier-ignore
@@ -743,6 +1043,24 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
 { toExpressHandler(HTPipe({ sanitizeInputs: (u: { id: string }) => v<{ id: number }>() }, ReadsId, Pre, Fin, Exec, Red)); }
+
+// express/sanitizeInputs/meta-assign/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: number }) }>(), ReadsId, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/meta-assign+union-fn/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: number }) | ((u: { id: string }) => { id: string }) }>(), ReadsId, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/sanitizeInputs/maybe+ret-union/out-type
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: number } | { id: string }) }>(), ReadsId, Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/arrow/any-value
 // main: compiles
@@ -872,6 +1190,54 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: { inputs: { id: string } }): boolean; (c: { inputs: { id: string } }, more?: 1): boolean } }>(), Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-spread/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+union-fn/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+union-fn/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+ret-union/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/union/arity
 // main: an error too
 // prettier-ignore
@@ -913,6 +1279,42 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>()), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-assign/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: unknown, extra: string) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: unknown, extra: string) => boolean | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/maybe+union-fn/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/maybe+ret-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: unknown, extra: string) => boolean | {}) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/arrow/nonfn
 // main: an error too
@@ -962,6 +1364,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(HTPipe(San, { preAuthorize: (c: number) => v<boolean>() }, Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-assign+union-fn/ctx-number
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+ret-union/ctx-number
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: number) => boolean | {}) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/union/ctx-never
 // main: an error too
 // prettier-ignore
@@ -991,6 +1405,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed never, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: never) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread+union-fn/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter typed never, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: never) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
 
 // express/preAuthorize/arrow/ctx-string
 // main: an error too
@@ -1022,6 +1442,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: string): boolean; (c: string, more?: 1): boolean } }>(), Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-assign+maybe/ctx-string
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: string) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-assign+ret-union/ctx-string
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: string) => boolean | {}) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
 // express/preAuthorize/fn/ctx-union
 // main: an error too
 // prettier-ignore
@@ -1051,6 +1483,30 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: string | number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread+maybe/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: string | number) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-spread+ret-union/ctx-union
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: string | number) => boolean | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/maybe+union-fn/ctx-union
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: string | number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/ret-union/ctx-union
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: string | number) => boolean | {}) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/or-undef/dep
 // main: compiles
@@ -1106,6 +1562,42 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
 { toExpressHandler(HTPipe(San, { preAuthorize: (c: { principal: User }) => v<boolean>() }, Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-assign/dep
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+union-fn/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/maybe+ret-union/dep
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean | {}) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union-fn+ret-union/dep
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/arrow/dep-later
 // main: an error too
 // prettier-ignore
@@ -1153,6 +1645,30 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { principal: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), GivesPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread/dep-later
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean) }>(), GivesPre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/dep-later
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean) }>(), GivesPre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/dep-later
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean | {}) }>(), GivesPre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/maybe+ret-union/dep-later
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean | {}) }>(), GivesPre, Fin, Exec, Red)); }
 
 // express/preAuthorize/fn/async
 // main: an error too
@@ -1322,6 +1838,78 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: { (): Promise<boolean>; (c?: {}): Promise<boolean> } }>(), Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-spread/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+maybe/async
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: (() => Promise<boolean>) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/async
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: (() => Promise<boolean>) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+union-fn/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+union-fn/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+ret-union/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+union-fn/async
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/maybe+ret-union/async
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: (() => Promise<boolean> | {}) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union-fn+ret-union/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean> | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/ret-union/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/fn/promise
 // main: an error too
 // prettier-ignore
@@ -1490,6 +2078,78 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: { (): boolean | Promise<boolean>; (c?: {}): boolean | Promise<boolean> } }>(), Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-spread/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+maybe/promise
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/promise
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+union-fn/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+union-fn/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+ret-union/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+union-fn/promise
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/maybe+ret-union/promise
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: (() => boolean | Promise<boolean> | {}) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union-fn+ret-union/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/ret-union/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/union/shadow
 // main: an error too
 // prettier-ignore
@@ -1525,6 +2185,30 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { class C { preAuthorize(c: { inputs: { id: string } }): { principal: string } { return v<{ principal: string }>(); } } toExpressHandler(HTPipe(San, Pre, GivesPre, new C(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-assign/shadow
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+union-fn/shadow
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, GivesPre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinFin, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+ret-union/shadow
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/union-fn+ret-union/shadow
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/arrow/defer
 // main: an error too
@@ -1586,6 +2270,30 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { defer: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
+// express/preAuthorize/meta-spread/defer
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { defer: string }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/defer
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { defer: string }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/defer
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { defer: string } | {}) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/maybe+ret-union/defer
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { defer: string } | {}) }>(), Fin, Exec, Red)); }
+
 // express/preAuthorize/arrow/unknown-value
 // main: an error too
 // prettier-ignore
@@ -1603,6 +2311,48 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize is typed never, so it is not a stage function
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: never }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal?: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/overload/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: { (c: { principal?: User }): boolean; (c: { principal?: User }, more?: 1): boolean } }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/assign-repipe/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { preAuthorize: v<((c: { principal?: User }) => boolean)>() }))); }
+
+// express/preAuthorize/nested-optional/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: { principal?: User }) => boolean) }>()), Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-union/dep-optkey
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { principal?: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread+union-fn/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal?: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/union-fn+ret-union/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal?: User }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 describe('stage-shape-matrix-1', () => {
   it('type-checks as recorded', () => {
