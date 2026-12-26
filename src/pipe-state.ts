@@ -289,7 +289,7 @@ type Missing<C, Av> =
               : K
             : K]: C[K];
         };
-type In<K extends string, H extends string> = K extends H ? true : false;
+export type In<K extends string, H extends string> = K extends H ? true : false;
 type FirstStr<T extends string[]> = T extends [
   infer H extends string,
   ...infer R extends string[],
