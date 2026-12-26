@@ -82,11 +82,16 @@ type RespAt<S extends St, R> = [R] extends [never]
     ? unknown
     : PipeRedacted<S>
   : R;
-type HasETag<S extends St> = S['meta'] extends {
-  etag: (context: any) => any;
-}
-  ? true
-  : false;
+// (an etag that may be undefined, or one in some members of a union
+// pipe's meta, may run too)
+type HasETag<S extends St> = true extends MetaETag<S['meta']> ? true : false;
+type MetaETag<M> = M extends unknown
+  ? 'etag' extends keyof M
+    ? [Exclude<M['etag' & keyof M], null | undefined>] extends [never]
+      ? false
+      : true
+    : false
+  : never;
 // The final context the adapters hand to a functional responseMeta (and to
 // afterResponse): everything execute saw, execute's output keys, and
 // `response`. When an etag stage exists (G: the handler's etag returns), a
@@ -159,6 +164,33 @@ interface NotInferred {
 type FailedCallMsg =
   "this finishPipe call has a type error (reported at the call), so its handler can't be checked here";
 
+// A responseMeta that is neither a ResponseMeta nor a function returning
+// one (in some member of a union handler). It is reported at the property,
+// where the handler is checked against the template; the result is then
+// FailedCallMsg's error, not HTPipe's result with the bad responseMeta
+// (which the adapter would reject again, in tsc's raw text).
+type BadMeta<T> = T extends unknown
+  ? 'responseMeta' extends keyof T
+    ? [T['responseMeta' & keyof T]] extends [
+        ResponseMeta | ((ctx: never) => ResponseMeta) | undefined,
+      ]
+      ? never
+      : true
+    : never
+  : never;
+// What finishPipe returns: HTPipe's result, or the error for a problem
+// reported at the call. (A handler typed any gets HTPipe's result, which
+// the adapter reports as unchecked: `any` also matches NotInferred.)
+type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
+  ? CResult<S2, T2, 2>
+  : [T2] extends [NotInferred]
+    ? HipFinishPipeError<FailedCallMsg>
+    : [BadMeta<T2>] extends [never]
+      ? [TrailingProblem<P, L, F>] extends [never]
+        ? CResult<S2, T2, 2>
+        : HipFinishPipeError<TrailingProblem<P, L, F>>
+      : HipFinishPipeError<FailedCallMsg>;
+
 // HTPipe's 2-argument overload, with the trailing handler's template.
 // prettier-ignore
 export function finishPipe<
@@ -176,11 +208,7 @@ export function finishPipe<
   pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
   handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> &
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
-): [T2] extends [NotInferred]
-  ? HipFinishPipeError<FailedCallMsg>
-  : [TrailingProblem<P2, L2, F2>] extends [never]
-    ? CResult<S2, T2, 2>
-    : HipFinishPipeError<TrailingProblem<P2, L2, F2>>;
+): FinishResult<S2, T2, P2, L2, F2>;
 export function finishPipe(pipe: object, handler: object): unknown {
   return (HTPipe as (...objs: any[]) => any)(pipe, handler);
 }
