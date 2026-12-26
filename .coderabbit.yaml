@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews only when asked: a `@coderabbitai review` comment,
+# such as the review loop's trigger. No automatic review on open or push.
+reviews:
+  auto_review:
+    enabled: false
+  # Vendored agent-skill packages (git submodules); reviewed upstream.
+  path_filters:
+    - "!skill-solidly/packages/**"
