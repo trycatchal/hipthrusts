@@ -188,13 +188,14 @@ export const Authed = HTPipe(WithMaybePrincipal, RequireAuthenticated);
 
 ### finishPipe: an inferred trailing handler
 
-For the dominant authoring shape — a shared partial pipeline plus ONE
-endpoint-specific trailing handler — `finishPipe` computes the pipe's
-accumulated context from the pipe's *type*, so the trailing stages need
+`finishPipe(pipe, handler)` is `HTPipe(pipe, handler)` for a trailing
+handler, with its stages' contexts typed from the pipe. It is for the
+dominant authoring shape — a shared partial pipeline plus ONE
+endpoint-specific trailing handler — and its trailing stages need
 **zero annotations**. (Inline stages in `HTPipe` arguments are inferred
 the same way, up to 16 arguments. `finishPipe` adds the trailing-handler
-rules below: only trailing stages, a typed functional `responseMeta`, and
-a named error for a pre-built stage the pipe doesn't satisfy.)
+rules below: only trailing stages, and a typed functional
+`responseMeta`.)
 
 ```ts
 import { finishPipe } from 'hipthrusts';
@@ -212,14 +213,19 @@ export const GET = toNextHandler(finishPipe(
 ), { gatherContext });
 ```
 
-Consuming a context key nothing provides is a compile error, and
-pipe-internal requirements (like the scoped finders' `queryScope`) still
-surface at the adapter boundary. Runtime is literally
-`HTPipe(pipe, handler)`.
+Runtime is literally `HTPipe(pipe, handler)`, and so are the checks: the
+handler is checked as `HTPipe` checks a fragment, with the same
+sentences (a key nothing provides, a key a trailing stage replaces with
+another type, each member of a handler typed as a union, a trailing stage
+that may be undefined), and `finishPipe` returns what `HTPipe` returns.
+Pipe-internal requirements (like the scoped finders' `queryScope`) still
+surface at the adapter boundary.
 
 Limitations, by design: the trailing handler may only declare
 `preAuthorize` / `loadResources` / `finalAuthorize` / `etag` / `execute` /
-`redactResponse` / `responseMeta`. Extraction and sanitization stages
+`redactResponse` / `responseMeta` (any other key in the handler literal is
+tsc's excess-property error, with "Did you mean" for a misspelt stage).
+Extraction and sanitization stages
 describe the pipeline's input surface — author them in the pipe. The
 exported `PipeContext<typeof SomePipe>` utility computes a pipe's
 accumulated context type if you need it by hand.
@@ -249,10 +255,9 @@ redactor or authorizer built elsewhere — `...RedactResponseWithZod(Out)`,
 a `RedactResponseSwitch`, a shared `FinalAuthorize((ctx: { doc: Doc }) =>
 …)` — neither erases the other stages' contexts nor escapes checking:
 the context it *declares* is checked against the context it will really
-get once every stage's return is known. When nothing provides a key it
-needs (an optional or `any`-typed key included), `finishPipe` returns a
-branded `HipTrailingDepNotMet<stage, keys>` instead of a pipe, and handing
-that to an adapter is the compile error.
+get, as in `HTPipe`. When nothing provides a key it needs (an optional or
+`any`-typed key included), the adapter reports it (`finalAuthorize reads
+ctx.doc, but no stage that runs before finalAuthorize provides it`).
 (Before 1.3.0, a spread redactor whose context parameter was `any` —
 every `RedactResponseWithZod` — silently turned every trailing stage's
 `ctx` into `any`.)
@@ -260,18 +265,18 @@ every `RedactResponseWithZod` — silently turned every trailing stage's
 **A trailing stage that may be undefined** (`loadResources: flag ?
 loadDoc : undefined`, a spread `{ finalAuthorize?: … }`) is read as in
 `HTPipe`: it isn't counted as present, and what it returns isn't counted
-as provided. (A whole handler typed as a union isn't: see "Known gaps".) But `finishPipe` types each trailing stage's context before
-it knows which stages may be undefined, so a later *inline* stage's
-`ctx` still has what that stage returns, and it may read it. Such an
-inline stage is rejected when the stage that may be undefined is the
-only one providing a key in its context (`finalAuthorize may read
-ctx.doc, which only the handler's loadResources provides, and
-loadResources may be undefined …`), even when it doesn't read the key,
-since nothing tells the two apart. Declare the context the later stage
-reads (`(ctx: { principal: User }) => …`), or put the stage that may be
-undefined in the pipe (`finishPipe(HTPipe(Pipe, { loadResources: flag ?
-loadDoc : undefined }), { … })`), where the inline stage's `ctx` doesn't
-have what it returns.
+as provided. A later *inline* stage's `ctx` still has what that stage
+returns (as for an inline stage after one in the same `HTPipe`
+fragment), and an inline stage counts as reading its whole context, so
+it is rejected when the stage that may be undefined is the only one
+providing a key in its context (`finalAuthorize reads ctx.doc, but no
+stage that runs before finalAuthorize provides it (loadResources may be
+undefined, so it isn't counted as a stage)`), even when it doesn't read
+the key. Declare the context the later stage reads (`(ctx: { principal:
+User }) => …`), or put the stage that may be undefined in the pipe
+(`finishPipe(HTPipe(Pipe, { loadResources: flag ? loadDoc : undefined
+}), { … })`), where the inline stage's `ctx` doesn't have what it
+returns.
 
 Division of labor with the per-adapter `defineXHandler` helpers: those
 give contextual typing to a single *whole* config object (and are the
@@ -354,7 +359,7 @@ The sentences:
 | Sentence | Means |
 | --- | --- |
 | `the handler has no execute stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)` | a required stage is missing |
-| `preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize` | an `async` `preAuthorize` (in `finishPipe`'s trailing handler: `… but this preAuthorize returns a Promise …`, reported on the `finishPipe` call) |
+| `preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize` | an `async` `preAuthorize` (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `loadResources reads ctx.principal, but no stage that runs before loadResources provides it` | nothing earlier provides the key (nested paths are named too: `ctx.inputs.slug`) |
 | `finalAuthorize reads ctx.count as number, but the stages before finalAuthorize provide it as string` | provided, with an incompatible type |
 | `loadResources reads ctx.count as number, but the loadResources before it provides it as string` | an earlier stage of the same kind provides it, with an incompatible type (its value is what this stage sees) |
@@ -363,7 +368,6 @@ The sentences:
 | `redactResponse takes unsafe as number, but the redactResponse before it returns string` (and the `reads …` forms) | a chained redactor can't take the previous one's output |
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
 | `redactResponse reads unsafe.title, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key` (`… and one of them has it as number`, `… and one of them is string`; also for `sanitizeInputs`) | the chained stage before it may be undefined, so this one may get either value, and one of them doesn't fit |
-| `finalAuthorize may read ctx.doc, which only the handler's loadResources provides, and loadResources may be undefined (finalAuthorize is inline, so it may read any key of its context: declare the context it reads, or move loadResources into the pipe)` | an inline `finishPipe` trailing stage after a trailing stage that may be undefined (see "finishPipe" above) |
 | `extractAmbient reads raw.isAdmin as boolean, but the extractAmbient before it returns it as string` (and `… returns no such key`; `extractInputs reads canonical.…`) | a later extractor gets the raw input with the earlier one's output spread over it, so a key the earlier one returns must have the type the later one reads it as |
 | `preAuthorize's type is a function type intersected with one that isn't (Object.assign over a stage types it as both the old stage and the new value), so the value may not be a function` | `Object.assign` (or an intersection type) put a value that isn't a function over a pipe's stage |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
@@ -382,7 +386,7 @@ The sentences:
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
-| `finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type` | a pre-built `finishPipe` trailing stage the pipe doesn't satisfy (`finishPipe` returned `HipTrailingDepNotMet`) |
+| `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
 
 What counts as provided matches the runtime: a stage sees only what the
@@ -540,11 +544,12 @@ A few patterns to know:
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
 
-- **A context parameter typed optional, `| undefined`, or as a union of
-  objects** (`(c?: { principal: User }) => …`, `(c: A | B) => …`) is read
-  as needing only the keys every member of its type needs, so `c?:
-  { principal: User }` needs nothing. (1.x accepts these too.) Type the
-  context parameter as one object type with the keys the stage reads.
+- **A context parameter typed as a union of objects** (`(c: A | B) =>
+  …`) is read as needing only the keys every member of its type needs.
+  (1.x accepts these too.) Type the context parameter as one object type
+  with the keys the stage reads. (An optional one, or one typed `X |
+  undefined`, needs what `X` needs: the lifecycle always passes the
+  context.)
 - **A stage that may be undefined, with no stage of its kind before it,
   in a nested `HTPipe`** (`HTPipe(GivesPrincipal, HTPipe(maybeAnon),
   ReadsPrincipal)`, with `maybeAnon` typed `{ preAuthorize?: () => {
@@ -557,18 +562,6 @@ without what it declares; avoid them in security-relevant stages:
   an extractor's output (`HTPipe(maybeHeader, ReadsHeader, …)`). 1.x
   rejects the nested form only because it counts a stage that may be
   undefined as one that is always set.
-- **`finishPipe`'s trailing handler typed as a union**
-  (`finishPipe(pipe, flag ? a : b)`) is checked as one of its members, or
-  as the keys they share: a stage only the other member has isn't
-  checked, and a valid union can be rejected with tsc's own error. Pass
-  one handler and put the choice in a stage (`loadResources: flag ? f :
-  undefined`), or use `HTPipe(pipe, flag ? a : b)`, which checks each
-  member. (1.x checks neither.)
-- **A `finishPipe` trailing stage whose return type includes `undefined`
-  or `null`** (`loadResources: () => { principal: string } | undefined`)
-  contributes no keys to the context the trailing stages after it are
-  checked against, so one that replaces a key with another type isn't
-  caught there. In `HTPipe` it is.
 - **A stage key that only an index signature declares**
   (`Record<string, (c: unknown, role: string) => boolean>` as a
   fragment) isn't read as a stage, though the lifecycle calls whatever

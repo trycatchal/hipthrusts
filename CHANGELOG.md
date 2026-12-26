@@ -485,10 +485,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `loadResources contributes ctx.defer, but that key is reserved by the
     lifecycle; rename it`; `preAuthorize is typed never, so it is not a
     stage function`; `argument 3 is typed never, so it is not a
-    fragment`; `HTPipe is given an array spread (...fragments), …`; `the
-    handler may be undefined`; and, for a pre-built `finishPipe` trailing
-    stage, `finalAuthorize reads ctx.principal, but no stage that runs
-    before finalAuthorize provides it with a compatible type`. The full list is
+    fragment`; `HTPipe is given an array spread (...fragments), …`; and `the
+    handler may be undefined`. The full list is
     in [docs/composition.md](./docs/composition.md#type-troubleshooting).
     A hand-written config (not an `HTPipe` result) is checked as before,
     with the `HipDepNotMet` / `HipReservedContextKey` markers.
@@ -551,6 +549,12 @@ compiled in 1.4.0 from compiling; see **Changed**.
       other stages, were already rejected):
       `HTPipe({ preAuthorize: (c: { revoked: any }) => !c.revoked }, …)`;
       in a pre-built `finishPipe` trailing stage too;
+    - a stage whose context parameter is optional, or typed `X |
+      undefined` / `X | null`, needs what `X` needs (the lifecycle always
+      passes the context object, so the stage still reads `X`'s keys):
+      `{ finalAuthorize: (c?: { principal: User }) => … }` with nothing
+      that provides `principal` (1.4.0 rejected this in a `finishPipe`
+      trailing handler, but not in `HTPipe`);
     - a key an earlier stage of the same kind provides with an
       incompatible type (that stage's value is what the later one sees):
       `HTPipe(…, { loadResources: () => ({ n: 'one' }) }, { loadResources: (c: { n: number }) => … }, …)`;
@@ -573,7 +577,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
       passes only if every member does (the merged view could let one
       member's stage cover for another's missing one):
       `toExpressHandler(flag ? withChecks : withoutChecks)`,
-      `HTPipe(s, flag ? { preAuthorize } : {}, …)`, `finishPipe(flag ? a : b, …)`;
+      `HTPipe(s, flag ? { preAuthorize } : {}, …)`, `finishPipe(flag ? a : b, …)`,
+      `finishPipe(pipe, flag ? a : b)`;
       an inline stage after a union fragment sees only what every member
       provides;
     - an argument typed `never` (including an intersection that reduces
@@ -628,7 +633,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `{ execute: (c: { inputs: {} }) => 2 }` compiles (the old types
     compared the first's output to the second's context); a `finishPipe`
     trailing stage that always throws (returns `never`) still counts as
-    present.
+    present; an `HTPipe` result built from a type parameter and piped
+    again in a generic function (`HTPipe(HTPipe(San, Pre, frag), Tail)`)
+    no longer makes tsc give up where it is adapted (TS2590).
   - **Other type differences.** A stage function on an `HTPipe` result
     that requires nothing takes an optional argument
     (`(context?: {}) => …`) where a zero-parameter stage used to stay
@@ -657,7 +664,44 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>` (all three
     exported from `hipthrusts`), which checks the handler where the
     wrapper is called. No exported type was removed or renamed;
-    `HipTrailingDepNotMet` is still exported from the same places.
+    `HipTrailingDepNotMet` is still exported from the same places
+    (deprecated: `finishPipe` no longer returns it).
+  - **`finishPipe(pipe, handler)` is typed as `HTPipe(pipe, handler)`**,
+    with its trailing stages' contexts typed from the pipe (its runtime
+    already was `HTPipe(pipe, handler)`). The handler is checked as
+    `HTPipe` checks a fragment, with the same sentences, so:
+    - a trailing handler typed as a union (`finishPipe(pipe, flag ? a :
+      b)`) is checked member by member: a member without the loader its
+      `finalAuthorize` reads, or without a required stage, is an error
+      (it compiled, and the stage ran without the key);
+    - a trailing stage that replaces a key the pipe provides (a trailing
+      `preAuthorize` or `loadResources` that returns `principal` as a
+      string) is what the stages after it see: a declared stage that
+      reads the old type is an error (`finalAuthorize reads ctx.principal
+      as an object, but the stages before finalAuthorize provide it as
+      string`), also when the replacing stage is typed `() => X |
+      undefined`, and an inline one gets the new type;
+    - a loader with a conditional return (`(): { doc } | {}`) counts as
+      providing `doc`, as in `HTPipe` (it was rejected);
+    - for a pre-built trailing stage whose declared context the pipe
+      doesn't provide, `finishPipe` returns the pipe, as `HTPipe` does,
+      and the adapter reports the sentence (`finalAuthorize reads
+      ctx.principal, but no stage that runs before finalAuthorize provides
+      it`), where `finishPipe` returned `HipTrailingDepNotMet`;
+    - after an error in a `finishPipe` call whose handler has inline
+      stages (a misspelt stage, an extraction stage), the adapter reports
+      `this finishPipe call has a type error (reported at the call), so
+      its handler can't be checked here`.
+    Kept: the handler's excess-property checks (TS2353 for
+    `extractAmbient`, `extractInputs`, `sanitizeInputs` or an unknown key,
+    TS2561 "Did you mean" for a misspelt stage), a functional
+    `responseMeta` typed with the finished context (its `response`
+    optional when there is an `etag`) and its return checked as
+    `ResponseMeta`, and a stage typed `(ctx: any) => …` not making later
+    stages' contexts `any`. `PipeContext` and `FinishedContext` are
+    unchanged; `FinishPipeHandler` and `FinishedPipe` are deprecated (they
+    keep their meaning and 1.4.0's type parameters), as is
+    `HipTrailingDepNotMet`.
   - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
     cost is linear in the number of handlers, and grows with what each
     call holds: faster than linearly in union combinations (the cap bounds
@@ -749,7 +793,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
   that adds a key that isn't a stage (`{ ...pipe, responseMeta }`) keeps
   these checks. In `finishPipe`'s trailing handler a stage that may be
   undefined is read the same way, and a later inline stage whose context
-  has a key only that stage provides is an error, since it may read it:
+  has a key only that stage provides is an error, since it may read it
+  (as an inline stage after such a stage in the same `HTPipe` fragment):
   declare that stage's context, or put the stage that may be undefined
   in the pipe. (Some forms aren't checked yet: see "Known gaps" in
   docs/composition.md.)
