@@ -16,9 +16,16 @@
 // as inline stages of one HTPipe argument did.
 import { HTPipe } from './index.js';
 import type { ResponseMeta } from './http-adapter.js';
+import type { ReturnsPromiseLike } from './types.js';
 import type {
+  CallErr,
   CExecAt,
   CFinalAt,
+  FirstStr,
+  Ok,
+  PreAuthorizeAsyncMsg,
+  Report,
+  ShadowMsg,
   CLoadAt,
   CPreAt,
   CUnsafeAt,
@@ -58,6 +65,37 @@ type ExcessMsg<K> = K extends string
 type NoExcess<T> = {
   [K in Exclude<keyof T, StageKey | ExtraKey>]: HipError<ExcessMsg<K>>;
 };
+
+// The problems HTPipe would report for these stages that no later stage can
+// fix, reported here on the stages object (where the rebuild's finishPipe
+// reported them) as well as where the result is used: what HTPipe reports
+// at its call for this argument (a chain or same-kind clash, a stage that
+// isn't a function, takes too many arguments, or whose context parameter
+// can't be the context), an async preAuthorize, and a contribution named
+// like a reserved key. This only reuses HTPipe's checks: the helper adds
+// none of its own.
+type StageRet<T, K extends string> = K extends keyof T
+  ? T[K] extends (...a: any[]) => infer R
+    ? R
+    : never
+  : never;
+type OwnProblem<P, T> = FirstStr<
+  [
+    ReturnsPromiseLike<StageRet<T, 'preAuthorize'>> extends true
+      ? PreAuthorizeAsyncMsg<'this preAuthorize'>
+      : never,
+    ShadowOf<'preAuthorize', T>,
+    ShadowOf<'loadResources', T>,
+    ShadowOf<'finalAuthorize', T>,
+  ]
+>;
+// (a stage that returns `any`, e.g. after an error in its body, names no key)
+type ShadowOf<K extends string, T> =
+  0 extends 1 & Awaited<StageRet<T, K>>
+    ? never
+    : ShadowMsg<K, Awaited<StageRet<T, K>>>;
+type StagesErr<P, T> = CallErr<After<P>, T, 2> &
+  Report<Ok<T, OwnProblem<P, T>>, OwnProblem<P, T>>;
 
 // The context a stage of kind K gets after pipe P: what an unannotated stage
 // in stagesAfter / extendPipe sees, for annotating a named stage.
@@ -185,7 +223,10 @@ export function stagesAfter<
   G = never,
 >(
   pipe: P,
-  stages: T & Stages<After<P>, A, Z, Pr, L, F, E, R, G> & NoExcess<T>
+  stages: T &
+    Stages<After<P>, A, Z, Pr, L, F, E, R, G> &
+    NoExcess<T> &
+    StagesErr<P, T>
 ): T {
   void pipe;
   return stages;
@@ -217,7 +258,10 @@ export function extendPipe<
   G = never,
 >(
   pipe: P,
-  stages: T & Stages<After<P>, A, Z, Pr, L, F, E, R, G> & NoExcess<T>
+  stages: T &
+    Stages<After<P>, A, Z, Pr, L, F, E, R, G> &
+    NoExcess<T> &
+    StagesErr<P, T>
 ): ResultOf<FoldAll<[P, T]>> {
   return (HTPipe as (...objs: any[]) => any)(pipe, stages);
 }

@@ -292,7 +292,7 @@ type Missing<C, Av> =
             : K]: C[K];
         };
 export type In<K extends string, H extends string> = K extends H ? true : false;
-type FirstStr<T extends string[]> = T extends [
+export type FirstStr<T extends string[]> = T extends [
   infer H extends string,
   ...infer R extends string[],
 ]
@@ -1355,10 +1355,10 @@ type CallProblem<S, T, N extends number> = S extends St
 // `[0]` is assignable to it), so such a call is accepted, as on 1.x, and
 // the check happens where the wrapper is called with a concrete type. For
 // a concrete T, Ok is never exactly when P isn't (or T is never).
-type Report<Ok, P> = [Ok] extends [never]
+export type Report<Ok, P> = [Ok] extends [never]
   ? HipError<OneOf<P> & string>
   : unknown;
-type Ok<T, P> = [0] extends [T extends unknown ? Zero<P> : never]
+export type Ok<T, P> = [0] extends [T extends unknown ? Zero<P> : never]
   ? 'ok'
   : never;
 type Zero<P> = [P] extends [never] ? 0 : never;
