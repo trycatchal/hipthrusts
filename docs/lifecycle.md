@@ -204,7 +204,18 @@ collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
 return it as the stage result, so the rule above applies):
 `PreAuthorizeTo((ctx: { ambient: { user: User } }) =>
 ctx.ambient.user.roles, 'roles')` passes with the roles array, and a
-later stage reads it as `ctx.roles`. A returned `Error` is still a `500`.
+later stage reads it as `ctx.roles`. A `false` projection denies, so
+nothing is stored and the stored value's type leaves `false` out:
+`PreAuthorizeTo((ctx: { ambient: { user?: User } }) => ctx.ambient.user
+?? false, 'principal')` gives a later stage `ctx.principal` as a `User`.
+A returned `Error` is still a `500`.
+
+Every `*To` / `*FromTo` helper stores under the one key it is given. A
+key typed as a union (a factory `(key: 'suspended' | 'archived') =>
+LoadResourcesTo(load, key)`) gives a result typed as one object per key
+(`{ suspended: boolean } | { archived: boolean }`), so a later stage that
+reads either key must take it optional and handle its absence
+(`ctx.suspended === false`).
 
 `redactResponse` optionally takes the final context as a second
 argument, so redaction can depend on the caller — no need to smuggle

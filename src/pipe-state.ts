@@ -345,14 +345,18 @@ type FirstStr<T extends string[]> = T extends [
 
 // Sanitizers CHAIN (right consumes left's output): slice style keeps the
 // left's named slices, full-replace style replaces them.
+// (KnownKeys goes before Omit in both: Omit of a type with an index signature
+// keeps only the index, so a looseObject / passthrough output would lose its
+// declared keys.)
 type ChainedSanitize<L, R> = typeof UNSAFE_SLICES extends keyof R
-  ? R & Omit<KnownKeys<Omit<L, typeof UNSAFE_SLICES>>, keyof KnownKeys<R>>
+  ? R & Omit<Omit<KnownKeys<L>, typeof UNSAFE_SLICES>, keyof KnownKeys<R>>
   : R;
-// What downstream stages see as ctx.inputs.
+// What downstream stages see as ctx.inputs: the declared keys of the
+// sanitizer's output (an index signature provides no key).
 type InputsOf<San> =
   IsAny<San> extends true
     ? any
-    : Expand<KnownKeys<Omit<Awaited<San>, typeof UNSAFE_SLICES>>>;
+    : Expand<Omit<KnownKeys<Awaited<San>>, typeof UNSAFE_SLICES>>;
 type Expand<T> = { [K in keyof T]: T[K] } & {};
 type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys | '~hipState'>;
 
@@ -1768,9 +1772,46 @@ type HasKeyOf<B, K extends PropertyKey, V> =
 // Index signatures require no particular
 // key. Any other key nothing provides is unmet whatever its declared type,
 // optional, `any` or `unknown`: at runtime it is always undefined.
-export type UnmetKeys<Need, B, All = Need> = [WeakKeys<Need>] extends [never]
-  ? UnmetIn<Need, B, All>
-  : UnmetIn<NoWeak<Need, B>, B, NoWeak<All, B>>;
+export type UnmetKeys<Need, B, All = Need> =
+  | ([WeakKeys<Need>] extends [never]
+      ? UnmetIn<Need, B, All>
+      : UnmetIn<NoWeak<Need, B>, B, NoWeak<All, B>>)
+  | NestedUnmet<Need, B>;
+// ctx.ambient and ctx.inputs are objects the lifecycle builds from the
+// extractors' and sanitizers' outputs, so the rule above holds one level
+// down too: a key the stage declares optional under one of them
+// (`ambient: { reqId: string; blocked?: boolean }`) that no member of what
+// the stages provide there has is always undefined, and a negation check
+// (`!ctx.ambient.blocked`) passes everyone. (A required one is refused by
+// the comparison above; an index signature there may hold the key.)
+type LifecycleObjKey = 'ambient' | 'inputs';
+type NestedUnmet<Need, B> = keyof {
+  [K in keyof Need & LifecycleObjKey as [
+    NestedAbsent<Need[K], At<B, K>>,
+  ] extends [never]
+    ? never
+    : K]: 0;
+};
+// The optional keys of the stage's N (ctx.ambient / ctx.inputs as the stage
+// declares it) that no member of P (as the stages provide it) has.
+type NestedAbsent<N, P> =
+  IsAny<N> extends true
+    ? never
+    : IsAny<P> extends true
+      ? never
+      : PlainObj<Exclude<N, undefined>> extends true
+        ? keyof {
+            [NK in keyof KnownKeys<Exclude<N, undefined>> as NK extends
+              | KeysOfAny<P>
+              | keyof Exclude<N, undefined>
+              ? NK extends KeysOfAny<P>
+                ? never
+                : {} extends Pick<Exclude<N, undefined>, NK>
+                  ? NK
+                  : never
+              : never]: 0;
+          }
+        : never;
 type UnmetIn<Need, B, All> = keyof {
   [K in keyof Need as IsIndexKey<K> extends true
     ? never
@@ -1918,45 +1959,53 @@ type DepMsg<
           : `~part ${Stage}: ${Str<K>}` extends Has
             ? `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, `the ${Stage} before it`>}`
             : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
-        : (
-              {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
-            ) extends true
-          ? ComposedMark<Stage, K> extends Has
-            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
-            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
-          : Explain<Need[K], At<Before, K>, Str<K>> extends [
-                'type',
-                infer Path extends string,
-                infer N,
-                infer P,
-              ]
+        : K extends NestedUnmet<Need, Before>
+          ? Str<
+              OneOf<NestedAbsent<Need[K], At<Before, K>>>
+            > extends infer NK extends string
             ? ComposedMark<Stage, K> extends Has
-              ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
-              : MaybeAlso<Stage, Has, Str<K>> extends infer M extends string
-                ? [M] extends [never]
-                  ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
-                  : `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Str<OneOf<M>>} may be undefined, so ${Stage} gets ctx.${Str<K>} from ${Str<OneOf<M>>} or from the stages before it, and one of them has it as ${TName<P>}; declare ${Stage}'s context with a type that takes both`
-                : never
+              ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${NestedMaybeNote<Stage, Has, Str<K>>}`
+            : never
+          : (
+                {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
+              ) extends true
+            ? ComposedMark<Stage, K> extends Has
+              ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
+              : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
             : Explain<Need[K], At<Before, K>, Str<K>> extends [
-                  'missing',
+                  'type',
                   infer Path extends string,
+                  infer N,
+                  infer P,
                 ]
               ? ComposedMark<Stage, K> extends Has
-                ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-                : AmbientLacks<Path, Before> extends infer N extends string
-                  ? [N] extends [never]
-                    ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
-                    : `${Stage} reads ctx.${Path}, but ${SomeLack<Stage, `ambient: { ${N}?: … }`, 'extractAmbient'>}`
+                ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
+                : MaybeAlso<Stage, Has, Str<K>> extends infer M extends string
+                  ? [M] extends [never]
+                    ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+                    : `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Str<OneOf<M>>} may be undefined, so ${Stage} gets ctx.${Str<K>} from ${Str<OneOf<M>>} or from the stages before it, and one of them has it as ${TName<P>}; declare ${Stage}'s context with a type that takes both`
                   : never
               : Explain<Need[K], At<Before, K>, Str<K>> extends [
-                    'index',
+                    'missing',
                     infer Path extends string,
-                    infer Key extends string,
                   ]
-                ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in its type`
-                : // not expected (Explain names every flagged key); never let a
-                  // flagged key pass silently
-                  `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
+                ? ComposedMark<Stage, K> extends Has
+                  ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+                  : AmbientLacks<Path, Before> extends infer N extends string
+                    ? [N] extends [never]
+                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
+                      : `${Stage} reads ctx.${Path}, but ${SomeLack<Stage, `ambient: { ${N}?: … }`, 'extractAmbient'>}`
+                    : never
+                : Explain<Need[K], At<Before, K>, Str<K>> extends [
+                      'index',
+                      infer Path extends string,
+                      infer Key extends string,
+                    ]
+                  ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in its type`
+                  : // not expected (Explain names every flagged key); never let a
+                    // flagged key pass silently
+                    `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
 // The stages before Stage whose result may lack the key it reads, named,
@@ -2066,6 +2115,15 @@ type MaybeNote<
       : ` (${Str<OneOf<K>>} may be undefined, so it isn't counted as a stage)`
     : ''
   : '';
+// (For a key under ctx.ambient / ctx.inputs: an extractor or sanitizer that
+// may be undefined may have provided it, also when a definite one of its
+// kind is there.)
+type NestedMaybeNote<Stage extends string, Has, Key extends string> =
+  MaybeAlso<Stage, Has, Key> extends infer M
+    ? [M] extends [never]
+      ? ''
+      : ` (${Str<OneOf<M>>} may be undefined, so it isn't counted as a stage)`
+    : '';
 type MaybeFor<M, Has, Key extends string> = M extends string
   ? `~maybe ${M} provides ${Key}` extends Has
     ? M

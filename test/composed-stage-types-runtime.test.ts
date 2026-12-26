@@ -3,7 +3,14 @@
 // (the line marked with a ts-expect-error comment); these tests pin down
 // what happens at runtime, and so why they must.
 import { describe, expect, it } from 'vitest';
-import { HTPipe, finishPipe } from '../src/index.js';
+import { z } from 'zod';
+import {
+  HTPipe,
+  LoadResourcesTo,
+  PreAuthorizeTo,
+  finishPipe,
+} from '../src/index.js';
+import { htZodFactory } from '../src/zod.js';
 import {
   executeHipthrustable,
   withDefaultImplementations,
@@ -496,5 +503,105 @@ describe('composed stage types', () => {
       );
     const result = await executeHipthrustable(handler, { token: 'u1' });
     expect(result.response).toEqual({ who: 'u1' });
+  });
+
+  it('a *To helper given a store key typed as a union, read by the key it did not store', async () => {
+    // a reusable loader factory: every call's key is typed as the union
+    const flagLoader = (key: 'suspended' | 'archived') =>
+      LoadResourcesTo(async () => true, key);
+    const NotSuspended = {
+      finalAuthorize: (c: { suspended: boolean }) => !c.suspended,
+    };
+    const pipe = HTPipe(San, Pre, flagLoader('archived'), NotSuspended, Rest);
+    // @ts-expect-error - finalAuthorize reads ctx.suspended, but loadResources may return a result without it; declare it optional in finalAuthorize's context (suspended?: …) and make finalAuthorize deny when it is missing
+    const handler = withDefaultImplementations(pipe);
+    // the account is flagged (under archived), but the deny check read
+    // ctx.suspended, which nothing stored
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+    // the deny-safe reader compiles, and denies
+    const Safe = {
+      finalAuthorize: (c: { suspended?: boolean }) => c.suspended === false,
+    };
+    const safe = withDefaultImplementations(
+      HTPipe(San, Pre, flagLoader('archived'), Safe, Rest)
+    );
+    await expect(executeHipthrustable(safe, {})).rejects.toBeInstanceOf(
+      HipForbidden
+    );
+  });
+
+  it('a key under ctx.ambient that no extractor provides, read optional next to a provided one', async () => {
+    const ReqId = { extractAmbient: () => ({ reqId: 'r1' }) };
+    const NotBlocked = {
+      preAuthorize: (c: { ambient: { reqId: string; blocked?: boolean } }) =>
+        !c.ambient.blocked,
+    };
+    const pipe = HTPipe(ReqId, San, NotBlocked, Fin, Rest);
+    // @ts-expect-error - preAuthorize reads ctx.ambient.blocked, but no stage that runs before preAuthorize provides it
+    const handler = withDefaultImplementations(pipe);
+    // nothing extracts blocked, so the deny check passes everyone
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('PreAuthorizeTo with a `user ?? false` projector compiles with a reader of the user, and denies without one', async () => {
+    const Amb = {
+      extractAmbient: (raw: { user?: User }) => ({ user: raw.user }),
+    };
+    const pipe = HTPipe(
+      Amb,
+      San,
+      PreAuthorizeTo(
+        (c: { ambient: { user?: User } }) => c.ambient.user ?? false,
+        'principal'
+      ),
+      {
+        finalAuthorize: (c: { principal: User }) =>
+          c.principal.role === 'admin',
+      },
+      {
+        execute: (c: { principal: User }) => ({ who: c.principal.id }),
+        redactResponse: (u: { who: string }) => u,
+      }
+    );
+    const handler = withDefaultImplementations(pipe);
+    // a false projection denies: nothing is stored, nothing later runs
+    await expect(executeHipthrustable(handler, {})).rejects.toBeInstanceOf(
+      HipForbidden
+    );
+    // a passing one stores the value itself, never false
+    const result = await executeHipthrustable(handler, {
+      user: { id: 'u1', role: 'admin' },
+    });
+    expect(result.response).toEqual({ who: 'u1' });
+  });
+
+  it('a zod looseObject sanitizer provides its declared keys', async () => {
+    const { SanitizeInputsWithZod } = htZodFactory();
+    const Loose = z.looseObject({ body: z.object({ title: z.string() }) });
+    const pipe = HTPipe(
+      { extractInputs: (raw: { body: unknown }) => ({ body: raw.body }) },
+      SanitizeInputsWithZod(Loose),
+      {
+        preAuthorize: (c: { inputs: { body: { title: string } } }) =>
+          c.inputs.body.title !== '',
+      },
+      Fin,
+      {
+        execute: (c: { inputs: { body: { title: string } } }) => ({
+          title: c.inputs.body.title,
+        }),
+        redactResponse: (u: { title: string }) => u,
+      }
+    );
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {
+      body: { title: 'hello' },
+    });
+    expect(result.response).toEqual({ title: 'hello' });
+    await expect(
+      executeHipthrustable(handler, { body: { title: '' } })
+    ).rejects.toBeInstanceOf(HipForbidden);
   });
 });

@@ -417,13 +417,24 @@ What counts as provided matches the runtime: a stage sees only what the
 stages *before* it returned, so reading a key only a later stage of the
 same kind contributes is an error, and a key nothing provides is an error
 whatever its declared type — optional, `any` or `unknown` included (it's
-always `undefined` at runtime). A context typed `any`, or with an
+always `undefined` at runtime). That holds for a top-level context key,
+and one level down under `ctx.ambient` and `ctx.inputs`, which the
+lifecycle builds from the extractors' and sanitizers' results: `(c: {
+ambient: { reqId: string; blocked?: boolean } }) => !c.ambient.blocked`
+with no extractor that returns `blocked` gets `preAuthorize reads
+ctx.ambient.blocked, but no stage that runs before preAuthorize provides
+it`. Deeper keys, and the keys of any other context value (a loaded
+`doc: { archived?: boolean }`), are compared by tsc's own rules, under
+which an optional key the provided type leaves out is fine. A context typed `any`, or with an
 index signature whose values are `any` (`Record<string, any>`), opts out
 and requires nothing; any other index-signature context
 (`Record<string, boolean>`, `Record<string, unknown>`, a zod
 `.passthrough()` type) is refused, since the types can't tell which keys
 it reads (a deny check `!ctx.blocked` would pass a request no stage gave
-`blocked`): declare the keys it reads. An
+`blocked`): declare the keys it reads. (A sanitizer whose *output* is such a type,
+`SanitizeInputsWithZod(z.looseObject({ body }))`, is fine: its declared
+keys are provided in `ctx.inputs`, and a key only its index signature
+covers isn't.) An
 authorization stage's result provides its keys only when it is an
 object: `true` passes and provides nothing, and any other value
 (`false`, `''`, `0`, `null`, `undefined`) denies, so no later stage
@@ -512,10 +523,10 @@ library's types), against the previous types:
 
 | one call | instantiations | previous types |
 | --- | --- | --- |
-| a shared front pipe and 2 to 4 inline stages | about 10,700 | about 2,400 |
-| 6 inline stages, each reading `ctx` | about 20,400 | about 3,700 |
-| inline arguments reading `ctx`: 4 / 8 / 12 / 16 | 9,100 / 29,000 / 60,000 / 103,000 | 2,600 / 5,800 / – / – |
-| union combinations: 1 / 2 / 4 / 8 | 6,800 / 14,500 / 36,400 / 113,000 | 1,600 / – / 2,900 / – |
+| a shared front pipe and 2 to 4 inline stages | about 14,600 | about 2,400 |
+| 6 inline stages, each reading `ctx` | about 28,600 | about 3,700 |
+| inline arguments reading `ctx`: 4 / 8 / 12 / 16 | 12,300 / 39,300 / 81,200 / 140,400 | 2,600 / 5,800 / – / – |
+| union combinations: 1 / 2 / 4 / 8 | 9,500 / 19,400 / 47,300 / 141,500 | 1,600 / – / 2,900 / – |
 
 (– : the previous types rejected that call.) So a call's cost grows
 faster than linearly in union combinations (the
@@ -524,9 +535,9 @@ read `ctx`, since each one's context is computed from the arguments
 before it. A nested `HTPipe` counts as one argument of the outer call,
 and a pre-built fragment (a `const` with its own types) has no context
 to infer, so moving stages into either keeps a long call cheap. On a
-large application, the whole check took about 2.7M instantiations
-against 2.4M with the previous types, in about the same time and
-memory.
+large application, the whole check took about 3.3M instantiations
+against 2.4M with the previous types, and about 15% longer (33s against
+29s), in about the same memory.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported

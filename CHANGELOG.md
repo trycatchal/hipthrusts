@@ -665,7 +665,36 @@ compiled in 1.4.0 from compiling; see **Changed**.
       may not have it; declare kind in its type`), which it rejected with
       raw text, now gets this sentence. Declare the key (`{ out: string } & Record<string,
       string>`), or read the value as an index signature
-      (`(u: Record<string, string>) => u.out ?? ''`).
+      (`(u: Record<string, string>) => u.out ?? ''`);
+    - an optional key under `ctx.ambient` or `ctx.inputs` that no
+      extractor or sanitizer provides (`(c: { ambient: { reqId: string;
+      blocked?: boolean } }) => !c.ambient.blocked`): the lifecycle builds
+      those objects from the stages' results, so the key is always
+      `undefined` and the deny check passes everyone, as with an optional
+      top-level key nothing provides. 1.4.0 accepted this (and its form
+      with no required key next to it, a weak type, except in a
+      `finishPipe` trailing stage). Now: `preAuthorize reads
+      ctx.ambient.blocked, but no stage that runs before preAuthorize
+      provides it`, with `(extractAmbient may be undefined, so it isn't
+      counted as a stage)` when only an extractor that may be undefined
+      provides it (as for a top-level key). A key some result of an
+      extractor has, or that an index signature covers, is provided. Only
+      these two lifecycle-built keys are checked a level down: a loaded
+      `doc: { archived?: boolean }` that the loader's type leaves out is
+      compared by tsc as before;
+    - a `*To` / `*FromTo` helper, or zod's `PojoToValidated`, called with
+      a key typed as a union (a factory `(key: 'suspended' | 'archived')
+      => LoadResourcesTo(load, key)`): the helper stores under the one key
+      it is given, but its result was typed `Record<'suspended' |
+      'archived', …>`, with both keys, so a later `(c: { suspended:
+      boolean }) => !c.suspended` compiled, read `undefined`, and passed a
+      flagged request stored under `archived`. Its result is now typed as
+      one object per key (`{ suspended: … } | { archived: … }`), so a
+      reader of either key gets `finalAuthorize reads ctx.suspended, but
+      loadResources may return a result without it; …`. A single-key
+      call is typed as before. 1.4.0 rejected these with raw text, but
+      accepted the `ExtractInputsTo` / `ExtractInputsFromTo` and
+      `RedactResponseTo` / `RedactResponseFromTo` forms.
   - **BREAKING: index-signature types the checks can't read are
     refused.** Each lets a stage run without what it reads (1.4.0
     rejected some of these, with raw text, and accepted the rest; an
@@ -838,11 +867,11 @@ compiled in 1.4.0 from compiling; see **Changed**.
     call holds: faster than linearly in union combinations (the cap bounds
     it), and roughly quadratically in inline arguments that read `ctx`
     (each one's context is computed from the arguments before it). A
-    typical handler costs about 4 to 5.5 times the instantiations it did
-    with the previous types (about 10,700 against 2,400 for a shared front
+    typical handler costs about 6 to 8 times the instantiations it did
+    with the previous types (about 14,600 against 2,400 for a shared front
     pipe and a few inline stages). On a large application, the whole
-    check took about 2.7M instantiations against 2.4M, in about the same
-    check time and memory. The per-call numbers are in
+    check took about 3.3M instantiations against 2.4M, and about 15%
+    longer (33s against 29s), in about the same memory. The per-call numbers are in
     [docs/composition.md](./docs/composition.md#type-troubleshooting).
 - **Header names and values are checked before they're sent**, so a few
   responses that went out in 1.4.0 are now a `500`. Every HTTP adapter
@@ -986,9 +1015,29 @@ compiled in 1.4.0 from compiling; see **Changed**.
   `SanitizeInputsTo`, `LoadResourcesTo`, `FinalAuthorizeTo`, `ExecuteTo`,
   `RedactResponseTo` and their `*FromTo` forms. `PojoToValidated(key,
   schema, 'validated')` gains a `TNewKey` type parameter, inferred from
-  its third argument. (A `*From` / `*FromTo` projector whose parameter is
-  annotated still doesn't infer the context type, as in 1.4.0: leave it
-  unannotated, or pass the type arguments.)
+  its third argument. (A `*From` / `*FromTo` helper is called before
+  `HTPipe` sees it, so its projector isn't typed by the stages before it:
+  an unannotated parameter is `unknown`, and an annotated one still
+  doesn't infer the context type, as in 1.4.0. Pass the type arguments:
+  `PreAuthorizeFromTo<'ambient', 'principal', { ambient: { user: User }
+  }, User>('ambient', (a) => a.user, 'principal')`.)
+- **`PreAuthorizeTo` / `FinalAuthorizeTo` (and their `FromTo` forms): the
+  stored value leaves out `false`.** A `false` projection denies the
+  request, so it is never stored; the result was typed with it
+  (`PreAuthorizeTo((c) => c.ambient.user ?? false, 'principal')` stored
+  `User | false`), so a later `(c: { principal: User }) => …` got
+  `finalAuthorize reads ctx.principal as an object, but the stages before
+  finalAuthorize provide it as false`. Now it is typed `{ principal: User
+  }`, and `!!c.ambient.user` stores `true` (1.4.0 rejected these with raw
+  text).
+- **`HTPipe`: a sanitizer whose output type has an index signature next to
+  its keys** (zod's `z.looseObject(…)` / `.passthrough()`, a hand-typed
+  `{ body: Body; [k: string]: unknown }`) provides its declared keys in
+  `ctx.inputs`. They were dropped (`ctx.inputs` read as `{}`), so a reader
+  of `ctx.inputs.body` got `… no stage that runs before preAuthorize
+  provides it`. A key only the index signature covers still isn't
+  provided. (1.4.0's `HTPipe` accepted these; its `finishPipe` rejected a
+  trailing reader with raw text.)
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported

@@ -63,6 +63,16 @@ function notPromise<T>(value: T, source: StoredValueSource): T {
   return value;
 }
 
+// The type of the object a *To / *FromTo helper returns: its value under the
+// key it stores under. The helper stores under the one key it is given, so a
+// key typed as a union ('a' | 'b') gives a union of one-key objects, not one
+// object with every key; a later stage that reads a key must then handle its
+// absence. (The authorize helpers store only a passing value, so their value
+// type leaves out false.)
+type StoredAt<TKey extends string, TValue> = TKey extends string
+  ? Record<TKey, TValue>
+  : never;
+
 type FunctionTaking<TIn> = (param: TIn) => any;
 
 type HasTypedFunctionOn<T, K extends string> = Record<K, FunctionTaking<T>>;
@@ -110,7 +120,7 @@ export function ExtractAmbientTo<
         stage: 'extractAmbient',
         helper: 'ExtractAmbientTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -130,7 +140,7 @@ export function ExtractAmbientFromTo<
         stage: 'extractAmbient',
         helper: 'ExtractAmbientFromTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -156,7 +166,7 @@ export function ExtractInputsTo<
         stage: 'extractInputs',
         helper: 'ExtractInputsTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -176,7 +186,7 @@ export function ExtractInputsFromTo<
         stage: 'extractInputs',
         helper: 'ExtractInputsFromTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -202,7 +212,7 @@ export function SanitizeInputsTo<
         stage: 'sanitizeInputs',
         helper: 'SanitizeInputsTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -222,7 +232,7 @@ export function SanitizeInputsFromTo<
         stage: 'sanitizeInputs',
         helper: 'SanitizeInputsFromTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -354,7 +364,7 @@ export function PreAuthorizeTo<
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? ({
           [whereToStore]: preAuthorizeResult,
-        } as Record<TWhereToStore, TContextOut>)
+        } as StoredAt<TWhereToStore, Exclude<TContextOut, false>>)
       : false;
   });
 }
@@ -372,9 +382,9 @@ export function PreAuthorizeFromTo<
   return PreAuthorize((htCtx: TContextIn) => {
     const preAuthorizeResult = projector(htCtx[whereToLook]);
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
-      ? ({ [whereToStore]: preAuthorizeResult } as Record<
+      ? ({ [whereToStore]: preAuthorizeResult } as StoredAt<
           TWhereToStore,
-          TContextOut
+          Exclude<TContextOut, false>
         >)
       : false;
   });
@@ -399,7 +409,7 @@ export function LoadResourcesTo<
   return LoadResources(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx)),
-    } as Record<TWhereToStore, Awaited<TContextOut>>;
+    } as StoredAt<TWhereToStore, Awaited<TContextOut>>;
   });
 }
 
@@ -416,7 +426,7 @@ export function LoadResourcesFromTo<
   return LoadResources(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx[whereToLook])),
-    } as Record<TWhereToStore, Awaited<TContextOut>>;
+    } as StoredAt<TWhereToStore, Awaited<TContextOut>>;
   });
 }
 
@@ -439,9 +449,9 @@ export function FinalAuthorizeTo<
   return FinalAuthorize(async (htCtx: TContextIn) => {
     const finalAuthorizeResult = await Promise.resolve(projector(htCtx));
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
-      ? ({ [whereToStore]: finalAuthorizeResult } as Record<
+      ? ({ [whereToStore]: finalAuthorizeResult } as StoredAt<
           TWhereToStore,
-          Awaited<TContextOut>
+          Exclude<Awaited<TContextOut>, false>
         >)
       : false;
   });
@@ -462,9 +472,9 @@ export function FinalAuthorizeFromTo<
       projector(htCtx[whereToLook])
     );
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
-      ? ({ [whereToStore]: finalAuthorizeResult } as Record<
+      ? ({ [whereToStore]: finalAuthorizeResult } as StoredAt<
           TWhereToStore,
-          Awaited<TContextOut>
+          Exclude<Awaited<TContextOut>, false>
         >)
       : false;
   });
@@ -492,7 +502,7 @@ export function ExecuteTo<
   return Execute(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx)),
-    } as Record<TWhereToStore, Awaited<TUnsafeResponse>>;
+    } as StoredAt<TWhereToStore, Awaited<TUnsafeResponse>>;
   });
 }
 
@@ -509,7 +519,7 @@ export function ExecuteFromTo<
   return Execute(async (htCtx: TContextIn) => {
     return {
       [whereToStore]: await Promise.resolve(projector(htCtx[whereToLook])),
-    } as Record<TWhereToStore, Awaited<TUnsafeResponse>>;
+    } as StoredAt<TWhereToStore, Awaited<TUnsafeResponse>>;
   });
 }
 
@@ -535,7 +545,7 @@ export function RedactResponseTo<
         stage: 'redactResponse',
         helper: 'RedactResponseTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 
@@ -555,7 +565,7 @@ export function RedactResponseFromTo<
         stage: 'redactResponse',
         helper: 'RedactResponseFromTo',
       }),
-    } as Record<TWhereToStore, TContextOut>;
+    } as StoredAt<TWhereToStore, TContextOut>;
   });
 }
 

@@ -3,9 +3,12 @@
 // htZodFactory's PojoToValidated stores the parsed value under its third
 // argument; their results are typed with that key, so a later stage can
 // read it. One full handler per helper, each with a reader of the key.
-// (A *From / *FromTo projector whose parameter is annotated doesn't infer
-// the context type, on main too: these leave it unannotated, typed by the
-// stages before it, or pass the type arguments.)
+// (A *From / *FromTo helper is called before HTPipe sees it, so neither an
+// unannotated projector, whose parameter is then unknown, nor an annotated
+// one, which doesn't infer the context type, works, on main too: the
+// FromTo rows pass the type arguments,
+// `PreAuthorizeFromTo<'ambient', 'principal', { ambient: { user: User } },
+// User>('ambient', (a) => a.user, 'principal')`.)
 // Each @ts-expect-error records the error these types report on the
 // next line; a `main:` note says what the 1.x types reported there.
 

@@ -9,7 +9,13 @@
 // here although it has the defect (the generator's KNOWN says why).
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import {
+  HTPipe,
+  finishPipe,
+  PreAuthorizeTo,
+  LoadResourcesTo,
+  FinalAuthorizeTo,
+} from '../../src/index.js';
 import {
   toExpressHandler,
   makeExpressHandlerFactory,
@@ -30,6 +36,20 @@ import {
 declare function v<T>(): T;
 declare const flag: boolean;
 type User = { id: string };
+// built by a *To helper with a store key typed as a union
+declare const partOrOther: 'part' | 'other';
+const KeyPre = PreAuthorizeTo(
+  (c: { inputs: { id: string } }) => !!c.inputs.id,
+  partOrOther
+);
+const KeyLoad = LoadResourcesTo(
+  async (c: { inputs: { id: string } }) => c.inputs.id === 'x',
+  partOrOther
+);
+const KeyFin = FinalAuthorizeTo(
+  async (c: { inputs: { id: string } }) => !!c.inputs.id,
+  partOrOther
+);
 const San = { sanitizeInputs: () => ({ id: 'x' }) };
 const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };

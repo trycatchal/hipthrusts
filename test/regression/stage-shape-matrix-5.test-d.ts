@@ -9,7 +9,13 @@
 // here although it has the defect (the generator's KNOWN says why).
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import {
+  HTPipe,
+  finishPipe,
+  PreAuthorizeTo,
+  LoadResourcesTo,
+  FinalAuthorizeTo,
+} from '../../src/index.js';
 import {
   toExpressHandler,
   makeExpressHandlerFactory,
@@ -30,6 +36,20 @@ import {
 declare function v<T>(): T;
 declare const flag: boolean;
 type User = { id: string };
+// built by a *To helper with a store key typed as a union
+declare const partOrOther: 'part' | 'other';
+const KeyPre = PreAuthorizeTo(
+  (c: { inputs: { id: string } }) => !!c.inputs.id,
+  partOrOther
+);
+const KeyLoad = LoadResourcesTo(
+  async (c: { inputs: { id: string } }) => c.inputs.id === 'x',
+  partOrOther
+);
+const KeyFin = FinalAuthorizeTo(
+  async (c: { inputs: { id: string } }) => !!c.inputs.id,
+  partOrOther
+);
 const San = { sanitizeInputs: () => ({ id: 'x' }) };
 const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };
@@ -892,59 +912,155 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { principal?: User }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/fn/dep-part
+// trailing/preAuthorize/arrow/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string; principal?: User } }) => v<boolean>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-alt/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string; principal?: User } }) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-assign+maybe/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string; principal?: User } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/maybe+ret-union/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string; principal?: User } }) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/fn/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { principal?: User } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-undef/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { principal?: User } }) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread+maybe/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { principal?: User } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/maybe+union-fn/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { principal?: User } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union-maybe/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { principal?: User } }) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
+// trailing/preAuthorize/arrow/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string } }) => v<{ part: boolean } | {}>(), ...ReadsPartFin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/or-undef/dep-part
+// trailing/preAuthorize/optional/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | undefined }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/cond-undef/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | {})>() : undefined, ...ReadsPartFin, ...Exec, ...Red })); }
-
-// trailing/preAuthorize/intersection/dep-part
+// trailing/preAuthorize/cond-alt/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) & { tag: 'x' } }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | {})>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/meta-spread+maybe/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
-
-// trailing/preAuthorize/meta-assign+union-fn/dep-part
+// trailing/preAuthorize/meta-spread/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/preAuthorize/maybe+union-fn/dep-part
+// trailing/preAuthorize/meta-assign+maybe/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/preAuthorize/ret-union/dep-part
+// trailing/preAuthorize/meta-spread+ret-union/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/preAuthorize/handler-union-maybe/dep-part
+// trailing/preAuthorize/maybe+ret-union/dep-part
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.part, but
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red } : { ...ReadsPartFin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/prop/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => { part: boolean } | {})>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/arrow/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string } }) => v<ReturnType<(typeof KeyPre)['preAuthorize']>>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/optional/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']>) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-alt/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']>)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']>) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+maybe/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']>) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/meta-spread+ret-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']> | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/maybe+ret-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']> | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/prop/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => ReturnType<(typeof KeyPre)['preAuthorize']>)>(), ...ReadsPartFin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/fn/dep-part-fn
 // main: an error too
@@ -1154,53 +1270,71 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize reads ctx.part, but
 { toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartFin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red }))); }
 
-// trailing/preAuthorize/optional/dep-index
+// trailing/preAuthorize/arrow/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: Record<string, boolean>) => v<boolean>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/meta-spread/dep-index
+// trailing/preAuthorize/cond-alt/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, boolean>) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, boolean>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/union-fn+ret-union/dep-index
+// trailing/preAuthorize/meta-assign+maybe/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, boolean>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/preAuthorize/prop/dep-index
+// trailing/preAuthorize/meta-assign+ret-union/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: Record<string, boolean>) => boolean)>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, boolean>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/preAuthorize/or-undef/dep-index-unknown
+// trailing/preAuthorize/fn/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/intersection/dep-index-unknown
+// trailing/preAuthorize/cond-undef/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) & { tag: 'x' } }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); }
 
-// trailing/preAuthorize/meta-assign+union-fn/dep-index-unknown
+// trailing/preAuthorize/meta-spread+maybe/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/preAuthorize/maybe+ret-union/dep-index-unknown
+// trailing/preAuthorize/meta-spread+ret-union/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/maybe+union-fn/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/ret-union/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union-maybe/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/loadResources/fn/control
 // prettier-ignore
@@ -1685,6 +1819,54 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { principal?: User }) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/loadResources/union/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string; principal?: User } }) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/overload/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string; principal?: User } }): { doc: { n: number } }; (c: { inputs: { id: string; principal?: User } }, more?: 1): { doc: { n: number } } } }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-spread+union-fn/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string; principal?: User } }) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/union-fn+ret-union/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string; principal?: User } }) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/arrow/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: { inputs: { principal?: User } }) => v<{ doc: { n: number } }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/cond-alt/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { principal?: User } }) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-assign+maybe/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { principal?: User } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/maybe+ret-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { principal?: User } }) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
 // trailing/loadResources/arrow/shadow-kind
 // main: an error too
 // prettier-ignore
@@ -1757,53 +1939,53 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPrinFin, ...Exec, ...Red }))); }
 
-// trailing/loadResources/arrow/dep-part
+// trailing/loadResources/union/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: { inputs: { id: string } }) => v<{ part: boolean } | {}>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/optional/dep-part
+// trailing/loadResources/partial/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/cond-alt/dep-part
+// trailing/loadResources/overload/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | {})>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): { part: boolean } | {}; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | {} } }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/meta-spread/dep-part
+// trailing/loadResources/meta-assign/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/loadResources/meta-assign+maybe/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
-
-// trailing/loadResources/meta-spread+ret-union/dep-part
+// trailing/loadResources/meta-spread+union-fn/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/loadResources/maybe+ret-union/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
-
-// trailing/loadResources/prop/dep-part
+// trailing/loadResources/meta-assign+ret-union/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => { part: boolean } | {})>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/union-fn+ret-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }))); }
 
 // trailing/loadResources/fn/dep-part-undef
 // main: an error too
@@ -2105,6 +2287,54 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - etag reads ctx.part, but
 { toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { ...ReadsPartEtag, ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
+// trailing/loadResources/union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']>) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/partial/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']>) }>>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/overload/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): ReturnType<(typeof KeyLoad)['loadResources']>; (c: { inputs: { id: string } }, more?: 1): ReturnType<(typeof KeyLoad)['loadResources']> } }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-assign/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']>) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/meta-spread+union-fn/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']>) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+ret-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']> | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/union-fn+ret-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']> | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyLoad)['loadResources']>) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }))); }
+
 // trailing/loadResources/arrow/dep-part-fn
 // main: an error too
 // prettier-ignore
@@ -2333,59 +2563,47 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - etag reads ctx.part, but
 { toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { ...ReadsPartEtag, ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
-// trailing/loadResources/partial/dep-index
+// trailing/loadResources/union/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } }) }>>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/meta-assign/dep-index
+// trailing/loadResources/overload/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: Record<string, boolean>): { doc: { n: number } }; (c: Record<string, boolean>, more?: 1): { doc: { n: number } } } }>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/meta-spread+ret-union/dep-index
+// trailing/loadResources/meta-spread+union-fn/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/loadResources/ret-union/dep-index
+// trailing/loadResources/arrow/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: Record<string, unknown>) => v<{ doc: { n: number } }>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/handler-union/dep-index
+// trailing/loadResources/cond-alt/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: Record<string, boolean>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
 
-// trailing/loadResources/optional/dep-index-unknown
+// trailing/loadResources/meta-assign+maybe/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/loadResources/meta-spread/dep-index-unknown
+// trailing/loadResources/meta-assign+ret-union/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
-
-// trailing/loadResources/union-fn+ret-union/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
-
-// trailing/loadResources/prop/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/finalAuthorize/fn/control
 // prettier-ignore
@@ -2919,6 +3137,60 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { principal?: User }) => boolean)>(), ...Exec, ...Red })); }
 
+// trailing/finalAuthorize/or-undef/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string; principal?: User } }) => boolean) | undefined }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/intersection/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string; principal?: User } }) => boolean) & { tag: 'x' } }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/meta-assign+union-fn/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string; principal?: User } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/meta-spread+ret-union/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string; principal?: User } }) => boolean | {}) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/ret-union/dep-optkey-nested
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string; principal?: User } }) => boolean | {}) }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { principal?: User } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/overload/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: { inputs: { principal?: User } }): boolean; (c: { inputs: { principal?: User } }, more?: 1): boolean } }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/meta-spread+union-fn/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { principal?: User } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/union-fn+ret-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { principal?: User } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
+
 // trailing/finalAuthorize/fn/shadow-kind
 // main: an error too
 // prettier-ignore
@@ -2997,53 +3269,113 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinExec, ...Red } : { ...ReadsPrinExec, ...Red, responseMeta: { status: 200 } }))); }
 
-// trailing/finalAuthorize/union/dep-part
+// trailing/finalAuthorize/fn/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec })); }
 
-// trailing/finalAuthorize/partial/dep-part
+// trailing/finalAuthorize/or-undef/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>>(), ...ReadsPartRed, ...Exec })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | undefined }>(), ...ReadsPartRed, ...Exec })); }
 
-// trailing/finalAuthorize/overload/dep-part
+// trailing/finalAuthorize/cond-undef/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | {})>() : undefined, ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/intersection/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | {}; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | {} } }>(), ...ReadsPartRed, ...Exec })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) & { tag: 'x' } }>(), ...ReadsPartRed, ...Exec })); }
 
-// trailing/finalAuthorize/meta-assign/dep-part
+// trailing/finalAuthorize/meta-spread+maybe/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+union-fn/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
 
-// trailing/finalAuthorize/meta-spread+union-fn/dep-part
+// trailing/finalAuthorize/maybe+union-fn/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/ret-union/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartRed, ...Exec })); }
 
-// trailing/finalAuthorize/meta-assign+ret-union/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
-
-// trailing/finalAuthorize/union-fn+ret-union/dep-part
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
-
-// trailing/finalAuthorize/handler-union/dep-part
+// trailing/finalAuthorize/handler-union-maybe/dep-part
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartRed, ...Exec }))); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec } : { ...ReadsPartRed, ...Exec, responseMeta: { status: 200 } }))); }
+
+// trailing/finalAuthorize/fn/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/or-undef/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) | undefined }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/cond-undef/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>)>() : undefined, ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/intersection/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) & { tag: 'x' } }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/meta-spread+maybe/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+union-fn/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/maybe+union-fn/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/ret-union/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']> | {}) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/handler-union-maybe/dep-part-key
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => ReturnType<(typeof KeyFin)['finalAuthorize']>) }>(), ...ReadsPartRed, ...Exec } : { ...ReadsPartRed, ...Exec, responseMeta: { status: 200 } }))); }
 
 // trailing/finalAuthorize/union/dep-part-fn
 // main: an error too
@@ -3247,71 +3579,47 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => { part: boolean } | true)>(), ...ReadsPartRed, ...Exec })); }
 
-// trailing/finalAuthorize/fn/dep-index
+// trailing/finalAuthorize/or-undef/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean) }>(), ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean) | undefined }>(), ...Exec, ...Red })); }
 
-// trailing/finalAuthorize/cond-undef/dep-index
+// trailing/finalAuthorize/intersection/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: Record<string, boolean>) => boolean)>() : undefined, ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean) & { tag: 'x' } }>(), ...Exec, ...Red })); }
 
-// trailing/finalAuthorize/meta-spread+maybe/dep-index
+// trailing/finalAuthorize/meta-assign+union-fn/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/finalAuthorize/meta-assign+ret-union/dep-index
+// trailing/finalAuthorize/maybe+ret-union/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean | {}) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, boolean>) => boolean | {}) }>(), ...Exec, ...Red })); }
 
-// trailing/finalAuthorize/maybe+union-fn/dep-index
+// trailing/finalAuthorize/union/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, boolean>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
-// trailing/finalAuthorize/handler-union-maybe/dep-index
+// trailing/finalAuthorize/overload/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, boolean>) => boolean) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: Record<string, unknown>): boolean; (c: Record<string, unknown>, more?: 1): boolean } }>(), ...Exec, ...Red })); }
 
-// trailing/finalAuthorize/partial/dep-index-unknown
+// trailing/finalAuthorize/meta-spread+union-fn/dep-index-unknown
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), ...Exec, ...Red })); }
-
-// trailing/finalAuthorize/meta-assign/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
-
-// trailing/finalAuthorize/meta-spread+ret-union/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
-
-// trailing/finalAuthorize/ret-union/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Exec, ...Red })); }
-
-// trailing/finalAuthorize/handler-union/dep-index-unknown
-// main: an error too
-// prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red }))); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/fn/control
 // prettier-ignore
@@ -3759,53 +4067,77 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - etag reads ctx.principal, but no stage that runs before etag provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: { principal?: User }) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); }
 
-// trailing/etag/arrow/dep-index
-// main: an error too
+// trailing/etag/optional/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: (c: Record<string, boolean>) => v<string>(), ...Exec, ...Red })); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: { inputs: { id: string; principal?: User } }) => string) }>(), ...Exec, ...Red })); }
 
-// trailing/etag/cond-alt/dep-index
-// main: an error too
+// trailing/etag/meta-spread/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, boolean>) => string)>() : v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { id: string; principal?: User } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/etag/meta-assign+maybe/dep-index
-// main: an error too
+// trailing/etag/prop/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, boolean>) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<((c: { inputs: { id: string; principal?: User } }) => string)>(), ...Exec, ...Red })); }
 
-// trailing/etag/fn/dep-index-unknown
+// trailing/etag/or-undef/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red })); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { principal?: User } }) => string) | undefined }>(), ...Exec, ...Red })); }
 
-// trailing/etag/cond-undef/dep-index-unknown
+// trailing/etag/intersection/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, unknown>) => string)>() : undefined, ...Exec, ...Red })); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { principal?: User } }) => string) & { tag: 'x' } }>(), ...Exec, ...Red })); }
 
-// trailing/etag/meta-spread+maybe/dep-index-unknown
+// trailing/etag/meta-assign+union-fn/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+// @ts-expect-error - etag reads ctx.inputs.principal, but no stage that runs before etag provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { principal?: User } }) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/etag/maybe+union-fn/dep-index-unknown
+// trailing/etag/optional/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, boolean>) => string) }>(), ...Exec, ...Red })); }
 
-// trailing/etag/handler-union-maybe/dep-index-unknown
+// trailing/etag/meta-spread/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, boolean>) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/etag/prop/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<((c: Record<string, boolean>) => string)>(), ...Exec, ...Red })); }
+
+// trailing/etag/or-undef/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | undefined }>(), ...Exec, ...Red })); }
+
+// trailing/etag/intersection/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) & { tag: 'x' } }>(), ...Exec, ...Red })); }
+
+// trailing/etag/meta-assign+union-fn/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/fn/control
 // prettier-ignore
@@ -4333,47 +4665,107 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { principal?: User }) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); }
 
-// trailing/execute/union/dep-index
-// main: an error too
+// trailing/execute/partial/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>>(), ...Red })); }
 
-// trailing/execute/overload/dep-index
-// main: an error too
+// trailing/execute/meta-assign/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: { (c: Record<string, boolean>): { ok: boolean }; (c: Record<string, boolean>, more?: 1): { ok: boolean } } }>(), ...Red })); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/execute/meta-spread+union-fn/dep-index
-// main: an error too
+// trailing/execute/meta-assign+ret-union/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string; principal?: User } }) => { ok: boolean } | { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
-// trailing/execute/arrow/dep-index-unknown
-// main: an error too
+// trailing/execute/handler-union/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: (c: Record<string, unknown>) => v<{ ok: boolean }>(), ...Red })); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); }
 
-// trailing/execute/cond-alt/dep-index-unknown
+// trailing/execute/optional/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { principal?: User } }) => { ok: boolean }) }>(), ...Red })); }
 
-// trailing/execute/meta-assign+maybe/dep-index-unknown
+// trailing/execute/meta-spread/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { principal?: User } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
-// trailing/execute/meta-assign+ret-union/dep-index-unknown
+// trailing/execute/meta-spread+ret-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { principal?: User } }) => { ok: boolean } | { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/execute/ret-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { principal?: User } }) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/prop/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: { inputs: { principal?: User } }) => { ok: boolean })>(), ...Red })); }
+
+// trailing/execute/partial/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) }>>(), ...Red })); }
+
+// trailing/execute/meta-assign/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/execute/union-fn+ret-union/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, boolean>) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/handler-union/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); }
+
+// trailing/execute/optional/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/meta-spread/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/execute/maybe+ret-union/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/prop/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: Record<string, unknown>) => { ok: boolean })>(), ...Red })); }
 
 // trailing/redactResponse/fn/control
 // prettier-ignore
@@ -4894,47 +5286,125 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean } | { ok: boolean }) }>() })); }
 
-// trailing/redactResponse/or-undef/dep-index
-// main: an error too
+// trailing/redactResponse/fn/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) | undefined }>() })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>() })); }
 
-// trailing/redactResponse/intersection/dep-index
-// main: an error too
+// trailing/redactResponse/cond-undef/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) & { tag: 'x' } }>() })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean })>() : undefined })); }
 
-// trailing/redactResponse/meta-assign+union-fn/dep-index
-// main: an error too
+// trailing/redactResponse/meta-spread+maybe/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
-// trailing/redactResponse/maybe+ret-union/dep-index
-// main: an error too
+// trailing/redactResponse/maybe+union-fn/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean } | { ok: boolean }) }>() })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
 
-// trailing/redactResponse/union/dep-index-unknown
-// main: an error too
+// trailing/redactResponse/handler-union-maybe/dep-optkey-nested
+// main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); }
 
-// trailing/redactResponse/overload/dep-index-unknown
+// trailing/redactResponse/partial/dep-optkey-nested-weak
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: { (u: { ok: boolean }, c: Record<string, unknown>): { ok: boolean }; (u: { ok: boolean }, c: Record<string, unknown>, more?: 1): { ok: boolean } } }>() })); }
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean }) }>>() })); }
 
-// trailing/redactResponse/meta-spread+union-fn/dep-index-unknown
+// trailing/redactResponse/meta-assign/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
+
+// trailing/redactResponse/meta-assign+ret-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean } | { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
+
+// trailing/redactResponse/handler-union/dep-optkey-nested-weak
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
+
+// trailing/redactResponse/fn/dep-index
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/cond-undef/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean })>() : undefined })); }
+
+// trailing/redactResponse/meta-spread+maybe/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
+
+// trailing/redactResponse/meta-spread+ret-union/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean } | { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
+
+// trailing/redactResponse/maybe+union-fn/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/ret-union/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean } | { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/handler-union-maybe/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); }
+
+// trailing/redactResponse/partial/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>>() })); }
+
+// trailing/redactResponse/meta-assign/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
+
+// trailing/redactResponse/union-fn+ret-union/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/handler-union/dep-index-unknown
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 describe('stage-shape-matrix-5', () => {
   it('type-checks as recorded', () => {

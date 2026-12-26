@@ -71,7 +71,8 @@ export function htZodFactory() {
     TSchema extends z.ZodType<any, any, any>,
     TContextIn extends { [key in TPojoKey]: any },
     // (the key it stores the parsed data under, so that the result is
-    // typed with it and a later stage can read it)
+    // typed with it and a later stage can read it; a key typed as a union
+    // gives one result type per member, since only one key is stored)
     TNewKey extends string = string,
   >(pojoKey: TPojoKey, schema: TSchema, newValidatedKey: TNewKey) {
     return LoadResources((context: TContextIn) => {
@@ -81,7 +82,7 @@ export function htZodFactory() {
       }
       return {
         [newValidatedKey]: parseResult.data,
-      } as Record<TNewKey, z.output<TSchema>>;
+      } as TNewKey extends string ? Record<TNewKey, z.output<TSchema>> : never;
     });
   }
 
