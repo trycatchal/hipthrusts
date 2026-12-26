@@ -209,18 +209,35 @@ type NeedOf<C> = C extends object ? C : {};
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
-// An authorization stage's contribution: a falsy result denies, so only its
-// object members contribute.
-export type AuthContrib<T> = ObjOr<
-  Exclude<Awaited<T>, boolean | null | undefined>
->;
-// A loader's contribution: a falsy result contributes nothing (the
-// lifecycle reads it as `{}`), so `X | undefined` is `X | {}`.
-type LoadContrib<T> = [Extract<Awaited<T>, null | undefined | false>] extends [
-  never,
-]
-  ? ObjOr<Awaited<T>>
-  : ObjOr<Exclude<Awaited<T>, null | undefined | false>> | {};
+// A member typed `Record<string, never>` (typescript-eslint's suggestion
+// for an empty object type) can only be `{}`: read it as `{}`, not as an
+// index signature that would hold every key.
+type NoEmptyIndex<T> = T extends unknown
+  ? string extends keyof T
+    ? [T[string & keyof T]] extends [never]
+      ? {}
+      : T
+    : T
+  : never;
+// An authorization stage's contribution, as `authorizationPassed` reads it:
+// an object passes and contributes its keys, `true` passes and contributes
+// nothing (`{}`), and anything else (`false`, `''`, `0`, `0n`, null,
+// undefined, any other primitive) denies, so no later stage runs. Thus
+// `token && { principal }`, typed `'' | undefined | { principal }`,
+// provides `principal`, and `{ scope } | true` provides it only in some
+// results.
+export type AuthContrib<T> =
+  | ObjOr<NoEmptyIndex<Extract<Awaited<T>, object>>>
+  | (true extends Awaited<T> ? {} : never);
+// What spreading a stage's result into the context adds: an object's keys;
+// any other value adds none (a loader's falsy result, which the lifecycle's
+// `|| {}` reads as `{}`, or an execute result that isn't an object). So a
+// loader's `X | undefined`, or `id && { doc }` (typed `'' | { doc }`), is
+// `X | {}`.
+export type SpreadContrib<T> = [Exclude<T, object>] extends [never]
+  ? ObjOr<NoEmptyIndex<T>>
+  : ObjOr<NoEmptyIndex<Extract<T, object>>> | {};
+type LoadContrib<T> = SpreadContrib<Awaited<T>>;
 // `never` is not empty: a contradictory requirement must survive the fold.
 type IsEmpty<T> = [T] extends [never]
   ? false
@@ -381,8 +398,51 @@ type CtxParamMsg<T> = FirstStr<
     CtxOf<'etag', GetM<T, 'etag'>, 0>,
     CtxOf<'execute', GetM<T, 'execute'>, 0>,
     CtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
+    IndexCtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
+    IndexCtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
+    IndexCtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
+    IndexCtxOf<'etag', GetM<T, 'etag'>, 0>,
+    IndexCtxOf<'execute', GetM<T, 'execute'>, 0>,
+    IndexCtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
   ]
 >;
+// A context parameter typed with an index signature whose values can't be
+// undefined (`(ctx: Record<string, boolean>) => !ctx.blocked`) reads any
+// key as set, but a key no stage provides is undefined at run time: the
+// types can't check which keys it reads, so it is refused.
+// (`Record<string, unknown>` / `Record<string, any>`, or a key declared
+// next to the index signature, are fine: see UnmetKeys.)
+type IndexCtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
+  ? never
+  : IndexCtxEach<F, I> extends infer V
+    ? [V] extends [never]
+      ? never
+      : `${Stage}'s context parameter is typed with an index signature whose values (${TName<V>}) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys ${Stage} reads instead, or type the values unknown (Record<string, unknown>)`
+    : never;
+type IndexCtxEach<F, I extends 0 | 1> = F extends unknown
+  ? IndexVal<Exclude<ParamOf<F, I>, null | undefined>>
+  : never;
+type IndexVal<P> =
+  IsAny<P> extends true
+    ? never
+    : P extends object
+      ? string extends keyof P
+        ? undefined extends P[string & keyof P]
+          ? never
+          : P[string & keyof P]
+        : never
+      : never;
+// A fragment typed with an index signature (`Record<string, F>`) may hold
+// a function under any stage key, which the lifecycle calls, but which the
+// types can't see: refused, so its stages are declared.
+type IndexFragMsg<T> =
+  IsAny<T> extends true
+    ? never
+    : true extends (
+          T extends unknown ? (string extends keyof T ? true : never) : never
+        )
+      ? `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead`
+      : never;
 // A stage typed as a union of functions may be any of them, so each
 // member's context parameter is checked on its own (their intersection, the
 // context the stage needs, can be an object when one of them isn't).
@@ -551,6 +611,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
   meta: NonStageKeys<T>;
   problem: FirstStr<
     [
+      IndexFragMsg<T>,
       NeverStageMsg<T>,
       NonFnStageMsg<T>,
       ArityMsg<T>,
@@ -1714,9 +1775,15 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
 
-type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
-  never,
-]
+// (Ctb: what preAuthorize, loadResources and finalAuthorize contribute, to
+// name the stage whose result may lack a key.)
+type DepMsg<
+  Stage extends string,
+  Need,
+  Before,
+  Has = never,
+  Ctb extends [unknown, unknown, unknown] = [{}, {}, {}],
+> = [Need] extends [never]
   ? `the ${Stage} stages declare context types that contradict each other, so no context satisfies them all`
   : [UnmetKeys<Need, Before>] extends [never]
     ? never
@@ -1729,8 +1796,8 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
               {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
             ) extends true
           ? ComposedMark<Stage, K> extends Has
-            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>>}`
-            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>>}`
+            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
+            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
           : Explain<Need[K], At<Before, K>, Str<K>> extends [
                 'type',
                 infer Path extends string,
@@ -1756,10 +1823,67 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
                 `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
+// The stages before Stage whose result may lack the key it reads, named,
+// and what to do about it: an authorizer must deny when the key is missing
+// (`(ctx: { blocked?: boolean }) => !ctx.blocked` compiles but passes
+// everyone a result without it reaches).
 type SomeLack<
   Stage extends string,
   Key extends string,
-> = `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one); declare it optional in ${Stage}'s context (${Key}?: …) and handle the missing case`;
+  L extends string,
+> = `${[L] extends [never] ? `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one)` : `${L} may return a result without it`}; declare it optional in ${Stage}'s context (${Key}?: …) and ${Stage extends 'preAuthorize' | 'finalAuthorize' ? `make ${Stage} deny when it is missing` : 'handle the missing case'}`;
+// The stage kinds before Stage (that contribute context keys) whose
+// contribution has key K in some members but not all (or optional), as
+// "preAuthorize", "preAuthorize or loadResources", ...
+type Lackers<
+  Stage extends string,
+  K,
+  Ctb extends [unknown, unknown, unknown],
+> = OrList<
+  [
+    ...(Stage extends 'loadResources' | 'finalAuthorize' | AfterFinal
+      ? LackIn<Ctb[0], K> extends true
+        ? ['preAuthorize']
+        : []
+      : []),
+    ...(Stage extends 'finalAuthorize' | AfterFinal
+      ? LackIn<Ctb[1], K> extends true
+        ? ['loadResources']
+        : []
+      : []),
+    ...(Stage extends AfterFinal
+      ? LackIn<Ctb[2], K> extends true
+        ? ['finalAuthorize']
+        : []
+      : []),
+  ]
+>;
+type AfterFinal = 'etag' | 'execute' | 'redactResponse';
+type LackIn<C, K> =
+  K extends KeysOfAny<C>
+    ? true extends (
+        C extends unknown
+          ? K extends keyof C
+            ? {} extends Pick<C, K>
+              ? true
+              : false
+            : true
+          : never
+      )
+      ? true
+      : false
+    : false;
+type OrList<T extends string[]> = T extends [infer A extends string]
+  ? A
+  : T extends [infer A extends string, infer B extends string]
+    ? `${A} or ${B}`
+    : T extends [
+          infer A extends string,
+          infer B extends string,
+          infer C extends string,
+        ]
+      ? `${A}, ${B} or ${C}`
+      : never;
 
 // An earlier stage typed as a function or undefined isn't counted (see
 // MaybeMark), which the "no stage provides it" sentences then say.
@@ -1861,18 +1985,37 @@ type FirstMissing<
     ? FirstMissing<Has, R>
     : H
   : never;
+// (A member with an index signature is IndexRet's: a `Record<string,
+// never>` one is `{}`.)
 type Shadow<T> =
   IsAny<T> extends true
     ? never
     : T extends object
-      ? keyof T & ReservedContextKey
+      ? string extends keyof T
+        ? never
+        : keyof T & ReservedContextKey
       : never;
-export type ShadowMsg<Stage extends string, T> = [Shadow<T>] extends [never]
-  ? never
-  : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`;
+// The value type of a member of a stage's result typed with an index
+// signature (other than `Record<string, never>`): it may hold any key.
+type IndexRet<T> =
+  IsAny<T> extends true
+    ? never
+    : T extends object
+      ? string extends keyof T
+        ? [T[string & keyof T]] extends [never]
+          ? never
+          : T[string & keyof T]
+        : never
+      : never;
+export type ShadowMsg<Stage extends string, T> = [IndexRet<T>] extends [never]
+  ? [Shadow<T>] extends [never]
+    ? never
+    : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`
+  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)`;
 export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 
+type Ctb<S extends St> = [S['pre'], S['load'], S['final']];
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid). Per member of a union state.
 type StateMessage<S extends St> = S extends unknown
@@ -1893,12 +2036,12 @@ type StateMessageOne<S extends St> = FirstStr<
     ShadowMsg<'loadResources', S['load']>,
     ShadowMsg<'finalAuthorize', S['final']>,
     DepMsg<'preAuthorize', S['iPre'], Base<S>, S['has']>,
-    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has']>,
-    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has']>,
-    DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has']>,
-    DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has']>,
+    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has'], Ctb<S>>,
+    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has'], Ctb<S>>,
+    DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has'], Ctb<S>>,
+    DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has'], Ctb<S>>,
     RedInMsg<S>,
-    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has']>,
+    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has'], Ctb<S>>,
   ]
 >;
 

@@ -27,6 +27,7 @@ import type {
   PreAuthorizeAsyncMsg,
   Report,
   ShadowMsg,
+  SpreadContrib,
   CLoadAt,
   CPreAt,
   CUnsafeAt,
@@ -202,7 +203,7 @@ type HasETag<S, G> = [G] extends [never]
   : true;
 type MetaCtx<S, A, Z, Pr, L, F, E, R, G> = Simplify<
   CExecAt<S, A, Z, Pr, L, F> &
-    (Out<S, E> extends object ? Omit<Out<S, E>, 'response' | 'defer'> : {}) &
+    Omit<SpreadContrib<Out<S, E>>, 'response' | 'defer'> &
     (HasETag<S, G> extends true
       ? { response?: Resp<S, E, R> }
       : { response: Resp<S, E, R> })
