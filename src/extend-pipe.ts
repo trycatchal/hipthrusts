@@ -88,8 +88,18 @@ type OwnProblem<P, T> = FirstStr<
     ShadowOf<'preAuthorize', T>,
     ShadowOf<'loadResources', T>,
     ShadowOf<'finalAuthorize', T>,
+    MetaMsg<T>,
   ]
 >;
+// (a functional responseMeta's return isn't checked by its slot: a
+// function is assignable to the all-optional ResponseMeta)
+type MetaMsg<T> = 'responseMeta' extends keyof T
+  ? T['responseMeta'] extends (...a: any[]) => infer R
+    ? [R] extends [ResponseMeta]
+      ? never
+      : 'responseMeta returns a value that is not response metadata ({ status?: number, headers?: Record<string, string> })'
+    : never
+  : never;
 // (a stage that returns `any`, e.g. after an error in its body, names no key)
 type ShadowOf<K extends string, T> =
   0 extends 1 & Awaited<StageRet<T, K>>
