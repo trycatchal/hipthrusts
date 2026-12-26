@@ -14,19 +14,22 @@ import {
   ExtractAmbient,
   FinalAuthorize,
   finishPipe,
-  HipTrailingDepNotMet,
   HTPipe,
   PreAuthorize,
   RedactResponse,
   RedactResponseSwitch,
   SanitizeInputsSlices,
 } from '../src/index.js';
+import type { HipAdapterGate } from '../src/index.js';
 import { toNextHandler } from '../src/next.js';
 import { htZodFactory } from '../src/zod.js';
 
 const { RedactResponseWithZod } = htZodFactory();
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
+// The sentence the adapters report for T, or 'ok'.
+type Msg<T> =
+  HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
 
 const Pipe = HTPipe(
   ExtractAmbient((raw: { userId: string | null }) => ({ userId: raw.userId })),
@@ -278,15 +281,16 @@ describe('pre-built trailing stages with a typed context requirement', () => {
     expectTypeOf(toNextHandler(finished)).toBeFunction();
   });
 
-  it('a stage requiring a key nothing contributes yields HipTrailingDepNotMet', () => {
+  it("a stage requiring a key nothing contributes: HTPipe's sentence at the adapter", () => {
     const finished = finishPipe(RunnablePipe, {
       execute: () => ({ n: 1 }),
       ...Switch,
     });
-    expectTypeOf(finished).toEqualTypeOf<
-      HipTrailingDepNotMet<'redactResponse', 'isAdmin'>
-    >();
-    // @ts-expect-error - the spread redactor needs `isAdmin`; nothing provides it
+    // (main and before this change: the result was HipTrailingDepNotMet<'redactResponse', 'isAdmin'>)
+    expectTypeOf<
+      Msg<typeof finished>
+    >().toEqualTypeOf<'hipthrusts: redactResponse reads ctx.isAdmin, but no stage that runs before redactResponse provides it'>();
+    // @ts-expect-error - redactResponse reads ctx.isAdmin, but no stage that runs before redactResponse provides it
     toNextHandler(finished);
   });
 
@@ -308,8 +312,9 @@ describe('pre-built trailing stages with a typed context requirement', () => {
       execute: () => ({}),
       redactResponse: (unsafe) => unsafe,
     });
-    expectTypeOf(missing).toEqualTypeOf<
-      HipTrailingDepNotMet<'finalAuthorize', 'doc'>
-    >();
+    // (main and before this change: the result was HipTrailingDepNotMet<'finalAuthorize', 'doc'>)
+    expectTypeOf<
+      Msg<typeof missing>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it'>();
   });
 });

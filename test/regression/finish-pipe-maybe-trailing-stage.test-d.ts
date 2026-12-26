@@ -1,8 +1,9 @@
 // finishPipe trailing stages that may be undefined (`flag ? f : undefined`,
 // a spread optional property): such a stage isn't counted as present, and
 // what it returns isn't counted as provided, as in HTPipe. A later inline
-// stage is typed before the handler's type is known, so its context has
-// what that stage returns: it is rejected when it may read such a key.
+// stage's context has what that stage returns (as in HTPipe, for an inline
+// stage after one of its own fragment), and an inline stage reads its whole
+// context: it is rejected when such a key is in it.
 // Also a trailing redactor after the pipe's: its declared input no longer
 // counts as the handler's execute.
 // Each @ts-expect-error records the error these types report on the
@@ -31,32 +32,33 @@ const loadLock = async (c: { inputs: { id: string } }) => ({
 
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize may read ctx.doc, which only the handler's loadResources provides, and loadResources may be undefined (finalAuthorize is inline, so it may read any key of its context: declare the context it reads, or move loadResources into the pipe)
+// @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(finishPipe(front, { loadResources: flag ? loadDoc : undefined, finalAuthorize: (c) => c.doc.ownerId === c.principal.id, execute: (c) => c.doc, redactResponse: (u) => ({ id: u.id }) }));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize may read ctx.locked, which only the handler's loadResources provides, and loadResources may be undefined
+// @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(finishPipe(front, { loadResources: flag ? loadLock : undefined, finalAuthorize: (c) => !c.locked, execute: () => ({ ok: true }), redactResponse: (u) => u }));
 // an inline loader that may be undefined
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize may read ctx.locked, which only the handler's loadResources provides, and loadResources may be undefined
+// @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(finishPipe(front, { loadResources: flag ? () => ({ locked: true as boolean }) : undefined, finalAuthorize: (c) => !c.locked, execute: () => ({ ok: true }), redactResponse: (u) => u }));
 // an inline execute
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute may read ctx.doc, which only the handler's loadResources provides, and loadResources may be undefined
+// @ts-expect-error - execute reads ctx.doc, but no stage that runs before execute provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(finishPipe(HTPipe(front, Fin), { loadResources: flag ? loadDoc : undefined, execute: (c) => c.doc, redactResponse: (u) => u }));
 // a preAuthorize that may be undefined
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize may read ctx.principal, which only the handler's preAuthorize provides, and preAuthorize may be undefined
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? () => ({ principal: v<User>() }) : undefined, finalAuthorize: (c) => c.principal.role === 'admin', execute: () => ({ ok: true }), redactResponse: (u) => u }));
 // (a valid handler, rejected: its inline finalAuthorize doesn't read doc,
-// but nothing tells it apart from one that does)
+// but nothing tells it apart from one that does; declare the context it
+// reads, or move the loader into the pipe: the controls below)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize may read ctx.doc, which only the handler's loadResources provides, and loadResources may be undefined
+// @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(finishPipe(front, { loadResources: flag ? loadDoc : undefined, finalAuthorize: (c) => c.principal.role === 'admin', execute: () => ({ ok: true }), redactResponse: (u) => u }));
 // a declared finalAuthorize
 // main: compiles
@@ -98,12 +100,10 @@ toExpressHandler(finishPipe(full, { redactResponse: (u: { id: string }) => u }))
 // main: TS2345 Argument of type 'FinishedPipe<…
 // prettier-ignore
 toExpressHandler(finishPipe(full, { redactResponse: flag ? (u: { id: string }) => u : undefined }));
+// main: an error too (TS2322)
 // prettier-ignore
-const readsOther = finishPipe(full, {
-  // main: an error too (TS2322)
-  // @ts-expect-error - TS2322 Type '(u: { id: string; other: string; }) => { id: string; other: string; }' is not assignable
-  redactResponse: (u: { id: string; other: string }) => u,
-});
+// @ts-expect-error - redactResponse reads unsafe.other, but the redactResponse before it returns no such key
+const readsOther = finishPipe(full, { redactResponse: (u: { id: string; other: string }) => u });
 // main: an error too (TS2345)
 // @ts-expect-error - redactResponse reads unsafe.other, but the redactResponse before it returns no such key
 toExpressHandler(readsOther);
@@ -137,7 +137,8 @@ toExpressHandler(finishPipe(front, { preAuthorize: flag ? () => ({ principal: v<
 // hasn't what it returns
 // prettier-ignore
 toExpressHandler(finishPipe(HTPipe(front, { loadResources: flag ? loadDoc : undefined }), { finalAuthorize: (c) => c.principal.role === 'admin', execute: () => ({ ok: true }), redactResponse: (u) => u }));
-// excess properties are still rejected
+// excess properties are still rejected (and the adapter says the call
+// failed: these handlers have inline stages)
 // prettier-ignore
 // main: an error too (TS2353)
 // @ts-expect-error - TS2353 Object literal may only specify known properties, and 'sanitizeInputs' does not exist

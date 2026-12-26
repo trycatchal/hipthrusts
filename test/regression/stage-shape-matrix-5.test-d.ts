@@ -165,185 +165,205 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/preAuthorize/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); }
+
+// trailing/preAuthorize/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/preAuthorize/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: unknown, extra: string) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: unknown, extra: string) => boolean) }>>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: unknown, extra: string) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-assign/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: unknown, extra: string) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: unknown, extra: string) => boolean | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/maybe+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: unknown, extra: string) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: unknown, extra: string) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: unknown, extra: string) => boolean) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); }
 
 // trailing/preAuthorize/optional/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: number }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/prop/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<number>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/or-undef/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: number) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/intersection/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: number) => boolean) & { tag: 'x' } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-assign+union-fn/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/maybe+ret-union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: number) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter typed never, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: never) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/overload/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is typed never, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (c: never): boolean; (c: never, more?: 1): boolean } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-spread+union-fn/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter typed never, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: never) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/arrow/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: string) => v<boolean>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-alt/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: string) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-assign+maybe/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: string) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-assign+ret-union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: string) => boolean | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/fn/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: string | number) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-undef/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: string | number) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-spread+maybe/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: string | number) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-spread+ret-union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: string | number) => boolean | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/maybe+union-fn/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: string | number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/ret-union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: string | number) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union-maybe/ctx-union
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: string | number) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/preAuthorize/or-undef/dep
 // main: an error too
@@ -405,286 +425,316 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { principal: User }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/preAuthorize/handler-union/dep
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { principal: User }) => boolean) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); }
+
 // trailing/preAuthorize/fn/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/arrow/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: async () => true, ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/or-undef/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/optional/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/partial/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: (() => Promise<boolean>) }>>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-undef/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<(() => Promise<boolean>)>() : undefined, ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-alt/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<(() => Promise<boolean>)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/overload/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (): Promise<boolean>; (c?: {}): Promise<boolean> } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/intersection/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) & { tag: 'x' } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-spread/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+maybe/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+maybe/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+union-fn/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+union-fn/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+ret-union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+ret-union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/maybe+union-fn/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/maybe+ret-union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union-fn+ret-union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean> | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/ret-union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/prop/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<(() => Promise<boolean>)>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); }
+
+// trailing/preAuthorize/handler-union-maybe/async
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: (() => Promise<boolean>) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/preAuthorize/fn/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/arrow/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: () => v<boolean | Promise<boolean>>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/or-undef/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/optional/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/partial/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: (() => boolean | Promise<boolean>) }>>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-undef/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<(() => boolean | Promise<boolean>)>() : undefined, ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/cond-alt/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<(() => boolean | Promise<boolean>)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/overload/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (): boolean | Promise<boolean>; (c?: {}): boolean | Promise<boolean> } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/intersection/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) & { tag: 'x' } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-spread/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+maybe/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+maybe/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+union-fn/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+union-fn/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+ret-union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+ret-union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/maybe+union-fn/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => boolean | Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/maybe+ret-union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: (() => boolean | Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union-fn+ret-union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/ret-union/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: (() => boolean | Promise<boolean> | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/prop/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<(() => boolean | Promise<boolean>)>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); }
+
+// trailing/preAuthorize/handler-union-maybe/promise
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: (() => boolean | Promise<boolean>) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/preAuthorize/union/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/partial/shadow
@@ -696,19 +746,19 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/preAuthorize/overload/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ preAuthorize: { (c: { inputs: { id: string } }): { principal: string }; (c: { inputs: { id: string } }, more?: 1): { principal: string } } }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/meta-assign/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/preAuthorize/meta-spread+union-fn/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPrinFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/preAuthorize/meta-assign+ret-union/shadow
@@ -722,6 +772,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/shadow
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPrinFin, ...Exec, ...Red }))); }
 
 // trailing/preAuthorize/arrow/defer
 // main: an error too
@@ -774,7 +830,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/preAuthorize/prop/unknown-value
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<unknown>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/preAuthorize/union/dep-optkey
@@ -893,160 +949,180 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/loadResources/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); }
+
+// trailing/loadResources/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/loadResources/fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) }>>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: unknown, extra: string) => { doc: { n: number } })>() : undefined, ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/loadResources/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/meta-assign+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of loadResources's union type requires more than one argument, but the lifecycle calls loadResources with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/maybe+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union-maybe/arity
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/loadResources/partial/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - loadResources's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: number }>>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union/nonfn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: number }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); }
 
 // trailing/loadResources/optional/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: number) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-spread/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: number) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/loadResources/union-fn+ret-union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - a member of loadResources's union type takes a context parameter not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: number) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/prop/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: number) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/or-undef/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: never) => { doc: { n: number } }) | undefined }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/intersection/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: never) => { doc: { n: number } }) & { tag: 'x' } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-assign+union-fn/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - a member of loadResources's union type takes a context parameter typed never, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: never) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/maybe+ret-union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: never) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - a member of loadResources's union type takes a context parameter not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: string) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/overload/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: string): { doc: { n: number } }; (c: string, more?: 1): { doc: { n: number } } } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-spread+union-fn/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - a member of loadResources's union type takes a context parameter not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: string) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/loadResources/arrow/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: string | number) => v<{ doc: { n: number } }>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/cond-alt/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - a member of loadResources's union type takes a context parameter not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: string | number) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-assign+maybe/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: string | number) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/meta-assign+ret-union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before loadResources provides it with a compatible type
+// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: string | number) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/fn/dep
@@ -1115,10 +1191,16 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { principal: User }) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/loadResources/handler-union-maybe/dep
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { principal: User }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/loadResources/fn/shadow
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesLoad), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/or-undef/shadow
@@ -1136,7 +1218,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/loadResources/intersection/shadow
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesLoad), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) & { tag: 'x' } }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-spread+maybe/shadow
@@ -1148,7 +1230,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/loadResources/meta-assign+union-fn/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, GivesLoad), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPrinFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/maybe+union-fn/shadow
@@ -1162,6 +1244,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesLoad), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union-maybe/shadow
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, GivesLoad), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red } : { ...ReadsPrinFin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/loadResources/union/defer
 // main: an error too
@@ -1205,6 +1293,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { defer: string } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
 
+// trailing/loadResources/handler-union/defer
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { defer: string }) }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); }
+
 // trailing/loadResources/fn/any-value
 // main: compiles
 // prettier-ignore
@@ -1212,8 +1306,8 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/loadResources/prop/never-value
 // main: compiles
-// known: a stage in finishPipe's trailing handler typed never or any: never is assignable to the stage type it is checked against, and any is at an inference boundary
 // prettier-ignore
+// @ts-expect-error - loadResources is typed never, so it is not a stage function
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<never>(), ...Fin, ...Exec, ...Red })); }
 
 // trailing/loadResources/or-undef/dep-optkey
@@ -1249,7 +1343,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/loadResources/arrow/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { loadResources: (c: { inputs: { id: string } }) => v<{ principal: string }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/or-undef/shadow-kind
@@ -1267,19 +1361,19 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/loadResources/cond-alt/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => { principal: string })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/intersection/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) & { tag: 'x' } }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/meta-assign/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/meta-assign+maybe/shadow-kind
@@ -1291,7 +1385,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/loadResources/meta-assign+union-fn/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPrinFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/loadResources/meta-assign+ret-union/shadow-kind
@@ -1311,6 +1405,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ...ReadsPrinFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, GivesPre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinFin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPrinFin, ...Exec, ...Red }))); }
 
 // trailing/finalAuthorize/fn/control
 // prettier-ignore
@@ -1404,166 +1504,186 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red })); }
 
+// trailing/finalAuthorize/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red }))); }
+
+// trailing/finalAuthorize/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/finalAuthorize/arrow/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: (c: unknown, extra: string) => v<boolean>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: unknown, extra: string) => boolean) | undefined }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: unknown, extra: string) => boolean) }>>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: unknown, extra: string) => boolean)>() : undefined, ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/cond-alt/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of finalAuthorize's union type requires more than one argument, but the lifecycle calls finalAuthorize with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: unknown, extra: string) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/finalAuthorize/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of finalAuthorize's union type requires more than one argument, but the lifecycle calls finalAuthorize with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/maybe+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean | {}) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/fn/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: number }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/cond-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<number>() : undefined, ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/handler-union-maybe/nonfn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: number }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/finalAuthorize/partial/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: number) => boolean) }>>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/meta-assign/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: number) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/finalAuthorize/meta-spread+ret-union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: number) => boolean | {}) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/ret-union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: number) => boolean | {}) }>(), ...Exec, ...Red })); }
+
+// trailing/finalAuthorize/handler-union/ctx-number
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: number) => boolean) }>(), ...Exec, ...Red } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red }))); }
 
 // trailing/finalAuthorize/optional/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: never) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/meta-spread/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: never) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/union-fn+ret-union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - a member of finalAuthorize's union type takes a context parameter typed never, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: never) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/prop/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: never) => boolean)>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/or-undef/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: string) => boolean) | undefined }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/intersection/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: string) => boolean) & { tag: 'x' } }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/meta-assign+union-fn/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - a member of finalAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/finalAuthorize/maybe+ret-union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: string) => boolean | {}) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - a member of finalAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: string | number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/overload/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: string | number): boolean; (c: string | number, more?: 1): boolean } }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/meta-spread+union-fn/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before finalAuthorize provides it with a compatible type
+// @ts-expect-error - a member of finalAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls finalAuthorize with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: string | number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/arrow/dep
@@ -1635,7 +1755,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/arrow/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesFin), { finalAuthorize: (c: { inputs: { id: string } }) => v<{ principal: string }>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/optional/shadow
@@ -1647,13 +1767,13 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/cond-alt/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesFin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => { principal: string })>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/meta-spread/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, GivesFin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinExec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/meta-assign+maybe/shadow
@@ -1677,7 +1797,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/prop/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesFin), { finalAuthorize: v<((c: { inputs: { id: string } }) => { principal: string })>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/fn/defer
@@ -1728,69 +1848,76 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { defer: string } | {}) }>(), ...Exec, ...Red })); }
 
+// trailing/finalAuthorize/handler-union-maybe/defer
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { defer: string }) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/finalAuthorize/fn/dep-opt
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c?: { principal: User }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/union/dep-opt
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c?: { principal: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/optional/dep-opt
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c?: { principal: User }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/fn/dep-undef
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { principal: User } | undefined) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/union/dep-undef
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { principal: User } | undefined) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/optional/dep-undef
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { principal: User } | undefined) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/fn/dep-union
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { principal: User } | { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/union/dep-union
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { principal: User } | { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/optional/dep-union
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { principal: User } | { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/arrow/any-value
 // main: compiles
+// known: a stage value typed any is accepted, as any is at an inference boundary; only a whole fragment typed any is rejected
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<any>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/fn/unknown-value
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: unknown }>(), ...Exec, ...Red })); }
 
 // trailing/finalAuthorize/optional/dep-optkey
@@ -1820,13 +1947,13 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/fn/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/union/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/optional/shadow-kind
@@ -1844,13 +1971,13 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/overload/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { ...v<{ finalAuthorize: { (c: { inputs: { id: string } }): { principal: string }; (c: { inputs: { id: string } }, more?: 1): { principal: string } } }>(), ...ReadsPrinExec, ...Red })); }
 
 // trailing/finalAuthorize/meta-spread/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinExec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/meta-spread+maybe/shadow-kind
@@ -1862,7 +1989,7 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/meta-spread+union-fn/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPrinExec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/finalAuthorize/meta-spread+ret-union/shadow-kind
@@ -1886,8 +2013,14 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/finalAuthorize/prop/shadow-kind
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), { finalAuthorize: v<((c: { inputs: { id: string } }) => { principal: string })>(), ...ReadsPrinExec, ...Red })); }
+
+// trailing/finalAuthorize/handler-union-maybe/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, GivesLoad), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ...ReadsPrinExec, ...Red } : { ...ReadsPrinExec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/etag/fn/control
 // prettier-ignore
@@ -1961,148 +2094,168 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); }
 
+// trailing/etag/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); }
+
+// trailing/etag/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/etag/union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of etag's union type requires more than one argument, but the lifecycle calls etag with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: unknown, extra: string) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: unknown, extra: string) => string) | undefined }>(), ...Exec, ...Red })); }
 
 // trailing/etag/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: unknown, extra: string) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: ((c: unknown, extra: string) => string) }>>(), ...Exec, ...Red })); }
 
 // trailing/etag/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: unknown, extra: string) => string)>() : undefined, ...Exec, ...Red })); }
 
 // trailing/etag/overload/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: { (c: unknown, extra: string): string; (c: unknown, extra: string, more?: 1): string } }>(), ...Exec, ...Red })); }
 
 // trailing/etag/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: unknown, extra: string) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: unknown, extra: string) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/etag/meta-spread+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of etag's union type requires more than one argument, but the lifecycle calls etag with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: unknown, extra: string) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of etag's union type requires more than one argument, but the lifecycle calls etag with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: unknown, extra: string) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/arrow/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<number>(), ...Exec, ...Red })); }
 
 // trailing/etag/cond-alt/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<number>() : v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); }
 
 // trailing/etag/fn/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: number) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/cond-undef/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: number) => string)>() : undefined, ...Exec, ...Red })); }
 
 // trailing/etag/meta-spread+maybe/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: number) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/maybe+union-fn/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - a member of etag's union type takes a context parameter not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: number) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
+
+// trailing/etag/handler-union-maybe/ctx-number
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: number) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/etag/partial/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is typed never, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: ((c: never) => string) }>>(), ...Exec, ...Red })); }
 
 // trailing/etag/meta-assign/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is typed never, but the lifecycle always calls etag with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: never) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/etag/handler-union/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag's context parameter is typed never, but the lifecycle always calls etag with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: never) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); }
 
 // trailing/etag/optional/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: string) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/meta-spread/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: string) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/prop/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<((c: string) => string)>(), ...Exec, ...Red })); }
 
 // trailing/etag/or-undef/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: string | number) => string) | undefined }>(), ...Exec, ...Red })); }
 
 // trailing/etag/intersection/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - etag's context parameter is not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: string | number) => string) & { tag: 'x' } }>(), ...Exec, ...Red })); }
 
 // trailing/etag/meta-assign+union-fn/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before etag provides it with a compatible type
+// @ts-expect-error - a member of etag's union type takes a context parameter not typed as an object, but the lifecycle always calls etag with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: string | number) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/etag/union/dep
@@ -2168,121 +2321,133 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/etag/fn/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/arrow/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: () => v<number>(), ...Exec, ...Red })); }
 
 // trailing/etag/union/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/or-undef/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) | undefined }>(), ...Exec, ...Red })); }
 
 // trailing/etag/optional/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: (() => number) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/partial/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: (() => number) }>>(), ...Exec, ...Red })); }
 
 // trailing/etag/cond-undef/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<(() => number)>() : undefined, ...Exec, ...Red })); }
 
 // trailing/etag/cond-alt/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<(() => number)>() : v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); }
 
 // trailing/etag/overload/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: { (): number; (c?: {}): number } }>(), ...Exec, ...Red })); }
 
 // trailing/etag/intersection/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) & { tag: 'x' } }>(), ...Exec, ...Red })); }
 
 // trailing/etag/meta-spread/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/meta-assign/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/etag/meta-spread+maybe/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: (() => number) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/meta-assign+maybe/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: (() => number) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/etag/meta-spread+union-fn/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/etag/meta-assign+union-fn/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: (() => number) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/etag/maybe+union-fn/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: (() => number) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
 
 // trailing/etag/prop/etag-shape
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<(() => number)>(), ...Exec, ...Red })); }
+
+// trailing/etag/handler-union/etag-shape
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: (() => number) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); }
+
+// trailing/etag/handler-union-maybe/etag-shape
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: (() => number) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/etag/arrow/unknown-value
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - etag's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: v<unknown>(), ...Exec, ...Red })); }
 
 // trailing/etag/fn/never-value
 // main: compiles
-// known: a stage in finishPipe's trailing handler typed never or any: never is assignable to the stage type it is checked against, and any is at an inference boundary
 // prettier-ignore
+// @ts-expect-error - etag is typed never, so it is not a stage function
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: never }>(), ...Exec, ...Red })); }
 
 // trailing/etag/partial/dep-optkey
@@ -2296,6 +2461,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - etag reads ctx.principal, but no stage that runs before etag provides it
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { principal?: User }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/etag/handler-union/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.principal, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: { principal?: User }) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); }
 
 // trailing/execute/fn/control
 // prettier-ignore
@@ -2389,172 +2560,192 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); }
 
+// trailing/execute/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); }
+
+// trailing/execute/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/execute/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) | undefined }>(), ...Red })); }
 
 // trailing/execute/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: unknown, extra: string) => { ok: boolean }) }>>(), ...Red })); }
 
 // trailing/execute/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: unknown, extra: string) => { ok: boolean })>() : undefined, ...Red })); }
 
 // trailing/execute/intersection/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) & { tag: 'x' } }>(), ...Red })); }
 
 // trailing/execute/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/meta-assign+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/maybe+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/union/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - execute's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: number | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/arrow/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: (c: number) => v<{ ok: boolean }>(), ...Red })); }
 
 // trailing/execute/cond-alt/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - a member of execute's union type takes a context parameter not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: number) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); }
 
 // trailing/execute/meta-assign+maybe/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: number) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/meta-assign+ret-union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: number) => { ok: boolean } | { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/fn/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: never) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/cond-undef/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: never) => { ok: boolean })>() : undefined, ...Red })); }
 
 // trailing/execute/meta-spread+maybe/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: never) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-spread+ret-union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: never) => { ok: boolean } | { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/maybe+union-fn/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - a member of execute's union type takes a context parameter typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: never) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/ret-union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: never) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/handler-union-maybe/ctx-never
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: never) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/execute/partial/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: string) => { ok: boolean }) }>>(), ...Red })); }
 
 // trailing/execute/meta-assign/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: string) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/union-fn+ret-union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - a member of execute's union type takes a context parameter not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: string) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/handler-union/ctx-string
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: string) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); }
 
 // trailing/execute/optional/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: string | number) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/meta-spread/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: string | number) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/maybe+ret-union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: string | number) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/prop/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before execute provides it with a compatible type
+// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: string | number) => { ok: boolean })>(), ...Red })); }
 
 // trailing/execute/or-undef/dep
@@ -2620,145 +2811,157 @@ const mkNext = makeNextHandlerFactory({});
 // trailing/execute/fn/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red })); }
 
 // trailing/execute/arrow/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: (c: { inputs: { id: string } }) => v<{ ok: string }>(), ...Red })); }
 
 // trailing/execute/union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/or-undef/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) | undefined }>(), ...Red })); }
 
 // trailing/execute/optional/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red })); }
 
 // trailing/execute/partial/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>>(), ...Red })); }
 
 // trailing/execute/cond-undef/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: { inputs: { id: string } }) => { ok: string })>() : undefined, ...Red })); }
 
 // trailing/execute/cond-alt/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: { inputs: { id: string } }) => { ok: string })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); }
 
 // trailing/execute/overload/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: { (c: { inputs: { id: string } }): { ok: string }; (c: { inputs: { id: string } }, more?: 1): { ok: string } } }>(), ...Red })); }
 
 // trailing/execute/intersection/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) & { tag: 'x' } }>(), ...Red })); }
 
 // trailing/execute/meta-spread/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-assign/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/meta-spread+maybe/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-assign+maybe/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/meta-spread+union-fn/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-assign+union-fn/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/meta-spread+ret-union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); }
 
 // trailing/execute/meta-assign+ret-union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); }
 
 // trailing/execute/maybe+union-fn/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/maybe+ret-union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/union-fn+ret-union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/ret-union/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string } | { ok: boolean }) }>(), ...Red })); }
 
 // trailing/execute/prop/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: { inputs: { id: string } }) => { ok: string })>(), ...Red })); }
+
+// trailing/execute/handler-union/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); }
+
+// trailing/execute/handler-union-maybe/out-type
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: string }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/execute/arrow/never-value
 // main: compiles
-// known: a stage in finishPipe's trailing handler typed never or any: never is assignable to the stage type it is checked against, and any is at an inference boundary
 // prettier-ignore
+// @ts-expect-error - execute is typed never, so it is not a stage function
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<never>(), ...Red })); }
 
 // trailing/execute/fn/dep-optkey
@@ -2784,6 +2987,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { principal?: User }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); }
+
+// trailing/execute/handler-union-maybe/dep-optkey
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { principal?: User }) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); }
 
 // trailing/redactResponse/fn/control
 // prettier-ignore
@@ -2877,173 +3086,193 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
 
+// trailing/redactResponse/handler-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
+
+// trailing/redactResponse/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); }
+
 // trailing/redactResponse/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) | undefined }>() })); }
 
 // trailing/redactResponse/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/partial/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>>() })); }
 
 // trailing/redactResponse/cond-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean })>() : undefined })); }
 
 // trailing/redactResponse/meta-spread/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
 // trailing/redactResponse/meta-spread+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
 // trailing/redactResponse/meta-assign+maybe/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
 
 // trailing/redactResponse/maybe+union-fn/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/maybe+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/union-fn+ret-union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/prop/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse requires more than two arguments, but the lifecycle calls it with two
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: v<((u: { ok: boolean }, c: unknown, extra: string) => { ok: boolean })>() })); }
 
 // trailing/redactResponse/or-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - tsc's own error
+// @ts-expect-error - redactResponse's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: number | undefined }>() })); }
 
 // trailing/redactResponse/union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: number) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/overload/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: { (u: { ok: boolean }, c: number): { ok: boolean }; (u: { ok: boolean }, c: number, more?: 1): { ok: boolean } } }>() })); }
 
 // trailing/redactResponse/meta-spread+union-fn/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: number) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
 // trailing/redactResponse/arrow/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: (u: { ok: boolean }, c: never) => v<{ ok: boolean }>() })); }
 
 // trailing/redactResponse/cond-alt/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: never) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
 
 // trailing/redactResponse/meta-assign+maybe/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: never) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
 
 // trailing/redactResponse/meta-assign+ret-union/ctx-never
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: never) => { ok: boolean } | { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
 
 // trailing/redactResponse/fn/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/cond-undef/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: string) => { ok: boolean })>() : undefined })); }
 
 // trailing/redactResponse/meta-spread+maybe/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: string) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
 // trailing/redactResponse/meta-spread+ret-union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean } | { ok: boolean }) }>() }), responseMeta: { status: 201 } }); }
 
 // trailing/redactResponse/maybe+union-fn/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: string) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
 
 // trailing/redactResponse/ret-union/ctx-string
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean } | { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/handler-union-maybe/ctx-string
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: string) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); }
 
 // trailing/redactResponse/partial/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean }) }>>() })); }
 
 // trailing/redactResponse/meta-assign/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); }
 
 // trailing/redactResponse/union-fn+ret-union/ctx-union
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - but no stage that runs before redactResponse provides it with a compatible type
+// @ts-expect-error - a member of redactResponse's union type takes a context parameter not typed as an object, but the lifecycle always calls redactResponse with the context object
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); }
+
+// trailing/redactResponse/handler-union/ctx-union
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: string | number) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 // trailing/redactResponse/or-undef/dep
 // main: an error too
@@ -3242,6 +3471,18 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() })); }
+
+// trailing/redactResponse/handler-union/chain
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { nope: string }) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
+
+// trailing/redactResponse/handler-union-maybe/chain
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.nope, but the redactResponse before it returns no such key
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { nope: string }) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); }
 
 // trailing/redactResponse/prop/any-value
 // main: compiles

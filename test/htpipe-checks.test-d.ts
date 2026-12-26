@@ -402,7 +402,8 @@ describe("a pre-built finishPipe stage's declared context", () => {
   it('an optional key nothing provides is unmet, as in a pipe', () => {
     const maybeOwner = (c: { owner?: User }) => !c.owner;
     toExpressHandler(
-      // @ts-expect-error - HipTrailingDepNotMet<'finalAuthorize', 'owner'>
+      // main: compiles (before this change: HipTrailingDepNotMet<'finalAuthorize', 'owner'>)
+      // @ts-expect-error - finalAuthorize reads ctx.owner, but no stage that runs before finalAuthorize provides it
       finishPipe(HTPipe(Head), { finalAuthorize: maybeOwner, ...Rest })
     );
     expectTypeOf(

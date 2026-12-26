@@ -162,7 +162,7 @@ describe('composed stage types', () => {
       finalAuthorize: (c) => !c.locked,
       ...Rest,
     });
-    // @ts-expect-error - finalAuthorize may read ctx.locked, which only the handler's loadResources provides, and loadResources may be undefined
+    // @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the "not locked" check read no lock at all, and passed
@@ -221,6 +221,58 @@ describe('composed stage types', () => {
     // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a finishPipe trailing handler typed as a union, one member without the loader its finalAuthorize reads', async () => {
+    const front = HTPipe(San, Pre);
+    const loadLock = async () => ({ locked: true });
+    const NotLocked = (c: { locked: boolean }) => !c.locked;
+    const pick = (withLoader: boolean) =>
+      withLoader
+        ? { loadResources: loadLock, finalAuthorize: NotLocked, ...Rest }
+        : { finalAuthorize: NotLocked, ...Rest };
+    const finished = finishPipe(front, pick(false));
+    // @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it
+    const handler = withDefaultImplementations(finished);
+    const result = await executeHipthrustable(handler, {});
+    // nothing loaded `locked`, so the lock check read undefined and let
+    // the request through
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a finishPipe trailing loader typed `X | undefined` replaces a contribution with another type', async () => {
+    const banned: User = { id: 'u1', role: 'banned' };
+    const front = HTPipe(San, { preAuthorize: () => ({ principal: banned }) });
+    const actAs = (): { principal: string } | undefined => ({
+      principal: 'anon',
+    });
+    const finished = finishPipe(front, {
+      loadResources: actAs,
+      finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
+      ...Rest,
+    });
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    const handler = withDefaultImplementations(finished);
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a stage whose context parameter is optional still gets the context', async () => {
+    const pipe = HTPipe(
+      San,
+      Pre,
+      {
+        finalAuthorize: (c?: { principal: User }) =>
+          c?.principal?.role !== 'banned',
+      },
+      Rest
+    );
+    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    // the context is passed (without principal), so the deny check read
+    // undefined and let the request through
     expect(result.response).toEqual({ secret: 'staff only' });
   });
 });

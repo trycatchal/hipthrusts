@@ -41,11 +41,12 @@ declare const red: Red;
 // main: an error too (TS2322)
 // @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
 HTPipe(San, { preAuthorize: () => true }, { ...Tail, redactResponse: red });
-// (finishPipe's trailing handler: tsc's own message, at the stage)
+// (finishPipe's trailing handler: HTPipe's sentence, at the handler;
+// main: tsc's own message, at the stage)
+// main: an error too (TS2322)
+// @ts-expect-error - a member of finalAuthorize's union type requires more than one argument, but the lifecycle calls finalAuthorize with one
 finishPipe(HTPipe(San, { preAuthorize: () => true }), {
   ...Tail,
-  // main: an error too (TS2322)
-  // @ts-expect-error - TS2322 Type 'Check' is not assignable to type '((context: NoInfer<{ inputs: { a: number; }; defer: Defer; }>) => boolean) | undefined'.
   finalAuthorize: check,
 });
 // controls: rest and optional parameters, in every member, are fine

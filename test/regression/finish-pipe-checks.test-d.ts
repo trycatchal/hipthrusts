@@ -16,7 +16,7 @@ declare const flag: boolean;
 toExpressHandler(
   finishPipe(flag ? withPrincipal : noPrincipal, {
     // main: an error too (TS2339)
-    // @ts-expect-error - TS2339 Property 'principal' does not exist on type '{ inputs: {}; defer: Defer; } | { inputs: {}; defer: Defer…
+    // @ts-expect-error - TS2339 Property 'principal' does not exist on type '{ inputs: {}; defer: Defer; principal: User; } | { inputs: {}; defer: Defer; }'.
     finalAuthorize: (c) => !!c.principal.id,
     execute: () => 1,
     redactResponse: (x) => x,
@@ -35,7 +35,7 @@ toExpressHandler(
 const needs = (c: { principal: User }) => !!c.principal.id;
 toExpressHandler(
   // main: an error too (TS2345)
-  // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type
+  // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
   finishPipe(noPrincipal, {
     finalAuthorize: needs,
     execute: () => 1,
@@ -50,10 +50,10 @@ toExpressHandler(
 );
 // trailing redactor whose input doesn't accept execute output
 toExpressHandler(
+  // main: an error too (TS2322, at execute)
+  // @ts-expect-error - redactResponse takes unsafe as string, but execute returns number
   finishPipe(noPrincipal, {
     finalAuthorize: () => true,
-    // main: an error too (TS2322)
-    // @ts-expect-error - TS2322 Type '() => number' is not assignable to type '(context: NoInfer<{ inputs: {}; defer: Defer; }>) => str…
     execute: () => 1,
     redactResponse: (x: string) => x,
   })

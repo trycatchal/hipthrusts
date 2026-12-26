@@ -17,8 +17,10 @@ const finished = finishPipe(base, {
   redactResponse: (x: number) => x,
 });
 toExpressHandler(finished);
+// (its stages declare a context they read nothing from, as in the HTPipe
+// form below; before this release, finishPipe composed them with the
+// pipe's keys in their context)
 // main: TS2345 Argument of type '{ preAuthorize: () => boolean; sanitizeInputs: () => { q: string;…
-// @ts-expect-error - finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it
 toExpressHandler({ ...finished, preAuthorize: () => true });
 toExpressHandler(
   HTPipe(base, {
@@ -69,8 +71,7 @@ function mk<T extends { id: string }>(load: () => T) {
     {
       finalAuthorize: (c) => !!c.doc.id,
       execute: (c) => c.doc,
-      // main: an error too (TS2339)
-      // @ts-expect-error - TS2339 Property 'id' does not exist on type '[ExecOut<{ loadResources: (context?: {} | undefined) => PromiseOr…
+      // main: an error (TS2339 Property 'id' does not exist on type '[ExecOut<…)
       redactResponse: (x) => ({ id: x.id }),
     }
   );

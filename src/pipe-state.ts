@@ -195,15 +195,16 @@ type ParamOf<F, I extends 0 | 1> = [F] extends [never]
 export type P0<F> = ParamOf<F, 0>;
 type P1<F> = ParamOf<F, 1>;
 type Ret<F> = F extends (...a: any[]) => infer O ? O : never;
-// A declared context requirement: `any` / `unknown` / non-objects require nothing.
+// A declared context requirement: `any` / `unknown` / non-objects require
+// nothing. The lifecycle always passes the context object, so a parameter
+// typed `X | undefined` or `X | null` (or optional) needs what X needs.
 export type Need<C> =
   IsAny<C> extends true
     ? {}
     : unknown extends C
       ? {}
-      : C extends object
-        ? C
-        : {};
+      : NeedOf<Exclude<C, null | undefined>>;
+type NeedOf<C> = C extends object ? C : {};
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
@@ -1925,7 +1926,10 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
 //   the one C was inferred from, and any other function. It has no call
 //   signature, so it takes no part in contextual typing.
 // A value that isn't a function is rejected here, by tsc's own message.
-type Slot<C, R> = ((context: C) => R) | ((context: C) => unknown) | Callable;
+export type Slot<C, R> =
+  | ((context: C) => R)
+  | ((context: C) => unknown)
+  | Callable;
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   extractAmbient?: Slot<any, A>;
   extractInputs?: (canonical: any) => unknown;
@@ -1937,6 +1941,11 @@ export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   execute?: Slot<CE, E>;
   redactResponse?: ((unsafe: CU, context: CR) => unknown) | Callable;
 }
+// (a redactor slot whose return type R is inferred: finishPipe's)
+export type RedactSlot<CU, CR, R> =
+  | ((unsafe: CU, context: CR) => R)
+  | ((unsafe: CU, context: CR) => unknown)
+  | Callable;
 type WithAZ<S extends St, A, Z> = JoinOne<
   S,
   Flat<
@@ -1974,12 +1983,12 @@ type AvFinalAt<S extends St, A, Z, P, L> = Simplify<
 type AvExecAt<S extends St, A, Z, P, L, F> = Simplify<
   Over<AvFinalAt<S, A, Z, P, L>, AuthContrib<F>>
 >;
+// (what an inline redactor's `unsafe` is: the earlier redactors' output,
+// else execute's, or, when the earlier redactors may be undefined, either)
 type UnsafeAt<S extends St, E> =
   In<'redactResponse', S['has']> extends true
     ? S['resp']
-    : [E] extends [never]
-      ? PipeExec<S>
-      : Awaited<E>;
+    : ([E] extends [never] ? PipeExec<S> : Awaited<E>) | PipeMaybeRedacted<S>;
 
 // Chained-state helpers for the generated overloads: each position's "state
 // so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
@@ -2001,10 +2010,14 @@ export type CExecAt<S, A, Z, P, L, F> = S extends St
 export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
 export type CResult<S, T, N extends number> = ResultOf<Step<S, T, N>>;
 // A pipe for each state; one whose fold found a problem is marked.
-export type ResultOf<J> = J extends St
-  ? [J['problem']] extends [never]
-    ? PipeResult<J>
-    : PipeResult<J> & BrokenPipe<J['problem']>
+// (`infer S extends St`, not `J extends St`: in a generic function that
+// pipes an HTPipe result built from its type parameter, the latter's
+// narrowed J, instantiated once the type parameter is known, made tsc
+// give up: TS2590.)
+export type ResultOf<J> = J extends infer S extends St
+  ? [S['problem']] extends [never]
+    ? PipeResult<S>
+    : PipeResult<S> & BrokenPipe<S['problem']>
   : never;
 // Marks an HTPipe result whose fold found a problem. A real (type-only) key,
 // unlike the phantom: a spread keeps it whatever is spread after it. Not the

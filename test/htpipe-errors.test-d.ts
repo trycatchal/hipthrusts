@@ -64,9 +64,10 @@ describe('an async preAuthorize', () => {
       preAuthorize: async () => true,
       ...Tail,
     });
+    // (before this change: "…but this preAuthorize returns a Promise…")
     expectTypeOf<
       Msg<typeof finished>
-    >().toEqualTypeOf<'hipthrusts: preAuthorize must be synchronous (the lifecycle does not await it), but this preAuthorize returns a Promise; move async checks to finalAuthorize'>();
+    >().toEqualTypeOf<'hipthrusts: preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize'>();
   });
 });
 
@@ -602,9 +603,11 @@ describe('a pipe result whose stages were changed afterwards', () => {
       ...Redact,
     });
     const spread = { ...unmet, ...HTPipe({ extractAmbient: () => ({}) }) };
+    // (before this change, the same sentence ending "provides it with a
+    // compatible type"; main: HipTrailingDepNotMet)
     expectTypeOf<
       Msg<typeof spread>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type'>();
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it'>();
   });
 });
 
@@ -616,9 +619,11 @@ describe("a pre-built finishPipe stage whose declared context the pipe doesn't p
       ...Exec,
       ...Redact,
     });
+    // (before this change, the same sentence ending "provides it with a
+    // compatible type"; main: HipTrailingDepNotMet)
     expectTypeOf<
       Msg<typeof finished>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it with a compatible type'>();
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it'>();
   });
 });
 

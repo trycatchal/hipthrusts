@@ -17,18 +17,20 @@ const base = HTPipe(
 );
 const preNum = (c: { user: number }) => c.user > 0;
 const redS = (r: { s: string }) => r.s;
+// main: compiles (reported at the adapter)
+// @ts-expect-error - preAuthorize reads ctx.user as number, but the preAuthorize before it provides it as string
 const f1 = finishPipe(base, { preAuthorize: preNum });
 // main: an error too (TS2322)
-// @ts-expect-error - TS2322 Type '(r: { s: string; }) => string' is not assignable to type '((unsafe: { n: number; }, context: NoIn…
+// @ts-expect-error - redactResponse reads unsafe.s, but the redactResponse before it returns no such key
 const f2 = finishPipe(base, { redactResponse: redS });
 // main: an error too (TS2345)
-// @ts-expect-error - preAuthorize reads ctx.user, but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize reads ctx.user as number, but the preAuthorize before it provides it as string
 toExpressHandler(f1);
 // main: an error too (TS2345)
 // @ts-expect-error - redactResponse reads unsafe.s, but the redactResponse before it returns no such key
 toExpressHandler(f2);
 // main: TS2345 Argument of type '{ responseMeta: { status: number; }; __hipTrailingDepNotMet: ["pr…
-// @ts-expect-error - preAuthorize reads ctx.user, but no stage that runs before preAuthorize provides it with a compatible type
+// @ts-expect-error - preAuthorize reads ctx.user as number, but the preAuthorize before it provides it as string
 toExpressHandler({ ...f1, responseMeta: { status: 200 } });
 // main: TS2345 Argument of type '{ responseMeta: { status: number; }; sanitizeInputs: () => { q: s…
 // @ts-expect-error - redactResponse reads unsafe.s, but the redactResponse before it returns no such key

@@ -159,8 +159,9 @@ describe('etag stage', () => {
   });
 
   it('rejects other return types', () => {
+    // (before this change: TS2322, at etag; main has no etag stage)
+    // @ts-expect-error - etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined
     finishPipe(Pipe, {
-      // @ts-expect-error - an etag is a string or { value, weak }
       etag: () => 42,
     });
   });

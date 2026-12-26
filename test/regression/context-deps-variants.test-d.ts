@@ -71,9 +71,11 @@ declare const rx: (...a: [{ principal: User }]) => number;
 // main: an error too (TS2345)
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 toExpressHandler(HTPipe(San, Pre, Fin, { execute: rx }, Red));
-// B9: optional param
-// compiles: a known gap, as on main: an optional context parameter still reads ctx.principal, which nothing provides
+// B9: optional param (the lifecycle always passes the context, so it
+// still reads ctx.principal, which nothing provides)
 toExpressHandler(
+  // main: compiles
+  // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
   HTPipe(
     San,
     Pre,

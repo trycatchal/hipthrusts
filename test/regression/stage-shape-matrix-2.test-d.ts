@@ -1591,8 +1591,8 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/fn/dep-opt
 // main: an error too
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c?: { principal: User }) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/union/dep-opt
@@ -1603,14 +1603,14 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/optional/dep-opt
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c?: { principal: User }) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/fn/dep-undef
 // main: an error too
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal: User } | undefined) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/union/dep-undef
@@ -1621,25 +1621,25 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/optional/dep-undef
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { principal: User } | undefined) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/fn/dep-union
 // main: an error too
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal: User } | { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/union/dep-union
 // main: an error too
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal: User } | { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
 // express/finalAuthorize/optional/dep-union
 // main: compiles
-// known: a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs
+// known: a context parameter typed as a union of objects is read as needing only the keys every member of its type needs
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { principal: User } | { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
