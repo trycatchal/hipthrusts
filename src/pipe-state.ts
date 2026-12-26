@@ -2028,3 +2028,29 @@ type MarkMsg<T> = T extends {
   ? MarkKey<keyof B>
   : never;
 type MarkKey<K> = K extends `hipthrusts: ${infer M}` ? M : never;
+
+// ---- HTPipe's per-argument check (the single variadic signature) --------
+// Argument I's parameter type is intersected with this: unknown, or the
+// sentence of the problem argument I brings (CallErr, against the state of
+// the arguments before it).
+type PrefixOf<
+  Ts extends readonly unknown[],
+  N extends number,
+  Acc extends unknown[] = [],
+> = Acc['length'] extends N
+  ? Acc
+  : Ts extends readonly [infer H, ...infer R]
+    ? PrefixOf<R, N, [...Acc, H]>
+    : Acc;
+type IndexNum<I> = I extends `${infer N extends number}` ? N : never;
+export type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [
+  never,
+]
+  ? unknown
+  : IndexNum<I> extends infer N extends number
+    ? CallErr<
+        FoldAll<PrefixOf<Ts, N>>,
+        Ts[N],
+        [...PrefixOf<Ts, N>, 0]['length'] & number
+      >
+    : unknown;
