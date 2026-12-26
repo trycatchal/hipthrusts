@@ -22,26 +22,26 @@ const Red = { redactResponse: (u: { ok: boolean }) => ({ ok: u.ok }) };
 declare const mSan: { sanitizeInputs?: (u: { id: string }) => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.role, but the sanitizeInputs before it returns no such key
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.role, but the sanitizeInputs before it may be undefined, so sanitizeInputs gets its output or the output before it, and one of them has no such key
 toExpressHandler(HTPipe(San, mSan, { sanitizeInputs: (u: { id: string; role: string }) => u }, Pre, Fin, Exec, Red));
 declare const mExec: { execute?: () => { secret: string } };
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.ok, but the execute result has no such key
+// @ts-expect-error - redactResponse reads unsafe.ok, but not every execute result has it
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, mExec, Red));
 declare const mRed: { redactResponse?: (u: { ok: boolean }) => { nope: 1 } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it returns no such key
+// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, mRed, { redactResponse: (u: { ok: boolean }) => u }));
 // (with nothing of its kind before it)
 declare const mSanFirst: { sanitizeInputs?: () => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.id as string, but the sanitizeInputs before it returns it as number
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.id as string, but the sanitizeInputs before it may be undefined, so sanitizeInputs gets its output or the output before it, and one of them has it as number
 toExpressHandler(HTPipe(mSanFirst, { sanitizeInputs: (u: { id: string }) => u }, Pre, Fin, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it returns no such key
+// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(mRed, { redactResponse: (u: { ok: boolean }) => u })));
 
 // (a redactor that takes a key the one that may be undefined drops)
@@ -50,7 +50,7 @@ const ExecDoc = { execute: (): Doc => ({ title: 't', ownerId: 'u1' }) };
 const RedDoc = { redactResponse: (u: Doc) => ({ title: u.title }) };
 declare const mTitleOnly: { redactResponse?: (u: Doc) => { title: string } };
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.ownerId, but the redactResponse before it returns no such key
+// @ts-expect-error - redactResponse reads unsafe.ownerId, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
 toExpressHandler(HTPipe(San, Pre, Fin, mTitleOnly, ExecDoc, RedDoc));
 // (finishPipe's trailing redactor is typed to take either)
 const front = HTPipe(San, Pre, Fin, mTitleOnly);

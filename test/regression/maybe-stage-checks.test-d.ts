@@ -118,7 +118,7 @@ declare const optRedFirst: { redactResponse?: (u: { ok: boolean }) => {} };
 const NeedsTitle = { redactResponse: (u: { title: string }) => u };
 const Exec = { execute: () => ({ ok: true }) };
 // main: an error too (TS2345)
-// @ts-expect-error - redactResponse reads unsafe.title, but the redactResponse before it returns no such key
+// @ts-expect-error - redactResponse reads unsafe.title, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, optRedFirst, NeedsTitle));
 
 // still not counted as present, nor as providing anything

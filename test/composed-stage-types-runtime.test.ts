@@ -8,6 +8,7 @@ import {
   executeHipthrustable,
   withDefaultImplementations,
 } from '../src/core.js';
+import { HipForbidden } from '../src/errors.js';
 
 type User = { id: string; role: string };
 const San = { sanitizeInputs: () => ({ id: 'x' }) };
@@ -69,10 +70,83 @@ describe('composed stage types', () => {
       execute: run,
       redactResponse: (u: { ok: boolean }) => ({ ...u }),
     });
-    // @ts-expect-error - redactResponse reads unsafe.ok, but the execute result has no such key
+    // @ts-expect-error - redactResponse reads unsafe.ok, but not every execute result has it
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the redactor, typed to pass on only ok, passed on the whole result
     expect(result.response).toEqual({ secret: 's', note: 'internal' });
+  });
+
+  it('a stage that may be undefined, with a union return, replaces a contribution with another type', async () => {
+    const banned: User = { id: 'u1', role: 'banned' };
+    const GivesPrin = { preAuthorize: () => ({ principal: banned }) };
+    const Header = {
+      extractAmbient: (raw: { as?: string }) => ({ as: raw.as }),
+    };
+    // a feature-flagged stage whose return is annotated as a union
+    const flag = true;
+    const actAs = (c: {
+      ambient: { as?: string };
+    }): { principal: string } | {} =>
+      c.ambient.as ? { principal: c.ambient.as } : {};
+    const NotBanned = {
+      finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
+    };
+    const pipe = HTPipe(
+      Header,
+      San,
+      GivesPrin,
+      { preAuthorize: flag ? actAs : undefined },
+      NotBanned,
+      Rest
+    );
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    const handler = withDefaultImplementations(pipe);
+    // without the header the banned principal is denied; with it, the
+    // deny check reads 'anon'.role (undefined)
+    await expect(executeHipthrustable(handler, {})).rejects.toBeInstanceOf(
+      HipForbidden
+    );
+    const result = await executeHipthrustable(handler, { as: 'anon' });
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a pipe spread with a non-stage key added still has a stage that may be undefined read a key nothing provides', async () => {
+    const seen: unknown[] = [];
+    // typed as a stage that may be undefined, and set
+    const maybeFinal: {
+      finalAuthorize?: (c: { principal?: User }) => boolean;
+    } = {
+      finalAuthorize: (c) => {
+        seen.push(c.principal);
+        return c.principal?.role !== 'banned';
+      },
+    };
+    const pipe = HTPipe(San, Pre, maybeFinal, Fin, Rest);
+    const withMeta = { ...pipe, responseMeta: { status: 201 } };
+    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    const handler = withDefaultImplementations(withMeta);
+    const result = await executeHipthrustable(handler, {});
+    // the "not banned" check ran with no principal at all, and passed
+    expect(seen).toEqual([undefined]);
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a pipe with one stage replaced still has its other stages read what they declare', async () => {
+    const seen: unknown[] = [];
+    // an optional key nothing provides
+    const NotBanned = {
+      finalAuthorize: (c: { principal?: User }) => {
+        seen.push(c.principal);
+        return c.principal?.role !== 'banned';
+      },
+    };
+    const pipe = HTPipe(San, Pre, NotBanned, Rest);
+    const replaced = { ...pipe, execute: () => ({ secret: 'v2' }) };
+    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    const handler = withDefaultImplementations(replaced);
+    const result = await executeHipthrustable(handler, {});
+    expect(seen).toEqual([undefined]);
+    expect(result.response).toEqual({ secret: 'v2' });
   });
 });
