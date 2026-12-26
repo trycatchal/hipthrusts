@@ -772,6 +772,12 @@ compiled in 1.4.0 from compiling; see **Changed**.
   one that provides a `User` compiled although it replaces `principal`,
   and a key only such a stage provides was "not provided". Now its object
   members contribute their keys.
+- **A branded type in an error sentence.** A stage that reads a key as a
+  string or number intersected with an object type (`string & { __brand:
+  'Id' }`), where the stages before it provide a plain one, was reported
+  as `reads ctx.uid as '${string & { __brand: "Id"; }}'`. Now it is `as a
+  string intersected with an object type (such as a branded string)` (or
+  number).
 - **`finishPipe`: a trailing `redactResponse` with a declared input.**
   Its input type was read as the trailing handler's `execute` result. So
   after a pipe with its own `execute`, a trailing redactor that reads a

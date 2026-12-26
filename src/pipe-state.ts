@@ -1477,13 +1477,20 @@ type TName<T> =
             ? 'string'
             : IsUnion<T> extends true
               ? LitUnion<T>
-              : `'${T & string}'`
+              : // (a literal or a pattern names itself; a string
+                // intersected with an object type, such as a branded
+                // string, can't be spelled in a template)
+                [`${T & string}`] extends [T]
+                ? `'${T & string}'`
+                : 'a string intersected with an object type (such as a branded string)'
           : [T] extends [number]
             ? number extends T
               ? 'number'
               : IsUnion<T> extends true
                 ? LitUnion<T>
-                : `${T & number}`
+                : {} extends Record<T & number, 1>
+                  ? 'a number intersected with an object type (such as a branded number)'
+                  : `${T & number}`
             : [T] extends [boolean]
               ? boolean extends T
                 ? 'boolean'
