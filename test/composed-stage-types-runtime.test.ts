@@ -406,6 +406,70 @@ describe('composed stage types', () => {
     expect(result.response).toEqual({ secret: 'staff only' });
   });
 
+  it('two composed extractAmbient stages, the first with a falsy result (`session && { readOnly }`)', async () => {
+    type Raw = { session?: { readOnly: boolean } };
+    const SessionAmb = {
+      extractAmbient: (raw: Raw) =>
+        raw.session && { readOnly: raw.session.readOnly },
+    };
+    const ReqId = { extractAmbient: () => ({ reqId: 'r1' }) };
+    const Write = {
+      preAuthorize: (c: { ambient: { readOnly: boolean } }) =>
+        !c.ambient.readOnly,
+    };
+    const pipe = HTPipe(SessionAmb, ReqId, San, Write, Fin, Rest);
+    // @ts-expect-error - preAuthorize reads ctx.ambient.readOnly, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { readOnly?: … }) and make preAuthorize deny when it is missing
+    const handler = withDefaultImplementations(pipe);
+    // a read-only session is denied
+    await expect(
+      executeHipthrustable(handler, { session: { readOnly: true } })
+    ).rejects.toBeInstanceOf(HipForbidden);
+    // no session: the composed extractor read `undefined || {}`, so the
+    // write check read readOnly as undefined and let the request through
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+    // the deny-safe reader compiles
+    const Safe = {
+      preAuthorize: (c: { ambient: { readOnly?: boolean } }) =>
+        c.ambient.readOnly === false,
+    };
+    const safe = withDefaultImplementations(
+      HTPipe(SessionAmb, ReqId, San, Safe, Fin, Rest)
+    );
+    await expect(executeHipthrustable(safe, {})).rejects.toBeInstanceOf(
+      HipForbidden
+    );
+  });
+
+  it('two composed extractInputs stages, the first with a falsy result, read by the sanitizer', async () => {
+    type Raw = { dryRun?: string; id: string };
+    const DryRun = {
+      extractInputs: (raw: Raw) => raw.dryRun && { dryRun: raw.dryRun === '1' },
+    };
+    const Id = { extractInputs: (raw: { id: string }) => ({ id: raw.id }) };
+    // the sanitizer trusts the extractors' types for dryRun
+    const Trusting = {
+      sanitizeInputs: (u: { dryRun: boolean; id: string }) => ({
+        dryRun: u.dryRun,
+        id: u.id,
+      }),
+    };
+    const WriteUnlessDry = {
+      execute: (c: { inputs: { dryRun: boolean } }) => ({
+        wrote: c.inputs.dryRun !== true,
+        dryRun: c.inputs.dryRun,
+      }),
+      redactResponse: (u: { wrote: boolean; dryRun: boolean }) => u,
+    };
+    const pipe = HTPipe(DryRun, Id, Trusting, Pre, Fin, WriteUnlessDry);
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.dryRun, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (dryRun?: …) and handle the missing case
+    const handler = withDefaultImplementations(pipe);
+    // no dryRun given: the composed extractor read `'' || {}`, so the
+    // sanitizer passed dryRun on as undefined, typed boolean
+    const result = await executeHipthrustable(handler, { dryRun: '', id: 'a' });
+    expect(result.response).toEqual({ wrote: true, dryRun: undefined });
+  });
+
   it('a string-guarded authorizer (`token && { principal }`) compiles, and denies an empty token', async () => {
     const Amb = {
       extractAmbient: (raw: { token?: string }) => ({ token: raw.token }),

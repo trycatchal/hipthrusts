@@ -53,6 +53,33 @@ const ReadsPartRed = {
     ok: u.ok && !c.part,
   }),
 };
+const ReadsPartPre = { preAuthorize: (c: { part: boolean }) => !c.part };
+const ReadsPartLoad = {
+  loadResources: (c: { part: boolean }) => ({ seen: c.part }),
+};
+const ReadsPartAmb = {
+  preAuthorize: (c: { ambient: { part: boolean } }) => !c.ambient.part,
+};
+const ReadsPartInp = {
+  sanitizeInputs: (u: { part: boolean }) => ({ id: String(u.part) }),
+};
+// read ctx.part as optional, which handles a result without it
+const ReadsPartPreOpt = {
+  preAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartLoadOpt = {
+  loadResources: (c: { part?: boolean }) => ({ seen: c.part === true }),
+};
+const ReadsPartFinOpt = {
+  finalAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartAmbOpt = {
+  preAuthorize: (c: { ambient: { part?: boolean } }) =>
+    c.ambient.part === false,
+};
+const ReadsPartInpOpt = {
+  sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };

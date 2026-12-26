@@ -53,6 +53,33 @@ const ReadsPartRed = {
     ok: u.ok && !c.part,
   }),
 };
+const ReadsPartPre = { preAuthorize: (c: { part: boolean }) => !c.part };
+const ReadsPartLoad = {
+  loadResources: (c: { part: boolean }) => ({ seen: c.part }),
+};
+const ReadsPartAmb = {
+  preAuthorize: (c: { ambient: { part: boolean } }) => !c.ambient.part,
+};
+const ReadsPartInp = {
+  sanitizeInputs: (u: { part: boolean }) => ({ id: String(u.part) }),
+};
+// read ctx.part as optional, which handles a result without it
+const ReadsPartPreOpt = {
+  preAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartLoadOpt = {
+  loadResources: (c: { part?: boolean }) => ({ seen: c.part === true }),
+};
+const ReadsPartFinOpt = {
+  finalAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartAmbOpt = {
+  preAuthorize: (c: { ambient: { part?: boolean } }) =>
+    c.ambient.part === false,
+};
+const ReadsPartInpOpt = {
+  sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -443,6 +470,394 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as number; declare preAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: number }) | ((raw: unknown) => { tenant: string }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
+// express/extractAmbient/fn/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/union/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/optional/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/cond-undef/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/overload/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/index-opt/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/repipe/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/nested-optional/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/class-field/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ class C { extractAmbient = v<((raw: unknown) => { part: boolean } | undefined)>(); } toExpressHandler(HTPipe(Amb, new C(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-fn/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-union/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as an object | undefined
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-spread/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+maybe/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+union-fn/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+ret-union/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/maybe+union-fn/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/union-fn+ret-union/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/arrow/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: (raw: unknown) => String(raw) && { part: true } }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/or-undef/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) | undefined }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/partial/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/cond-alt/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => '' | { part: boolean })>() : v<((raw: unknown) => { tenant: string })>() }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/intersection/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) & { tag: 'x' } }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/index-req/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/nested/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>()), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/generic/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ function mk<T extends object>(frag: T) { return HTPipe(Amb, frag, ReadsPartAmb, San, Pre, Fin, Exec, Red); } toExpressHandler(mk(v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>())); }
+
+// express/extractAmbient/class-method/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ class C { extractAmbient(raw: unknown): '' | { part: boolean } { return v<'' | { part: boolean }>(); } } toExpressHandler(HTPipe(Amb, new C(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-arrow/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ''
+{ toExpressHandler(HTPipe({ extractAmbient: (raw: unknown) => String(raw) && { part: true } }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-overload/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ''
+{ toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): '' | { part: boolean }; (raw: unknown, more?: 1): '' | { part: boolean } } }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-assign/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+maybe/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+union-fn/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+ret-union/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean } | {}) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/maybe+ret-union/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => '' | { part: boolean } | {}) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/ret-union/ext-part-and
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean } | {}) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/fn/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/union/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/optional/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/cond-undef/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe({ extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/overload/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/index-opt/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/repipe/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>()), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/nested-optional/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>()), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/class-field/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ class C { extractAmbient = v<((raw: unknown) => { part: boolean } | undefined)>(); } toExpressHandler(HTPipe(new C(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-fn/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-union/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as an object | undefined
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-spread/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+maybe/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler({ ...HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+union-fn/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/meta-spread+ret-union/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractAmbient/maybe+union-fn/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/union-fn+ret-union/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) | ((raw: unknown) => { tenant: string }) }>(), Amb, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/arrow/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/or-undef/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as an object
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/partial/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as an object
+{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/cond-alt/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : v<((raw: unknown) => { tenant: string })>() }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/intersection/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) & { tag: 'x' } }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/index-req/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/nested/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/generic/ext-part-opt
+// prettier-ignore
+{ function mk<T extends object>(frag: T) { return HTPipe(Amb, frag, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red); } toExpressHandler(mk(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>())); }
+
+// express/extractAmbient/class-method/ext-part-opt
+// prettier-ignore
+{ class C { extractAmbient(raw: unknown): { part: boolean } | undefined { return v<{ part: boolean } | undefined>(); } } toExpressHandler(HTPipe(Amb, new C(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-arrow/ext-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+{ toExpressHandler(HTPipe({ extractAmbient: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/lone-overload/ext-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+{ toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/meta-assign/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+maybe/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as an object
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+union-fn/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/meta-assign+ret-union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractAmbient/maybe+ret-union/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as an object
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractAmbient/ret-union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
+
 // express/extractInputs/fn/control
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
@@ -731,6 +1146,382 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<{ extractInputs: any }>(), San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/arrow/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, { extractInputs: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/or-undef/ext-part
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/partial/ext-part
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<Partial<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/cond-alt/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : v<((raw: unknown) => { q: string })>() }, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/intersection/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) & { tag: 'x' } }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/index-req/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/nested/ext-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/generic/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ function mk<T extends object>(frag: T) { return HTPipe(Inp, frag, ReadsPartInp, San, Pre, Fin, Exec, Red); } toExpressHandler(mk(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>())); }
+
+// express/extractInputs/class-method/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ class C { extractInputs(raw: unknown): { part: boolean } | undefined { return v<{ part: boolean } | undefined>(); } } toExpressHandler(HTPipe(Inp, new C(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-arrow/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe({ extractInputs: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-overload/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/meta-assign/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+maybe/ext-part
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+union-fn/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+ret-union/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/maybe+ret-union/ext-part
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/ret-union/ext-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/fn/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/union/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/optional/ext-part-and
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/cond-undef/ext-part-and
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => '' | { part: boolean })>() : undefined }, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/overload/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: { (raw: unknown): '' | { part: boolean }; (raw: unknown, more?: 1): '' | { part: boolean } } }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/index-opt/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs?: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/repipe/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) }>()), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/nested-optional/ext-part-and
+// main: an error too
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs?: ((raw: unknown) => '' | { part: boolean }) }>()), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/class-field/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ class C { extractInputs = v<((raw: unknown) => '' | { part: boolean })>(); } toExpressHandler(HTPipe(Inp, new C(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-fn/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-union/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/meta-spread/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+maybe/ext-part-and
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+union-fn/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean }) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+ret-union/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean } | {}) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/maybe+union-fn/ext-part-and
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => '' | { part: boolean }) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/union-fn+ret-union/ext-part-and
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => '' | { part: boolean } | {}) | ((raw: unknown) => { q: string }) }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/arrow/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe({ extractInputs: (raw: unknown) => v<{ part: boolean } | undefined>() }, Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/or-undef/ext-part-first
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/partial/ext-part-first
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<Partial<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/cond-alt/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe({ extractInputs: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : v<((raw: unknown) => { q: string })>() }, Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/intersection/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) & { tag: 'x' } }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/index-req/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/nested/ext-part-first
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>()), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/generic/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ function mk<T extends object>(frag: T) { return HTPipe(frag, Inp, ReadsPartInp, San, Pre, Fin, Exec, Red); } toExpressHandler(mk(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>())); }
+
+// express/extractInputs/class-method/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ class C { extractInputs(raw: unknown): { part: boolean } | undefined { return v<{ part: boolean } | undefined>(); } } toExpressHandler(HTPipe(new C(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-arrow/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe({ extractInputs: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-overload/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/meta-assign/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+maybe/ext-part-first
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+union-fn/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/meta-assign+ret-union/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/extractInputs/maybe+ret-union/ext-part-first
+// main: compiles
+// known: an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/ret-union/ext-part-first
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), Inp, ReadsPartInp, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/fn/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/optional/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/cond-undef/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/overload/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/index-opt/ext-part-opt
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/repipe/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/nested-optional/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/class-field/ext-part-opt
+// prettier-ignore
+{ class C { extractInputs = v<((raw: unknown) => { part: boolean } | undefined)>(); } toExpressHandler(HTPipe(Inp, new C(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-fn/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/lone-union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/meta-spread/ext-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+maybe/ext-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+union-fn/ext-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/meta-spread+ret-union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/extractInputs/maybe+union-fn/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
+
+// express/extractInputs/union-fn+ret-union/ext-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/fn/control
 // prettier-ignore
@@ -2827,6 +3618,134 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/union/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/partial/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/overload/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | true; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | true } }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/index-req/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/nested-optional/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>()), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/class-method/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ class C { preAuthorize(c: { inputs: { id: string } }): { part: boolean } | true { return v<{ part: boolean } | true>(); } } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-fn/dep-same-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-union/dep-same-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-assign/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+union-fn/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPre, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+ret-union/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ReadsPartPre, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/union-fn+ret-union/dep-same-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (part?: …) and make preAuthorize deny when it is missing
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPre, Fin, Exec, Red)); }
+
+// express/preAuthorize/arrow/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: (c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true) }, ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/optional/dep-same-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/cond-alt/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/index-opt/dep-same-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/nested/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>()), ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/class-field/dep-same-part-opt
+// prettier-ignore
+{ class C { preAuthorize = v<((c: { inputs: { id: string } }) => { part: boolean } | true)>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-arrow/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, { preAuthorize: (c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true) }, ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-overload/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | true; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | true } }>(), ReadsPartPreOpt, Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/meta-assign+maybe/dep-same-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/meta-spread+ret-union/dep-same-part-opt
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ReadsPartPreOpt, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/maybe+ret-union/dep-same-part-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.part, but no stage that runs before preAuthorize provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ReadsPartPreOpt, Fin, Exec, Red)); }
 
 describe('stage-shape-matrix-1', () => {
   it('type-checks as recorded', () => {

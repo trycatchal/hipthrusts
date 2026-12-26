@@ -72,7 +72,8 @@ if (!['finishPipe', 'HTPipe'].includes(TRAIL)) {
 // a User. earlier: a stage of an earlier kind that provides ctx.principal as
 // a User (which X's contribution replaces at run time). part: the later
 // stage that reads ctx.part as always set, where X's result has it in only
-// some members.
+// some members (samePart: such a stage of X's own kind; extPart: for an
+// extractor, the stage that reads the key from its output).
 const KINDS = {
   extractAmbient: {
     args: ['Amb', 'X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
@@ -80,12 +81,14 @@ const KINDS = {
     ok: ['raw: unknown', '{ tenant: string }'],
     chain: ['raw: { tenant: number }', '{ tenant: string }'],
     out: { fn: ['raw: unknown', '{ tenant: number }'], reader: 'ReadsAmb' },
+    extPart: ['ReadsPartAmb', 'ReadsPartAmbOpt'],
   },
   extractInputs: {
     args: ['Inp', 'X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
     same: 'Inp',
     ok: ['raw: unknown', '{ q: string }'],
     chain: ['raw: { q: number }', '{ q: string }'],
+    extPart: ['ReadsPartInp', 'ReadsPartInpOpt'],
   },
   sanitizeInputs: {
     args: ['San', 'X', 'Pre', 'Fin', 'Exec', 'Red'],
@@ -102,6 +105,7 @@ const KINDS = {
     later: 'GivesPre',
     shadow: 'ReadsPrinFin',
     part: 'ReadsPartFin',
+    samePart: ['ReadsPartPre', 'ReadsPartPreOpt'],
     sync: true,
   },
   loadResources: {
@@ -111,6 +115,7 @@ const KINDS = {
     later: 'GivesLoad',
     shadow: 'ReadsPrinFin',
     part: 'ReadsPartEtag',
+    samePart: ['ReadsPartLoad', 'ReadsPartLoadOpt'],
     earlier: 'GivesPre',
   },
   finalAuthorize: {
@@ -121,6 +126,7 @@ const KINDS = {
     later: 'GivesFin',
     shadow: 'ReadsPrinExec',
     part: 'ReadsPartRed',
+    samePart: ['ReadsPartFin', 'ReadsPartFinOpt'],
     earlier: 'GivesLoad',
   },
   etag: {
@@ -339,9 +345,53 @@ const DEFECTS = {
     only: hasCtx,
     fn: (k) => [`${before(k)}c: Record<string, unknown>`, KINDS[k].ok[1]],
   },
+  // a result of a stage of X's own kind that has ctx.part in only some of
+  // its members (`{ part } | true`), read by the next stage of that kind as
+  // always set (-opt: as optional, which compiles)
+  'dep-same-part': {
+    only: (k) => !!KINDS[k].samePart,
+    fn: () => ['c: { inputs: { id: string } }', '{ part: boolean } | true'],
+    arrow: () =>
+      '(c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true)',
+  },
+  'dep-same-part-opt': {
+    only: (k) => !!KINDS[k].samePart,
+    valid: () => true,
+    fn: () => ['c: { inputs: { id: string } }', '{ part: boolean } | true'],
+    arrow: () =>
+      '(c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true)',
+  },
+  // an extractor composed with another of its kind, whose result is
+  // `{ part } | undefined` (or `'' | { part }`, from `x && { part }`): the
+  // composed extractor reads a falsy one as {}, so the key may be missing;
+  // read as always set by the stage given its output (the next stage
+  // kind's reader of ctx.ambient, or the first sanitizer). -first: X before
+  // the other extractor; -opt: the reader takes it optional (compiles).
+  'ext-part': {
+    only: (k) => !!KINDS[k].extPart,
+    fn: () => ['raw: unknown', '{ part: boolean } | undefined'],
+  },
+  'ext-part-and': {
+    only: (k) => !!KINDS[k].extPart,
+    fn: () => ['raw: unknown', "'' | { part: boolean }"],
+    arrow: () => '(raw: unknown) => String(raw) && { part: true }',
+  },
+  'ext-part-first': {
+    only: (k) => !!KINDS[k].extPart,
+    fn: () => ['raw: unknown', '{ part: boolean } | undefined'],
+  },
+  'ext-part-opt': {
+    only: (k) => !!KINDS[k].extPart,
+    valid: () => true,
+    fn: () => ['raw: unknown', '{ part: boolean } | undefined'],
+  },
 };
 const DEFECT_NAMES = Object.keys(DEFECTS);
 const PART_DEFECTS = DEFECT_NAMES.filter((d) => d.startsWith('dep-part'));
+const SAME_PART_DEFECTS = ['dep-same-part', 'dep-same-part-opt'];
+const EXT_PART_DEFECTS = DEFECT_NAMES.filter((d) => d.startsWith('ext-part'));
+// a reader of the key, as optional (-opt) or as always set
+const partReader = (pair, d) => pair[d.endsWith('-opt') ? 1 : 0];
 const VALUE_DEFECTS = ['any-value', 'unknown-value', 'never-value'];
 
 // ---- the shapes -----------------------------------------------------------
@@ -590,6 +640,15 @@ const FRAG_KIND = {
   ReadsPartFin: 'finalAuthorize',
   ReadsPartEtag: 'etag',
   ReadsPartRed: 'redactResponse',
+  ReadsPartPre: 'preAuthorize',
+  ReadsPartPreOpt: 'preAuthorize',
+  ReadsPartLoad: 'loadResources',
+  ReadsPartLoadOpt: 'loadResources',
+  ReadsPartFinOpt: 'finalAuthorize',
+  ReadsPartAmb: 'preAuthorize',
+  ReadsPartAmbOpt: 'preAuthorize',
+  ReadsPartInp: 'sanitizeInputs',
+  ReadsPartInpOpt: 'sanitizeInputs',
 };
 // The trailing entry's call: the fragments before X piped, finished by one
 // handler with X and the fragments after it (where two of those have one
@@ -647,6 +706,15 @@ function build(kind, defect, shape, entry) {
     if (defect === 'out-type' && K.out.reader)
       a.splice(a.indexOf(x) + 1, 0, K.out.reader);
     if (PART_DEFECTS.includes(defect)) a.splice(a.indexOf(x) + 1, 0, K.part);
+    if (SAME_PART_DEFECTS.includes(defect))
+      a.splice(a.indexOf(x) + 1, 0, partReader(K.samePart, defect));
+    if (EXT_PART_DEFECTS.includes(defect)) {
+      a.splice(a.indexOf(x) + 1, 0, partReader(K.extPart, defect));
+      if (defect === 'ext-part-first' && a.includes(K.same)) {
+        a.splice(a.indexOf(K.same), 1);
+        a.splice(a.indexOf(x) + 1, 0, K.same);
+      }
+    }
     if (defect === 'shadow') {
       a.splice(a.indexOf(x), 0, K.later);
       a.splice(a.indexOf(x) + 1, 0, K.shadow);
@@ -690,7 +758,14 @@ function build(kind, defect, shape, entry) {
     finishing ||
     trailing ||
     core ||
-    ['dep-later', 'shadow', 'shadow-kind', ...PART_DEFECTS].includes(defect) ||
+    [
+      'dep-later',
+      'shadow',
+      'shadow-kind',
+      ...PART_DEFECTS,
+      ...SAME_PART_DEFECTS,
+      ...EXT_PART_DEFECTS,
+    ].includes(defect) ||
     (defect === 'out-type' && kind !== 'execute') ||
     (defect === 'chain' && kind !== 'redactResponse')
       ? null
@@ -814,6 +889,40 @@ const lackingShape = (shape) =>
   shape.startsWith('handler-union');
 const indexCtxSentence = (k) =>
   `${k}'s context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys ${k} reads (a context typed any opts out)`;
+const deny = (r) =>
+  ['preAuthorize', 'finalAuthorize'].includes(r)
+    ? `make ${r} deny when it is missing`
+    : 'handle the missing case';
+// a later stage of X's kind reads ctx.part, which X may not return
+// (X that may be undefined isn't counted, so nothing provides it: an
+// optional reader of it is refused too, as for dep-optkey)
+const samePartSentence = (k, shape, opt) =>
+  maybeish(shape)
+    ? `${k} reads ctx.part, but no stage that runs before ${k} provides it`
+    : opt
+      ? null
+      : `${k} reads ctx.part, but the ${k} before it may return a result without it; declare it optional in ${k}'s context (part?: …) and ${deny(k)}`;
+// the stage given a composed extractor's output reads part as always set
+// (opt: as optional). An extractAmbient alone (the lone-* shapes) is
+// ctx.ambient itself, which may be undefined; one that may be undefined
+// isn't counted (so nothing provides ctx.ambient.part, and an optional
+// reader of a key only it has gets tsc's weak-type check, as in 1.x). A
+// sanitizer's input isn't checked against an extractInputs that may be
+// undefined (KNOWN below).
+const extPartSentence = (k, shape, opt, and) =>
+  k === 'extractAmbient'
+    ? shape.startsWith('lone-')
+      ? `preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ${shape === 'lone-union' ? (and ? '' : 'an object | undefined') : and ? "''" : 'undefined'}`
+      : maybeish(shape)
+        ? opt
+          ? 'preAuthorize reads ctx.ambient as an object, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as an object'
+          : 'preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it'
+        : opt
+          ? null
+          : `preAuthorize reads ctx.ambient.part, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { part?: … }) and ${deny('preAuthorize')}`
+    : opt || maybeish(shape)
+      ? null
+      : "sanitizeInputs reads unsafeInputs.part, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (part?: …) and handle the missing case";
 // every case of a fragment typed with an index signature (the index-*
 // shapes) is refused
 const INDEX_FRAG =
@@ -917,6 +1026,12 @@ const EXPECT = {
   'dep-part-true': (k, shape) => partSentence(k, shape),
   'dep-index': (k) => indexCtxSentence(k),
   'dep-index-unknown': (k) => indexCtxSentence(k),
+  'dep-same-part': (k, shape) => samePartSentence(k, shape),
+  'dep-same-part-opt': (k, shape) => samePartSentence(k, shape, true),
+  'ext-part': (k, shape) => extPartSentence(k, shape),
+  'ext-part-and': (k, shape) => extPartSentence(k, shape, false, true),
+  'ext-part-first': (k, shape) => extPartSentence(k, shape),
+  'ext-part-opt': (k, shape) => extPartSentence(k, shape, true),
   'etag-shape': () =>
     'etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined',
   // An execute typed any returns unknown, which the redactor's input
@@ -977,6 +1092,25 @@ const KNOWN = [
     ],
   },
   {
+    // (1.x rejects the nested-optional ones only because it counts a stage
+    // that may be undefined as one that runs.)
+    reason:
+      "an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs (the sanitizer validates them)",
+    ids: ['ext-part', 'ext-part-and', 'ext-part-first'].flatMap((d) =>
+      [
+        'or-undef',
+        'optional',
+        'partial',
+        'cond-undef',
+        'nested-optional',
+        'meta-spread+maybe',
+        'meta-assign+maybe',
+        'maybe+union-fn',
+        'maybe+ret-union',
+      ].map((sh) => `express/extractInputs/${sh}/${d}`)
+    ),
+  },
+  {
     reason:
       'a context parameter typed as a union of objects is read as needing only the keys every member of its type needs (1.x accepts these too; docs/composition.md)',
     ids: [],
@@ -997,13 +1131,13 @@ const knownOf = (c) =>
 // prettier-ignore
 const MAIN_ACCEPTS = {
   'express/extractAmbient':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain meta-spread/chain meta-assign/chain meta-spread+maybe/chain meta-assign+maybe/chain meta-spread+union-fn/chain meta-assign+union-fn/chain meta-spread+ret-union/chain meta-assign+ret-union/chain maybe+union-fn/chain maybe+ret-union/chain union-fn+ret-union/chain ret-union/chain or-undef/out-type optional/out-type partial/out-type cond-undef/out-type index-opt/out-type meta-spread+maybe/out-type meta-assign+maybe/out-type meta-spread+ret-union/out-type meta-assign+ret-union/out-type maybe+union-fn/out-type maybe+ret-union/out-type union-fn+ret-union/out-type ret-union/out-type fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain meta-spread/chain meta-assign/chain meta-spread+maybe/chain meta-assign+maybe/chain meta-spread+union-fn/chain meta-assign+union-fn/chain meta-spread+ret-union/chain meta-assign+ret-union/chain maybe+union-fn/chain maybe+ret-union/chain union-fn+ret-union/chain ret-union/chain or-undef/out-type optional/out-type partial/out-type cond-undef/out-type index-opt/out-type meta-spread+maybe/out-type meta-assign+maybe/out-type meta-spread+ret-union/out-type meta-assign+ret-union/out-type maybe+union-fn/out-type maybe+ret-union/out-type union-fn+ret-union/out-type ret-union/out-type fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value fn/ext-part arrow/ext-part overload/ext-part intersection/ext-part index-req/ext-part repipe/ext-part generic/ext-part class-field/ext-part class-method/ext-part meta-spread/ext-part meta-assign/ext-part fn/ext-part-opt arrow/ext-part-opt union/ext-part-opt or-undef/ext-part-opt optional/ext-part-opt partial/ext-part-opt cond-undef/ext-part-opt cond-alt/ext-part-opt overload/ext-part-opt intersection/ext-part-opt index-opt/ext-part-opt index-req/ext-part-opt repipe/ext-part-opt generic/ext-part-opt class-field/ext-part-opt class-method/ext-part-opt meta-spread/ext-part-opt meta-assign/ext-part-opt meta-spread+maybe/ext-part-opt meta-assign+maybe/ext-part-opt meta-spread+union-fn/ext-part-opt meta-assign+union-fn/ext-part-opt meta-spread+ret-union/ext-part-opt meta-assign+ret-union/ext-part-opt maybe+union-fn/ext-part-opt maybe+ret-union/ext-part-opt union-fn+ret-union/ext-part-opt ret-union/ext-part-opt',
   'express/extractInputs':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain meta-spread/chain meta-assign/chain meta-spread+maybe/chain meta-assign+maybe/chain meta-spread+union-fn/chain meta-assign+union-fn/chain meta-spread+ret-union/chain meta-assign+ret-union/chain maybe+union-fn/chain maybe+ret-union/chain union-fn+ret-union/chain ret-union/chain fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain meta-spread/chain meta-assign/chain meta-spread+maybe/chain meta-assign+maybe/chain meta-spread+union-fn/chain meta-assign+union-fn/chain meta-spread+ret-union/chain meta-assign+ret-union/chain maybe+union-fn/chain maybe+ret-union/chain union-fn+ret-union/chain ret-union/chain fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value fn/ext-part arrow/ext-part union/ext-part or-undef/ext-part optional/ext-part partial/ext-part cond-undef/ext-part cond-alt/ext-part overload/ext-part intersection/ext-part index-opt/ext-part index-req/ext-part repipe/ext-part generic/ext-part class-field/ext-part class-method/ext-part lone-fn/ext-part lone-arrow/ext-part lone-union/ext-part lone-overload/ext-part meta-spread/ext-part meta-assign/ext-part meta-spread+maybe/ext-part meta-assign+maybe/ext-part meta-spread+union-fn/ext-part meta-assign+union-fn/ext-part meta-spread+ret-union/ext-part meta-assign+ret-union/ext-part maybe+union-fn/ext-part maybe+ret-union/ext-part union-fn+ret-union/ext-part ret-union/ext-part fn/ext-part-and arrow/ext-part-and union/ext-part-and or-undef/ext-part-and optional/ext-part-and partial/ext-part-and cond-undef/ext-part-and cond-alt/ext-part-and overload/ext-part-and intersection/ext-part-and index-opt/ext-part-and index-req/ext-part-and repipe/ext-part-and generic/ext-part-and class-field/ext-part-and class-method/ext-part-and lone-fn/ext-part-and lone-arrow/ext-part-and lone-union/ext-part-and lone-overload/ext-part-and meta-spread/ext-part-and meta-assign/ext-part-and meta-spread+maybe/ext-part-and meta-assign+maybe/ext-part-and meta-spread+union-fn/ext-part-and meta-assign+union-fn/ext-part-and meta-spread+ret-union/ext-part-and meta-assign+ret-union/ext-part-and maybe+union-fn/ext-part-and maybe+ret-union/ext-part-and union-fn+ret-union/ext-part-and ret-union/ext-part-and fn/ext-part-first arrow/ext-part-first union/ext-part-first or-undef/ext-part-first optional/ext-part-first partial/ext-part-first cond-undef/ext-part-first cond-alt/ext-part-first overload/ext-part-first intersection/ext-part-first index-opt/ext-part-first index-req/ext-part-first generic/ext-part-first class-field/ext-part-first class-method/ext-part-first lone-fn/ext-part-first lone-arrow/ext-part-first lone-union/ext-part-first lone-overload/ext-part-first meta-spread/ext-part-first meta-assign/ext-part-first meta-spread+maybe/ext-part-first meta-assign+maybe/ext-part-first meta-spread+union-fn/ext-part-first meta-assign+union-fn/ext-part-first meta-spread+ret-union/ext-part-first meta-assign+ret-union/ext-part-first maybe+union-fn/ext-part-first maybe+ret-union/ext-part-first union-fn+ret-union/ext-part-first ret-union/ext-part-first fn/ext-part-opt arrow/ext-part-opt union/ext-part-opt or-undef/ext-part-opt optional/ext-part-opt partial/ext-part-opt cond-undef/ext-part-opt cond-alt/ext-part-opt overload/ext-part-opt intersection/ext-part-opt index-opt/ext-part-opt index-req/ext-part-opt repipe/ext-part-opt generic/ext-part-opt class-field/ext-part-opt class-method/ext-part-opt lone-fn/ext-part-opt lone-arrow/ext-part-opt lone-union/ext-part-opt lone-overload/ext-part-opt meta-spread/ext-part-opt meta-assign/ext-part-opt meta-spread+maybe/ext-part-opt meta-assign+maybe/ext-part-opt meta-spread+union-fn/ext-part-opt meta-assign+union-fn/ext-part-opt meta-spread+ret-union/ext-part-opt meta-assign+ret-union/ext-part-opt maybe+union-fn/ext-part-opt maybe+ret-union/ext-part-opt union-fn+ret-union/ext-part-opt ret-union/ext-part-opt',
   'express/sanitizeInputs':
     'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain meta-spread/chain meta-assign/chain meta-spread+maybe/chain meta-assign+maybe/chain meta-spread+union-fn/chain meta-assign+union-fn/chain meta-spread+ret-union/chain meta-assign+ret-union/chain maybe+union-fn/chain maybe+ret-union/chain union-fn+ret-union/chain ret-union/chain or-undef/out-type optional/out-type partial/out-type cond-undef/out-type index-opt/out-type meta-spread+maybe/out-type meta-assign+maybe/out-type maybe+union-fn/out-type maybe+ret-union/out-type fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'express/preAuthorize':
-    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread+maybe/control meta-assign+maybe/control maybe+union-fn/control maybe+ret-union/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number spread/ctx-number assign/ctx-number assign-over/ctx-number and-type/ctx-number assign-repipe/ctx-number assign-spread/ctx-number index-opt/ctx-number lone-fn/ctx-number lone-arrow/ctx-number lone-union/ctx-number lone-overload/ctx-number meta-spread+maybe/ctx-number meta-assign+maybe/ctx-number maybe+union-fn/ctx-number maybe+ret-union/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string spread/ctx-string assign/ctx-string assign-over/ctx-string and-type/ctx-string assign-repipe/ctx-string assign-spread/ctx-string index-opt/ctx-string lone-fn/ctx-string lone-arrow/ctx-string lone-union/ctx-string lone-overload/ctx-string meta-spread+maybe/ctx-string meta-assign+maybe/ctx-string maybe+union-fn/ctx-string maybe+ret-union/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union spread/ctx-union assign/ctx-union assign-over/ctx-union and-type/ctx-union assign-repipe/ctx-union assign-spread/ctx-union index-opt/ctx-union lone-fn/ctx-union lone-arrow/ctx-union lone-union/ctx-union lone-overload/ctx-union meta-spread+maybe/ctx-union meta-assign+maybe/ctx-union maybe+union-fn/ctx-union maybe+ret-union/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep spread/dep assign/dep assign-over/dep and-type/dep assign-repipe/dep assign-spread/dep index-opt/dep lone-fn/dep lone-arrow/dep lone-union/dep lone-overload/dep meta-spread+maybe/dep meta-assign+maybe/dep maybe+union-fn/dep maybe+ret-union/dep repipe/dep-later lone-fn/dep-later lone-arrow/dep-later lone-union/dep-later lone-overload/dep-later or-undef/async optional/async partial/async cond-undef/async index-opt/async meta-spread+maybe/async meta-assign+maybe/async maybe+union-fn/async maybe+ret-union/async or-undef/promise optional/promise partial/promise cond-undef/promise index-opt/promise meta-spread+maybe/promise meta-assign+maybe/promise maybe+union-fn/promise maybe+ret-union/promise or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer meta-spread+maybe/defer meta-assign+maybe/defer maybe+union-fn/defer maybe+ret-union/defer or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-union/dep-opt lone-overload/dep-opt meta-spread+maybe/dep-opt meta-assign+maybe/dep-opt maybe+union-fn/dep-opt maybe+ret-union/dep-opt or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-union/dep-undef lone-overload/dep-undef meta-spread+maybe/dep-undef meta-assign+maybe/dep-undef maybe+union-fn/dep-undef maybe+ret-union/dep-undef or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union meta-spread+maybe/dep-union meta-assign+maybe/dep-union maybe+union-fn/dep-union maybe+ret-union/dep-union spread/any-value spread/never-value or-undef/dep-optkey optional/dep-optkey partial/dep-optkey cond-undef/dep-optkey index-opt/dep-optkey lone-union/dep-optkey meta-spread+maybe/dep-optkey meta-assign+maybe/dep-optkey maybe+union-fn/dep-optkey maybe+ret-union/dep-optkey lone-fn/dep-part lone-arrow/dep-part lone-overload/dep-part lone-fn/dep-part-str lone-arrow/dep-part-str lone-union/dep-part-str lone-overload/dep-part-str lone-fn/dep-part-num lone-arrow/dep-part-num lone-union/dep-part-num lone-overload/dep-part-num lone-fn/dep-part-big lone-arrow/dep-part-big lone-union/dep-part-big lone-overload/dep-part-big lone-fn/dep-part-true lone-arrow/dep-part-true lone-union/dep-part-true lone-overload/dep-part-true or-undef/dep-index optional/dep-index partial/dep-index cond-undef/dep-index spread/dep-index assign/dep-index assign-over/dep-index and-type/dep-index assign-repipe/dep-index assign-spread/dep-index index-opt/dep-index lone-fn/dep-index lone-arrow/dep-index lone-union/dep-index lone-overload/dep-index meta-spread+maybe/dep-index meta-assign+maybe/dep-index maybe+union-fn/dep-index maybe+ret-union/dep-index or-undef/dep-index-unknown optional/dep-index-unknown partial/dep-index-unknown cond-undef/dep-index-unknown spread/dep-index-unknown assign/dep-index-unknown assign-over/dep-index-unknown and-type/dep-index-unknown assign-repipe/dep-index-unknown assign-spread/dep-index-unknown index-opt/dep-index-unknown lone-fn/dep-index-unknown lone-arrow/dep-index-unknown lone-union/dep-index-unknown lone-overload/dep-index-unknown meta-spread+maybe/dep-index-unknown meta-assign+maybe/dep-index-unknown maybe+union-fn/dep-index-unknown maybe+ret-union/dep-index-unknown',
+    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control meta-spread+maybe/control meta-assign+maybe/control maybe+union-fn/control maybe+ret-union/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number spread/ctx-number assign/ctx-number assign-over/ctx-number and-type/ctx-number assign-repipe/ctx-number assign-spread/ctx-number index-opt/ctx-number lone-fn/ctx-number lone-arrow/ctx-number lone-union/ctx-number lone-overload/ctx-number meta-spread+maybe/ctx-number meta-assign+maybe/ctx-number maybe+union-fn/ctx-number maybe+ret-union/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string spread/ctx-string assign/ctx-string assign-over/ctx-string and-type/ctx-string assign-repipe/ctx-string assign-spread/ctx-string index-opt/ctx-string lone-fn/ctx-string lone-arrow/ctx-string lone-union/ctx-string lone-overload/ctx-string meta-spread+maybe/ctx-string meta-assign+maybe/ctx-string maybe+union-fn/ctx-string maybe+ret-union/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union spread/ctx-union assign/ctx-union assign-over/ctx-union and-type/ctx-union assign-repipe/ctx-union assign-spread/ctx-union index-opt/ctx-union lone-fn/ctx-union lone-arrow/ctx-union lone-union/ctx-union lone-overload/ctx-union meta-spread+maybe/ctx-union meta-assign+maybe/ctx-union maybe+union-fn/ctx-union maybe+ret-union/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep spread/dep assign/dep assign-over/dep and-type/dep assign-repipe/dep assign-spread/dep index-opt/dep lone-fn/dep lone-arrow/dep lone-union/dep lone-overload/dep meta-spread+maybe/dep meta-assign+maybe/dep maybe+union-fn/dep maybe+ret-union/dep repipe/dep-later lone-fn/dep-later lone-arrow/dep-later lone-union/dep-later lone-overload/dep-later or-undef/async optional/async partial/async cond-undef/async index-opt/async meta-spread+maybe/async meta-assign+maybe/async maybe+union-fn/async maybe+ret-union/async or-undef/promise optional/promise partial/promise cond-undef/promise index-opt/promise meta-spread+maybe/promise meta-assign+maybe/promise maybe+union-fn/promise maybe+ret-union/promise or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer meta-spread+maybe/defer meta-assign+maybe/defer maybe+union-fn/defer maybe+ret-union/defer or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-union/dep-opt lone-overload/dep-opt meta-spread+maybe/dep-opt meta-assign+maybe/dep-opt maybe+union-fn/dep-opt maybe+ret-union/dep-opt or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-union/dep-undef lone-overload/dep-undef meta-spread+maybe/dep-undef meta-assign+maybe/dep-undef maybe+union-fn/dep-undef maybe+ret-union/dep-undef or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union meta-spread+maybe/dep-union meta-assign+maybe/dep-union maybe+union-fn/dep-union maybe+ret-union/dep-union spread/any-value spread/never-value or-undef/dep-optkey optional/dep-optkey partial/dep-optkey cond-undef/dep-optkey index-opt/dep-optkey lone-union/dep-optkey meta-spread+maybe/dep-optkey meta-assign+maybe/dep-optkey maybe+union-fn/dep-optkey maybe+ret-union/dep-optkey lone-fn/dep-part lone-arrow/dep-part lone-overload/dep-part lone-fn/dep-part-str lone-arrow/dep-part-str lone-union/dep-part-str lone-overload/dep-part-str lone-fn/dep-part-num lone-arrow/dep-part-num lone-union/dep-part-num lone-overload/dep-part-num lone-fn/dep-part-big lone-arrow/dep-part-big lone-union/dep-part-big lone-overload/dep-part-big lone-fn/dep-part-true lone-arrow/dep-part-true lone-union/dep-part-true lone-overload/dep-part-true or-undef/dep-index optional/dep-index partial/dep-index cond-undef/dep-index spread/dep-index assign/dep-index assign-over/dep-index and-type/dep-index assign-repipe/dep-index assign-spread/dep-index index-opt/dep-index lone-fn/dep-index lone-arrow/dep-index lone-union/dep-index lone-overload/dep-index meta-spread+maybe/dep-index meta-assign+maybe/dep-index maybe+union-fn/dep-index maybe+ret-union/dep-index or-undef/dep-index-unknown optional/dep-index-unknown partial/dep-index-unknown cond-undef/dep-index-unknown spread/dep-index-unknown assign/dep-index-unknown assign-over/dep-index-unknown and-type/dep-index-unknown assign-repipe/dep-index-unknown assign-spread/dep-index-unknown index-opt/dep-index-unknown lone-fn/dep-index-unknown lone-arrow/dep-index-unknown lone-union/dep-index-unknown lone-overload/dep-index-unknown meta-spread+maybe/dep-index-unknown meta-assign+maybe/dep-index-unknown maybe+union-fn/dep-index-unknown maybe+ret-union/dep-index-unknown repipe/dep-same-part lone-fn/dep-same-part lone-arrow/dep-same-part lone-union/dep-same-part lone-overload/dep-same-part',
   'express/loadResources':
     'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control meta-spread/control meta-assign/control meta-spread+maybe/control meta-assign+maybe/control meta-spread+union-fn/control meta-assign+union-fn/control meta-spread+ret-union/control meta-assign+ret-union/control maybe+union-fn/control maybe+ret-union/control union-fn+ret-union/control ret-union/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number index-opt/ctx-number meta-spread+maybe/ctx-number meta-assign+maybe/ctx-number meta-spread+union-fn/ctx-number meta-assign+union-fn/ctx-number maybe+union-fn/ctx-number maybe+ret-union/ctx-number union-fn+ret-union/ctx-number assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string index-opt/ctx-string meta-spread+maybe/ctx-string meta-assign+maybe/ctx-string meta-spread+union-fn/ctx-string meta-assign+union-fn/ctx-string maybe+union-fn/ctx-string maybe+ret-union/ctx-string union-fn+ret-union/ctx-string union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union index-opt/ctx-union meta-spread+maybe/ctx-union meta-assign+maybe/ctx-union meta-spread+union-fn/ctx-union meta-assign+union-fn/ctx-union maybe+union-fn/ctx-union maybe+ret-union/ctx-union union-fn+ret-union/ctx-union union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep index-opt/dep meta-spread+maybe/dep meta-assign+maybe/dep meta-spread+union-fn/dep meta-assign+union-fn/dep maybe+union-fn/dep maybe+ret-union/dep union-fn+ret-union/dep union/dep-later or-undef/dep-later optional/dep-later partial/dep-later cond-undef/dep-later cond-alt/dep-later index-opt/dep-later meta-spread+maybe/dep-later meta-assign+maybe/dep-later meta-spread+union-fn/dep-later meta-assign+union-fn/dep-later maybe+union-fn/dep-later maybe+ret-union/dep-later union-fn+ret-union/dep-later or-undef/shadow optional/shadow partial/shadow cond-undef/shadow index-opt/shadow meta-spread+maybe/shadow meta-assign+maybe/shadow maybe+union-fn/shadow maybe+ret-union/shadow or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer meta-spread+maybe/defer meta-assign+maybe/defer maybe+union-fn/defer maybe+ret-union/defer union-fn+ret-union/defer fn/dep-opt arrow/dep-opt union/dep-opt or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt cond-alt/dep-opt overload/dep-opt intersection/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt index-req/dep-opt repipe/dep-opt generic/dep-opt class-field/dep-opt class-method/dep-opt meta-spread/dep-opt meta-assign/dep-opt meta-spread+maybe/dep-opt meta-assign+maybe/dep-opt meta-spread+union-fn/dep-opt meta-assign+union-fn/dep-opt meta-spread+ret-union/dep-opt meta-assign+ret-union/dep-opt maybe+union-fn/dep-opt maybe+ret-union/dep-opt union-fn+ret-union/dep-opt ret-union/dep-opt fn/dep-undef arrow/dep-undef union/dep-undef or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef cond-alt/dep-undef overload/dep-undef intersection/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef index-req/dep-undef repipe/dep-undef generic/dep-undef class-field/dep-undef class-method/dep-undef meta-spread/dep-undef meta-assign/dep-undef meta-spread+maybe/dep-undef meta-assign+maybe/dep-undef meta-spread+union-fn/dep-undef meta-assign+union-fn/dep-undef meta-spread+ret-union/dep-undef meta-assign+ret-union/dep-undef maybe+union-fn/dep-undef maybe+ret-union/dep-undef union-fn+ret-union/dep-undef ret-union/dep-undef fn/dep-union arrow/dep-union union/dep-union or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union cond-alt/dep-union overload/dep-union intersection/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union index-req/dep-union repipe/dep-union generic/dep-union class-field/dep-union class-method/dep-union meta-spread/dep-union meta-assign/dep-union meta-spread+maybe/dep-union meta-assign+maybe/dep-union meta-spread+union-fn/dep-union meta-assign+union-fn/dep-union meta-spread+ret-union/dep-union meta-assign+ret-union/dep-union maybe+union-fn/dep-union maybe+ret-union/dep-union union-fn+ret-union/dep-union ret-union/dep-union fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value union/dep-optkey or-undef/dep-optkey optional/dep-optkey partial/dep-optkey cond-undef/dep-optkey cond-alt/dep-optkey index-opt/dep-optkey meta-spread+maybe/dep-optkey meta-assign+maybe/dep-optkey meta-spread+union-fn/dep-optkey meta-assign+union-fn/dep-optkey maybe+union-fn/dep-optkey maybe+ret-union/dep-optkey union-fn+ret-union/dep-optkey union/dep-index or-undef/dep-index optional/dep-index partial/dep-index cond-undef/dep-index cond-alt/dep-index index-opt/dep-index meta-spread+maybe/dep-index meta-assign+maybe/dep-index meta-spread+union-fn/dep-index meta-assign+union-fn/dep-index maybe+union-fn/dep-index maybe+ret-union/dep-index union-fn+ret-union/dep-index union/dep-index-unknown or-undef/dep-index-unknown optional/dep-index-unknown partial/dep-index-unknown cond-undef/dep-index-unknown cond-alt/dep-index-unknown index-opt/dep-index-unknown meta-spread+maybe/dep-index-unknown meta-assign+maybe/dep-index-unknown meta-spread+union-fn/dep-index-unknown meta-assign+union-fn/dep-index-unknown maybe+union-fn/dep-index-unknown maybe+ret-union/dep-index-unknown union-fn+ret-union/dep-index-unknown',
   'express/finalAuthorize':
@@ -1235,6 +1369,33 @@ const ReadsPartRed = {
   redactResponse: (u: { ok: boolean }, c: { part: boolean }) => ({
     ok: u.ok && !c.part,
   }),
+};
+const ReadsPartPre = { preAuthorize: (c: { part: boolean }) => !c.part };
+const ReadsPartLoad = {
+  loadResources: (c: { part: boolean }) => ({ seen: c.part }),
+};
+const ReadsPartAmb = {
+  preAuthorize: (c: { ambient: { part: boolean } }) => !c.ambient.part,
+};
+const ReadsPartInp = {
+  sanitizeInputs: (u: { part: boolean }) => ({ id: String(u.part) }),
+};
+// read ctx.part as optional, which handles a result without it
+const ReadsPartPreOpt = {
+  preAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartLoadOpt = {
+  loadResources: (c: { part?: boolean }) => ({ seen: c.part === true }),
+};
+const ReadsPartFinOpt = {
+  finalAuthorize: (c: { part?: boolean }) => c.part === false,
+};
+const ReadsPartAmbOpt = {
+  preAuthorize: (c: { ambient: { part?: boolean } }) =>
+    c.ambient.part === false,
+};
+const ReadsPartInpOpt = {
+  sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
 };
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };

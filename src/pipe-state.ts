@@ -294,7 +294,11 @@ type IsIndexKey<K> = string extends K
       ? true
       : false;
 // The part of a later stage's need C that the earlier same-kind
-// contributions Av don't provide with a compatible type.
+// contributions Av don't provide with a compatible type. (Av may be a
+// union: a key only some members have is provided for a stage that reads
+// it optional, or as `| undefined`, which handles the results without it;
+// one that reads it as always set still needs it, from a stage of an
+// earlier kind: see PartMarks for its sentence.)
 type Missing<C, Av> =
   IsAny<C> extends true
     ? {}
@@ -305,8 +309,30 @@ type Missing<C, Av> =
             ? [Av[K]] extends [C[K]]
               ? never
               : K
-            : K]: C[K];
+            : K extends KeysOfAny<Av>
+              ? {} extends Pick<C, K>
+                ? never
+                : undefined extends C[K]
+                  ? never
+                  : K
+              : K]: C[K];
         };
+// `has` markers (not stage keys): a key a later stage reads as always set
+// that the earlier stages of its kind (G after S) provide in only some
+// results, `~part <stage>: <key>`, so that the sentence names them.
+type PartMarks<S extends St, G extends St> =
+  | (BothM<S, G, 'preAuthorize'> extends true
+      ? PartMark<'preAuthorize', G['iPre'], S['pre']>
+      : never)
+  | (BothM<S, G, 'loadResources'> extends true
+      ? PartMark<'loadResources', G['iLoad'], S['load']>
+      : never)
+  | (BothM<S, G, 'finalAuthorize'> extends true
+      ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
+      : never);
+type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
+  ? never
+  : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
 type In<K extends string, H extends string> = K extends H ? true : false;
 type FirstStr<T extends string[]> = T extends [
   infer H extends string,
@@ -708,7 +734,9 @@ type ChainMsg<
               ? E extends ['missing', infer Path extends string]
                 ? M extends true
                   ? `${Stage} reads ${Path}, but ${EitherOut<Stage>}, and one of them has no such key`
-                  : `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
+                  : Path extends `${Root}.${Str<KeysOfAny<Got>>}`
+                    ? `${Stage} reads ${Path}, but the ${Stage} before it may return a result without it`
+                    : `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
                 : E extends [
                       'type',
                       infer Path extends string,
@@ -774,6 +802,21 @@ type SameKindKeys<Need, Av> = {
     ? never
     : K;
 }[keyof Need & KeysOfAny<Av>];
+// The keys a stage's declared input Need reads as always set (not
+// optional, no `| undefined`) that only some members of Got have, or have
+// optional.
+type PartKeys<Need, Got> =
+  IsAny<Got> extends true
+    ? never
+    : {
+        [K in keyof Need & KeysOfAny<Got>]-?: {} extends Pick<Need, K>
+          ? never
+          : undefined extends Need[K]
+            ? never
+            : LackIn<Got, K> extends true
+              ? K
+              : never;
+      }[keyof Need & KeysOfAny<Got>];
 type SameKindMsg<Stage extends string, Need, Av> =
   IsAny<Need> extends true
     ? never
@@ -841,10 +884,20 @@ type PairProblem<S extends St, G extends St> = FirstStr<
 type MorePairProblem<S extends St, G extends St> = FirstStr<
   [
     BothM<S, G, 'extractAmbient'> extends true
-      ? ExtractChainMsg<'extractAmbient', 'raw', G['iRaw'], S['ambient']>
+      ? ExtractChainMsg<
+          'extractAmbient',
+          'raw',
+          G['iRaw'],
+          SpreadContrib<S['ambient']>
+        >
       : never,
     BothM<S, G, 'extractInputs'> extends true
-      ? ExtractChainMsg<'extractInputs', 'canonical', G['iEx'], S['ex']>
+      ? ExtractChainMsg<
+          'extractInputs',
+          'canonical',
+          G['iEx'],
+          SpreadContrib<S['ex']>
+        >
       : never,
     // (a definite stage's reserved keys are reported where the handler is
     // used; one that may be undefined isn't counted there)
@@ -862,12 +915,16 @@ type MorePairProblem<S extends St, G extends St> = FirstStr<
 // A later extractor gets the raw input with the earlier one's output
 // spread over it, so a key the earlier one returns must have the type the
 // later one reads it as.
+// (Av: the earlier one's output as the composed stage reads it, a falsy
+// result as {}; a key it has in only some members may be missing.)
 type ExtractChainMsg<Stage extends string, Root extends string, Need, Av> = [
   PlainObj<Need>,
   PlainObj<Av>,
 ] extends [true, true]
   ? [SameKindKeys<Need, Av>] extends [never]
-    ? never
+    ? [PartKeys<Need, Av>] extends [never]
+      ? never
+      : `${Stage} reads ${Root}.${Str<OneOf<PartKeys<Need, Av>>>}, but the ${Stage} before it may return a result without it; declare it optional in its ${Root} parameter (${Str<OneOf<PartKeys<Need, Av>>>}?: …) and handle the missing case`
     : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need
       ? Explain<Need[K], ValAt<Av, K>, `${Root}.${Str<K>}`> extends infer E
         ? E extends ['missing', infer Path extends string]
@@ -956,9 +1013,17 @@ type JoinOne<S extends St, G extends St> = [
 ] extends [never]
   ? JoinPlain<S, G>
   : JoinMaybe<S, G>;
+// Two extractors of a kind compose into one that reads each one's result
+// as `out || {}` and merges them (`{ ...left, ...right }`, see HTPipe), so
+// a falsy result (`session && { readOnly }`, `X | undefined`) contributes
+// nothing: each side is read as SpreadContrib reads a loader's. (A single
+// extractor's result is the stage's output as it is.)
+type ComposedOut<A, B> = RW<SpreadContrib<A>, SpreadContrib<B>>;
+type JoinedOut<S extends St, G extends St, K extends string, A, B> =
+  Both<S, G, K> extends true ? ComposedOut<A, B> : RW<A, B>;
 type JoinPlain<S extends St, G extends St> = Flat<{
-  ambient: RW<S['ambient'], G['ambient']>;
-  ex: RW<S['ex'], G['ex']>;
+  ambient: JoinedOut<S, G, 'extractAmbient', S['ambient'], G['ambient']>;
+  ex: JoinedOut<S, G, 'extractInputs', S['ex'], G['ex']>;
   san: Both<S, G, 'sanitizeInputs'> extends true
     ? ChainedSanitize<S['san'], G['san']>
     : In<'sanitizeInputs', S['has']> extends true
@@ -969,7 +1034,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: DropLast<S['has'], G['has']> | G['has'];
+  has: DropLast<S['has'], G['has']> | G['has'] | PartMarks<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1003,8 +1068,12 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   problem: FirstStr<[S['problem'], G['problem'], PairProblem<S, G>]>;
 }>;
 type JoinMaybe<S extends St, G extends St> = Flat<{
-  ambient: Merged<G, 'extractAmbient', S['ambient'], G['ambient']>;
-  ex: Merged<G, 'extractInputs', S['ex'], G['ex']>;
+  ambient: Both<S, G, 'extractAmbient'> extends true
+    ? ComposedOut<S['ambient'], G['ambient']>
+    : Merged<G, 'extractAmbient', S['ambient'], G['ambient']>;
+  ex: Both<S, G, 'extractInputs'> extends true
+    ? ComposedOut<S['ex'], G['ex']>
+    : Merged<G, 'extractInputs', S['ex'], G['ex']>;
   san: Both<S, G, 'sanitizeInputs'> extends true
     ? ChainedSanitize<S['san'], G['san']>
     : In<'sanitizeInputs', S['has']> extends true
@@ -1043,7 +1112,7 @@ type JoinMaybe<S extends St, G extends St> = Flat<{
         ? S['resp'] | G['resp']
         : G['resp']
       : S['resp'];
-  has: DropLast<S['has'], G['has']> | G['has'] | NewLast<G>;
+  has: DropLast<S['has'], G['has']> | G['has'] | NewLast<G> | PartMarks<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1699,7 +1768,10 @@ type HasKeyOf<B, K extends PropertyKey, V> =
 // Index signatures require no particular
 // key. Any other key nothing provides is unmet whatever its declared type,
 // optional, `any` or `unknown`: at runtime it is always undefined.
-export type UnmetKeys<Need, B, All = Need> = keyof {
+export type UnmetKeys<Need, B, All = Need> = [WeakKeys<Need>] extends [never]
+  ? UnmetIn<Need, B, All>
+  : UnmetIn<NoWeak<Need, B>, B, NoWeak<All, B>>;
+type UnmetIn<Need, B, All> = keyof {
   [K in keyof Need as IsIndexKey<K> extends true
     ? never
     : IsAny<Need[K]> extends true
@@ -1718,6 +1790,48 @@ export type UnmetKeys<Need, B, All = Need> = keyof {
               ? K
               : WrongIn<B, K, ValAt<All, K>>]: 0;
 };
+// A key's object type, as compared above: one whose keys are all optional
+// (`ambient: { readOnly?: boolean }`, the deny-safe reader of a key that
+// only some results have) is a "weak type", which tsc's assignability
+// refuses from an object that has none of its keys ({ reqId }), though
+// such an object is exactly the result without the key; `& object` makes
+// it an intersection, which tsc doesn't treat as weak. Only where some
+// member of what the stages provide (B) has one of its keys: one none of
+// them has is still refused, as an optional key nothing provides is.
+// (Only the key's own type, and only an all-optional object: a branded
+// string or a type with a required key is compared as written; deeper
+// optional-only objects keep tsc's check. Need is used as written when
+// none of its keys is weak, the common case, which keeps tsc's
+// comparisons cached.)
+type WeakKeys<Need> = keyof {
+  [K in keyof Need as IsWeak<Need[K]> extends true ? K : never]: 0;
+};
+type IsWeak<V> =
+  IsAny<V> extends true
+    ? false
+    : true extends (
+          V extends object
+            ? V extends Fn
+              ? false
+              : {} extends V
+                ? true
+                : false
+            : false
+        )
+      ? true
+      : false;
+type NoWeak<Need, B> = {
+  [K in keyof Need]: IsWeak<Need[K]> extends true
+    ? WeakObj<Need[K], At<B, K>>
+    : Need[K];
+};
+type WeakObj<V, Got> = V extends object
+  ? {} extends V
+    ? [keyof V & KeysOfAny<Got>] extends [never]
+      ? V
+      : V & object
+    : V
+  : V;
 // Does some member of B lack key K, or have it optional, while the stage
 // takes no undefined there? That member may be the one the stage gets: a
 // conditional return (`{ doc } | {}`, or TS's `{ doc?: undefined } | { doc }`
@@ -1801,13 +1915,15 @@ type DepMsg<
       ? [At<Before, K>] extends [never]
         ? ComposedMark<Stage, K> extends Has
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-          : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
+          : `~part ${Stage}: ${Str<K>}` extends Has
+            ? `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, `the ${Stage} before it`>}`
+            : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
         : (
               {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
             ) extends true
           ? ComposedMark<Stage, K> extends Has
-            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
-            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
+            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
+            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
           : Explain<Need[K], At<Before, K>, Str<K>> extends [
                 'type',
                 infer Path extends string,
@@ -1827,7 +1943,11 @@ type DepMsg<
                 ]
               ? ComposedMark<Stage, K> extends Has
                 ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-                : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
+                : AmbientLacks<Path, Before> extends infer N extends string
+                  ? [N] extends [never]
+                    ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
+                    : `${Stage} reads ctx.${Path}, but ${SomeLack<Stage, `ambient: { ${N}?: … }`, 'extractAmbient'>}`
+                  : never
               : Explain<Need[K], At<Before, K>, Str<K>> extends [
                     'index',
                     infer Path extends string,
@@ -1843,18 +1963,34 @@ type DepMsg<
 // and what to do about it: an authorizer must deny when the key is missing
 // (`(ctx: { blocked?: boolean }) => !ctx.blocked` compiles but passes
 // everyone a result without it reaches).
+// (Hint: how the key reads declared optional, `blocked?: …`.)
 type SomeLack<
   Stage extends string,
-  Key extends string,
+  Hint extends string,
   L extends string,
-> = `${[L] extends [never] ? `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one)` : `${L} may return a result without it`}; declare it optional in ${Stage}'s context (${Key}?: …) and ${Stage extends 'preAuthorize' | 'finalAuthorize' ? `make ${Stage} deny when it is missing` : 'handle the missing case'}`;
+> = `${[L] extends [never] ? `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one)` : `${L} may return a result without it`}; declare it optional in ${Stage}'s context (${Hint}) and ${Stage extends 'preAuthorize' | 'finalAuthorize' ? `make ${Stage} deny when it is missing` : 'handle the missing case'}`;
+// The key N of a stage's ctx.ambient.N read (Path) that the extractors'
+// output has in some members only (two composed extractors read a falsy
+// result as {}: see ComposedOut), else never.
+type AmbientLacks<
+  Path extends string,
+  Before,
+> = Path extends `ambient.${infer N}`
+  ? N extends `${string}.${string}`
+    ? never
+    : N extends Str<KeysOfAny<At<Before, 'ambient'>>>
+      ? N
+      : never
+  : never;
 // The stage kinds before Stage (that contribute context keys) whose
 // contribution has key K in some members but not all (or optional), as
-// "preAuthorize", "preAuthorize or loadResources", ...
+// "preAuthorize", "preAuthorize or loadResources", ..., and the stages of
+// Stage's own kind before it that do (a `~part` marker in Has).
 type Lackers<
   Stage extends string,
   K,
   Ctb extends [unknown, unknown, unknown],
+  Has = never,
 > = OrList<
   [
     ...(Stage extends 'loadResources' | 'finalAuthorize' | AfterFinal
@@ -1871,6 +2007,9 @@ type Lackers<
       ? LackIn<Ctb[2], K> extends true
         ? ['finalAuthorize']
         : []
+      : []),
+    ...(`~part ${Stage}: ${Str<K>}` extends Has
+      ? [`the ${Stage} before it`]
       : []),
   ]
 >;
@@ -2038,6 +2177,22 @@ export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 
 type Ctb<S extends St> = [S['pre'], S['load'], S['final']];
+// The first sanitizer gets the adapter's canonical inputs with the
+// extractInputs output spread over them, a falsy output as {}: a key the
+// sanitizer reads as always set that the output has in only some members
+// may be missing.
+type ExInMsg<S extends St> =
+  In<'extractInputs', S['has']> extends true
+    ? In<'sanitizeInputs', S['has']> extends true
+      ? PlainObj<S['iUnsafe']> extends true
+        ? PartKeys<S['iUnsafe'], SpreadContrib<S['ex']>> extends infer K
+          ? [K] extends [never]
+            ? never
+            : `sanitizeInputs reads unsafeInputs.${Str<OneOf<K>>}, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (${Str<OneOf<K>>}?: …) and handle the missing case`
+          : never
+        : never
+      : never
+    : never;
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid). Per member of a union state.
 type StateMessage<S extends St> = S extends unknown
@@ -2054,6 +2209,7 @@ type StateMessageOne<S extends St> = FirstStr<
     S['preAsync'] extends true
       ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
       : never,
+    ExInMsg<S>,
     ShadowMsg<'preAuthorize', S['pre']>,
     ShadowMsg<'loadResources', S['load']>,
     ShadowMsg<'finalAuthorize', S['final']>,
