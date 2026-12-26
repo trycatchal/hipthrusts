@@ -2112,15 +2112,25 @@ export type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [
 // The whole rest parameter's check. An array spread (the types don't know
 // how many fragments) fails every element with the sentence. An argument
 // typed never accepts anything, so its sentence goes on the other
-// arguments (tsc reports the first).
-export type ArgChecks<Ts extends readonly unknown[]> =
+// arguments (tsc reports the first). When an argument has a stage with an
+// unannotated parameter, tsc can't infer the arguments' tuple (because
+// each argument's check depends on the ones before it) and falls back to
+// the constraint C: say what to do instead.
+export type ArgChecks<Ts extends readonly unknown[], C> =
   number extends Ts['length']
-    ? readonly HipError<ArraySpreadMsg>[]
+    ? readonly HipError<SameT<Ts, C> extends true ? InlineMsg : ArraySpreadMsg>[]
     : {
-        [I in keyof Ts]: [Ts[I]] extends [never]
-          ? unknown
-          : ArgErrAt<Ts, I> & NeverArgErr<Ts>;
+        [I in keyof Ts]: ArgErrAt<Ts, I> & NeverArgErr<Ts>;
       };
+export type InlineMsg =
+  "a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, or write those stages with extendPipe(pipe, { … }) or stagesAfter(pipe, { … }), which type them from the pipe";
+// HTPipe's result for the arguments Ts (C: as above).
+export type AssembledPipe<Ts extends readonly unknown[], C> =
+  number extends Ts['length']
+    ? SameT<Ts, C> extends true
+      ? ResultOf<ProblemState<InlineMsg>>
+      : ResultOf<FoldAll<Ts>>
+    : ResultOf<FoldAll<Ts>>;
 type NeverAt<
   Ts extends readonly unknown[],
   I extends 0[] = [0],
@@ -2129,6 +2139,11 @@ type NeverAt<
     ? I['length']
     : NeverAt<R, [...I, 0]>
   : never;
-type NeverArgErr<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
-  ? unknown
-  : HipError<NeverArgMsg<NeverAt<Ts> & number>>;
+// (Report / Ok: accepted while an argument's type is a type parameter.)
+type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
+  ? never
+  : NeverArgMsg<NeverAt<Ts> & number>;
+type NeverArgErr<Ts extends readonly unknown[]> = Report<
+  Ok<Ts[number], NeverArgP<Ts>>,
+  NeverArgP<Ts>
+>;

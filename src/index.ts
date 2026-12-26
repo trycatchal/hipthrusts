@@ -38,8 +38,7 @@ import {
 } from './types.js';
 import type {
   ArgChecks,
-  FoldAll,
-  ResultOf,
+  AssembledPipe,
 } from './pipe-state.js';
 
 // The sync-stage helpers below store a projector's (or a slice sanitizer's)
@@ -598,8 +597,8 @@ export function HTPipe(): {};
 // known. A problem no argument's own parameter type reports, such as an
 // argument typed never, is reported where the pipe is used.)
 export function HTPipe<Ts extends readonly AssemblyArg[]>(
-  ...objs: Ts & ArgChecks<Ts>
-): ResultOf<FoldAll<Ts>>;
+  ...objs: Ts & ArgChecks<Ts, readonly AssemblyArg[]>
+): AssembledPipe<Ts, readonly AssemblyArg[]>;
 export function HTPipe(...objs: any[]) {
   if (objs.length === 0) {
     return {};
