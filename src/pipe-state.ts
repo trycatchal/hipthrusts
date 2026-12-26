@@ -2087,28 +2087,31 @@ type MarkKey<K> = K extends `hipthrusts: ${infer M}` ? M : never;
 // ---- HTPipe's per-argument check (the single variadic signature) --------
 // Argument I's parameter type is intersected with this: unknown, or the
 // sentence of the problem argument I brings (CallErr, against the state of
-// the arguments before it).
-type PrefixOf<
+// the arguments before it). The states before each argument are folded once
+// per call (StatesBefore), so the check stays linear in the argument count.
+type StatesBefore<
   Ts extends readonly unknown[],
-  N extends number,
+  S extends St = Init,
+  I extends 0[] = [0],
   Acc extends unknown[] = [],
-> = Acc['length'] extends N
-  ? Acc
-  : Ts extends readonly [infer H, ...infer R]
-    ? PrefixOf<R, N, [...Acc, H]>
-    : Acc;
+> = Ts extends readonly [infer H, ...infer R]
+  ? Capped<Join<S, ArgState<H, I['length']>>> extends infer N extends St
+    ? StatesBefore<R, N, [...I, 0], [...Acc, S]>
+    : Acc
+  : Acc;
 type IndexNum<I> = I extends `${infer N extends number}` ? N : never;
+type NextNum<N extends number, A extends 0[] = []> = A['length'] extends N
+  ? [...A, 0]['length']
+  : NextNum<N, [...A, 0]>;
 export type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [
   never,
 ]
   ? unknown
-  : IndexNum<I> extends infer N extends number
-    ? CallErr<
-        FoldAll<PrefixOf<Ts, N>>,
-        Ts[N],
-        [...PrefixOf<Ts, N>, 0]['length'] & number
-      >
-    : unknown;
+  : CallErr<
+      StatesBefore<Ts>[IndexNum<I>],
+      Ts[IndexNum<I>],
+      NextNum<IndexNum<I>> & number
+    >;
 // The whole rest parameter's check. An array spread (the types don't know
 // how many fragments) fails every element with the sentence. An argument
 // typed never accepts anything, so its sentence goes on the other
