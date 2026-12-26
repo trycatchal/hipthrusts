@@ -728,65 +728,79 @@ const mkNext = makeNextHandlerFactory({});
 // express/execute/union/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
 
 // express/execute/overload/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: { (c: Record<string, boolean>): { ok: boolean }; (c: Record<string, boolean>, more?: 1): { ok: boolean } } }>(), Red)); }
 
 // express/execute/assign-repipe/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: Record<string, boolean>) => { ok: boolean })>() }))); }
 
 // express/execute/nested-optional/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(v<{ execute?: ((c: Record<string, boolean>) => { ok: boolean }) }>()), Red)); }
 
 // express/execute/lone-union/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
 
 // express/execute/meta-spread+union-fn/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys execute reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, boolean>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); }
 
 // express/execute/arrow/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: (c: Record<string, unknown>) => v<{ ok: boolean }>() }, Red)); }
 
 // express/execute/cond-alt/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>() }, Red)); }
 
 // express/execute/and-type/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(v<typeof goodAll & { execute: ((c: Record<string, unknown>) => { ok: boolean }) }>()); }
 
 // express/execute/nested/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>()), Red)); }
 
 // express/execute/lone-arrow/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, { execute: (c: Record<string, unknown>) => v<{ ok: boolean }>() }, Red)); }
 
 // express/execute/meta-assign+maybe/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
 
 // express/execute/meta-assign+ret-union/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); }
 
 // express/redactResponse/fn/control
@@ -1508,67 +1522,79 @@ const mkNext = makeNextHandlerFactory({});
 // express/redactResponse/or-undef/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) | undefined }>())); }
 
 // express/redactResponse/intersection/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) & { tag: 'x' } }>())); }
 
 // express/redactResponse/assign-spread/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean })>() }) }); }
 
 // express/redactResponse/generic/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { function mk<T extends object>(frag: T) { return HTPipe(San, Pre, Fin, Exec, Red, frag); } toExpressHandler(mk(v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) }>())); }
 
 // express/redactResponse/lone-overload/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: { (u: { ok: boolean }, c: Record<string, boolean>): { ok: boolean }; (u: { ok: boolean }, c: Record<string, boolean>, more?: 1): { ok: boolean } } }>())); }
 
 // express/redactResponse/meta-assign+union-fn/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); }
 
 // express/redactResponse/maybe+ret-union/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys redactResponse reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean } | { ok: boolean }) }>())); }
 
 // express/redactResponse/union/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/overload/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: { (u: { ok: boolean }, c: Record<string, unknown>): { ok: boolean }; (u: { ok: boolean }, c: Record<string, unknown>, more?: 1): { ok: boolean } } }>())); }
 
 // express/redactResponse/assign-repipe/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }))); }
 
 // express/redactResponse/nested-optional/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()))); }
 
 // express/redactResponse/lone-union/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/meta-spread+union-fn/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); }
 
 describe('stage-shape-matrix-3', () => {

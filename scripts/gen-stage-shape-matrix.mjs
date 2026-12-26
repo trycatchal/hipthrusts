@@ -332,10 +332,11 @@ const DEFECTS = {
     only: hasCtx,
     fn: (k) => [`${before(k)}c: Record<string, boolean>`, KINDS[k].ok[1]],
   },
-  // the same with unknown values, which requires nothing (valid)
+  // the same with unknown values: it requires nothing, so a key nothing
+  // provides reads as undefined (a deny check written `!c.blocked` passes):
+  // refused too (only an index signature with any values opts out)
   'dep-index-unknown': {
     only: hasCtx,
-    valid: () => true,
     fn: (k) => [`${before(k)}c: Record<string, unknown>`, KINDS[k].ok[1]],
   },
 };
@@ -812,7 +813,7 @@ const lackingShape = (shape) =>
   mods(shape).includes('ret-union') ||
   shape.startsWith('handler-union');
 const indexCtxSentence = (k) =>
-  `${k}'s context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys ${k} reads instead, or type the values unknown (Record<string, unknown>)`;
+  `${k}'s context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys ${k} reads (a context typed any opts out)`;
 // every case of a fragment typed with an index signature (the index-*
 // shapes) is refused
 const INDEX_FRAG =
@@ -915,7 +916,7 @@ const EXPECT = {
   'dep-part-big': (k, shape) => EXPECT['dep-part-str'](k, shape),
   'dep-part-true': (k, shape) => partSentence(k, shape),
   'dep-index': (k) => indexCtxSentence(k),
-  'dep-index-unknown': () => null,
+  'dep-index-unknown': (k) => indexCtxSentence(k),
   'etag-shape': () =>
     'etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined',
   // An execute typed any returns unknown, which the redactor's input

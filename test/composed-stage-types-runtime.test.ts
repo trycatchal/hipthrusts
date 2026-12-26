@@ -344,9 +344,9 @@ describe('composed stage types', () => {
     const NotBlocked = {
       finalAuthorize: (c: Record<string, boolean>) => !c.blocked,
     };
-    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
     const pipe = HTPipe(San, Pre, NotBlocked, Rest);
-    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // nothing provides ctx.blocked, so the block check read undefined
@@ -354,12 +354,12 @@ describe('composed stage types', () => {
   });
 
   it('a finishPipe stage whose context is typed with an index signature', async () => {
-    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
     const finished = finishPipe(HTPipe(San, Pre), {
       finalAuthorize: (c: Record<string, boolean>) => !c.blocked,
       ...Rest,
     });
-    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
     const handler = withDefaultImplementations(finished);
     const result = await executeHipthrustable(handler, {});
     expect(result.response).toEqual({ secret: 'staff only' });
@@ -377,6 +377,32 @@ describe('composed stage types', () => {
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // nothing provides ctx.blocked, so the hidden check read undefined
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('an HTPipe stage whose context is typed with an unknown-valued index signature', async () => {
+    // the rewrite the old sentence offered: it requires nothing, so the
+    // deny check reads a key nothing provides as undefined
+    const NotBlocked = {
+      finalAuthorize: (c: Record<string, unknown>) => !c.blocked,
+    };
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
+    const pipe = HTPipe(San, Pre, NotBlocked, Rest);
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a finishPipe stage whose context is typed with a template-literal index signature', async () => {
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
+    const finished = finishPipe(HTPipe(San, Pre), {
+      finalAuthorize: (c: Record<`is${string}`, boolean>) => !c.isBlocked,
+      ...Rest,
+    });
+    // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
+    const handler = withDefaultImplementations(finished);
+    const result = await executeHipthrustable(handler, {});
     expect(result.response).toEqual({ secret: 'staff only' });
   });
 

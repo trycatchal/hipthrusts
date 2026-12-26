@@ -85,12 +85,17 @@ describe('preAuthorize stages', () => {
     ).toBeFunction();
   });
 
-  it('an index-signature or any context requires nothing', () => {
+  it('an any-valued index-signature or any context requires nothing; another index signature is refused', () => {
     expectTypeOf(
       toExpressHandler(
-        HTPipe({ preAuthorize: (c: Record<string, unknown>) => !!c }, Tail)
+        HTPipe({ preAuthorize: (c: Record<string, any>) => !!c }, Tail)
       )
     ).toBeFunction();
+    // main: compiles
+    toExpressHandler(
+      // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
+      HTPipe({ preAuthorize: (c: Record<string, unknown>) => !!c }, Tail)
+    );
     expectTypeOf(
       toExpressHandler(HTPipe({ preAuthorize: (c: any) => !!c }, Tail))
     ).toBeFunction();

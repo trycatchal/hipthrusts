@@ -75,14 +75,16 @@ toExpressHandler(
     }
   )
 );
-// 6. index-signature ctx
+// 6. a context typed any, or an index signature with any values (the
+// opt-out); an index signature with other values is refused (see
+// index-signature-context)
 toExpressHandler(
-  // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { id: string; }; } & { preAuthorize: () =…)
+  // compiles (main: compiles; it rejected the Record<string, unknown> form)
   HTPipe(
     San,
     { preAuthorize: () => true },
     {
-      finalAuthorize: (c: Record<string, unknown>) => !!c,
+      finalAuthorize: (c: Record<string, any>) => !!c,
       execute: () => 1,
       redactResponse: (x: number) => x,
     }

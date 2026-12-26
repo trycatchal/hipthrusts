@@ -2747,13 +2747,13 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/optional/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/spread/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler({ ...good, preAuthorize: v<((c: Record<string, boolean>) => boolean)>() }); }
 
 // express/preAuthorize/index-opt/dep-index
@@ -2765,53 +2765,67 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/class-field/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { class C { preAuthorize = v<((c: Record<string, boolean>) => boolean)>(); } toExpressHandler(HTPipe(San, Pre, new C(), Fin, Exec, Red)); }
 
 // express/preAuthorize/lone-fn/dep-index
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/meta-spread/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
 
 // express/preAuthorize/union-fn+ret-union/dep-index
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/or-undef/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/intersection/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) & { tag: 'x' } }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/assign-spread/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler({ ...Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) }); }
 
 // express/preAuthorize/generic/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, Fin, Exec, Red); } toExpressHandler(mk(v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>())); }
 
 // express/preAuthorize/lone-overload/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: Record<string, unknown>): boolean; (c: Record<string, unknown>, more?: 1): boolean } }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/meta-assign+union-fn/dep-index-unknown
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
 
 // express/preAuthorize/maybe+ret-union/dep-index-unknown
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); }
 
 describe('stage-shape-matrix-1', () => {

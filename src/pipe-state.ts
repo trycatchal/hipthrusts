@@ -405,40 +405,70 @@ type CtxParamMsg<T> = FirstStr<
     IndexCtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
   ]
 >;
-// A context parameter typed with an index signature whose values can't be
-// undefined (`(ctx: Record<string, boolean>) => !ctx.blocked`) reads any
-// key as set, but a key no stage provides is undefined at run time: the
-// types can't check which keys it reads, so it is refused.
-// (`Record<string, unknown>` / `Record<string, any>`, or a key declared
-// next to the index signature, are fine: see UnmetKeys.)
+// A context parameter typed with an index signature (`(ctx: Record<string,
+// boolean>) => !ctx.blocked`, `Record<string, unknown>`, a zod
+// `.passthrough()` object, a template-literal or number index) may read any
+// key, and a key no stage provides is undefined at run time: the types
+// can't check which keys it reads, so it is refused, whatever its values
+// (a deny check written `!ctx.blocked` passes everyone on an `unknown` or
+// `boolean | undefined` value too). Only values typed `any` opt out, as a
+// context typed `any` does. (An index signature nested in the context,
+// `inputs: Record<string, string>`, is a key's type like any other.)
 type IndexCtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
   ? never
   : IndexCtxEach<F, I> extends infer V
     ? [V] extends [never]
       ? never
-      : `${Stage}'s context parameter is typed with an index signature whose values (${TName<V>}) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys ${Stage} reads instead, or type the values unknown (Record<string, unknown>)`
+      : `${Stage}'s context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; ${'declared' extends V ? 'declare the keys it reads, with no index signature (for zod, drop .passthrough()); a context typed any opts out' : `declare the keys ${Stage} reads (a context typed any opts out)`}`
     : never;
 type IndexCtxEach<F, I extends 0 | 1> = F extends unknown
   ? IndexVal<Exclude<ParamOf<F, I>, null | undefined>>
   : never;
+// 'declared' or 'bare' for a context type with an index signature (string,
+// number, symbol or template-literal keys) whose values aren't all `any`
+// (with or without declared keys next to it), else never.
 type IndexVal<P> =
   IsAny<P> extends true
     ? never
     : P extends object
-      ? string extends keyof P
-        ? undefined extends P[string & keyof P]
+      ? [IndexKeysOf<P>] extends [never]
+        ? never
+        : IsAny<P[IndexKeysOf<P>]> extends true
           ? never
-          : P[string & keyof P]
-        : never
+          : [keyof KnownCtxKeys<P>] extends [never]
+            ? 'bare'
+            : 'declared'
       : never;
+// The keys of P that are index-signature keys: a key K that `{}` has
+// (`{} extends Record<K, 1>`) is a pattern, not a literal.
+type IndexKeysOf<P> = keyof P extends infer K
+  ? K extends keyof P
+    ? {} extends Record<K, 1>
+      ? K
+      : never
+    : never
+  : never;
+type KnownCtxKeys<P> = {
+  [K in keyof P as {} extends Record<K, 1> ? never : K]: P[K];
+};
 // A fragment typed with an index signature (`Record<string, F>`) may hold
 // a function under any stage key, which the lifecycle calls, but which the
 // types can't see: refused, so its stages are declared.
+// (A template-literal index key counts where a stage key fits it:
+// `${string}Authorize` may hold preAuthorize.)
 type IndexFragMsg<T> =
   IsAny<T> extends true
     ? never
     : true extends (
-          T extends unknown ? (string extends keyof T ? true : never) : never
+          T extends unknown
+            ? string extends keyof T
+              ? true
+              : CalledKeys extends infer S
+                ? S extends IndexKeysOf<T>
+                  ? true
+                  : never
+                : never
+            : never
         )
       ? `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead`
       : never;
@@ -688,7 +718,15 @@ type ChainMsg<
                   ? M extends true
                     ? `${Stage} reads ${Path} as ${TName<N>}, but ${EitherOut<Stage>}, and one of them has it as ${TName<P>}`
                     : `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
-                  : never
+                  : E extends [
+                        'index',
+                        infer Path extends string,
+                        infer Key extends string,
+                      ]
+                    ? M extends true
+                      ? `${Stage} reads ${Path}.${Key}, but ${EitherOut<Stage>}, and one of them is typed with an index signature, which may not have it; declare ${Key} in its result`
+                      : `${Stage} reads ${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
+                    : never
               : never
             : M extends true
               ? `${Stage} takes ${Root} as ${TName<Need>}, but ${EitherOut<Stage>}, and one of them is ${TName<Unfit<Got, Need>>}`
@@ -747,7 +785,13 @@ type SameKindMsg<Stage extends string, Need, Av> =
             ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
             : E extends ['type', infer Path extends string, infer N, infer P]
               ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the ${Stage} before it provides it as ${TName<P>}`
-              : never
+              : E extends [
+                    'index',
+                    infer Path extends string,
+                    infer Key extends string,
+                  ]
+                ? `${Stage} reads ctx.${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
+                : never
           : never
         : never;
 // The problems joining G after S introduces that no later argument (and
@@ -830,7 +874,13 @@ type ExtractChainMsg<Stage extends string, Root extends string, Need, Av> = [
           ? `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
           : E extends ['type', infer Path extends string, infer N, infer P]
             ? `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
-            : never
+            : E extends [
+                  'index',
+                  infer Path extends string,
+                  infer Key extends string,
+                ]
+              ? `${Stage} reads ${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
+              : never
         : never
       : never
   : never;
@@ -1592,6 +1642,18 @@ type At<B, K extends PropertyKey> = B extends unknown
     ? B[K]
     : never
   : never;
+// Does some member of P have key K only through an index signature?
+type IndexOnly<P, K> = true extends (
+  P extends unknown
+    ? K extends keyof KnownCtxKeys<P>
+      ? false
+      : K extends keyof P
+        ? true
+        : false
+    : never
+)
+  ? true
+  : false;
 type PlainObj<T> =
   IsAny<T> extends true
     ? false
@@ -1695,7 +1757,9 @@ type WrongIn<B, K extends PropertyKey, V> = true extends (
   ? K
   : never;
 // Walk down to the first segment that's missing or mismatched:
-// ['missing', path] | ['type', path, need, provided].
+// ['missing', path] | ['type', path, need, provided] | ['index', path,
+// key] (key, read below path, is only covered by an index signature there:
+// the value may not have it).
 type Explain<N, P, Path extends string, D extends 0[] = []> = ExplainU<
   N,
   Unfit<P, N>,
@@ -1715,7 +1779,9 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
             ? [BadKeys<N, P>] extends [never]
               ? ['type', Path, N, P]
               : OneOf<BadKeys<N, P>> extends infer K extends keyof N
-                ? Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
+                ? IndexOnly<P, K> extends true
+                  ? ['index', Path, Str<K>]
+                  : Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
 
@@ -1762,9 +1828,15 @@ type DepMsg<
               ? ComposedMark<Stage, K> extends Has
                 ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
                 : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
-              : // not expected (Explain names every flagged key); never let a
-                // flagged key pass silently
-                `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
+              : Explain<Need[K], At<Before, K>, Str<K>> extends [
+                    'index',
+                    infer Path extends string,
+                    infer Key extends string,
+                  ]
+                ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in its type`
+                : // not expected (Explain names every flagged key); never let a
+                  // flagged key pass silently
+                  `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
 // The stages before Stage whose result may lack the key it reads, named,
@@ -1911,7 +1983,13 @@ type RedInMsg<S extends St> =
                           infer P,
                         ]
                       ? `redactResponse reads ${Path} as ${TName<N>}, but execute returns it as ${TName<P>}`
-                      : never
+                      : E extends [
+                            'index',
+                            infer Path extends string,
+                            infer Key extends string,
+                          ]
+                        ? `redactResponse reads ${Path}.${Key}, but execute returns a type with an index signature, which may not have it; declare ${Key} in execute's result`
+                        : never
                   : never
                 : `redactResponse takes unsafe as ${TName<S['iRedIn']>}, but execute returns ${TName<Unfit<S['out'], S['iRedIn']>>}`;
 

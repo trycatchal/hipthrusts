@@ -66,7 +66,23 @@ toExpressHandler(HTPipe(San, Pre, v<Record<string, unknown>>(), Fin, Exec, Red))
 // prettier-ignore
 // @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 toExpressHandler(finishPipe(HTPipe(San, Pre), v<Record<string, AnyFn> & { finalAuthorize: () => boolean; execute: () => { ok: boolean }; redactResponse: (u: { ok: boolean }) => { ok: boolean } }>()));
+// A template-literal index key that a stage key fits (`${string}Authorize`
+// may hold preAuthorize or finalAuthorize), in HTPipe and in finishPipe's
+// trailing handler.
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+toExpressHandler(HTPipe(San, Pre, v<{ [k: `${string}Authorize`]: (c: unknown) => boolean }>(), Fin, Exec, Red));
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+toExpressHandler(finishPipe(HTPipe(San, Pre), v<{ [k: `${string}Authorize`]: AnyFn } & { finalAuthorize: () => boolean; execute: () => { ok: boolean }; redactResponse: (u: { ok: boolean }) => { ok: boolean } }>()));
 
+// compiles: a template-literal index no stage key fits, or a number index
+// prettier-ignore
+toExpressHandler(HTPipe(San, Pre, v<{ [k: `data-${string}`]: string }>(), Fin, Exec, Red));
+// prettier-ignore
+toExpressHandler(HTPipe(San, Pre, v<{ [k: number]: string }>(), Fin, Exec, Red));
 // compiles: the rewrite the sentence asks for (the keys declared)
 // prettier-ignore
 toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: () => boolean }>(), Fin, Exec, Red));
