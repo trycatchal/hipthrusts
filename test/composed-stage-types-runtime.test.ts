@@ -287,7 +287,7 @@ describe('composed stage types', () => {
       finalAuthorize: (c: { blocked: boolean }) => !c.blocked,
       ...Rest,
     });
-    // @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+    // @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing
     const handler = withDefaultImplementations(finished);
     const result = await executeHipthrustable(handler, {});
     // the loader's undefined is read as {}, so the block check read
@@ -303,7 +303,7 @@ describe('composed stage types', () => {
       finalAuthorize: (c: { blocked: boolean }) => !c.blocked,
     };
     const pipe = HTPipe(San, Pre, MaybeBlocked, NotBlocked, Rest);
-    // @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+    // @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     expect(result.response).toEqual({ secret: 'staff only' });
@@ -316,7 +316,7 @@ describe('composed stage types', () => {
       finalAuthorize: (c: { locked: boolean }) => !c.locked,
     };
     const pipe = HTPipe(front, MaybeLocked, NotLocked, Rest);
-    // @ts-expect-error - finalAuthorize reads ctx.locked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (locked?: …) and handle the missing case
+    // @ts-expect-error - finalAuthorize reads ctx.locked, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (locked?: …) and make finalAuthorize deny when it is missing
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // {} is truthy, so preAuthorize allowed the request, and the lock

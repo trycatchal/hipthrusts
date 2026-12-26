@@ -38,47 +38,47 @@ type L<R> = (c: { inputs: { id: string } }) => Promise<R>;
 // (before this change: … reads ctx.blocked as boolean, but the stages before finalAuthorize provide it as undefined)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(finishPipe(front, { loadResources: async (c) => { if (c.inputs.id === 'x') return {}; return { blocked: await isBlocked(c.inputs.id) }; }, ...NotBlocked, ...Ok }));
 // the inline `if (…) return undefined` form
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(finishPipe(front, { loadResources: async (c) => { if (c.inputs.id === 'x') return undefined; return { blocked: await isBlocked(c.inputs.id) }; }, ...NotBlocked, ...Ok }));
 // annotated R | {}
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { loadResources: async (c): Promise<{ blocked: boolean } | {}> => (c.inputs.id === 'x' ? {} : { blocked: await isBlocked(c.inputs.id) }), ...NotBlocked, ...Ok }));
 // a declared fragment typed R | {}, spread in
 // (before this change: compiled)
 // main: an error (TS2345)
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { ...MaybeBlocked, ...NotBlocked, ...Ok }));
 // R | undefined and R | null from a loader
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { loadResources: v<L<{ blocked: boolean } | undefined>>(), ...NotBlocked, ...Ok }));
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { loadResources: v<L<{ blocked: boolean } | null>>(), ...NotBlocked, ...Ok }));
 // a union of loader functions, one returning {}
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { loadResources: v<L<{ blocked: boolean }> | (() => Promise<{}>)>(), ...NotBlocked, ...Ok }));
 // a preAuthorize typed { suspended } | {}
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.suspended, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (suspended?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.suspended, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (suspended?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(finishPipe(front, { preAuthorize: v<() => { suspended: boolean } | {}>(), finalAuthorize: (c: { suspended: boolean }) => !c.suspended, ...Ok }));
 
 // --- finishPipe: other readers (execute, etag, redactResponse), other
@@ -87,22 +87,22 @@ toExpressHandler(finishPipe(front, { preAuthorize: v<() => { suspended: boolean 
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.blocked, but not every result of the stages before execute has it
+// @ts-expect-error - execute reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { ...MaybeBlocked, finalAuthorize: () => true, execute: (c: { blocked: boolean }) => ({ ok: !c.blocked }), redactResponse: (u: { ok: boolean }) => u }));
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - etag reads ctx.blocked, but not every result of the stages before etag has it
+// @ts-expect-error - etag reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(front, { ...MaybeBlocked, finalAuthorize: () => true, etag: (c: { blocked: boolean }) => (c.blocked ? 'a' : 'b'), ...Ok }));
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - redactResponse reads ctx.k, but not every result of the stages before redactResponse has it
+// @ts-expect-error - redactResponse reads ctx.k, but finalAuthorize may return a result without it
 toExpressHandler(finishPipe(front, { finalAuthorize: v<() => Promise<{ k: boolean } | {}>>(), execute: () => ({ ok: true }), redactResponse: (u: { ok: boolean }, c: { k: boolean }) => ({ ok: u.ok && !c.k }) }));
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.k, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.k, but preAuthorize may return a result without it
 toExpressHandler(finishPipe(front, { preAuthorize: v<(() => { k: boolean }) | (() => {})>(), finalAuthorize: (c: { k: boolean }) => !c.k, ...Ok }));
 
 // --- HTPipe: the same, in one fragment, across fragments, and from the
@@ -111,33 +111,33 @@ toExpressHandler(finishPipe(front, { preAuthorize: v<(() => { k: boolean }) | ((
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(HTPipe(front, MaybeBlocked, NotBlocked, Ok));
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(HTPipe(front, { loadResources: v<L<{ blocked: boolean } | undefined>>() }, NotBlocked, Ok));
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.k, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.k, but preAuthorize may return a result without it
 toExpressHandler(HTPipe(front, { preAuthorize: v<() => { k: boolean } | {}>() }, { finalAuthorize: (c: { k: boolean }) => !c.k }, Ok));
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.k, but not every result of the stages before execute has it
+// @ts-expect-error - execute reads ctx.k, but finalAuthorize may return a result without it
 toExpressHandler(HTPipe(front, { finalAuthorize: v<() => Promise<{ k: boolean } | {}>>() }, { execute: (c: { k: boolean }) => ({ ok: !c.k }) }, { redactResponse: (u: { ok: boolean }) => u }));
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(HTPipe(front, { ...MaybeBlocked, ...NotBlocked, ...Ok }));
 // the loader in the pipe, the reader in the finishPipe handler
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it
+// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
 toExpressHandler(finishPipe(HTPipe(front, MaybeBlocked), { ...NotBlocked, ...Ok }));
 
 // --- compiles: the reader declares the key optional or `| undefined`, or

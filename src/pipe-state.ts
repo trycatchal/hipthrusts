@@ -1658,9 +1658,15 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
 
-type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
-  never,
-]
+// (Ctb: what preAuthorize, loadResources and finalAuthorize contribute, to
+// name the stage whose result may lack a key.)
+type DepMsg<
+  Stage extends string,
+  Need,
+  Before,
+  Has = never,
+  Ctb extends [unknown, unknown, unknown] = [{}, {}, {}],
+> = [Need] extends [never]
   ? `the ${Stage} stages declare context types that contradict each other, so no context satisfies them all`
   : [UnmetKeys<Need, Before>] extends [never]
     ? never
@@ -1673,8 +1679,8 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
               {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
             ) extends true
           ? ComposedMark<Stage, K> extends Has
-            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>>}`
-            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>>}`
+            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
+            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>, Lackers<Stage, K, Ctb>>}`
           : Explain<Need[K], At<Before, K>, Str<K>> extends [
                 'type',
                 infer Path extends string,
@@ -1700,10 +1706,67 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
                 `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
+// The stages before Stage whose result may lack the key it reads, named,
+// and what to do about it: an authorizer must deny when the key is missing
+// (`(ctx: { blocked?: boolean }) => !ctx.blocked` compiles but passes
+// everyone a result without it reaches).
 type SomeLack<
   Stage extends string,
   Key extends string,
-> = `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one); declare it optional in ${Stage}'s context (${Key}?: …) and handle the missing case`;
+  L extends string,
+> = `${[L] extends [never] ? `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one)` : `${L} may return a result without it`}; declare it optional in ${Stage}'s context (${Key}?: …) and ${Stage extends 'preAuthorize' | 'finalAuthorize' ? `make ${Stage} deny when it is missing` : 'handle the missing case'}`;
+// The stage kinds before Stage (that contribute context keys) whose
+// contribution has key K in some members but not all (or optional), as
+// "preAuthorize", "preAuthorize or loadResources", ...
+type Lackers<
+  Stage extends string,
+  K,
+  Ctb extends [unknown, unknown, unknown],
+> = OrList<
+  [
+    ...(Stage extends 'loadResources' | 'finalAuthorize' | AfterFinal
+      ? LackIn<Ctb[0], K> extends true
+        ? ['preAuthorize']
+        : []
+      : []),
+    ...(Stage extends 'finalAuthorize' | AfterFinal
+      ? LackIn<Ctb[1], K> extends true
+        ? ['loadResources']
+        : []
+      : []),
+    ...(Stage extends AfterFinal
+      ? LackIn<Ctb[2], K> extends true
+        ? ['finalAuthorize']
+        : []
+      : []),
+  ]
+>;
+type AfterFinal = 'etag' | 'execute' | 'redactResponse';
+type LackIn<C, K> =
+  K extends KeysOfAny<C>
+    ? true extends (
+        C extends unknown
+          ? K extends keyof C
+            ? {} extends Pick<C, K>
+              ? true
+              : false
+            : true
+          : never
+      )
+      ? true
+      : false
+    : false;
+type OrList<T extends string[]> = T extends [infer A extends string]
+  ? A
+  : T extends [infer A extends string, infer B extends string]
+    ? `${A} or ${B}`
+    : T extends [
+          infer A extends string,
+          infer B extends string,
+          infer C extends string,
+        ]
+      ? `${A}, ${B} or ${C}`
+      : never;
 
 // An earlier stage typed as a function or undefined isn't counted (see
 // MaybeMark), which the "no stage provides it" sentences then say.
@@ -1817,6 +1880,7 @@ export type ShadowMsg<Stage extends string, T> = [Shadow<T>] extends [never]
 export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 
+type Ctb<S extends St> = [S['pre'], S['load'], S['final']];
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid). Per member of a union state.
 type StateMessage<S extends St> = S extends unknown
@@ -1837,12 +1901,12 @@ type StateMessageOne<S extends St> = FirstStr<
     ShadowMsg<'loadResources', S['load']>,
     ShadowMsg<'finalAuthorize', S['final']>,
     DepMsg<'preAuthorize', S['iPre'], Base<S>, S['has']>,
-    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has']>,
-    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has']>,
-    DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has']>,
-    DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has']>,
+    DepMsg<'loadResources', S['iLoad'], BeforeLoad<S>, S['has'], Ctb<S>>,
+    DepMsg<'finalAuthorize', S['iFinal'], BeforeFinal<S>, S['has'], Ctb<S>>,
+    DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has'], Ctb<S>>,
+    DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has'], Ctb<S>>,
     RedInMsg<S>,
-    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has']>,
+    DepMsg<'redactResponse', S['iRedCtx'], BeforeExec<S>, S['has'], Ctb<S>>,
   ]
 >;
 

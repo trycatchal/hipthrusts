@@ -744,7 +744,8 @@ const deps = (k) =>
 // the type before it (it may get either value)
 const maybeSentence = (r, path, key, want, m, got) =>
   `${r} reads ctx.${path} as ${want}, but ${m} may be undefined, so ${r} gets ctx.${key} from ${m} or from the stages before it, and one of them has it as ${got}; declare ${r}'s context with a type that takes both`;
-// (a stage that may be undefined isn't counted, so nothing provides it)
+// (a stage that may be undefined isn't counted, so nothing provides it;
+// X is the stage whose result may lack the key)
 const partSentence = (k, shape) => {
   const r = {
     ReadsPartFin: 'finalAuthorize',
@@ -757,7 +758,7 @@ const partSentence = (k, shape) => {
     ? `${r} reads ctx.part, but `
     : maybeish(shape)
       ? `${r} reads ctx.part, but no stage that runs before ${r} provides it`
-      : `${r} reads ctx.part, but not every result of the stages before ${r} has it (one may return a value without it, or a falsy one); declare it optional in ${r}'s context (part?: …) and handle the missing case`;
+      : `${r} reads ctx.part, but ${k} may return a result without it; declare it optional in ${r}'s context (part?: …) and ${r === 'finalAuthorize' ? 'make finalAuthorize deny when it is missing' : 'handle the missing case'}`;
 };
 const EXPECT = {
   control: () => null,

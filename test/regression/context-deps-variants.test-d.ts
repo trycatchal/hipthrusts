@@ -16,7 +16,7 @@ declare const maybeDoc: () => { doc: Doc } | {};
 // (before this change: compiled, a known gap)
 // main: compiles
 toExpressHandler(
-  // @ts-expect-error - execute reads ctx.doc, but not every result of the stages before execute has it (one may return a value without it, or a falsy one); declare it optional in execute's context (doc?: …) and handle the missing case
+  // @ts-expect-error - execute reads ctx.doc, but loadResources may return a result without it; declare it optional in execute's context (doc?: …) and handle the missing case
   HTPipe(
     San,
     Pre,

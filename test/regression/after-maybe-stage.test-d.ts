@@ -150,7 +150,7 @@ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { etag: () => 'v1' }, v<{ etag
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (principal?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.principal, but loadResources may return a result without it; declare it optional in finalAuthorize's context (principal?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(HTPipe(San, Pre, v<{ loadResources: () => { principal: User } | {} }>(), ReadsRole, Exec, Red));
 // (the stage that declares it optional compiles)
 // prettier-ignore

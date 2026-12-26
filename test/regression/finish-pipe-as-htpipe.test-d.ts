@@ -108,12 +108,12 @@ toExpressHandler(finishPipe(front, either));
 // that declares it non-optional (see conditional-load-readers.test-d.ts)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.doc, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (doc?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(finishPipe(front, { loadResources: (): { doc: { ownerId: string } } | {} => ({}), finalAuthorize: (c: { doc: { ownerId: string } }) => !!c.doc, ...Ok }));
 // (before this change: compiled)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.doc, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (doc?: …) and handle the missing case
+// @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
 toExpressHandler(HTPipe(front, { loadResources: (): { doc: { ownerId: string } } | {} => ({}), finalAuthorize: (c: { doc: { ownerId: string } }) => !!c.doc, ...Ok }));
 
 // Excess properties on the handler literal
