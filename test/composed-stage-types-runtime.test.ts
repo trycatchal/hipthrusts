@@ -3,7 +3,7 @@
 // (the line marked with a ts-expect-error comment); these tests pin down
 // what happens at runtime, and so why they must.
 import { describe, expect, it } from 'vitest';
-import { HTPipe } from '../src/index.js';
+import { HTPipe, finishPipe } from '../src/index.js';
 import {
   executeHipthrustable,
   withDefaultImplementations,
@@ -148,5 +148,40 @@ describe('composed stage types', () => {
     const result = await executeHipthrustable(handler, {});
     expect(seen).toEqual([undefined]);
     expect(result.response).toEqual({ secret: 'v2' });
+  });
+
+  it('a finishPipe trailing loader that may be undefined, read by an inline finalAuthorize', async () => {
+    const flag = false as boolean;
+    const front = HTPipe(San, {
+      preAuthorize: () => ({ principal: { id: 'u1', role: 'user' } }),
+    });
+    // every document is locked
+    const loadLock = async () => ({ locked: true as boolean });
+    const pipe = finishPipe(front, {
+      loadResources: flag ? loadLock : undefined,
+      finalAuthorize: (c) => !c.locked,
+      ...Rest,
+    });
+    // @ts-expect-error - finalAuthorize may read ctx.locked, which only the handler's loadResources provides, and loadResources may be undefined
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    // the "not locked" check read no lock at all, and passed
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a finishPipe trailing redactor reads a key the execute result of the pipe has not', async () => {
+    const seen: unknown[] = [];
+    const pipe = HTPipe(San, Pre, Fin, { execute: () => ({ id: 'd1' }) });
+    const finished = finishPipe(pipe, {
+      redactResponse: (u: { id: string; ownerId: string }) => {
+        seen.push(u.ownerId);
+        return { id: u.id };
+      },
+    });
+    // @ts-expect-error - redactResponse reads unsafe.ownerId, but the execute result has no such key
+    const handler = withDefaultImplementations(finished);
+    const result = await executeHipthrustable(handler, {});
+    expect(seen).toEqual([undefined]);
+    expect(result.response).toEqual({ id: 'd1' });
   });
 });

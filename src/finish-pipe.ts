@@ -30,7 +30,11 @@ import type {
   HipFinishPipeError,
   HipTrailingDepNotMet,
   Join,
+  KeysOrAll,
+  Need,
+  OneOf,
   ObjOr,
+  P0,
   PipeExec as StatePipeExec,
   PipeMaybeRedacted,
   PipeRedacted as StatePipeRedacted,
@@ -38,6 +42,7 @@ import type {
   PreAuthorizeAsyncMsg,
   ShadowMsg,
   StateOf,
+  Str,
   UnmetKeys,
 } from './pipe-state.js';
 
@@ -317,15 +322,19 @@ type HandlerHas<TPre, TLoad, TFinal, TExec, TResp, TKeys> =
   | HasIf<TPre, 'preAuthorize'>
   | HasIf<TLoad, 'loadResources'>
   | HasIf<TFinal, 'finalAuthorize'>
-  | HasIf<TExec, 'execute'>
+  // (TExec may also be inferred from a redactor's declared input: with the
+  // handler's keys known, only an execute key counts as one.)
+  | ([TKeys] extends [never] ? HasIf<TExec, 'execute'> : never)
   | HasIf<TResp, 'redactResponse'>
   | (TKeys & TrailingStageKey);
 type HandlerMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag> = ([
   TMeta,
 ] extends [never]
   ? {
+      // (also a static one: a spread that adds one keeps the state)
       responseMeta?:
         | PipeResponseMeta<TPipe>
+        | ResponseMeta
         | ((
             ctx: FinishedContext<
               TPipe,
@@ -342,6 +351,16 @@ type HandlerMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag> = ([
   ([TETag] extends [never]
     ? {}
     : { etag: (context: CtxForExecute<TPipe, TPre, TLoad, TFinal>) => TETag });
+// What the trailing redactor reads: with no execute in the handler, a
+// declared redactor's input is what TExec was inferred from (an inline one
+// leaves TExec at never: it may read all of what it gets).
+type RedInOf<TPipe, TExec, TKeys> = [TKeys] extends [never]
+  ? UnsafeForRedact<TPipe, TExec>
+  : 'execute' extends TKeys
+    ? UnsafeForRedact<TPipe, TExec>
+    : [TExec] extends [never]
+      ? UnsafeForRedact<TPipe, TExec>
+      : Awaited<TExec>;
 // What the stages before a trailing stage contributed (its context minus
 // the lifecycle's own ambient / inputs / defer).
 type ContribBeforeLoad<TPipe, TPre> = PipePre<TPipe> &
@@ -361,6 +380,47 @@ type TrailingNeed<
   Has extends string,
   Ctx,
 > = Stage extends Has ? Ctx : {};
+// The trailing stages whose value may be undefined (`flag ? f : undefined`,
+// a spread optional property). Such a stage isn't counted as present, and
+// what it returns isn't counted as provided; but it runs whenever it is
+// set, so what it reads is.
+type MaybeKeysOf<TH> = {
+  [K in keyof TH & TrailingStageKey]-?: unknown extends TH[K]
+    ? never
+    : undefined extends TH[K]
+      ? K
+      : never;
+}[keyof TH & TrailingStageKey];
+// (`has` markers, as HTPipe's MaybeMark: see pipe-state)
+type MaybeMarks<TMaybe extends string, TPre, TLoad, TFinal> =
+  | `~maybe ${TMaybe}`
+  | ('preAuthorize' extends TMaybe
+      ? `~maybe preAuthorize provides ${KeysOrAll<AuthContrib<TPre>>}`
+      : never)
+  | ('loadResources' extends TMaybe
+      ? `~maybe loadResources provides ${KeysOrAll<ObjOr<Awaited<TLoad>>>}`
+      : never)
+  | ('finalAuthorize' extends TMaybe
+      ? `~maybe finalAuthorize provides ${KeysOrAll<AuthContrib<TFinal>>}`
+      : never);
+// With a stage that may be undefined in the handler, a later trailing
+// stage's context still has what that stage returns (its contextual type is
+// fixed before the handler's type is known), so each stage's need is what
+// its parameter is typed as: an inline stage's is its whole context, which
+// then also has the keys only that stage provides.
+type TrailingNeedM<
+  Stage extends string,
+  Has extends string,
+  Ctx,
+  TMaybe extends string,
+  TH,
+> = [TMaybe] extends [never]
+  ? TrailingNeed<Stage, Has, Ctx>
+  : Stage extends Has
+    ? Stage extends keyof TH
+      ? Need<P0<Exclude<TH[Stage], undefined>>>
+      : {}
+    : {};
 type HandlerState<
   TPipe,
   TPre,
@@ -371,6 +431,8 @@ type HandlerState<
   TMeta,
   TETag,
   TKeys,
+  TH = {},
+  TMaybe extends string = MaybeKeysOf<TH>,
   TKeysOf extends string = HandlerHas<TPre, TLoad, TFinal, TExec, TResp, TKeys>,
 > = {
   ambient: {};
@@ -381,7 +443,9 @@ type HandlerState<
   final: AuthContrib<TFinal>;
   out: Awaited<TExec>;
   resp: TResp;
-  has: TKeysOf;
+  has: [TMaybe] extends [never]
+    ? TKeysOf
+    : Exclude<TKeysOf, TMaybe> | MaybeMarks<TMaybe, TPre, TLoad, TFinal>;
   preAsync: false;
   iRaw: unknown;
   iEx: unknown;
@@ -389,24 +453,40 @@ type HandlerState<
   // A trailing stage may read anything stages contributed before it, so
   // (as for an inline HTPipe stage) its need is all of that: if the
   // result's stages are changed afterwards, those keys are re-checked.
-  iPre: TrailingNeed<'preAuthorize', TKeysOf, PipePre<TPipe>>;
-  iLoad: TrailingNeed<'loadResources', TKeysOf, ContribBeforeLoad<TPipe, TPre>>;
-  iFinal: TrailingNeed<
+  iPre: TrailingNeedM<'preAuthorize', TKeysOf, PipePre<TPipe>, TMaybe, TH>;
+  iLoad: TrailingNeedM<
+    'loadResources',
+    TKeysOf,
+    ContribBeforeLoad<TPipe, TPre>,
+    TMaybe,
+    TH
+  >;
+  iFinal: TrailingNeedM<
     'finalAuthorize',
     TKeysOf,
-    ContribBeforeFinal<TPipe, TPre, TLoad>
+    ContribBeforeFinal<TPipe, TPre, TLoad>,
+    TMaybe,
+    TH
   >;
-  iExec: TrailingNeed<
+  iExec: TrailingNeedM<
     'execute',
     TKeysOf,
-    ContribBeforeExec<TPipe, TPre, TLoad, TFinal>
+    ContribBeforeExec<TPipe, TPre, TLoad, TFinal>,
+    TMaybe,
+    TH
   >;
-  iRedIn: UnsafeForRedact<TPipe, TExec>;
-  iRedCtx: TrailingNeed<
-    'redactResponse',
-    TKeysOf,
-    ContribBeforeExec<TPipe, TPre, TLoad, TFinal>
-  >;
+  iRedIn: RedInOf<TPipe, TExec, TKeys>;
+  iRedCtx: [TMaybe] extends [never]
+    ? TrailingNeed<
+        'redactResponse',
+        TKeysOf,
+        ContribBeforeExec<TPipe, TPre, TLoad, TFinal>
+      >
+    : 'redactResponse' extends TKeysOf
+      ? 'redactResponse' extends keyof TH
+        ? Need<ParamOf1<Exclude<TH['redactResponse'], undefined>>>
+        : {}
+      : {};
   meta: HandlerMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag>;
   problem: never;
 };
@@ -422,12 +502,152 @@ export type FinishedPipe<
   TETag = never,
   // The trailing handler's own keys (see HandlerHas); finishPipe infers them.
   TKeys = never,
+  // The trailing handler's type (finishPipe infers it).
+  TH = {},
 > = PipeResult<
   Join<
     SOf<TPipe>,
-    HandlerState<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag, TKeys>
+    HandlerState<
+      TPipe,
+      TPre,
+      TLoad,
+      TFinal,
+      TExec,
+      TResp,
+      TMeta,
+      TETag,
+      TKeys,
+      TH
+    >
   >
 >;
+// A trailing stage that may be undefined is typed before the handler's type
+// is known, so the context of a later inline stage has what it returns
+// (unlike HTPipe's, which hasn't): such a stage may read it, and the
+// lifecycle doesn't provide it when the stage isn't set. (A declared stage
+// declares what it reads, which the composed state checks.)
+type InlineAfterMaybe<
+  TPipe,
+  TPre,
+  TLoad,
+  TFinal,
+  TReqLoad,
+  TReqFinal,
+  TReqETag,
+  TReqExec,
+  TReqRedact,
+  TH,
+  TMaybe extends string = MaybeKeysOf<TH>,
+> = [TMaybe] extends [never]
+  ? never
+  : FirstOf<
+      [
+        InlineReads<
+          'loadResources',
+          TReqLoad,
+          TH,
+          PreOnly<TMaybe, TPre>,
+          CtxForLoadResources<TPipe, Def<TMaybe, 'preAuthorize', TPre>>
+        >,
+        InlineReads<
+          'finalAuthorize',
+          TReqFinal,
+          TH,
+          PreOnly<TMaybe, TPre> | LoadOnly<TMaybe, TLoad>,
+          CtxForFinalAuthorize<
+            TPipe,
+            Def<TMaybe, 'preAuthorize', TPre>,
+            Def<TMaybe, 'loadResources', TLoad>
+          >
+        >,
+        InlineReads<
+          'etag',
+          TReqETag,
+          TH,
+          ProvOnlyBeforeExec<TPre, TLoad, TFinal, TMaybe>,
+          DefCtxForExecute<TPipe, TPre, TLoad, TFinal, TMaybe>
+        >,
+        InlineReads<
+          'execute',
+          TReqExec,
+          TH,
+          ProvOnlyBeforeExec<TPre, TLoad, TFinal, TMaybe>,
+          DefCtxForExecute<TPipe, TPre, TLoad, TFinal, TMaybe>
+        >,
+        InlineReads<
+          'redactResponse',
+          TReqRedact,
+          TH,
+          ProvOnlyBeforeExec<TPre, TLoad, TFinal, TMaybe>,
+          DefCtxForExecute<TPipe, TPre, TLoad, TFinal, TMaybe>
+        >,
+      ]
+    >;
+// (a stage's return, unless the stage may be undefined)
+type Def<TMaybe, Stage, T> = Stage extends TMaybe ? never : T;
+type DefCtxForExecute<TPipe, TPre, TLoad, TFinal, TMaybe> = CtxForExecute<
+  TPipe,
+  Def<TMaybe, 'preAuthorize', TPre>,
+  Def<TMaybe, 'loadResources', TLoad>,
+  Def<TMaybe, 'finalAuthorize', TFinal>
+>;
+type FirstOf<T extends unknown[]> = T extends [infer H, ...infer R]
+  ? [H] extends [never]
+    ? FirstOf<R>
+    : H
+  : never;
+// [key, stage] per key only a trailing stage that may be undefined provides
+type PreOnly<TMaybe, TPre> = 'preAuthorize' extends TMaybe
+  ? [KeysOfAny<AuthContrib<TPre>>, 'preAuthorize']
+  : never;
+type LoadOnly<TMaybe, TLoad> = 'loadResources' extends TMaybe
+  ? [KeysOfAny<ObjOr<Awaited<TLoad>>>, 'loadResources']
+  : never;
+type FinalOnly<TMaybe, TFinal> = 'finalAuthorize' extends TMaybe
+  ? [KeysOfAny<AuthContrib<TFinal>>, 'finalAuthorize']
+  : never;
+type ProvOnlyBeforeExec<TPre, TLoad, TFinal, TMaybe> =
+  | PreOnly<TMaybe, TPre>
+  | LoadOnly<TMaybe, TLoad>
+  | FinalOnly<TMaybe, TFinal>;
+type KeysOfAny<T> = T extends unknown ? keyof T & string : never;
+type InlineReads<
+  Stage extends TrailingStageKey | 'etag',
+  TReq,
+  TH,
+  Prov,
+  DefCtx,
+> = unknown extends TReq
+  ? Stage extends keyof TH
+    ? InlineMsg<
+        Stage,
+        Prov,
+        Exclude<
+          keyof Need<
+            Stage extends 'redactResponse'
+              ? ParamOf1<Exclude<TH[Stage], undefined>>
+              : P0<Exclude<TH[Stage], undefined>>
+          >,
+          keyof DefCtx
+        > &
+          string
+      >
+    : never
+  : never;
+type InlineMsg<Stage extends string, Prov, Read> = OneOf<
+  InlineMsgEach<Stage, Prov, Read>
+>;
+type InlineMsgEach<Stage extends string, Prov, Read> = Prov extends [
+  infer K extends string,
+  infer M extends string,
+]
+  ? [Extract<K, Read>] extends [never]
+    ? never
+    : `${Stage} may read ctx.${Str<OneOf<Extract<K, Read>>>}, which only the handler's ${M} provides, and ${M} may be undefined (${Stage} is inline, so it may read any key of its context: declare the context it reads, or move ${M} into the pipe)`
+  : never;
+type ParamOf1<F> = F extends (a: any, b: infer B, ...r: any[]) => any
+  ? B
+  : unknown;
 
 export function finishPipe<
   TPipe extends object,
@@ -448,6 +668,7 @@ export function finishPipe<
   TReqExec = unknown,
   TReqRedact = unknown,
   TKeys extends TrailingStageKey | 'etag' | 'responseMeta' = never,
+  TH = {},
 >(
   this: FinishThis<TPre, TLoad, TFinal>,
   pipe: TPipe,
@@ -472,7 +693,12 @@ export function finishPipe<
     responseMeta?:
       | TMeta
       | FinishPipeResponseMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TETag>;
-  } & { [K in TKeys]?: unknown }
+  } & { [K in TKeys]?: unknown } &
+    // (infers the handler's own type, for its stages that may be undefined;
+    // only its stage keys, so excess-property checking stays. Pick, not a
+    // mapped type of TH[K]: with a spread, that left an inline
+    // redactResponse's return at never.)
+    Pick<TH, keyof TH & (TrailingStageKey | 'etag')>
 ): [TrailingProblem<TPre, TLoad, TFinal>] extends [never]
   ? [
       TrailingReqsUnmet<
@@ -488,17 +714,47 @@ export function finishPipe<
         TReqRedact
       >,
     ] extends [never]
-    ? FinishedPipe<
-        TPipe,
-        TPre,
-        TLoad,
-        TFinal,
-        TExec,
-        TResp,
-        TMeta,
-        TETag,
-        TKeys
-      >
+    ? [
+        InlineAfterMaybe<
+          TPipe,
+          TPre,
+          TLoad,
+          TFinal,
+          TReqLoad,
+          TReqFinal,
+          TReqETag,
+          TReqExec,
+          TReqRedact,
+          TH
+        >,
+      ] extends [never]
+      ? FinishedPipe<
+          TPipe,
+          TPre,
+          TLoad,
+          TFinal,
+          TExec,
+          TResp,
+          TMeta,
+          TETag,
+          TKeys,
+          TH
+        >
+      : HipFinishPipeError<
+          InlineAfterMaybe<
+            TPipe,
+            TPre,
+            TLoad,
+            TFinal,
+            TReqLoad,
+            TReqFinal,
+            TReqETag,
+            TReqExec,
+            TReqRedact,
+            TH
+          > &
+            string
+        >
     : TrailingReqsUnmet<
         TPipe,
         TPre,
