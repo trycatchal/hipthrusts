@@ -69,6 +69,12 @@ saves you a round trip.
   rejected that these accept (`KNOWN` lists the ones accepted on purpose,
   with the reason); `--only <regex>` limits it to the cases whose id
   matches.
+- When a check *refuses* code the types can't verify (rather than code
+  that is wrong), keep the valid code it now rejects in `test/refused/`,
+  as it was written when it was supported, each rejected line marked
+  `// refused: <id>`; `pnpm check:refused` (run in CI) checks that each
+  marked line fails with that refusal's sentence. See
+  [test/refused/README.md](./test/refused/README.md).
 - Keep the required-lifecycle-stage guarantee intact: nothing may make a
   handler runnable without `sanitizeInputs`, `preAuthorize`,
   `finalAuthorize`, `execute`, and `redactResponse`.

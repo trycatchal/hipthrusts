@@ -14,6 +14,8 @@ export default defineConfig({
     typecheck: {
       enabled: true,
       include: ['test/**/*.test-d.ts'],
+      // (valid code a refusal rejects: pnpm check:refused checks these)
+      exclude: ['test/refused/**'],
       tsconfig: './tsconfig.test.json',
     },
     coverage: {
