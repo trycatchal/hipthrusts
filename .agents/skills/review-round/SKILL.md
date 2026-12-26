@@ -17,7 +17,7 @@ Bindings (resolved by skill-solidly; the skill refers to these by name):
 - base_branch: main
 - issue_tracker: github
 - round_cap: 5
-- reviewers: claude, codex
+- reviewers: claude, codex, coderabbit
 - claude_reviewer: skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude
 - extra_patterns: (none: the skill uses its own default behaviour)
 - triage_reference: skill-solidly/packages/michael-denyer-pstack-claude/plugins/pstack/skills/poteto-mode/references/bugbot-triage.md

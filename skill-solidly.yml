@@ -15,4 +15,4 @@ args:
   file-pr:
     after_open: review-loop:start-review
   review-loop:
-    reviewers: [claude, codex]
+    reviewers: [claude, codex, coderabbit]
