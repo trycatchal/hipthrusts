@@ -68,6 +68,7 @@
     "format:check": "prettier --check \"./{src,test,examples,scripts}/**/*.{ts,js,cjs,mjs}\"",
     "check:exports": "attw --pack . --profile node16",
     "smoke": "node scripts/smoke.cjs && node scripts/smoke.mjs",
+    "check:matrix": "node scripts/gen-stage-shape-matrix.mjs --verify",
     "docs:build": "typedoc",
     "prepublishOnly": "pnpm clean && pnpm build && pnpm check:exports && pnpm smoke",
     "prepack": "pnpm clean && pnpm build"

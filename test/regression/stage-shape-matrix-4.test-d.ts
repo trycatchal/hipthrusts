@@ -35,6 +35,16 @@ const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };
 const Exec = { execute: () => ({ ok: true }) };
 const Red = { redactResponse: (u: { ok: boolean }) => u };
+const Amb = { extractAmbient: (raw: unknown) => ({ tenant: String(raw) }) };
+const Inp = { extractInputs: (raw: unknown) => ({ q: String(raw) }) };
+type AnyFn = (...a: any[]) => any;
+// read a key of what X returns
+const ReadsAmb = { preAuthorize: (c: { ambient: { tenant: string } }) => !!c };
+const ReadsId = { finalAuthorize: (c: { inputs: { id: string } }) => !!c };
+const ReadsPrinFin = { finalAuthorize: (c: { principal: User }) => !!c };
+const ReadsPrinExec = {
+  execute: (c: { principal: User }) => ({ ok: !!c }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -46,6 +56,18 @@ const Full = {
   loadResources: () => ({}),
 };
 const good = HTPipe(San, Pre, Fin, Exec, Red);
+// a pipe with every stage, and an etag
+const goodAll = HTPipe(
+  Amb,
+  Inp,
+  San,
+  Pre,
+  { loadResources: () => ({ doc: { n: 1 } }) },
+  Fin,
+  { etag: () => 'v1' },
+  Exec,
+  Red
+);
 const mkExpress = makeExpressHandlerFactory({});
 const mkHono = makeHonoHandlerFactory({});
 const mkFastify = makeFastifyHandlerFactory({});

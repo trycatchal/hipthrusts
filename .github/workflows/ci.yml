@@ -57,6 +57,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
+      # the stage-shape matrix test files are what the generator writes, and
+      # each case's error has the sentence the generator expects
+      - run: pnpm check:matrix
 
   build:
     runs-on: ubuntu-latest

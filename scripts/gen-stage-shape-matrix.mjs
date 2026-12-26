@@ -26,6 +26,11 @@
 //       5. where 1.x's verdicts differ from MAIN_ACCEPTS; with --update, the
 //          record is rewritten from this run.
 //     Exits 1 if it finds any of 1-3, or a new case for 4.
+//   node scripts/gen-stage-shape-matrix.mjs --verify
+//     checks that the test files are what the first form writes, and
+//     type-checks their cases against this repo's src: exits 1 if a case's
+//     error doesn't contain EXPECT's sentence, or a control (or a KNOWN
+//     case) has an error. Needs no 1.x checkout; CI runs it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,30 +42,44 @@ const root = path.resolve(path.dirname(self), '..');
 
 // ---- the stage kinds ------------------------------------------------------
 // args: the fragments of a valid pipe around X, the fragment under test. X
-// comes after a definite stage of the same kind, so that a stage that may
-// be undefined still leaves a complete handler, and a chained stage has one
-// before it.
+// comes after a definite stage of the same kind (same: that fragment), so
+// that a stage that may be undefined still leaves a complete handler, and a
+// chained stage has one before it. (The lone-* shapes leave `same` out.)
 // ok: the control stage, as [parameters, return type].
 // ctxAt: which parameter the lifecycle passes the context in.
+// chain: a chained stage whose input doesn't take the earlier one's output.
+// out: a stage whose output a later stage (reader, placed after X) reads as
+// another type. shadow: the later stage that reads ctx.principal after X
+// returns it as a string, where an earlier stage of X's kind provided it as
+// a User.
 const KINDS = {
   extractAmbient: {
-    args: ['X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
+    args: ['Amb', 'X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
+    same: 'Amb',
     ok: ['raw: unknown', '{ tenant: string }'],
+    chain: ['raw: { tenant: number }', '{ tenant: string }'],
+    out: { fn: ['raw: unknown', '{ tenant: number }'], reader: 'ReadsAmb' },
   },
   extractInputs: {
-    args: ['X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
+    args: ['Inp', 'X', 'San', 'Pre', 'Fin', 'Exec', 'Red'],
+    same: 'Inp',
     ok: ['raw: unknown', '{ q: string }'],
+    chain: ['raw: { q: number }', '{ q: string }'],
   },
   sanitizeInputs: {
     args: ['San', 'X', 'Pre', 'Fin', 'Exec', 'Red'],
+    same: 'San',
     ok: ['u: { id: string }', '{ id: string }'],
     chain: ['u: { nope: string }', '{ id: string }'],
+    out: { fn: ['u: { id: string }', '{ id: number }'], reader: 'ReadsId' },
   },
   preAuthorize: {
     args: ['San', 'Pre', 'X', 'Fin', 'Exec', 'Red'],
+    same: 'Pre',
     ctxAt: 0,
     ok: ['c: { inputs: { id: string } }', 'boolean'],
     later: 'GivesPre',
+    shadow: 'ReadsPrinFin',
     sync: true,
   },
   loadResources: {
@@ -68,12 +87,15 @@ const KINDS = {
     ctxAt: 0,
     ok: ['c: { inputs: { id: string } }', '{ doc: { n: number } }'],
     later: 'GivesLoad',
+    shadow: 'ReadsPrinFin',
   },
   finalAuthorize: {
     args: ['San', 'Pre', 'Fin', 'X', 'Exec', 'Red'],
+    same: 'Fin',
     ctxAt: 0,
     ok: ['c: { inputs: { id: string } }', 'boolean'],
     later: 'GivesFin',
+    shadow: 'ReadsPrinExec',
   },
   etag: {
     args: ['San', 'Pre', 'Fin', 'X', 'Exec', 'Red'],
@@ -83,17 +105,21 @@ const KINDS = {
   },
   execute: {
     args: ['San', 'Pre', 'Fin', 'Exec', 'X', 'Red'],
+    same: 'Exec',
     ctxAt: 0,
     ok: ['c: { inputs: { id: string } }', '{ ok: boolean }'],
+    out: { fn: ['c: { inputs: { id: string } }', '{ ok: string }'] },
   },
   redactResponse: {
     args: ['San', 'Pre', 'Fin', 'Exec', 'Red', 'X'],
+    same: 'Red',
     ctxAt: 1,
     ok: [
       'u: { ok: boolean }, c: { inputs: { id: string } }',
       '{ ok: boolean }',
     ],
     chain: ['u: { nope: string }', '{ ok: boolean }'],
+    out: { fn: ['u: { ok: boolean }', '{ ok: string }'], reader: 'Red' },
   },
 };
 const KIND_NAMES = Object.keys(KINDS);
@@ -152,7 +178,46 @@ const DEFECTS = {
   },
   // a chained stage whose input doesn't take the previous one's output
   chain: { only: (k) => !!KINDS[k].chain, fn: (k) => KINDS[k].chain },
+  // an output a later stage reads as another type
+  'out-type': { only: (k) => !!KINDS[k].out, fn: (k) => KINDS[k].out.fn },
+  // a contribution that shadows an earlier one of the same kind with
+  // another type, which a later stage reads
+  shadow: {
+    only: (k) => !!KINDS[k].shadow,
+    fn: (k) => [
+      `${before(k)}c: { inputs: { id: string } }`,
+      '{ principal: string }',
+    ],
+  },
+  // a contribution with a key the lifecycle reserves
+  defer: {
+    only: (k) => !!KINDS[k].shadow,
+    fn: (k) => [
+      `${before(k)}c: { inputs: { id: string } }`,
+      '{ defer: string }',
+    ],
+  },
   'etag-shape': { only: (k) => !!KINDS[k].etag, fn: () => ['', 'number'] },
+  // a context parameter that is optional, `| undefined` or a union, around
+  // a key nothing provides (a known gap: see KNOWN)
+  'dep-opt': {
+    only: hasCtx,
+    fn: (k) => [`${before(k)}c?: { principal: User }`, KINDS[k].ok[1]],
+  },
+  'dep-undef': {
+    only: hasCtx,
+    fn: (k) => [
+      `${before(k)}c: { principal: User } | undefined`,
+      KINDS[k].ok[1],
+    ],
+  },
+  'dep-union': {
+    only: hasCtx,
+    fn: (k) => [
+      `${before(k)}c: { principal: User } | { inputs: { id: string } }`,
+      KINDS[k].ok[1],
+    ],
+  },
   // stage values typed any / unknown / never (no function to wrap)
   'any-value': { value: 'any' },
   'unknown-value': { value: 'unknown' },
@@ -196,6 +261,19 @@ const SHAPES = {
   // a stage replaced or added on a complete pipe
   spread: (c) => c.over(`{ ...good, ${c.k}: v<${c.T}>() }`),
   assign: (c) => c.over(`Object.assign({}, good, { ${c.k}: v<${c.T}>() })`),
+  // a stage replaced on a pipe that has every stage (etag included), by
+  // Object.assign, by an intersection type, and then piped again or spread
+  'assign-over': (c) =>
+    c.overAll(`Object.assign({}, goodAll, { ${c.k}: v<${c.T}>() })`),
+  'and-type': (c) => c.overAll(`v<typeof goodAll & { ${c.k}: ${c.T} }>()`),
+  'assign-repipe': (c) =>
+    c.overAll(`HTPipe(Object.assign({}, goodAll, { ${c.k}: v<${c.T}>() }))`),
+  'assign-spread': (c) =>
+    c.overAll(`{ ...Object.assign({}, goodAll, { ${c.k}: v<${c.T}>() }) }`),
+  // an index signature with the stage declared next to it
+  'index-opt': (c) =>
+    c.pipe(`v<Record<string, AnyFn> & { ${c.k}?: ${c.T} }>()`),
+  'index-req': (c) => c.pipe(`v<Record<string, AnyFn> & { ${c.k}: ${c.T} }>()`),
   // the pipe up to X, piped again with the rest
   repipe: (c) => c.pipe(`v<{ ${c.k}: ${c.T} }>()`, 'repipe'),
   // X alone in its own HTPipe
@@ -214,6 +292,13 @@ const SHAPES = {
           `class C { ${c.k}(${c.fn[0]}): ${c.fn[1]} { return v<${c.fn[1]}>(); } }`
         )
       : null,
+  // X as the only stage of its kind (the other shapes put it after one)
+  'lone-fn': (c) => c.lone(`v<{ ${c.k}: ${c.T} }>()`),
+  'lone-arrow': (c) => c.lone(`{ ${c.k}: ${c.arrow} }`),
+  'lone-union': (c) =>
+    c.lone(`v<{ ${c.k}: ${c.T} | ${fnType(KINDS[c.k].ok)} }>()`),
+  'lone-overload': (c) =>
+    c.fn ? SHAPES.overload({ ...c, pipe: c.lone }) : null,
 };
 const SHAPE_NAMES = Object.keys(SHAPES);
 const VALUE_SHAPES = ['fn', 'arrow', 'spread'];
@@ -261,9 +346,17 @@ function build(kind, defect, shape, entry) {
       ? `(${fn[0]}) => v<${fn[1]}>()`
       : `v<${D.value}>()`;
   const c = { k: kind, d: defect, T, fn, arrow };
-  c.pipe = (x, how = '', decl = '') => {
-    let a = K.args.map((n) => (n === 'X' ? x : n));
+  c.pipe = (x, how = '', decl = '', lone = false) => {
+    let a = K.args
+      .filter((n) => !(lone && n === K.same))
+      .map((n) => (n === 'X' ? x : n));
     if (defect === 'dep-later') a.splice(a.indexOf(x) + 1, 0, K.later);
+    if (defect === 'out-type' && K.out.reader)
+      a.splice(a.indexOf(x) + 1, 0, K.out.reader);
+    if (defect === 'shadow') {
+      a.splice(a.indexOf(x), 0, K.later);
+      a.splice(a.indexOf(x) + 1, 0, K.shadow);
+    }
     if (core) a = ['Full', ...a];
     let p;
     let helper = '';
@@ -282,15 +375,24 @@ function build(kind, defect, shape, entry) {
     }
     return `${decl ? decl + ' ' : ''}${helper}${ENTRIES[entry](p)}`;
   };
+  // X as the only stage of its kind
+  c.lone = (x, how = '', decl = '') =>
+    !K.same ||
+    defect === 'shadow' ||
+    (defect === 'chain' && kind !== 'redactResponse')
+      ? null
+      : c.pipe(x, how, decl, true);
   // replaces a stage of a complete pipe: nothing runs after it, and a
-  // sanitizer replaced has none before it
+  // sanitizer or extractor replaced has none before it
   c.over = (h) =>
     finishing ||
     core ||
-    defect === 'dep-later' ||
-    (defect === 'chain' && kind === 'sanitizeInputs')
+    ['dep-later', 'shadow'].includes(defect) ||
+    (defect === 'out-type' && kind !== 'execute') ||
+    (defect === 'chain' && kind !== 'redactResponse')
       ? null
       : ENTRIES[entry](h);
+  c.overAll = c.over;
   const stmt = SHAPES[shape](c);
   if (stmt === null) return null;
   return {
@@ -331,7 +433,26 @@ const args = (k) => `argument${k === 'redactResponse' ? 's' : ''}`;
 // (`flag ? f : g` is typed f | g only if neither is a subtype of the other;
 // else it is typed as the supertype, the one that takes more arguments or
 // a narrower context.)
-const unionish = (shape) => shape === 'union' || shape === 'cond-alt';
+const unionish = (shape) =>
+  shape === 'union' || shape === 'lone-union' || shape === 'cond-alt';
+// a pipe's stage replaced by Object.assign or an intersection type
+const ASSIGN_SHAPES = [
+  'assign',
+  'assign-over',
+  'and-type',
+  'assign-repipe',
+  'assign-spread',
+];
+// the stages of the preamble's \`good\` pipe (goodAll has every kind)
+const IN_GOOD = [
+  'sanitizeInputs',
+  'preAuthorize',
+  'finalAuthorize',
+  'execute',
+  'redactResponse',
+];
+const overShape = (shape) =>
+  shape === 'spread' || ASSIGN_SHAPES.includes(shape);
 const notFn = (k) =>
   `${k}'s type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage`;
 const ctxSentence = (k, shape, never) =>
@@ -343,10 +464,15 @@ const deps = (k) =>
 const EXPECT = {
   control: () => null,
   arity: (k, shape) =>
-    shape === 'union' || (shape === 'cond-alt' && hasCtx(k))
+    shape === 'union' ||
+    shape === 'lone-union' ||
+    (shape === 'cond-alt' && hasCtx(k))
       ? `a member of ${k}'s union type requires more than ${many(k)} ${args(k)}, but the lifecycle calls ${k} with ${many(k)}`
       : `${k} requires more than ${many(k)} ${args(k)}, but the lifecycle calls it with ${many(k)}`,
-  nonfn: (k) => notFn(k),
+  nonfn: (k, shape) =>
+    ASSIGN_SHAPES.includes(shape) && (shape !== 'assign' || IN_GOOD.includes(k))
+      ? `${k}'s type is a function type intersected with one that isn't (Object.assign over a stage types it as both the old stage and the new value), so the value may not be a function`
+      : notFn(k),
   'ctx-number': (k, shape) => ctxSentence(k, shape),
   'ctx-never': (k, shape) =>
     ctxSentence(k, shape === 'cond-alt' ? 'fn' : shape, true),
@@ -361,24 +487,47 @@ const EXPECT = {
   chain: (k, shape) =>
     k === 'sanitizeInputs'
       ? 'sanitizeInputs reads unsafeInputs.nope, but the sanitizeInputs before it returns no such key'
-      : shape === 'spread' || shape === 'assign'
-        ? 'redactResponse reads unsafe.nope, but the execute result has no such key'
-        : 'redactResponse reads unsafe.nope, but the redactResponse before it returns no such key',
+      : k === 'extractAmbient'
+        ? 'extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string'
+        : k === 'extractInputs'
+          ? 'extractInputs reads canonical.q as number, but the extractInputs before it returns it as string'
+          : overShape(shape) || shape.startsWith('lone-')
+            ? 'redactResponse reads unsafe.nope, but the execute result has no such key'
+            : 'redactResponse reads unsafe.nope, but the redactResponse before it returns no such key',
+  'out-type': (k) =>
+    ({
+      extractAmbient:
+        'preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number',
+      sanitizeInputs:
+        'finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number',
+      execute:
+        'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
+      redactResponse:
+        'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
+    })[k],
+  shadow: (k) => {
+    const r = k === 'finalAuthorize' ? 'execute' : 'finalAuthorize';
+    return `${r} reads ctx.principal as an object, but the stages before ${r} provide it as string`;
+  },
+  defer: (k) =>
+    `${k} contributes ctx.defer, but that key is reserved by the lifecycle; rename it`,
+  // (a union of functions takes the intersection of their parameters, which
+  // is no longer optional)
+  'dep-opt': (k, shape) => (unionish(shape) ? deps(k) : null),
+  'dep-undef': (k, shape) => (unionish(shape) ? deps(k) : null),
+  'dep-union': () => null,
   'etag-shape': () =>
     'etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined',
   // An execute typed any returns unknown, which the redactor's input
   // doesn't take (as before this change; 1.x accepts it).
-  'any-value': (k, shape) =>
-    k === 'execute' && shape !== 'spread'
+  'any-value': (k) =>
+    k === 'execute'
       ? 'redactResponse takes unsafe as an object, but execute returns unknown'
       : null,
   'unknown-value': (k) => notFn(k),
   'never-value': (k) => `${k} is typed never, so it is not a stage function`,
 };
-const expected = (c) =>
-  KNOWN.some((g) => g.ids.includes(c.id))
-    ? null
-    : EXPECT[c.defect](c.kind, c.shape);
+const expected = (c) => (knownOf(c) ? null : EXPECT[c.defect](c.kind, c.shape));
 
 // ---- settled and known gaps -----------------------------------------------
 // Cases that compile here although the stage has the defect: each group is
@@ -386,27 +535,11 @@ const expected = (c) =>
 // rejects is allowed only because it is listed.
 const KNOWN = [
   {
-    reason:
-      "Object.assign types the stage as an intersection of the pipe's stage and the new one, which tsc treats as an overload set; the checks see the pipe's signature, which takes the context (settled: round 5's 🟣2, docs/composition.md)",
-    ids: Object.entries({
-      sanitizeInputs: 'arity nonfn',
-      preAuthorize:
-        'arity nonfn ctx-number ctx-never ctx-string ctx-union dep promise',
-      finalAuthorize: 'arity nonfn',
-      execute: 'arity nonfn',
-      redactResponse:
-        'arity nonfn ctx-number ctx-never ctx-string ctx-union dep',
-    }).flatMap(([k, ds]) =>
-      ds.split(' ').map((d) => `express/${k}/assign/${d}`)
-    ),
-  },
-  {
     // (1.x rejects these only by accident: its piped type drops a
     // preAuthorize or finalAuthorize typed any and then reports the stage
-    // missing; it has no etag in an HTPipe fragment at all; and it reads an
-    // execute typed any as returning nothing the redactor reads.)
+    // missing; and it has no etag in an HTPipe fragment at all.)
     reason:
-      'a stage value typed any is accepted, as any is at an inference boundary (as in round 5); only a whole fragment typed any is rejected',
+      'a stage value typed any is accepted, as any is at an inference boundary; only a whole fragment typed any is rejected',
     ids: [
       'express/preAuthorize/fn/any-value',
       'express/preAuthorize/arrow/any-value',
@@ -414,10 +547,34 @@ const KNOWN = [
       'express/finalAuthorize/arrow/any-value',
       'express/etag/fn/any-value',
       'express/etag/arrow/any-value',
-      'express/execute/spread/any-value',
     ],
   },
+  {
+    // (1.x rejects these because it counts a stage that may be undefined
+    // as one that runs, so it reads the contribution as definite.)
+    reason:
+      'a stage that may be undefined, alone in a nested HTPipe (or after stages there that lack the key), whose contribution shadows a key an earlier stage of the outer call provides: the nested result keeps no record of that contribution, so the outer call sees only the earlier one (docs/composition.md)',
+    ids: [
+      'express/extractAmbient/nested-optional/out-type',
+      'express/preAuthorize/nested-optional/shadow',
+      'express/loadResources/nested-optional/shadow',
+      'express/finalAuthorize/nested-optional/shadow',
+    ],
+  },
+  {
+    reason:
+      'a context parameter typed optional, `| undefined` or as a union of objects is read as needing only the keys every member of its type needs (1.x accepts these too; docs/composition.md)',
+    ids: [],
+    defects: ['dep-opt', 'dep-undef', 'dep-union'],
+  },
 ];
+const knownOf = (c) =>
+  KNOWN.find(
+    (g) =>
+      g.ids.includes(c.id) ||
+      (g.defects?.includes(c.defect) &&
+        EXPECT[c.defect](c.kind, c.shape) === null)
+  );
 
 // ---- the record of 1.x's verdicts -----------------------------------------
 // The cases 1.x's types ACCEPT, from the last --check-against run, as
@@ -426,23 +583,23 @@ const KNOWN = [
 // prettier-ignore
 const MAIN_ACCEPTS = {
   'express/extractAmbient':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control generic/control class-field/control class-method/control generic/arity generic/nonfn fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain or-undef/out-type optional/out-type partial/out-type cond-undef/out-type index-opt/out-type fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'express/extractInputs':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control generic/control class-field/control class-method/control generic/arity generic/nonfn fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'express/sanitizeInputs':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control repipe/control generic/control class-field/control class-method/control assign/arity generic/arity assign/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain generic/chain class-field/chain class-method/chain fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain or-undef/out-type optional/out-type partial/out-type cond-undef/out-type index-opt/out-type fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'express/preAuthorize':
-    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign/arity generic/arity assign/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number spread/ctx-number assign/ctx-number assign/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string spread/ctx-string assign/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union spread/ctx-union assign/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep spread/dep assign/dep repipe/dep-later or-undef/async optional/async partial/async cond-undef/async or-undef/promise optional/promise partial/promise cond-undef/promise spread/any-value spread/never-value',
+    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number spread/ctx-number assign/ctx-number assign-over/ctx-number and-type/ctx-number assign-repipe/ctx-number assign-spread/ctx-number index-opt/ctx-number lone-fn/ctx-number lone-arrow/ctx-number lone-union/ctx-number lone-overload/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string spread/ctx-string assign/ctx-string assign-over/ctx-string and-type/ctx-string assign-repipe/ctx-string assign-spread/ctx-string index-opt/ctx-string lone-fn/ctx-string lone-arrow/ctx-string lone-union/ctx-string lone-overload/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union spread/ctx-union assign/ctx-union assign-over/ctx-union and-type/ctx-union assign-repipe/ctx-union assign-spread/ctx-union index-opt/ctx-union lone-fn/ctx-union lone-arrow/ctx-union lone-union/ctx-union lone-overload/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep spread/dep assign/dep assign-over/dep and-type/dep assign-repipe/dep assign-spread/dep index-opt/dep lone-fn/dep lone-arrow/dep lone-union/dep lone-overload/dep repipe/dep-later lone-fn/dep-later lone-arrow/dep-later lone-union/dep-later lone-overload/dep-later or-undef/async optional/async partial/async cond-undef/async index-opt/async or-undef/promise optional/promise partial/promise cond-undef/promise index-opt/promise or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-union/dep-opt lone-overload/dep-opt or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-union/dep-undef lone-overload/dep-undef or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union spread/any-value spread/never-value',
   'express/loadResources':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control repipe/control generic/control class-field/control class-method/control generic/arity generic/nonfn union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number generic/ctx-never union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep union/dep-later or-undef/dep-later optional/dep-later partial/dep-later cond-undef/dep-later cond-alt/dep-later fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number index-opt/ctx-number assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string index-opt/ctx-string union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union index-opt/ctx-union union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep index-opt/dep union/dep-later or-undef/dep-later optional/dep-later partial/dep-later cond-undef/dep-later cond-alt/dep-later index-opt/dep-later or-undef/shadow optional/shadow partial/shadow cond-undef/shadow index-opt/shadow or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer fn/dep-opt arrow/dep-opt union/dep-opt or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt cond-alt/dep-opt overload/dep-opt intersection/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt index-req/dep-opt repipe/dep-opt generic/dep-opt class-field/dep-opt class-method/dep-opt fn/dep-undef arrow/dep-undef union/dep-undef or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef cond-alt/dep-undef overload/dep-undef intersection/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef index-req/dep-undef repipe/dep-undef generic/dep-undef class-field/dep-undef class-method/dep-undef fn/dep-union arrow/dep-union union/dep-union or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union cond-alt/dep-union overload/dep-union intersection/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union index-req/dep-union repipe/dep-union generic/dep-union class-field/dep-union class-method/dep-union fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'express/finalAuthorize':
-    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign/arity generic/arity assign/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number assign/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep repipe/dep-later spread/any-value spread/never-value',
+    'or-undef/control optional/control partial/control cond-undef/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number index-opt/ctx-number lone-union/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string index-opt/ctx-string lone-union/ctx-string or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union index-opt/ctx-union lone-union/ctx-union or-undef/dep optional/dep partial/dep cond-undef/dep index-opt/dep lone-union/dep repipe/dep-later lone-union/dep-later or-undef/defer optional/defer partial/defer cond-undef/defer index-opt/defer or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-union/dep-opt lone-overload/dep-opt or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-union/dep-undef lone-overload/dep-undef or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union spread/any-value spread/never-value',
   'express/etag':
-    'spread/control assign/control generic/control spread/arity assign/arity generic/arity spread/nonfn assign/nonfn generic/nonfn spread/ctx-number assign/ctx-number generic/ctx-number spread/ctx-never assign/ctx-never generic/ctx-never spread/ctx-string assign/ctx-string generic/ctx-string spread/ctx-union assign/ctx-union generic/ctx-union spread/dep assign/dep generic/dep spread/etag-shape assign/etag-shape generic/etag-shape spread/any-value spread/unknown-value spread/never-value',
+    'spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control generic/control spread/arity assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity spread/nonfn assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn spread/ctx-number assign/ctx-number assign-over/ctx-number and-type/ctx-number assign-repipe/ctx-number assign-spread/ctx-number generic/ctx-number spread/ctx-never assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never spread/ctx-string assign/ctx-string assign-over/ctx-string and-type/ctx-string assign-repipe/ctx-string assign-spread/ctx-string generic/ctx-string spread/ctx-union assign/ctx-union assign-over/ctx-union and-type/ctx-union assign-repipe/ctx-union assign-spread/ctx-union generic/ctx-union spread/dep assign/dep assign-over/dep and-type/dep assign-repipe/dep assign-spread/dep generic/dep spread/etag-shape assign/etag-shape assign-over/etag-shape and-type/etag-shape assign-repipe/etag-shape assign-spread/etag-shape generic/etag-shape spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt generic/dep-opt spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef generic/dep-undef spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union generic/dep-union spread/any-value spread/unknown-value spread/never-value',
   'express/execute':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control repipe/control generic/control class-field/control class-method/control assign/arity generic/arity assign/nonfn generic/nonfn fn/ctx-number arrow/ctx-number union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number overload/ctx-number intersection/ctx-number repipe/ctx-number generic/ctx-number class-field/ctx-number class-method/ctx-number assign/ctx-never generic/ctx-never fn/ctx-string arrow/ctx-string union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string overload/ctx-string intersection/ctx-string repipe/ctx-string generic/ctx-string class-field/ctx-string class-method/ctx-string fn/ctx-union arrow/ctx-union union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union overload/ctx-union intersection/ctx-union repipe/ctx-union generic/ctx-union class-field/ctx-union class-method/ctx-union fn/dep arrow/dep union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep overload/dep intersection/dep repipe/dep generic/dep class-field/dep class-method/dep fn/any-value arrow/any-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control repipe/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/ctx-number arrow/ctx-number union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number overload/ctx-number intersection/ctx-number index-opt/ctx-number index-req/ctx-number repipe/ctx-number generic/ctx-number class-field/ctx-number class-method/ctx-number lone-union/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never fn/ctx-string arrow/ctx-string union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string overload/ctx-string intersection/ctx-string index-opt/ctx-string index-req/ctx-string repipe/ctx-string generic/ctx-string class-field/ctx-string class-method/ctx-string lone-union/ctx-string fn/ctx-union arrow/ctx-union union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union overload/ctx-union intersection/ctx-union index-opt/ctx-union index-req/ctx-union repipe/ctx-union generic/ctx-union class-field/ctx-union class-method/ctx-union lone-union/ctx-union fn/dep arrow/dep union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep overload/dep intersection/dep index-opt/dep index-req/dep repipe/dep generic/dep class-field/dep class-method/dep lone-union/dep union/out-type or-undef/out-type optional/out-type partial/out-type cond-undef/out-type cond-alt/out-type index-opt/out-type lone-union/out-type fn/dep-opt arrow/dep-opt union/dep-opt or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt cond-alt/dep-opt overload/dep-opt intersection/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt index-req/dep-opt repipe/dep-opt generic/dep-opt class-field/dep-opt class-method/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-union/dep-opt lone-overload/dep-opt fn/dep-undef arrow/dep-undef union/dep-undef or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef cond-alt/dep-undef overload/dep-undef intersection/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef index-req/dep-undef repipe/dep-undef generic/dep-undef class-field/dep-undef class-method/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-union/dep-undef lone-overload/dep-undef fn/dep-union arrow/dep-union union/dep-union or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union cond-alt/dep-union overload/dep-union intersection/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union index-req/dep-union repipe/dep-union generic/dep-union class-field/dep-union class-method/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union fn/any-value arrow/any-value',
   'express/redactResponse':
-    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control generic/control class-field/control class-method/control assign/arity generic/arity assign/nonfn generic/nonfn fn/ctx-number arrow/ctx-number union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number overload/ctx-number intersection/ctx-number generic/ctx-number class-field/ctx-number class-method/ctx-number assign/ctx-never generic/ctx-never fn/ctx-string arrow/ctx-string union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string overload/ctx-string intersection/ctx-string generic/ctx-string class-field/ctx-string class-method/ctx-string fn/ctx-union arrow/ctx-union union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union overload/ctx-union intersection/ctx-union generic/ctx-union class-field/ctx-union class-method/ctx-union fn/dep arrow/dep union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep overload/dep intersection/dep generic/dep class-field/dep class-method/dep fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain generic/chain class-field/chain class-method/chain fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
+    'fn/control arrow/control union/control or-undef/control optional/control partial/control cond-undef/control cond-alt/control overload/control intersection/control spread/control assign/control assign-over/control and-type/control assign-repipe/control assign-spread/control index-opt/control index-req/control generic/control class-field/control class-method/control lone-fn/control lone-arrow/control lone-union/control lone-overload/control assign/arity assign-over/arity and-type/arity assign-repipe/arity assign-spread/arity generic/arity assign/nonfn assign-over/nonfn and-type/nonfn assign-repipe/nonfn assign-spread/nonfn generic/nonfn fn/ctx-number arrow/ctx-number union/ctx-number or-undef/ctx-number optional/ctx-number partial/ctx-number cond-undef/ctx-number cond-alt/ctx-number overload/ctx-number intersection/ctx-number index-opt/ctx-number index-req/ctx-number generic/ctx-number class-field/ctx-number class-method/ctx-number assign/ctx-never assign-over/ctx-never and-type/ctx-never assign-repipe/ctx-never assign-spread/ctx-never generic/ctx-never fn/ctx-string arrow/ctx-string union/ctx-string or-undef/ctx-string optional/ctx-string partial/ctx-string cond-undef/ctx-string cond-alt/ctx-string overload/ctx-string intersection/ctx-string index-opt/ctx-string index-req/ctx-string generic/ctx-string class-field/ctx-string class-method/ctx-string fn/ctx-union arrow/ctx-union union/ctx-union or-undef/ctx-union optional/ctx-union partial/ctx-union cond-undef/ctx-union cond-alt/ctx-union overload/ctx-union intersection/ctx-union index-opt/ctx-union index-req/ctx-union generic/ctx-union class-field/ctx-union class-method/ctx-union fn/dep arrow/dep union/dep or-undef/dep optional/dep partial/dep cond-undef/dep cond-alt/dep overload/dep intersection/dep index-opt/dep index-req/dep generic/dep class-field/dep class-method/dep fn/chain arrow/chain union/chain or-undef/chain optional/chain partial/chain cond-undef/chain cond-alt/chain overload/chain intersection/chain index-opt/chain index-req/chain generic/chain class-field/chain class-method/chain lone-union/chain fn/out-type arrow/out-type union/out-type or-undef/out-type optional/out-type partial/out-type cond-undef/out-type cond-alt/out-type overload/out-type intersection/out-type index-opt/out-type index-req/out-type generic/out-type class-field/out-type class-method/out-type lone-fn/out-type lone-arrow/out-type lone-union/out-type lone-overload/out-type fn/dep-opt arrow/dep-opt union/dep-opt or-undef/dep-opt optional/dep-opt partial/dep-opt cond-undef/dep-opt cond-alt/dep-opt overload/dep-opt intersection/dep-opt spread/dep-opt assign/dep-opt assign-over/dep-opt and-type/dep-opt assign-repipe/dep-opt assign-spread/dep-opt index-opt/dep-opt index-req/dep-opt generic/dep-opt class-field/dep-opt class-method/dep-opt lone-fn/dep-opt lone-arrow/dep-opt lone-overload/dep-opt fn/dep-undef arrow/dep-undef union/dep-undef or-undef/dep-undef optional/dep-undef partial/dep-undef cond-undef/dep-undef cond-alt/dep-undef overload/dep-undef intersection/dep-undef spread/dep-undef assign/dep-undef assign-over/dep-undef and-type/dep-undef assign-repipe/dep-undef assign-spread/dep-undef index-opt/dep-undef index-req/dep-undef generic/dep-undef class-field/dep-undef class-method/dep-undef lone-fn/dep-undef lone-arrow/dep-undef lone-overload/dep-undef fn/dep-union arrow/dep-union union/dep-union or-undef/dep-union optional/dep-union partial/dep-union cond-undef/dep-union cond-alt/dep-union overload/dep-union intersection/dep-union spread/dep-union assign/dep-union assign-over/dep-union and-type/dep-union assign-repipe/dep-union assign-spread/dep-union index-opt/dep-union index-req/dep-union generic/dep-union class-field/dep-union class-method/dep-union lone-fn/dep-union lone-arrow/dep-union lone-union/dep-union lone-overload/dep-union fn/any-value arrow/any-value spread/any-value fn/never-value arrow/never-value spread/never-value',
   'hono/preAuthorize':
     'or-undef/control optional/control or-undef/ctx-number optional/ctx-number or-undef/dep optional/dep or-undef/async optional/async',
   'hono/loadResources':
@@ -553,6 +710,12 @@ function inTest(c, i) {
   if (c.entry !== 'express')
     return i % 12 === ENTRY_NAMES.indexOf(c.entry) % 12;
   if (c.defect === 'control') return true;
+  // (the known gap: a few shapes are enough to record it)
+  if (['dep-opt', 'dep-undef', 'dep-union'].includes(c.defect))
+    return (
+      ['fn', 'optional', 'union'].includes(c.shape) &&
+      c.kind === 'finalAuthorize'
+    );
   if (MAYBE_SHAPES.includes(c.shape) && ['arity', 'dep'].includes(c.defect))
     return true;
   const kinds = KIND_NAMES.filter((k) =>
@@ -614,6 +777,16 @@ const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };
 const Exec = { execute: () => ({ ok: true }) };
 const Red = { redactResponse: (u: { ok: boolean }) => u };
+const Amb = { extractAmbient: (raw: unknown) => ({ tenant: String(raw) }) };
+const Inp = { extractInputs: (raw: unknown) => ({ q: String(raw) }) };
+type AnyFn = (...a: any[]) => any;
+// read a key of what X returns
+const ReadsAmb = { preAuthorize: (c: { ambient: { tenant: string } }) => !!c };
+const ReadsId = { finalAuthorize: (c: { inputs: { id: string } }) => !!c };
+const ReadsPrinFin = { finalAuthorize: (c: { principal: User }) => !!c };
+const ReadsPrinExec = {
+  execute: (c: { principal: User }) => ({ ok: !!c }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -625,6 +798,18 @@ const Full = {
   loadResources: () => ({}),
 };
 const good = HTPipe(San, Pre, Fin, Exec, Red);
+// a pipe with every stage, and an etag
+const goodAll = HTPipe(
+  Amb,
+  Inp,
+  San,
+  Pre,
+  { loadResources: () => ({ doc: { n: 1 } }) },
+  Fin,
+  { etag: () => 'v1' },
+  Exec,
+  Red
+);
 const mkExpress = makeExpressHandlerFactory({});
 const mkHono = makeHonoHandlerFactory({});
 const mkFastify = makeFastifyHandlerFactory({});
@@ -650,7 +835,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 ${imports}${PREAMBLE}`;
   for (const c of cases) {
     const msg = expected(c);
-    const known = KNOWN.find((g) => g.ids.includes(c.id));
+    const known = knownOf(c);
     out += `\n// ${c.id}\n`;
     if (c.defect !== 'control')
       out += `// main: ${mainAccepts(c.id) ? 'compiles' : 'an error too'}\n`;
@@ -669,16 +854,19 @@ describe('stage-shape-matrix-${n}', () => {
   return out;
 }
 
-async function writeTests() {
-  // (formatted as the repo formats tests; the cases are prettier-ignore'd,
-  // so each stays on the line after its @ts-expect-error)
-  const prettier = await import('prettier');
-  const cases = allCases();
+function sample(cases) {
   const perEntry = {};
-  const picked = cases.filter((c) => {
+  return cases.filter((c) => {
     const i = (perEntry[c.entry] = (perEntry[c.entry] ?? -1) + 1);
     return inTest(c, i);
   });
+}
+// The test files, as [path, text].
+async function testFiles(picked) {
+  // (formatted as the repo formats tests; the cases are prettier-ignore'd,
+  // so each stays on the line after its @ts-expect-error)
+  const prettier = await import('prettier');
+  const out = [];
   for (const [n, what, pick] of FILES) {
     const file = path.join(
       root,
@@ -689,16 +877,71 @@ async function writeTests() {
       ...options,
       filepath: file,
     });
-    fs.writeFileSync(file, text);
+    out.push([file, text]);
   }
+  return out;
+}
+async function writeTests() {
+  const cases = allCases();
+  const picked = sample(cases);
+  for (const [file, text] of await testFiles(picked))
+    fs.writeFileSync(file, text);
   console.log(
     `${picked.length} of ${cases.length} cases written to test/regression/stage-shape-matrix-{${FILES.map((f) => f[0]).join(',')}}.test-d.ts`
   );
 }
+// --verify: the committed test files are what the generator writes, and
+// against this repo's src each sampled case's error has the sentence EXPECT
+// gives (no error for a control or a known case). Needs no 1.x checkout.
+async function verify() {
+  const picked = sample(allCases());
+  const stale = [];
+  for (const [file, text] of await testFiles(picked))
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text)
+      stale.push(path.relative(root, file));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-shape-matrix-'));
+  const br = typeCheck(dir, 'here', path.join(root, 'src'), picked);
+  fs.rmSync(dir, { recursive: true, force: true });
+  const bad = [];
+  for (const c of picked) {
+    const want = expected(c);
+    const r = br[c.id];
+    if (want === null && r.rejected)
+      bad.push(
+        `${c.id}: expected no error, got ${JSON.stringify(r.text.slice(0, 400))}`
+      );
+    else if (want !== null && !r.rejected)
+      bad.push(`${c.id}: expected ${JSON.stringify(want)}, got no error`);
+    else if (want !== null && !r.text.includes(want))
+      bad.push(
+        `${c.id}: expected ${JSON.stringify(want)}, got ${JSON.stringify(r.text.slice(0, 400))}`
+      );
+  }
+  for (const f of stale)
+    console.log(
+      `${f} is not what the generator writes: run node scripts/gen-stage-shape-matrix.mjs`
+    );
+  for (const x of bad) console.log(x);
+  console.log(
+    `${picked.length} sampled cases checked: ${bad.length} not as EXPECT says, ${stale.length} stale test files`
+  );
+  process.exitCode = bad.length + stale.length ? 1 : 0;
+}
 
 // ---- --check-against --------------------------------------------------------
-function typeCheck(dir, name, srcDir, cases) {
-  const lines = (IMPORTS('hipthrusts') + PREAMBLE).split('\n');
+// (1.x's HTPipe takes at most 8 arguments and no etag in a fragment, so
+// its goodAll is built another way: the same stages, with the etag added
+// afterwards. Same line count, so the cases' lines don't move.)
+const preambleFor = (main) =>
+  main
+    ? PREAMBLE.replace(
+        /const goodAll = HTPipe\(\n(?:.*\n){9}\);/,
+        (m) =>
+          `const goodAll = Object.assign(HTPipe(HTPipe(Amb, Inp, San, Pre),${'\n'.repeat(m.split('\n').length - 2)}HTPipe({ loadResources: () => ({ doc: { n: 1 } }) }, Fin, Exec, Red)), { etag: () => 'v1' });`
+      )
+    : PREAMBLE;
+function typeCheck(dir, name, srcDir, cases, main = false) {
+  const lines = (IMPORTS('hipthrusts') + preambleFor(main)).split('\n');
   const first = lines.length; // 1-based line of the first case
   const file = path.join(dir, `cases-${name}.ts`);
   fs.writeFileSync(
@@ -777,7 +1020,7 @@ function check(mainSrc, update) {
   console.log(
     `${cases.length} cases; type-checking against ${mainSrc} and ${path.join(root, 'src')} (${dir})`
   );
-  const mn = typeCheck(dir, 'main', path.resolve(mainSrc), cases);
+  const mn = typeCheck(dir, 'main', path.resolve(mainSrc), cases, true);
   const br = typeCheck(dir, 'here', path.join(root, 'src'), cases);
   const lost = [];
   const ctrl = [];
@@ -787,7 +1030,7 @@ function check(mainSrc, update) {
   for (const c of cases) {
     const m = mn[c.id].rejected;
     const b = br[c.id].rejected;
-    const known = KNOWN.find((g) => g.ids.includes(c.id));
+    const known = knownOf(c);
     if (!m) {
       const key = `${c.entry}/${c.kind}`;
       record[key] =
@@ -851,7 +1094,9 @@ function check(mainSrc, update) {
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--check-against');
-if (at >= 0) {
+if (argv.includes('--verify')) {
+  await verify();
+} else if (at >= 0) {
   if (!argv[at + 1]) {
     console.error(
       'usage: node scripts/gen-stage-shape-matrix.mjs --check-against <main-src> [--update]'
