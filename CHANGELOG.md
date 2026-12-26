@@ -734,7 +734,17 @@ compiled in 1.4.0 from compiling; see **Changed**.
   => boolean }`, compiled although nothing provides `principal`, and the
   stage ran without it. Now each of these
   is the same error as for a stage that is always set (it still isn't
-  counted as present, or as providing anything).
+  counted as present, or as providing anything), and so is a reserved
+  key it returns. A stage declared next to an index signature
+  (`Record<string, F> & { preAuthorize?: G }`) is checked as declared.
+  And the stages after such a stage must take both values it may leave:
+  a later chained `sanitizeInputs` / `redactResponse` must take its
+  output and the one before it; a later stage that reads a key it
+  returns must take its type (a `preAuthorize` typed `{ preAuthorize?: ()
+  => { principal: string } }` after one that provides a `User` makes a
+  later `principal.role` read an error); and a later `{ etag?: G }`
+  doesn't hide an earlier etag's needs. (Some forms aren't checked yet:
+  see "Known gaps" in docs/composition.md.)
 - **`HTPipe`: an `etag` stage is checked.** 1.4.0 rejected `etag` in an
   `HTPipe` fragment, but accepted one added to a pipe
   (`{ ...pipe, etag }`, `Object.assign`, a generic helper) whatever it
@@ -743,7 +753,31 @@ compiled in 1.4.0 from compiling; see **Changed**.
   value, weak } object, null or undefined`), a key it reads that nothing
   before it provides, a required parameter the lifecycle never passes,
   and a value that isn't a function are errors, as for the other
-  stages.
+  stages, also when it replaces the pipe's own etag (`Object.assign({},
+  pipe, { etag })`).
+- **`HTPipe`: a stage replaced by `Object.assign` that needs more
+  arguments than the lifecycle passes, or isn't a function.**
+  `Object.assign({}, pipe, { preAuthorize: f })` types the stage as the
+  pipe's stage and `f` at once, which read as taking one argument and as
+  a function, so 1.4.0 accepted an `f` that requires two arguments, or a
+  number. Now these are errors (`preAuthorize requires more than one
+  argument, …`; `preAuthorize's type is a function type intersected with
+  one that isn't (Object.assign over a stage types it as both the old
+  stage and the new value), so the value may not be a function`).
+- **`HTPipe`: a later `extractAmbient` / `extractInputs` that reads a key
+  an earlier one returns with another type.** A later extractor gets the
+  raw input with the earlier one's output spread over it, so with
+  `{ extractAmbient: () => ({ isAdmin: header ?? 'false' }) }` before
+  `{ extractAmbient: (raw: { isAdmin: boolean }) => … }`, the second one
+  got the string `'false'`, which is truthy. 1.4.0 accepted this. Now:
+  `extractAmbient reads raw.isAdmin as boolean, but the extractAmbient
+  before it returns it as string`.
+- **`HTPipe`: an `execute` result typed as a union, one member of which
+  `redactResponse` doesn't take** (`() => Doc | null` before
+  `(u: Doc) => …`), compiled in 1.4.0 if some member fit. The lifecycle
+  passes whichever one `execute` returned, so now every member must fit
+  (`redactResponse takes unsafe as an object, but execute returns
+  null`).
 - **`HTPipe`: a stage typed as a union of functions, one of which has a
   context parameter that can't be the context** (`((n: number) => …) |
   ((c: Ctx) => …)`), compiled in 1.4.0. Now: `a member of
