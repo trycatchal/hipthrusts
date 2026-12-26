@@ -775,6 +775,96 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
 { toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { principal?: User }) => { doc: { n: number } } | {}) }>(), Fin, Exec, Red)); }
 
+// express/loadResources/arrow/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, { loadResources: (c: { inputs: { id: string } }) => v<{ principal: string }>() }, ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/or-undef/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) | undefined }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/partial/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/cond-alt/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { principal: string })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/intersection/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) & { tag: 'x' } }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/index-req/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/nested/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>()), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/generic/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, GivesPre, frag, ReadsPrinFin, Fin, Exec, Red); } toExpressHandler(mk(v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>())); }
+
+// express/loadResources/class-method/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ class C { loadResources(c: { inputs: { id: string } }): { principal: string } { return v<{ principal: string }>(); } } toExpressHandler(HTPipe(San, Pre, GivesPre, new C(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/meta-assign/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-assign+maybe/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-assign+union-fn/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-assign+ret-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/maybe+ret-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/ret-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
 // express/finalAuthorize/fn/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
@@ -1594,6 +1684,120 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal?: User }) => boolean | {}) }>(), Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/finalAuthorize/fn/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/optional/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/cond-undef/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => { principal: string })>() : undefined }, ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/overload/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: { (c: { inputs: { id: string } }): { principal: string }; (c: { inputs: { id: string } }, more?: 1): { principal: string } } }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/index-opt/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<Record<string, AnyFn> & { finalAuthorize?: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/repipe/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>()), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/nested-optional/shadow-kind
+// main: an error too
+// known: a stage that may be undefined, alone in a nested HTPipe
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, HTPipe(v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { principal: string }) }>()), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/class-field/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ class C { finalAuthorize = v<((c: { inputs: { id: string } }) => { principal: string })>(); } toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, new C(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/lone-fn/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/lone-arrow/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesLoad, { finalAuthorize: (c: { inputs: { id: string } }) => v<{ principal: string }>() }, ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/lone-union/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/lone-overload/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, GivesLoad, v<{ finalAuthorize: { (c: { inputs: { id: string } }): { principal: string }; (c: { inputs: { id: string } }, more?: 1): { principal: string } } }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/meta-spread/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/finalAuthorize/meta-spread+maybe/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinExec, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/finalAuthorize/meta-spread+union-fn/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/finalAuthorize/meta-spread+ret-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinExec, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/finalAuthorize/maybe+union-fn/shadow-kind
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { principal: string }) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/union-fn+ret-union/shadow-kind
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+{ toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red)); }
 
 // express/etag/fn/control
 // prettier-ignore

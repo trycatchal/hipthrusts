@@ -55,7 +55,11 @@ saves you a round trip.
   or `Object.assign`, an optional property, a union with another function,
   a union return) crossed with the defects it lists (`DEFECTS`: what a
   stage takes and reads, and what it returns to a later stage), through
-  `toExpressHandler`; a sample goes through the other entry points. The
+  `toExpressHandler`; a sample goes through the other entry points, and
+  the stages a handler may finish a pipe with are also placed in
+  `finishPipe`'s trailing handler (the "trailing" entry; with
+  `--trailing HTPipe`, `--check-against` and `--list` write those cases as
+  `HTPipe(pipe, handler)` instead, to compare the two). The
   test files hold a sample of the cases, and `pnpm check:matrix` (run in
   CI) checks that they are what the script writes and that every case of
   the matrix gets the error sentence the script expects (or none). After

@@ -557,6 +557,18 @@ without what it declares; avoid them in security-relevant stages:
   an extractor's output (`HTPipe(maybeHeader, ReadsHeader, …)`). 1.x
   rejects the nested form only because it counts a stage that may be
   undefined as one that is always set.
+- **`finishPipe`'s trailing handler typed as a union**
+  (`finishPipe(pipe, flag ? a : b)`) is checked as one of its members, or
+  as the keys they share: a stage only the other member has isn't
+  checked, and a valid union can be rejected with tsc's own error. Pass
+  one handler and put the choice in a stage (`loadResources: flag ? f :
+  undefined`), or use `HTPipe(pipe, flag ? a : b)`, which checks each
+  member. (1.x checks neither.)
+- **A `finishPipe` trailing stage whose return type includes `undefined`
+  or `null`** (`loadResources: () => { principal: string } | undefined`)
+  contributes no keys to the context the trailing stages after it are
+  checked against, so one that replaces a key with another type isn't
+  caught there. In `HTPipe` it is.
 - **A stage key that only an index signature declares**
   (`Record<string, (c: unknown, role: string) => boolean>` as a
   fragment) isn't read as a stage, though the lifecycle calls whatever
