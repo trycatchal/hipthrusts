@@ -743,8 +743,26 @@ compiled in 1.4.0 from compiling; see **Changed**.
   returns must take its type (a `preAuthorize` typed `{ preAuthorize?: ()
   => { principal: string } }` after one that provides a `User` makes a
   later `principal.role` read an error); and a later `{ etag?: G }`
-  doesn't hide an earlier etag's needs. (Some forms aren't checked yet:
-  see "Known gaps" in docs/composition.md.)
+  doesn't hide an earlier etag's needs. A key that only some members of
+  such a stage's return type (`{ principal: string } | {}`), or of a
+  union of functions, return counts too. A spread or `Object.assign`
+  that adds a key that isn't a stage (`{ ...pipe, responseMeta }`) keeps
+  these checks. In `finishPipe`'s trailing handler a stage that may be
+  undefined is read the same way, and a later inline stage whose context
+  has a key only that stage provides is an error, since it may read it:
+  declare that stage's context, or put the stage that may be undefined
+  in the pipe. (Some forms aren't checked yet: see "Known gaps" in
+  docs/composition.md.)
+- **`finishPipe`: a trailing `redactResponse` with a declared input.**
+  Its input type was read as the trailing handler's `execute` result. So
+  after a pipe with its own `execute`, a trailing redactor that reads a
+  key that `execute` doesn't return compiled, and got `undefined`
+  (`finishPipe(HTPipe(San, Pre, Fin, { execute: () => ({ id }) }), {
+  redactResponse: (u: { id: string; secret: string }) => … })`), while
+  one after the pipe's own redactor that takes what that redactor
+  returns was an error. Now the first is an error (`redactResponse reads
+  unsafe.secret, but the execute result has no such key`) and the second
+  compiles.
 - **`HTPipe`: an `etag` stage is checked.** 1.4.0 rejected `etag` in an
   `HTPipe` fragment, but accepted one added to a pipe
   (`{ ...pipe, etag }`, `Object.assign`, a generic helper) whatever it
