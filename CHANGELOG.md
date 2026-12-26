@@ -497,7 +497,15 @@ compiled in 1.4.0 from compiling; see **Changed**.
     handler may be undefined`. The full list is
     in [docs/composition.md](./docs/composition.md#type-troubleshooting).
     A hand-written config (not an `HTPipe` result) is checked as before,
-    with the `HipDepNotMet` / `HipReservedContextKey` markers.
+    with the `HipDepNotMet` / `HipReservedContextKey` markers, with two
+    changes: a stage's optional context key is checked like a required
+    one (a stage before it must return it), where 1.4.0 rejected every
+    optional key with raw text, so `(c: { doc?: Doc }) => …` after a
+    loader of `doc` now compiles; and a `preAuthorize` reading a
+    top-level key other than `ambient`, `inputs` or `defer`, which no
+    stage before it can provide (always `undefined`, so `!c.blocked`
+    passed everyone), is `HipDepNotMet<"preAuthorize", "blocked">`
+    (1.4.0 accepted it).
   - **Some problems are reported at the `HTPipe` call**: those no other
     fragment can fix, piped later or in front. On the argument that
     brings it (TS2345, with the sentence in the parameter type): a chained
@@ -546,7 +554,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
     about 7 s); a call with more than 8 is an error: `this HTPipe call
     has more than 8 combinations of union-typed fragments (each
     union-typed argument multiplies them); give some of those fragments a
-    single type`.
+    single type`. 1.4.0 compiled one union-typed argument with 9 or more
+    members (`HTPipe(San, oneOfNine, Tail)`); with several union-typed
+    arguments, it compiled some calls and rejected others with raw text.
   - **Stricter checks, each matching runtime** (each can stop code that
     compiled from compiling):
     - a stage reading a key only a *later* stage of its kind contributes:
@@ -677,7 +687,32 @@ compiled in 1.4.0 from compiling; see **Changed**.
       ctx.ambient.blocked, but no stage that runs before preAuthorize
       provides it`, with `(extractAmbient may be undefined, so it isn't
       counted as a stage)` when only an extractor that may be undefined
-      provides it (as for a top-level key). A key some result of an
+      provides it (as for a top-level key). Two forms 1.4.0 accepted
+      reach it with deny-safe code (an optional reader that denies
+      without the key), and are refused for consistency, with these
+      rewrites:
+      - a conditionally included extractor, `HTPipe(ReqId, flag ?
+        UserExt : {}, …)` with `(c: { ambient: { reqId: string; user?:
+        User } }) => c.ambient.user?.role === 'admin'`. TypeScript types
+        `flag ? UserExt : {}` as `{}`, so the extractor isn't in the
+        types, and the sentence ends `(a fragment typed {} provides
+        nothing, and TypeScript types `flag ? fragment : {}` as {}: make
+        the stage itself conditional instead)`; spread or typed `{
+        extractAmbient?: … }`, it may be undefined (the note above). Make
+        the extractor definite and its result conditional: `{
+        extractAmbient: (raw) => ({ user: flag ? raw.req.user : undefined
+        }) }`. (With a deny check, `flag ? BlockExt : {}` and
+        `!c.ambient.blocked`, the same form passes everyone when the flag
+        is off.) A union-typed fragment that keeps both members gets
+        `(some members of a union-typed fragment or handler provide it,
+        but each member is checked on its own)`;
+      - a stage typed with a shared context type that declares keys this
+        pipe's extractors don't return (`ambient: AppAmbient`, with a
+        `locale?` no extractor here provides): the types see only the
+        parameter's type, not which keys the body reads. Declare what the
+        stage reads, `ambient: Pick<AppAmbient, 'reqId' | 'user'>`.
+
+      A key some result of an
       extractor has, or that an index signature covers, is provided. Only
       these two lifecycle-built keys are checked a level down: a loaded
       `doc: { archived?: boolean }` that the loader's type leaves out is
@@ -694,7 +729,40 @@ compiled in 1.4.0 from compiling; see **Changed**.
       loadResources may return a result without it; …`. A single-key
       call is typed as before. 1.4.0 rejected these with raw text, but
       accepted the `ExtractInputsTo` / `ExtractInputsFromTo` and
-      `RedactResponseTo` / `RedactResponseFromTo` forms.
+      `RedactResponseTo` / `RedactResponseFromTo` forms;
+    - a `preAuthorize`, `loadResources` or `finalAuthorize` result typed
+      with a template-literal pattern key: `` Record<`flag_${string}`,
+      boolean> ``, or what a `*To` / `*FromTo` helper returns when its key
+      is typed `` `flag_${string}` `` (a non-generic factory `` (key:
+      `flag_${string}`) => LoadResourcesTo(load, key) ``, which types
+      every call's key alike). Such a result was counted as providing every
+      key that fits the pattern, so `loadFlag('flag_archived')` before
+      `(c: { flag_suspended: boolean }) => !c.flag_suspended` compiled, read
+      `undefined` and passed everyone. It now gets the index-signature
+      result sentence below (1.4.0 rejected these with raw text). Make the
+      factory generic in its key (`` <K extends `flag_${string}`>(key: K)
+      => LoadResourcesTo(load, key) ``): each call's result then has its
+      own key, and a reader of another key is an error;
+    - a sanitizer whose output is a union (a zod `discriminatedUnion`,
+      `z.union`, `.or()`, `SanitizeInputsSwitch`, a hand-typed union):
+      a stage reading a key only some members have as always set
+      (`(c: { inputs: { last4: string } }) => …` after a card-or-bank
+      schema) compiled with 1.4.0 and got `undefined`. Now:
+      `preAuthorize reads ctx.inputs.last4, but sanitizeInputs may return
+      a result without it; declare it optional in preAuthorize's context
+      (inputs: { last4?: … }) and make preAuthorize deny when it is
+      missing`. A reader typed with the union, one narrowing by the
+      discriminant, and an optional reader of a member's key compile
+      (1.4.0 rejected some of these with raw text; an earlier draft of
+      these types kept only the members' common keys);
+    - a `SanitizeInputsSlices` (or `SanitizeInputsSlicesWithZod`)
+      chained after a whole-object sanitizer: at runtime it reads that
+      sanitizer's output as its raw slices and returns only its own
+      slices, but the types (1.4.0's too) kept the earlier output's other
+      keys, so a stage reading one compiled and got `undefined`. Those
+      keys are now dropped from `ctx.inputs` (`… but no stage that runs
+      before preAuthorize provides it`). Chain slice sanitizers after
+      slice sanitizers, or put the whole-object one last.
   - **BREAKING: index-signature types the checks can't read are
     refused.** Each lets a stage run without what it reads (1.4.0
     rejected some of these, with raw text, and accepted the rest; an
@@ -734,7 +802,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
       reserved `defer`) gets its own sentence: `loadResources returns a
       type with an index signature (its values: boolean), so it may hold
       any key, the lifecycle's reserved defer included; declare the keys
-      it returns (Record<string, never> or {} for none)`. A
+      it returns (Record<string, never> or {} for none)`; also for a
+      template-literal pattern key (above). A
       `Record<string, never>` member (typescript-eslint's empty object
       type) is now read as `{}`: `Promise<{ doc } | Record<string,
       never>>` compiles with a reader that declares `doc` optional.

@@ -355,7 +355,11 @@ anything after it, at runtime *or* in the types (consuming it downstream
 is a compile error). Want a raw slice through? Say so explicitly:
 `{ query: (q) => q }`. A plain whole-object sanitizer
 (`sanitizeInputs: (i) => …`) is likewise an explicit mapping — whatever
-it returns is, by definition, sanitized.
+it returns is, by definition, sanitized. A `SanitizeInputsSlices` chained
+after a whole-object sanitizer reads that one's output as its raw slices
+and returns only its own slices, so the earlier sanitizer's other keys
+don't reach later stages, in the types either; chain slice sanitizers
+after slice sanitizers, or put the whole-object one last.
 
 
 ### From raw request to initial context, visually

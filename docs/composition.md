@@ -388,10 +388,11 @@ The sentences:
 | `redactResponse reads unsafe.title, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key` (`… and one of them has it as number`, `… and one of them is string`; also for `sanitizeInputs`) | the chained stage before it may be undefined, so this one may get either value, and one of them doesn't fit |
 | `extractAmbient reads raw.isAdmin as boolean, but the extractAmbient before it returns it as string` (and `… returns no such key`; `extractInputs reads canonical.…`) | a later extractor gets the raw input with the earlier one's output spread over it, so a key the earlier one returns must have the type the later one reads it as (`extractAmbient reads raw.readOnly, but the extractAmbient before it may return a result without it; …`: the earlier one's result may be falsy, which is read as `{}`) |
 | `preAuthorize reads ctx.ambient.readOnly, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { readOnly?: … }) and make preAuthorize deny when it is missing` | two `extractAmbient` stages compose into one that reads each result as `result \|\| {}` and merges them, so one written `session && { readOnly }` or typed `{ readOnly } \| undefined` contributes nothing when it is falsy, and a stage that reads the key as always set may get `undefined`. Declare it optional and decide (`c.ambient.readOnly === false`). A single `extractAmbient`'s result is `ctx.ambient` itself, which then may be `undefined` (`… provide it as undefined`) |
+| `preAuthorize reads ctx.inputs.last4, but sanitizeInputs may return a result without it; declare it optional in preAuthorize's context (inputs: { last4?: … }) and make preAuthorize deny when it is missing` | the sanitizer's output is a union (a zod `discriminatedUnion`, `z.union`, `.or()`, `SanitizeInputsSwitch`, a hand-typed union), and only some members have the key. Read the union itself (`(c: { inputs: Pay }) => c.inputs.kind === 'card' ? … : …`, or an inline stage, which narrows by the discriminant), or the key as optional |
 | `sanitizeInputs reads unsafeInputs.dryRun, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (dryRun?: …) and handle the missing case` | the first sanitizer gets the request's inputs with the `extractInputs` result spread over them (a falsy result as `{}`, for one `extractInputs` or several), so a key that only some of its results have may be missing |
 | `preAuthorize's type is a function type intersected with one that isn't (Object.assign over a stage types it as both the old stage and the new value), so the value may not be a function` | `Object.assign` (or an intersection type) put a value that isn't a function over a pipe's stage |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
-| `loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)` | a `preAuthorize`, `loadResources` or `finalAuthorize` result (or a member of it) typed `Record<string, …>`; a `Record<string, never>` member is read as `{}` |
+| `loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)` | a `preAuthorize`, `loadResources` or `finalAuthorize` result (or a member of it) typed `Record<string, …>`, or with a template-literal pattern key (`` Record<`flag_${string}`, boolean> ``; also what a `*To` / `*FromTo` helper returns when its key is typed `` `flag_${string}` ``, as a non-generic factory's parameter types every call: `` (key: `flag_${string}`) => LoadResourcesTo(load, key) ``). Such a result may hold any key, so the types can't say which one it holds. Declare the keys; make a factory generic in its key (`` <K extends `flag_${string}`>(key: K) => LoadResourcesTo(load, key) ``), so each call's result has its own key. A `Record<string, never>` member is read as `{}` |
 | `finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)` | `(ctx: Record<string, boolean>) => !ctx.blocked`, and also `Record<string, unknown>`, `Partial<Record<string, boolean>>`, `Record<string, string \| undefined>`, a template-literal key (`` Record<`is${string}`, boolean> ``) or a number index: whatever the values, the types can't tell which keys the stage reads, so `!ctx.blocked` passes a request no stage gave `blocked` (also for `preAuthorize`, `loadResources`, `etag`, `execute`, and `redactResponse`'s second parameter). Declare the keys (`(ctx: { blocked?: boolean }) => ctx.blocked === false`); a stage that reads none takes `object`. Only an index signature whose values are `any` (`Record<string, any>`), or a context typed `any`, opts out. With declared keys next to the index signature (a zod `.passthrough()` schema's type) the sentence ends `declare the keys it reads, with no index signature (for zod, drop .passthrough()); a context typed any opts out`. An index signature nested inside the context (`inputs: Record<string, string>`) is fine |
 | `finalAuthorize reads ctx.inputs.tags.kind, but the stages before finalAuthorize provide ctx.inputs.tags as a type with an index signature, which may not have it; declare kind in its type` | a stage reads a key of a value that the stages before it type with an index signature (`tags: Record<string, string>`), which says nothing about whether the key is there. A chained sanitizer or redactor gets `sanitizeInputs reads unsafeInputs.page, but the sanitizeInputs before it returns a type with an index signature, which may not have it; declare page in its result`, and the first redactor `redactResponse reads unsafe.out, but execute returns a type with an index signature, which may not have it; declare out in execute's result`. Declare the key (`{ out: string } & Record<string, string>`), or read the value as the index signature it is (`(u: Record<string, string>) => u.out ?? ''`) |
 | `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead` | an `HTPipe` argument or `finishPipe` handler typed `Record<string, F>` (also with stages declared next to the index signature) |
@@ -425,7 +426,34 @@ with no extractor that returns `blocked` gets `preAuthorize reads
 ctx.ambient.blocked, but no stage that runs before preAuthorize provides
 it`. Deeper keys, and the keys of any other context value (a loaded
 `doc: { archived?: boolean }`), are compared by tsc's own rules, under
-which an optional key the provided type leaves out is fine. A context typed `any`, or with an
+which an optional key the provided type leaves out is fine. Two ways to
+reach the nested rule with code 1.4.0 accepted:
+
+- **A conditional fragment.** `HTPipe(ReqId, flag ? UserExt : {}, …)`
+  with `(c: { ambient: { reqId: string; user?: User } }) =>
+  c.ambient.user?.role === 'admin'`: TypeScript types `flag ? UserExt :
+  {}` as `{}` (the extractor's type is a subtype of `{}`), so the types
+  don't see the extractor at all, and the sentence ends `(a fragment typed
+  {} provides nothing, and TypeScript types `flag ? fragment : {}` as {}:
+  make the stage itself conditional instead)`. Spread (`{ ...(flag ?
+  UserExt : {}) }`) or typed `{ extractAmbient?: … }`, the extractor may be
+  undefined, which isn't counted as a stage (`(extractAmbient may be
+  undefined, …)`). Make the extractor definite and its result conditional:
+  `{ extractAmbient: (raw) => ({ user: flag ? raw.req.user : undefined })
+  }`. (The rule stays because the same form fails open with a deny
+  check: `flag ? BlockExt : {}` with `!c.ambient.blocked` passes everyone
+  when the flag is off.) When the fragment is a union that keeps both
+  members (`flag ? UserExt : GuestExt`), the sentence ends `(some members
+  of a union-typed fragment or handler provide it, but each member is
+  checked on its own)`.
+- **A shared context type.** A stage typed with an app-wide
+  `AppAmbient` (`{ reqId: string; user?: User; locale?: string }`) in a
+  pipe whose extractor returns only `{ reqId, user }` gets `preAuthorize
+  reads ctx.ambient.locale, but no stage that runs before preAuthorize
+  provides it`, though the stage never reads `locale`: the types can't
+  see which keys a function body reads, only what its parameter
+  declares. Declare what the stage reads: `(c: { ambient: Pick<AppAmbient,
+  'reqId' | 'user'> })`. A context typed `any`, or with an
 index signature whose values are `any` (`Record<string, any>`), opts out
 and requires nothing; any other index-signature context
 (`Record<string, boolean>`, `Record<string, unknown>`, a zod
@@ -434,7 +462,10 @@ it reads (a deny check `!ctx.blocked` would pass a request no stage gave
 `blocked`): declare the keys it reads. (A sanitizer whose *output* is such a type,
 `SanitizeInputsWithZod(z.looseObject({ body }))`, is fine: its declared
 keys are provided in `ctx.inputs`, and a key only its index signature
-covers isn't.) An
+covers isn't. So is one whose output is a union of objects, such as a
+zod `discriminatedUnion`: each member's keys are provided, a reader typed
+with the union or narrowing by the discriminant compiles, and a key only
+some members have is provided to a reader that declares it optional.) An
 authorization stage's result provides its keys only when it is an
 object: `true` passes and provides nothing, and any other value
 (`false`, `''`, `0`, `null`, `undefined`) denies, so no later stage
@@ -566,6 +597,16 @@ per-stage `*DepsMet` types instead, and the error names a branded marker:
 ```
 ... is not assignable to ... HipDepNotMet<"finalAuthorize", "doc">
 ```
+
+A key a stage declares optional is checked as a required one is: a stage
+before it must return it (1.4.0 rejected every hand-written config with
+an optional context key, with tsc's raw text). `preAuthorize` may read
+only `ambient`, `inputs` and `defer` at the top level, since only the
+extractors and sanitizers run before it (`HipDepNotMet<"preAuthorize",
+"blocked">`; 1.4.0 accepted any other key, which is always `undefined`).
+Keys under `ambient` and `inputs` are compared by tsc's rules, so the
+nested rule above doesn't apply here: build the handler with `HTPipe` for
+the full checks.
 
 A stage returning an object with a key the lifecycle reserves (`defer`)
 is rejected the same way, as `HipReservedContextKey<"loadResources",
