@@ -2,7 +2,7 @@
   "version": 1,
   "checkouts": {
     "heyhoomin/skills": {
-      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "sha": "7322dcabb70a101cc13552f2ab4f3f2c30529bb9",
       "path": "skill-solidly/packages/heyhoomin-skills",
       "requestedBy": [
         "(consumer) file-pr",
@@ -31,7 +31,7 @@
     "file-pr": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/file-pr",
-      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "sha": "7322dcabb70a101cc13552f2ab4f3f2c30529bb9",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/file-pr",
       "manifest": "package",
       "requestedBy": [
@@ -41,7 +41,7 @@
     "review-loop": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/review-loop",
-      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "sha": "7322dcabb70a101cc13552f2ab4f3f2c30529bb9",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/review-loop",
       "manifest": "package",
       "requestedBy": [
@@ -62,7 +62,7 @@
     "gh-pr": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/gh-pr",
-      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "sha": "7322dcabb70a101cc13552f2ab4f3f2c30529bb9",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/gh-pr",
       "manifest": "package",
       "requestedBy": [
@@ -72,7 +72,7 @@
     "reviewer-claude": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/reviewer-claude",
-      "sha": "f019d0a181b52bb20a8ed052eae418d3d4226107",
+      "sha": "7322dcabb70a101cc13552f2ab4f3f2c30529bb9",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude",
       "manifest": "package",
       "requestedBy": [
@@ -108,7 +108,8 @@
       "round_cap": 5,
       "reviewers": [
         "claude",
-        "codex"
+        "codex",
+        "coderabbit"
       ],
       "claude_reviewer": {
         "skill": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude"
