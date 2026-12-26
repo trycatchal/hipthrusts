@@ -184,4 +184,43 @@ describe('composed stage types', () => {
     expect(seen).toEqual([undefined]);
     expect(result.response).toEqual({ id: 'd1' });
   });
+
+  it('a loader replaces a key a preAuthorize provides, and a later stage reads the earlier type', async () => {
+    const banned: User = { id: 'u1', role: 'banned' };
+    const GivesPrin = { preAuthorize: () => ({ principal: banned }) };
+    // a loader of a later kind, returning the same key with another type
+    const Anon = { loadResources: async () => ({ principal: 'anon' }) };
+    const NotBanned = {
+      finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
+    };
+    const pipe = HTPipe(San, GivesPrin, Anon, NotBanned, Rest);
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    // the deny check read 'anon'.role (undefined), so it let a banned
+    // principal through
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a preAuthorize typed `X | undefined` replaces a contribution with another type', async () => {
+    const banned: User = { id: 'u1', role: 'banned' };
+    const GivesPrin = { preAuthorize: () => ({ principal: banned }) };
+    const actAs = (): { principal: string } | undefined => ({
+      principal: 'anon',
+    });
+    const NotBanned = {
+      finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
+    };
+    const pipe = HTPipe(
+      San,
+      GivesPrin,
+      { preAuthorize: actAs },
+      NotBanned,
+      Rest
+    );
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
 });

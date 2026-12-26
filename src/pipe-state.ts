@@ -207,7 +207,18 @@ export type Need<C> =
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
-export type AuthContrib<T> = ObjOr<Exclude<Awaited<T>, boolean>>;
+// An authorization stage's contribution: a falsy result denies, so only its
+// object members contribute.
+export type AuthContrib<T> = ObjOr<
+  Exclude<Awaited<T>, boolean | null | undefined>
+>;
+// A loader's contribution: a falsy result contributes nothing (the
+// lifecycle reads it as `{}`), so `X | undefined` is `X | {}`.
+type LoadContrib<T> = [Extract<Awaited<T>, null | undefined | false>] extends [
+  never,
+]
+  ? ObjOr<Awaited<T>>
+  : ObjOr<Exclude<Awaited<T>, null | undefined | false>> | {};
 // `never` is not empty: a contradictory requirement must survive the fold.
 type IsEmpty<T> = [T] extends [never]
   ? false
@@ -226,6 +237,22 @@ type RWEach<A, B> = B extends unknown
   ? [keyof A & keyof B] extends [never]
     ? A & B
     : Omit<A, keyof B> & B
+  : never;
+// What a stage sees after an earlier context A and a later stage kind's
+// contribution B: at run time the later value replaces the earlier one
+// (right wins). Per member of either union (a `{ … } | {}` return keeps A's
+// value in its `{}` member).
+type Over<A, B> = [B] extends [never]
+  ? A
+  : B extends unknown
+    ? [keyof B] extends [never]
+      ? A
+      : [keyof B & KeysOfAny<A>] extends [never]
+        ? A & B
+        : OmitEach<A, keyof B> & B
+    : never;
+type OmitEach<A, K extends PropertyKey> = A extends unknown
+  ? Omit<A, K>
   : never;
 type And<A, B> =
   IsEmpty<B> extends true ? A : IsEmpty<A> extends true ? B : A & B;
@@ -459,7 +486,7 @@ type MaybeMark<T> = {
 type MaybeProvides<K, F> = K extends 'preAuthorize' | 'finalAuthorize'
   ? KeysOrAll<AuthContrib<Ret<F>>>
   : K extends 'loadResources'
-    ? KeysOrAll<ObjOr<Awaited<Ret<F>>>>
+    ? KeysOrAll<LoadContrib<Ret<F>>>
     : K extends 'extractAmbient'
       ? 'ambient'
       : K extends 'sanitizeInputs'
@@ -488,7 +515,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
     ? unknown
     : Ret<GetK<T, 'sanitizeInputs', Keep>>;
   pre: AuthContrib<Ret<GetK<T, 'preAuthorize', Keep>>>;
-  load: ObjOr<Awaited<Ret<GetK<T, 'loadResources', Keep>>>>;
+  load: LoadContrib<Ret<GetK<T, 'loadResources', Keep>>>;
   final: AuthContrib<Ret<GetK<T, 'finalAuthorize', Keep>>>;
   out: [GetK<T, 'execute', Keep>] extends [never]
     ? never
@@ -765,6 +792,20 @@ type MaybeMerge<A, B> =
       : [keyof A & KeysOfAny<B>] extends [never]
         ? A
         : { [K in keyof A]: A[K] | ValAt<B, K> };
+// A stage of a later kind that may be undefined (G's stage K, only as
+// one) returning a key an earlier kind provides (E) replaces it whenever
+// it is set: the field after it (A) then has that key as either value, so
+// the stages after it must accept both (see Over).
+type MaybeOver<G extends St, K extends string, E, A, B> =
+  MaybeOnly<G, K> extends true ? MaybeOverKeys<E, A, B> : A;
+type MaybeOverKeys<E, A, B> =
+  IsAny<B> extends true
+    ? A
+    : [Exclude<keyof E & KeysOfAny<B>, keyof A>] extends [never]
+      ? A
+      : A & {
+          [P in Exclude<keyof E & KeysOfAny<B>, keyof A>]: E[P] | ValAt<B, P>;
+        };
 // The keys some member of B has (keyof a union is only the common ones).
 type KeysOfAny<B> = B extends unknown ? keyof B : never;
 // The non-stage keys, right wins; but an etag that may be undefined doesn't
@@ -859,8 +900,20 @@ type JoinMaybe<S extends St, G extends St> = Flat<{
         : S['san']
       : G['san'];
   pre: Merged<G, 'preAuthorize', S['pre'], G['pre']>;
-  load: Merged<G, 'loadResources', S['load'], G['load']>;
-  final: Merged<G, 'finalAuthorize', S['final'], G['final']>;
+  load: MaybeOver<
+    G,
+    'loadResources',
+    S['pre'],
+    Merged<G, 'loadResources', S['load'], G['load']>,
+    G['load']
+  >;
+  final: MaybeOver<
+    G,
+    'finalAuthorize',
+    Over<S['pre'], S['load']>,
+    Merged<G, 'finalAuthorize', S['final'], G['final']>,
+    G['final']
+  >;
   out: In<'execute', G['has']> extends true
     ? G['out']
     : MaybeOnly<G, 'execute'> extends true
@@ -1380,8 +1433,9 @@ export type CtxBase<S extends St> = S extends unknown
       HasDefer
   : never;
 type BeforeLoad<S extends St> = Base<S> & S['pre'];
-type BeforeFinal<S extends St> = BeforeLoad<S> & S['load'];
-type BeforeExec<S extends St> = BeforeFinal<S> & S['final'];
+// (a later kind's key replaces an earlier kind's: see Over)
+type BeforeFinal<S extends St> = Over<BeforeLoad<S>, S['load']>;
+type BeforeExec<S extends St> = Over<BeforeFinal<S>, S['final']>;
 export type PipeExec<S extends St> =
   In<'execute', S['has']> extends true ? S['out'] : never;
 export type PipeRedacted<S extends St> =
@@ -1898,14 +1952,17 @@ type WithAZ<S extends St, A, Z> = JoinOne<
 type AvPreAt<S extends St, A, Z> = Simplify<
   CtxBase<WithAZ<S, A, Z>> & S['pre']
 >;
+// (in the order the stages run: the earlier arguments' preAuthorize, this
+// one's, the earlier arguments' loadResources, this one's, …; a later
+// value replaces an earlier one: see Over)
 type AvLoadAt<S extends St, A, Z, P> = Simplify<
-  AvPreAt<S, A, Z> & AuthContrib<P> & S['load']
+  Over<Over<AvPreAt<S, A, Z>, AuthContrib<P>>, S['load']>
 >;
 type AvFinalAt<S extends St, A, Z, P, L> = Simplify<
-  AvLoadAt<S, A, Z, P> & ObjOr<Awaited<L>> & S['final']
+  Over<Over<AvLoadAt<S, A, Z, P>, LoadContrib<L>>, S['final']>
 >;
 type AvExecAt<S extends St, A, Z, P, L, F> = Simplify<
-  AvFinalAt<S, A, Z, P, L> & AuthContrib<F>
+  Over<AvFinalAt<S, A, Z, P, L>, AuthContrib<F>>
 >;
 type UnsafeAt<S extends St, E> =
   In<'redactResponse', S['has']> extends true

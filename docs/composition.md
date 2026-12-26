@@ -77,7 +77,10 @@ Per-stage chaining rules, for the curious: `sanitizeInputs` and
 input must accept the previous one's output); loaders and authorizers
 merge their object contributions (right wins on a key clash), and each one
 sees what the earlier ones of its kind returned; `execute` runs both, with
-the same context, and keeps the right result.
+the same context, and keeps the right result. Across kinds the later stage
+wins too: a `loadResources` that returns a key a `preAuthorize` provided
+replaces it for every stage after it, so those stages must take the
+loader's type (a stage that may be undefined leaves either value).
 
 ### How many arguments
 
@@ -525,7 +528,9 @@ A few patterns to know:
   (`{ ownerId: string; save(): Promise<unknown> }`). It compiles faster
   and produces readable errors.
 - **Conditional loads are fine.** `if (!doc) return {}; return { doc }`
-  (a union return) counts as providing `doc`. If the consuming stage
+  (a union return) counts as providing `doc`, and so does a loader typed
+  `{ doc } | undefined` or `| null` (the lifecycle reads a falsy result
+  as `{}`; an authorization stage's `null` / `undefined` denies). If the consuming stage
   must handle the missing case, declare it optional/nullable there. A
   member that returns `doc` with another type is an error, though.
 - **`any`-typed context keys** still have to be provided by an earlier

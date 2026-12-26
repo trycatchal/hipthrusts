@@ -753,6 +753,25 @@ compiled in 1.4.0 from compiling; see **Changed**.
   declare that stage's context, or put the stage that may be undefined
   in the pipe. (Some forms aren't checked yet: see "Known gaps" in
   docs/composition.md.)
+- **`HTPipe`: a stage of a later kind replacing a key.** A
+  `loadResources` that returns a key a `preAuthorize` provides (or a
+  `finalAuthorize` that returns one either provides) replaces it at
+  runtime, but the types intersected the two, so a later stage that read
+  the earlier type compiled: `HTPipe(San, GivesUser, { loadResources: ()
+  => ({ principal: 'anon' }) }, { finalAuthorize: (c: { principal: User })
+  => … })` ran the check on a string. Now the later type is what the
+  stages after it see (`finalAuthorize reads ctx.principal as an object,
+  but the stages before finalAuthorize provide it as string`; an inline
+  stage gets the string type), and after such a stage that may be
+  undefined, either type. This also covers a `finishPipe` pipe's stages
+  after a trailing stage of a later kind.
+- **`HTPipe`: a stage typed `X | undefined` or `X | null`.** An
+  authorization stage's `null` / `undefined` denies and a loader's reads
+  as `{}`, but the types counted such a stage as contributing nothing: a
+  `preAuthorize` typed `() => { principal: string } | undefined` after
+  one that provides a `User` compiled although it replaces `principal`,
+  and a key only such a stage provides was "not provided". Now its object
+  members contribute their keys.
 - **`finishPipe`: a trailing `redactResponse` with a declared input.**
   Its input type was read as the trailing handler's `execute` result. So
   after a pipe with its own `execute`, a trailing redactor that reads a
