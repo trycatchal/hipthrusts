@@ -627,6 +627,20 @@ type PairProblem<S extends St, G extends St> = FirstStr<
     ChainedAfter<S, G, 'redactResponse', S['resp']> extends true
       ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
       : never,
+    // (the checks below apply only to extractor chains and to G's stages
+    // that may be undefined: most joins skip them)
+    [
+      Extract<
+        G['has'],
+        'extractAmbient' | 'extractInputs' | `~maybe ${string}`
+      >,
+    ] extends [never]
+      ? never
+      : MorePairProblem<S, G>,
+  ]
+>;
+type MorePairProblem<S extends St, G extends St> = FirstStr<
+  [
     BothM<S, G, 'extractAmbient'> extends true
       ? ExtractChainMsg<'extractAmbient', 'raw', G['iRaw'], S['ambient']>
       : never,
