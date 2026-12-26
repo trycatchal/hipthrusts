@@ -208,18 +208,35 @@ type NeedOf<C> = C extends object ? C : {};
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
-// An authorization stage's contribution: a falsy result denies, so only its
-// object members contribute.
-export type AuthContrib<T> = ObjOr<
-  Exclude<Awaited<T>, boolean | null | undefined>
->;
-// A loader's contribution: a falsy result contributes nothing (the
-// lifecycle reads it as `{}`), so `X | undefined` is `X | {}`.
-type LoadContrib<T> = [Extract<Awaited<T>, null | undefined | false>] extends [
-  never,
-]
-  ? ObjOr<Awaited<T>>
-  : ObjOr<Exclude<Awaited<T>, null | undefined | false>> | {};
+// A member typed `Record<string, never>` (typescript-eslint's suggestion
+// for an empty object type) can only be `{}`: read it as `{}`, not as an
+// index signature that would hold every key.
+type NoEmptyIndex<T> = T extends unknown
+  ? string extends keyof T
+    ? [T[string & keyof T]] extends [never]
+      ? {}
+      : T
+    : T
+  : never;
+// An authorization stage's contribution, as `authorizationPassed` reads it:
+// an object passes and contributes its keys, `true` passes and contributes
+// nothing (`{}`), and anything else (`false`, `''`, `0`, `0n`, null,
+// undefined, any other primitive) denies, so no later stage runs. Thus
+// `token && { principal }`, typed `'' | undefined | { principal }`,
+// provides `principal`, and `{ scope } | true` provides it only in some
+// results.
+export type AuthContrib<T> =
+  | ObjOr<NoEmptyIndex<Extract<Awaited<T>, object>>>
+  | (true extends Awaited<T> ? {} : never);
+// What spreading a stage's result into the context adds: an object's keys;
+// any other value adds none (a loader's falsy result, which the lifecycle's
+// `|| {}` reads as `{}`, or an execute result that isn't an object). So a
+// loader's `X | undefined`, or `id && { doc }` (typed `'' | { doc }`), is
+// `X | {}`.
+export type SpreadContrib<T> = [Exclude<T, object>] extends [never]
+  ? ObjOr<NoEmptyIndex<T>>
+  : ObjOr<NoEmptyIndex<Extract<T, object>>> | {};
+type LoadContrib<T> = SpreadContrib<Awaited<T>>;
 // `never` is not empty: a contradictory requirement must survive the fold.
 type IsEmpty<T> = [T] extends [never]
   ? false
@@ -1868,15 +1885,33 @@ type FirstMissing<
     ? FirstMissing<Has, R>
     : H
   : never;
+// (A member with an index signature is IndexRet's: a `Record<string,
+// never>` one is `{}`.)
 type Shadow<T> =
   IsAny<T> extends true
     ? never
     : T extends object
-      ? keyof T & ReservedContextKey
+      ? string extends keyof T
+        ? never
+        : keyof T & ReservedContextKey
       : never;
-export type ShadowMsg<Stage extends string, T> = [Shadow<T>] extends [never]
-  ? never
-  : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`;
+// The value type of a member of a stage's result typed with an index
+// signature (other than `Record<string, never>`): it may hold any key.
+type IndexRet<T> =
+  IsAny<T> extends true
+    ? never
+    : T extends object
+      ? string extends keyof T
+        ? [T[string & keyof T]] extends [never]
+          ? never
+          : T[string & keyof T]
+        : never
+      : never;
+export type ShadowMsg<Stage extends string, T> = [IndexRet<T>] extends [never]
+  ? [Shadow<T>] extends [never]
+    ? never
+    : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`
+  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)`;
 export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 

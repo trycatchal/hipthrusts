@@ -36,7 +36,6 @@ import type {
   HipFinishPipeError,
   HipTrailingDepNotMet,
   Init,
-  ObjOr,
   PipeExec,
   PipeRedacted,
   PreAuthorizeAsyncMsg,
@@ -44,6 +43,7 @@ import type {
   ResultOf,
   ShadowMsg,
   Slot,
+  SpreadContrib,
   St,
   StateOf,
   Step,
@@ -101,7 +101,7 @@ type MetaETag<M> = M extends unknown
 type FinishedAt<S, P, L, F, E, R, G> = S extends St
   ?
       | (CExecAt<S, never, never, P, L, F> &
-          ObjOr<ExecOutAt<S, E>> & { response: RespAt<S, R> })
+          SpreadContrib<ExecOutAt<S, E>> & { response: RespAt<S, R> })
       | ([G] extends [never]
           ? HasETag<S> extends true
             ? CExecAt<S, never, never, P, L, F> & { response?: undefined }

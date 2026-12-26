@@ -38,8 +38,10 @@ toExpressHandler(
 );
 // B3: preAuthorize returns {principal} | true ; finalAuthorize reads principal -> true contributes nothing
 declare const pt: () => { principal: User } | true;
-// compiles: a known gap, as on main: preAuthorize may return true, which contributes no ctx.principal
+// (before this change: compiled, a known gap)
+// main: compiles
 toExpressHandler(
+  // @ts-expect-error - finalAuthorize reads ctx.principal, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (principal?: …) and make finalAuthorize deny when it is missing
   HTPipe(
     San,
     { preAuthorize: pt },

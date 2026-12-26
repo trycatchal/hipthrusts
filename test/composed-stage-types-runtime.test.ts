@@ -323,4 +323,48 @@ describe('composed stage types', () => {
     // check read undefined
     expect(result.response).toEqual({ secret: 'staff only' });
   });
+  it('an authorizer typed `{ k } | true` that returns true, read by a declared execute', async () => {
+    const MaybeScoped = {
+      finalAuthorize: (): { scope: string } | true => true,
+    };
+    const pipe = HTPipe(San, Pre, MaybeScoped, {
+      execute: (c: { scope: string }) => ({
+        secret: c.scope === 'none' ? 'nothing' : 'staff only',
+      }),
+      redactResponse: (u: { secret: string }) => u,
+    });
+    // @ts-expect-error - execute reads ctx.scope, but finalAuthorize may return a result without it; declare it optional in execute's context (scope?: …) and handle the missing case
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    // true passes and contributes nothing, so execute read undefined
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a string-guarded authorizer (`token && { principal }`) compiles, and denies an empty token', async () => {
+    const Amb = {
+      extractAmbient: (raw: { token?: string }) => ({ token: raw.token }),
+    };
+    const pipe = HTPipe(
+      Amb,
+      San,
+      {
+        preAuthorize: (c: { ambient: { token?: string } }) =>
+          c.ambient.token && { principal: { id: c.ambient.token } },
+      },
+      { finalAuthorize: (c: { principal: { id: string } }) => !!c.principal },
+      {
+        execute: (c: { principal: { id: string } }) => ({
+          who: c.principal.id,
+        }),
+      },
+      { redactResponse: (u: { who: string }) => u }
+    );
+    const handler = withDefaultImplementations(pipe);
+    for (const raw of [{}, { token: '' }])
+      await expect(executeHipthrustable(handler, raw)).rejects.toBeInstanceOf(
+        HipForbidden
+      );
+    const result = await executeHipthrustable(handler, { token: 'u1' });
+    expect(result.response).toEqual({ who: 'u1' });
+  });
 });

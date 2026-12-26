@@ -943,6 +943,190 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize reads ctx.part, but
 { toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ...ReadsPartFin, ...Exec, ...Red } : { ...ReadsPartFin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
 
+// trailing/preAuthorize/union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/partial/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/overload/dep-part-str
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (c: { inputs: { id: string } }): '' | { part: boolean }; (c: { inputs: { id: string } }, more?: 1): '' | { part: boolean } } }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-assign/dep-part-str
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/meta-spread+union-fn/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+ret-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/union-fn+ret-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red }))); }
+
+// trailing/preAuthorize/arrow/dep-part-num
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string } }) => c.inputs.id.length && { part: true }, ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/optional/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-alt/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => 0 | { part: boolean })>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread/dep-part-num
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+maybe/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/meta-spread+ret-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/maybe+ret-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/prop/dep-part-num
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => 0 | { part: boolean })>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/fn/dep-part-big
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/or-undef/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) | undefined }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-undef/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => 0n | { part: boolean })>() : undefined, ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/intersection/dep-part-big
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) & { tag: 'x' } }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread+maybe/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+union-fn/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/maybe+union-fn/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/ret-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean } | {}) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union-maybe/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartFin, ...Exec, ...Red } : { ...ReadsPartFin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
+// trailing/preAuthorize/union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/partial/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/overload/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | true; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | true } }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-assign/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/meta-spread+union-fn/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+ret-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ...ReadsPartFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/union-fn+ret-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/handler-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartFin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartFin, ...Exec, ...Red }))); }
+
 // trailing/loadResources/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
@@ -1870,6 +2054,210 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => { part: boolean }) | (() => {})>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
 
+// trailing/loadResources/fn/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/or-undef/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean }) | undefined }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/cond-undef/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => '' | { part: boolean })>() : undefined, ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/intersection/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean }) & { tag: 'x' } }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-spread+maybe/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+union-fn/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/maybe+union-fn/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => '' | { part: boolean }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/ret-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union-maybe/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { ...ReadsPartEtag, ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
+// trailing/loadResources/union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/partial/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/overload/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): 0 | { part: boolean }; (c: { inputs: { id: string } }, more?: 1): 0 | { part: boolean } } }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-assign/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/meta-spread+union-fn/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+ret-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/union-fn+ret-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }))); }
+
+// trailing/loadResources/arrow/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: { inputs: { id: string } }) => BigInt(c.inputs.id.length) && { part: true }, ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/optional/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/cond-alt/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => 0n | { part: boolean })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-spread/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+maybe/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/meta-spread+ret-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => 0n | { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/maybe+ret-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => 0n | { part: boolean } | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/prop/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => 0n | { part: boolean })>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/fn/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/or-undef/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) | undefined }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/cond-undef/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : undefined, ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/intersection/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) & { tag: 'x' } }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-spread+maybe/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+union-fn/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/maybe+union-fn/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/ret-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/handler-union-maybe/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartEtag, ...Fin, ...Exec, ...Red } : { ...ReadsPartEtag, ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
 // trailing/finalAuthorize/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
@@ -2545,6 +2933,190 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.part, but
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ...ReadsPartRed, ...Exec } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartRed, ...Exec }))); }
+
+// trailing/finalAuthorize/arrow/dep-part-str
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: (c: { inputs: { id: string } }) => c.inputs.id && { part: true }, ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/optional/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/cond-alt/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => '' | { part: boolean })>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/meta-spread/dep-part-str
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+maybe/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/meta-spread+ret-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/maybe+ret-union/dep-part-str
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => '' | { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/prop/dep-part-str
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => '' | { part: boolean })>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/fn/dep-part-num
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/or-undef/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) | undefined }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/cond-undef/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => 0 | { part: boolean })>() : undefined, ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/intersection/dep-part-num
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) & { tag: 'x' } }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/meta-spread+maybe/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+union-fn/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/maybe+union-fn/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/ret-union/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/handler-union-maybe/dep-part-num
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ...ReadsPartRed, ...Exec } : { ...ReadsPartRed, ...Exec, responseMeta: { status: 200 } }))); }
+
+// trailing/finalAuthorize/union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/partial/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/overload/dep-part-big
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: { inputs: { id: string } }): 0n | { part: boolean }; (c: { inputs: { id: string } }, more?: 1): 0n | { part: boolean } } }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/meta-assign/dep-part-big
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/meta-spread+union-fn/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+ret-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean } | {}) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/union-fn+ret-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/handler-union/dep-part-big
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => 0n | { part: boolean }) }>(), ...ReadsPartRed, ...Exec } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartRed, ...Exec }))); }
+
+// trailing/finalAuthorize/arrow/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: (c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/optional/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/cond-alt/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/meta-spread/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+maybe/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ...ReadsPartRed, ...Exec }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/meta-spread+ret-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ...ReadsPartRed, ...Exec }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/maybe+ret-union/dep-part-true
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) }>(), ...ReadsPartRed, ...Exec })); }
+
+// trailing/finalAuthorize/prop/dep-part-true
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => { part: boolean } | true)>(), ...ReadsPartRed, ...Exec })); }
 
 // trailing/etag/fn/control
 // prettier-ignore
