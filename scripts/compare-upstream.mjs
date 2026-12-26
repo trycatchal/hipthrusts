@@ -34,6 +34,9 @@ const srcUnderTest = path.resolve(opt('src', path.join(root, 'src')));
 const only = opt('tests', '');
 const out = opt('out', '');
 const jsonOut = opt('json', '');
+// --absolute: no baseline; report every expectation the src under test
+// doesn't meet (to check a branch's own tests' sentences).
+const absolute = args.includes('--absolute');
 
 const git = (...a) =>
   execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
@@ -181,7 +184,7 @@ function run(dir) {
 }
 
 console.error(`tests from ${ref} (${sha})`);
-const base = run(extract(`ref-${sha}`, 'ref'));
+const base = absolute ? {} : run(extract(`ref-${sha}`, 'ref'));
 const mine = run(extract('under-test', srcUnderTest));
 
 // Only what differs from the baseline (the ref's src on its own tests).
