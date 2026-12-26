@@ -46,6 +46,16 @@ CI (`.github/workflows/ci.yml`) runs all of these. More in
 - Relative imports in `src/` use explicit `.js` extensions.
 - Security reports go through `SECURITY.md`, never public issues or PR comments.
 
+## Merging
+
+- Squash-merge PRs into `main` by default: one commit per PR, titled like
+  the PR, with its number.
+- Use another merge method only for a specific reason, and say why in the
+  PR. The usual one is a merge commit that syncs a long-lived feature
+  branch with upstream changes, where its own commits should survive.
+- To bring `main` into a PR branch, merge it in rather than rebasing, so
+  review threads keep pointing at commits that exist.
+
 ## Agent skills
 
 Shared agent skills are packages managed by
