@@ -32,6 +32,7 @@ import type {
   Join,
   ObjOr,
   PipeExec as StatePipeExec,
+  PipeMaybeRedacted,
   PipeRedacted as StatePipeRedacted,
   PipeResult,
   PreAuthorizeAsyncMsg,
@@ -78,14 +79,16 @@ export type PipeContext<TPipe> = CtxForFinalAuthorize<TPipe, never, never>;
 
 // What the trailing handler's redactResponse receives as `unsafe`: the pipe's
 // redactor output if the pipe has one (HTPipe chains redactors left-to-right),
-// otherwise the execute output (the handler's if declared, else the pipe's).
+// otherwise the execute output (the handler's if declared, else the pipe's),
+// or what the pipe's redactors that may be undefined return, when they are
+// set.
 type ExecOut<TPipe, TExec> = [TExec] extends [never]
   ? PipeExec<TPipe>
   : Awaited<TExec>;
 type UnsafeForRedact<TPipe, TExec> = [PipeRedacted<TPipe>] extends [never]
   ? [ExecOut<TPipe, TExec>] extends [never]
     ? unknown
-    : ExecOut<TPipe, TExec>
+    : ExecOut<TPipe, TExec> | PipeMaybeRedacted<SOf<TPipe>>
   : PipeRedacted<TPipe>;
 
 // What the response is: the handler's redactor output when it declares one

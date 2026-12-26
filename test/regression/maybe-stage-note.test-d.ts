@@ -21,9 +21,13 @@ declare const loadsUser: (() => { user: User }) | undefined;
 declare const loadsOther: (() => { warmed: boolean }) | undefined;
 declare const loadsAnything: (() => Record<string, unknown>) | undefined;
 const viaLoad = HTPipe(San, Pre, { loadResources: loadsUser }, NeedsUser, Tail);
+// (a loader that may return any key may return the reserved `defer`; as
+// when it is definite, that is an error)
 const viaAny = HTPipe(
   San,
   Pre,
+  // main: compiles
+  // @ts-expect-error - loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it
   { loadResources: loadsAnything },
   NeedsUser,
   Tail
@@ -42,7 +46,7 @@ const after = HTPipe(
 // @ts-expect-error - finalAuthorize reads ctx.user, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
 toExpressHandler(viaLoad);
 // main: an error too (TS2345)
-// @ts-expect-error - finalAuthorize reads ctx.user, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
+// @ts-expect-error - loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it
 toExpressHandler(viaAny);
 // provides something else: no note
 // main: an error too (TS2345)
