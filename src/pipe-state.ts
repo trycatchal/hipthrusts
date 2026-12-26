@@ -195,15 +195,17 @@ type ParamOf<F, I extends 0 | 1> = [F] extends [never]
 export type P0<F> = ParamOf<F, 0>;
 type P1<F> = ParamOf<F, 1>;
 type Ret<F> = F extends (...a: any[]) => infer O ? O : never;
-// A declared context requirement: `any` / `unknown` / non-objects require nothing.
+// A declared context requirement: `any` / `unknown` / non-objects require
+// nothing. The lifecycle always passes the context object, so a parameter
+// typed `X | undefined` or `X | null` (or optional) needs what X needs.
+// (Ported from the rebuild branch, 6a1bd32.)
 export type Need<C> =
   IsAny<C> extends true
     ? {}
     : unknown extends C
       ? {}
-      : C extends object
-        ? C
-        : {};
+      : NeedOf<Exclude<C, null | undefined>>;
+type NeedOf<C> = C extends object ? C : {};
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
@@ -2056,10 +2058,13 @@ export type CExecAt<S, A, Z, P, L, F> = S extends St
 export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
 export type CResult<S, T, N extends number> = ResultOf<Step<S, T, N>>;
 // A pipe for each state; one whose fold found a problem is marked.
-export type ResultOf<J> = J extends St
-  ? [J['problem']] extends [never]
-    ? PipeResult<J>
-    : PipeResult<J> & BrokenPipe<J['problem']>
+// (`infer S extends St`: ported from the rebuild branch, 6a1bd32, which
+// found that `J extends St` made tsc give up (TS2590) in a generic function
+// that pipes an HTPipe result built from its type parameter.)
+export type ResultOf<J> = J extends infer S extends St
+  ? [S['problem']] extends [never]
+    ? PipeResult<S>
+    : PipeResult<S> & BrokenPipe<S['problem']>
   : never;
 // Marks an HTPipe result whose fold found a problem. A real (type-only) key,
 // unlike the phantom: a spread keeps it whatever is spread after it. Not the
