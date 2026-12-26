@@ -46,7 +46,7 @@ jobs:
       checks: read
       statuses: read
       id-token: write # lets the review post as the Claude GitHub App
-    uses: heyhoomin/skills/.github/workflows/claude-review.yml@f004023e6eff6da6bba4d47b49841910ca4c65f0
+    uses: heyhoomin/skills/.github/workflows/claude-review.yml@7322dcabb70a101cc13552f2ab4f3f2c30529bb9
     with:
       pr: ${{ github.event.issue.number || inputs.pr }}
       round: ${{ inputs.round }}
