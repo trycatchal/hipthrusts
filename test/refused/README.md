@@ -1,9 +1,12 @@
 # Refused cases
 
-A *refusal* is a check that turns down code because the types can't
-verify it, not because the code is wrong: a stage's context typed with an
-index signature, a fragment typed with one, a handler with a fragment typed
-`any`. Each refusal has a sentence that names the rewrite.
+A *refusal* is a check that turns down code that isn't wrong: either the
+types can't verify it (a stage's context typed with an index signature, a
+fragment typed with one, a handler with a fragment typed `any`, a call
+with too many union combinations), or it is deny-safe code that a rule
+rejects for consistency, because the same form fails open elsewhere (an
+optional reader of a key only a conditionally included extractor
+provides). Each refusal has a sentence that names the rewrite.
 
 This folder keeps the valid code each refusal rejects, written as it was
 when it was supported, so the cases aren't lost if support is ever revived:
@@ -25,6 +28,9 @@ The refusals, with the id the markers use:
 | `index-ctx` | a stage's context parameter typed with an index signature whose values aren't `any` | 84e9a73 (values that can't be undefined), b9df2b4 (the rest) |
 | `index-frag` | an `HTPipe` argument or `finishPipe` handler typed with an index signature | 84e9a73 |
 | `unchecked-handler` | an adapter, factory or core entry point given a handler with a fragment typed `any` | 0a763bf |
+| `maybe-provider` | an optional reader of a key under `ctx.ambient` / `ctx.inputs` that only an extractor that may be undefined, or a fragment typed `{}` (`flag ? UserExt : {}`), provides | c1aa475 |
+| `union-cap` | an `HTPipe` call with 9 to 16 combinations of union-typed fragments (1.x compiles one union-typed argument with that many members) | c308103 (the cap lowered from 16 to 8) |
+| `index-result` | a `preAuthorize` / `loadResources` / `finalAuthorize` result typed with a template-literal pattern key, read by the key it holds (1.x rejected them too) | round 13 |
 
 `tsconfig.test.json` and vitest's typecheck leave this folder out, since
 its files don't compile. `pnpm check:refused` (`scripts/check-refused.mjs`,

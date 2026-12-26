@@ -8,6 +8,8 @@ import {
   HTPipe,
   LoadResourcesTo,
   PreAuthorizeTo,
+  SanitizeInputs,
+  SanitizeInputsSlices,
   finishPipe,
 } from '../src/index.js';
 import { htZodFactory } from '../src/zod.js';
@@ -602,6 +604,109 @@ describe('composed stage types', () => {
     expect(result.response).toEqual({ title: 'hello' });
     await expect(
       executeHipthrustable(handler, { body: { title: '' } })
+    ).rejects.toBeInstanceOf(HipForbidden);
+  });
+
+  it('a loader factory whose store key is typed as a template-literal pattern, read by a key it did not store', async () => {
+    // every call's result is typed Record<`flag_${string}`, boolean>, which
+    // counted as providing every flag_… key
+    const flagLoader = (key: `flag_${string}`) =>
+      LoadResourcesTo(async () => true, key);
+    const NotSuspended = {
+      finalAuthorize: (c: { flag_suspended?: boolean }) => !c.flag_suspended,
+    };
+    const pipe = HTPipe(
+      San,
+      Pre,
+      flagLoader('flag_archived'),
+      NotSuspended,
+      Rest
+    );
+    // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+    const handler = withDefaultImplementations(pipe);
+    // the account is flagged (under flag_archived), but the deny check read
+    // ctx.flag_suspended, which nothing stored
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+    // a factory generic in its key types each call's result with its key:
+    // this one compiles, and denies
+    const flagLoaderK = <K extends `flag_${string}`>(key: K) =>
+      LoadResourcesTo(async () => true, key);
+    const safe = withDefaultImplementations(
+      HTPipe(San, Pre, flagLoaderK('flag_suspended'), NotSuspended, Rest)
+    );
+    await expect(executeHipthrustable(safe, {})).rejects.toBeInstanceOf(
+      HipForbidden
+    );
+  });
+
+  it('a hand-written preAuthorize that reads a top-level key nothing provides', async () => {
+    const NotBlocked = {
+      preAuthorize: (c: { blocked: boolean }) => !c.blocked,
+    };
+    // @ts-expect-error - HipDepNotMet<"preAuthorize", "blocked">
+    const handler = withDefaultImplementations({
+      ...San,
+      ...NotBlocked,
+      ...Fin,
+      ...Rest,
+    });
+    // only extractAmbient and sanitizeInputs run before preAuthorize, so
+    // ctx.blocked is undefined, and the deny check passes everyone
+    const result = await executeHipthrustable(handler, { blocked: true });
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a slice-style sanitizer chained after a full-replace one keeps none of its keys', async () => {
+    const Flags = SanitizeInputs((u: { blocked?: unknown; q?: unknown }) => ({
+      blocked: u.blocked === true,
+      q: String(u.q),
+    }));
+    const Query = SanitizeInputsSlices({ q: (q: unknown) => String(q) });
+    const NotBlocked = {
+      preAuthorize: (c: { inputs: { blocked: boolean } }) => !c.inputs.blocked,
+    };
+    const pipe = HTPipe(
+      { extractInputs: (raw: { blocked?: boolean }) => raw },
+      Flags,
+      Query,
+      NotBlocked,
+      Fin,
+      Rest
+    );
+    // @ts-expect-error - preAuthorize reads ctx.inputs.blocked, but no stage that runs before preAuthorize provides it
+    const handler = withDefaultImplementations(pipe);
+    // the slice sanitizer read Flags' output as its raw slices and returned
+    // only q: ctx.inputs.blocked is undefined, and the deny check passes
+    const result = await executeHipthrustable(handler, { blocked: true });
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a zod discriminatedUnion sanitizer, read by a stage that narrows by the discriminant', async () => {
+    const { SanitizeInputsWithZod } = htZodFactory();
+    const Pay = z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('card'), last4: z.string() }),
+      z.object({ kind: z.literal('bank'), iban: z.string() }),
+    ]);
+    const pipe = HTPipe(
+      { extractInputs: (raw: { body: unknown }) => raw.body },
+      SanitizeInputsWithZod(Pay),
+      {
+        preAuthorize: (c: { inputs: z.infer<typeof Pay> }) =>
+          c.inputs.kind === 'card'
+            ? c.inputs.last4.length === 4
+            : c.inputs.iban !== '',
+      },
+      Fin,
+      Rest
+    );
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {
+      body: { kind: 'card', last4: '4242' },
+    });
+    expect(result.response).toEqual({ secret: 'staff only' });
+    await expect(
+      executeHipthrustable(handler, { body: { kind: 'bank', iban: '' } })
     ).rejects.toBeInstanceOf(HipForbidden);
   });
 });

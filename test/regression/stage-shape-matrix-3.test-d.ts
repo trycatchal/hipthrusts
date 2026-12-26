@@ -100,6 +100,71 @@ const ReadsPartAmbOpt = {
 const ReadsPartInpOpt = {
   sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
 };
+// an output typed as a union, read as it (ReadsU…), with a key only one
+// member has as optional (…Opt) and as always set (…Part); by the stage
+// given X's output (ctx.ambient, a sanitizer's input, ctx.inputs, the
+// context, an execute or redactResponse output)
+type UOut = { kind: 'a'; a: string } | { kind: 'b'; b: number };
+const ReadsUAmb = {
+  preAuthorize: (c: { ambient: UOut }) =>
+    c.ambient.kind === 'a' ? c.ambient.a !== '' : c.ambient.b > 0,
+};
+const ReadsUAmbOpt = {
+  preAuthorize: (c: { ambient: { kind: string; a?: string } }) =>
+    c.ambient.a === 'x',
+};
+const ReadsUAmbPart = {
+  preAuthorize: (c: { ambient: { a: string } }) => c.ambient.a === 'x',
+};
+const ReadsUInp = {
+  sanitizeInputs: (u: UOut) => ({ id: u.kind === 'a' ? u.a : String(u.b) }),
+};
+const ReadsUInpOpt = {
+  sanitizeInputs: (u: { kind: string; a?: string }) => ({ id: String(u.a) }),
+};
+const ReadsUInpPart = { sanitizeInputs: (u: { a: string }) => ({ id: u.a }) };
+const ReadsUIn = {
+  finalAuthorize: (c: { inputs: UOut }) =>
+    c.inputs.kind === 'a' ? c.inputs.a !== '' : c.inputs.b > 0,
+};
+const ReadsUInOpt = {
+  finalAuthorize: (c: { inputs: { kind: string; a?: string } }) =>
+    c.inputs.a === 'x',
+};
+const ReadsUInPart = {
+  finalAuthorize: (c: { inputs: { a: string } }) => c.inputs.a === 'x',
+};
+const ReadsUFin = {
+  finalAuthorize: (c: UOut) => (c.kind === 'a' ? c.a !== '' : c.b > 0),
+};
+const ReadsUFinOpt = {
+  finalAuthorize: (c: { kind: string; a?: string }) => c.a === 'x',
+};
+const ReadsUFinPart = { finalAuthorize: (c: { a: string }) => c.a === 'x' };
+const ReadsUExec = {
+  execute: (c: UOut) => ({ ok: c.kind === 'a' ? c.a !== '' : c.b > 0 }),
+};
+const ReadsUExecOpt = {
+  execute: (c: { kind: string; a?: string }) => ({ ok: c.a === 'x' }),
+};
+const ReadsUExecPart = { execute: (c: { a: string }) => ({ ok: c.a === 'x' }) };
+const ReadsURed = {
+  redactResponse: (u: UOut) => ({ ok: u.kind === 'a' ? u.a !== '' : u.b > 0 }),
+};
+const ReadsURedOpt = {
+  redactResponse: (u: { kind: string; a?: string }) => ({ ok: u.a === 'x' }),
+};
+const ReadsURedPart = {
+  redactResponse: (u: { a: string }) => ({ ok: u.a === 'x' }),
+};
+// read an optional key a result typed with a pattern index signature
+// (ret-pattern) may have
+const ReadsPatFin = {
+  finalAuthorize: (c: { part_x?: boolean }) => !c.part_x,
+};
+const ReadsPatExec = {
+  execute: (c: { part_x?: boolean }) => ({ ok: !c.part_x }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -945,6 +1010,40 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), Red)); }
+
+// express/execute/repipe/out-union
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsURed, Red)); }
+
+// express/execute/lone-fn/out-union
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURed, Red)); }
+
+// express/execute/arrow/out-union-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsURedOpt, Red)); }
+
+// express/execute/intersection/out-union-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ReadsURedOpt, Red)); }
+
+// express/execute/index-req/out-union-opt
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Record<string, AnyFn> & { execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt, Red)); }
+
+// express/execute/fn/out-union-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but not every execute result has it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURedPart, Red)); }
+
+// express/execute/overload/out-union-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but not every execute result has it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsURedPart, Red)); }
 
 // express/redactResponse/fn/control
 // prettier-ignore
@@ -1841,6 +1940,40 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
+
+// express/redactResponse/nested/out-union
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>()), ReadsURed)); }
+
+// express/redactResponse/lone-arrow/out-union
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { redactResponse: (u: { ok: boolean }, c: { inputs: { id: string } }) => v<UOut>() }, ReadsURed)); }
+
+// express/redactResponse/repipe/out-union-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>()), ReadsURedOpt)); }
+
+// express/redactResponse/lone-fn/out-union-opt
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt)); }
+
+// express/redactResponse/arrow/out-union-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but the redactResponse before it may return a result without it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: (u: { ok: boolean }, c: { inputs: { id: string } }) => v<UOut>() }, ReadsURedPart)); }
+
+// express/redactResponse/intersection/out-union-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but the redactResponse before it may return a result without it
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ReadsURedPart)); }
+
+// express/redactResponse/index-req/out-union-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>(), ReadsURedPart)); }
 
 describe('stage-shape-matrix-3', () => {
   it('type-checks as recorded', () => {

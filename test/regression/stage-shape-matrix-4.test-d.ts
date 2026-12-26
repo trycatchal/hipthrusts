@@ -100,6 +100,71 @@ const ReadsPartAmbOpt = {
 const ReadsPartInpOpt = {
   sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
 };
+// an output typed as a union, read as it (ReadsU…), with a key only one
+// member has as optional (…Opt) and as always set (…Part); by the stage
+// given X's output (ctx.ambient, a sanitizer's input, ctx.inputs, the
+// context, an execute or redactResponse output)
+type UOut = { kind: 'a'; a: string } | { kind: 'b'; b: number };
+const ReadsUAmb = {
+  preAuthorize: (c: { ambient: UOut }) =>
+    c.ambient.kind === 'a' ? c.ambient.a !== '' : c.ambient.b > 0,
+};
+const ReadsUAmbOpt = {
+  preAuthorize: (c: { ambient: { kind: string; a?: string } }) =>
+    c.ambient.a === 'x',
+};
+const ReadsUAmbPart = {
+  preAuthorize: (c: { ambient: { a: string } }) => c.ambient.a === 'x',
+};
+const ReadsUInp = {
+  sanitizeInputs: (u: UOut) => ({ id: u.kind === 'a' ? u.a : String(u.b) }),
+};
+const ReadsUInpOpt = {
+  sanitizeInputs: (u: { kind: string; a?: string }) => ({ id: String(u.a) }),
+};
+const ReadsUInpPart = { sanitizeInputs: (u: { a: string }) => ({ id: u.a }) };
+const ReadsUIn = {
+  finalAuthorize: (c: { inputs: UOut }) =>
+    c.inputs.kind === 'a' ? c.inputs.a !== '' : c.inputs.b > 0,
+};
+const ReadsUInOpt = {
+  finalAuthorize: (c: { inputs: { kind: string; a?: string } }) =>
+    c.inputs.a === 'x',
+};
+const ReadsUInPart = {
+  finalAuthorize: (c: { inputs: { a: string } }) => c.inputs.a === 'x',
+};
+const ReadsUFin = {
+  finalAuthorize: (c: UOut) => (c.kind === 'a' ? c.a !== '' : c.b > 0),
+};
+const ReadsUFinOpt = {
+  finalAuthorize: (c: { kind: string; a?: string }) => c.a === 'x',
+};
+const ReadsUFinPart = { finalAuthorize: (c: { a: string }) => c.a === 'x' };
+const ReadsUExec = {
+  execute: (c: UOut) => ({ ok: c.kind === 'a' ? c.a !== '' : c.b > 0 }),
+};
+const ReadsUExecOpt = {
+  execute: (c: { kind: string; a?: string }) => ({ ok: c.a === 'x' }),
+};
+const ReadsUExecPart = { execute: (c: { a: string }) => ({ ok: c.a === 'x' }) };
+const ReadsURed = {
+  redactResponse: (u: UOut) => ({ ok: u.kind === 'a' ? u.a !== '' : u.b > 0 }),
+};
+const ReadsURedOpt = {
+  redactResponse: (u: { kind: string; a?: string }) => ({ ok: u.a === 'x' }),
+};
+const ReadsURedPart = {
+  redactResponse: (u: { a: string }) => ({ ok: u.a === 'x' }),
+};
+// read an optional key a result typed with a pattern index signature
+// (ret-pattern) may have
+const ReadsPatFin = {
+  finalAuthorize: (c: { part_x?: boolean }) => !c.part_x,
+};
+const ReadsPatExec = {
+  execute: (c: { part_x?: boolean }) => ({ ok: !c.part_x }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };

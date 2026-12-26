@@ -188,9 +188,13 @@ type Bar = IntersectProperties<Foo>;
 // type Bar = string & number 😕
 */
 
+// (`-?`: a stage's context parameter may declare optional keys, whose
+// entries here would be optional too, and an optional property doesn't
+// match the Record below: the whole check would then be never, so the
+// handler's type would be inferred as never.)
 type IntersectProperties<T extends object> = keyof T extends never
   ? {}
-  : { [K in keyof T]: (arg: T[K]) => void } extends Record<
+  : { [K in keyof T]-?: (arg: T[K]) => void } extends Record<
         keyof T,
         (arg: infer A) => void
       >
@@ -267,12 +271,22 @@ export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
 // inference intact (PreAuthorize(...) and friends).
 export type SyncAuthorizeResult = boolean | (object & { then?: undefined });
 
+// (Only extractAmbient and sanitizeInputs run before preAuthorize, so a
+// top-level key other than ambient, inputs and defer is one no stage
+// provides: undefined at run time, which a deny check written
+// `!ctx.blocked` reads as "not blocked". A key typed any, or an index
+// signature, isn't checked, as in the other stages' checks.)
 export type PreAuthorizeDepsMet<T extends HasPreAuthorize<any, any>> =
   IntersectProperties<{
-    [P in keyof Parameters<T['preAuthorize']>[0]]: ReturnedTypeUpToPreAuthorize<
-      Parameters<T['preAuthorize']>[0][P],
-      P
-    >;
+    [P in keyof Parameters<T['preAuthorize']>[0]]: [P] extends [AllInitKeys]
+      ? ReturnedTypeUpToPreAuthorize<Parameters<T['preAuthorize']>[0][P], P>
+      : string extends P
+        ? {}
+        : number extends P
+          ? {}
+          : IsAny<Parameters<T['preAuthorize']>[0][P]> extends true
+            ? {}
+            : HipDepNotMet<'preAuthorize', P>;
   }> &
     PreAuthorizeIsSync<T>;
 

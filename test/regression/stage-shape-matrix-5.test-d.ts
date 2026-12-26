@@ -100,6 +100,71 @@ const ReadsPartAmbOpt = {
 const ReadsPartInpOpt = {
   sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
 };
+// an output typed as a union, read as it (ReadsU…), with a key only one
+// member has as optional (…Opt) and as always set (…Part); by the stage
+// given X's output (ctx.ambient, a sanitizer's input, ctx.inputs, the
+// context, an execute or redactResponse output)
+type UOut = { kind: 'a'; a: string } | { kind: 'b'; b: number };
+const ReadsUAmb = {
+  preAuthorize: (c: { ambient: UOut }) =>
+    c.ambient.kind === 'a' ? c.ambient.a !== '' : c.ambient.b > 0,
+};
+const ReadsUAmbOpt = {
+  preAuthorize: (c: { ambient: { kind: string; a?: string } }) =>
+    c.ambient.a === 'x',
+};
+const ReadsUAmbPart = {
+  preAuthorize: (c: { ambient: { a: string } }) => c.ambient.a === 'x',
+};
+const ReadsUInp = {
+  sanitizeInputs: (u: UOut) => ({ id: u.kind === 'a' ? u.a : String(u.b) }),
+};
+const ReadsUInpOpt = {
+  sanitizeInputs: (u: { kind: string; a?: string }) => ({ id: String(u.a) }),
+};
+const ReadsUInpPart = { sanitizeInputs: (u: { a: string }) => ({ id: u.a }) };
+const ReadsUIn = {
+  finalAuthorize: (c: { inputs: UOut }) =>
+    c.inputs.kind === 'a' ? c.inputs.a !== '' : c.inputs.b > 0,
+};
+const ReadsUInOpt = {
+  finalAuthorize: (c: { inputs: { kind: string; a?: string } }) =>
+    c.inputs.a === 'x',
+};
+const ReadsUInPart = {
+  finalAuthorize: (c: { inputs: { a: string } }) => c.inputs.a === 'x',
+};
+const ReadsUFin = {
+  finalAuthorize: (c: UOut) => (c.kind === 'a' ? c.a !== '' : c.b > 0),
+};
+const ReadsUFinOpt = {
+  finalAuthorize: (c: { kind: string; a?: string }) => c.a === 'x',
+};
+const ReadsUFinPart = { finalAuthorize: (c: { a: string }) => c.a === 'x' };
+const ReadsUExec = {
+  execute: (c: UOut) => ({ ok: c.kind === 'a' ? c.a !== '' : c.b > 0 }),
+};
+const ReadsUExecOpt = {
+  execute: (c: { kind: string; a?: string }) => ({ ok: c.a === 'x' }),
+};
+const ReadsUExecPart = { execute: (c: { a: string }) => ({ ok: c.a === 'x' }) };
+const ReadsURed = {
+  redactResponse: (u: UOut) => ({ ok: u.kind === 'a' ? u.a !== '' : u.b > 0 }),
+};
+const ReadsURedOpt = {
+  redactResponse: (u: { kind: string; a?: string }) => ({ ok: u.a === 'x' }),
+};
+const ReadsURedPart = {
+  redactResponse: (u: { a: string }) => ({ ok: u.a === 'x' }),
+};
+// read an optional key a result typed with a pattern index signature
+// (ret-pattern) may have
+const ReadsPatFin = {
+  finalAuthorize: (c: { part_x?: boolean }) => !c.part_x,
+};
+const ReadsPatExec = {
+  execute: (c: { part_x?: boolean }) => ({ ok: !c.part_x }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -1335,6 +1400,70 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)
 { toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); }
+
+// trailing/preAuthorize/fn/out-union
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/overload/out-union
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread/out-union
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/prop/out-union
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/arrow/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string } }) => v<Record<`part_${string}`, boolean>>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/optional/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/cond-alt/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/meta-spread/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/meta-assign+maybe/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/preAuthorize/meta-spread+ret-union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ...ReadsPatFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/preAuthorize/maybe+ret-union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/preAuthorize/prop/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>)>(), ...ReadsPatFin, ...Exec, ...Red })); }
 
 // trailing/loadResources/fn/control
 // prettier-ignore
@@ -2605,6 +2734,76 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys loadResources reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
 
+// trailing/loadResources/arrow/out-union
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsUFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/intersection/out-union
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsUFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-assign/out-union
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/fn/out-union-opt
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFinOpt, ...Exec, ...Red })); }
+
+// trailing/loadResources/overload/out-union-opt
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUFinOpt, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-spread/out-union-opt
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFinOpt, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/prop/out-union-opt
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUFinOpt, ...Exec, ...Red })); }
+
+// trailing/loadResources/union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/partial/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/overload/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): Record<`part_${string}`, boolean>; (c: { inputs: { id: string } }, more?: 1): Record<`part_${string}`, boolean> } }>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
+// trailing/loadResources/meta-assign/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/meta-spread+union-fn/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPatFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/loadResources/meta-assign+ret-union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ...ReadsPatFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/loadResources/union-fn+ret-union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPatFin, ...Exec, ...Red })); }
+
 // trailing/finalAuthorize/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
@@ -3620,6 +3819,90 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads (a context typed any opts out)
 { toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/arrow/out-union-opt
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsUExecOpt, ...Red })); }
+
+// trailing/finalAuthorize/intersection/out-union-opt
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsUExecOpt, ...Red })); }
+
+// trailing/finalAuthorize/meta-assign/out-union-opt
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExecOpt, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/fn/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.a, but finalAuthorize may return a result without it; declare it optional in execute's context (a?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExecPart, ...Red })); }
+
+// trailing/finalAuthorize/overload/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.a, but finalAuthorize may return a result without it; declare it optional in execute's context (a?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUExecPart, ...Red })); }
+
+// trailing/finalAuthorize/meta-spread/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.a, but finalAuthorize may return a result without it; declare it optional in execute's context (a?: …) and handle the missing case
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExecPart, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/prop/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - execute reads ctx.a, but finalAuthorize may return a result without it; declare it optional in execute's context (a?: …) and handle the missing case
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUExecPart, ...Red })); }
+
+// trailing/finalAuthorize/fn/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatExec, ...Red })); }
+
+// trailing/finalAuthorize/or-undef/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) | undefined }>(), ...ReadsPatExec, ...Red })); }
+
+// trailing/finalAuthorize/cond-undef/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>)>() : undefined, ...ReadsPatExec, ...Red })); }
+
+// trailing/finalAuthorize/intersection/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) & { tag: 'x' } }>(), ...ReadsPatExec, ...Red })); }
+
+// trailing/finalAuthorize/meta-spread+maybe/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) }>(), ...ReadsPatExec, ...Red }), responseMeta: { status: 201 } }); }
+
+// trailing/finalAuthorize/meta-assign+union-fn/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPatExec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/finalAuthorize/maybe+union-fn/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), ...ReadsPatExec, ...Red })); }
+
+// trailing/finalAuthorize/ret-union/ret-pattern
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ...ReadsPatExec, ...Red })); }
 
 // trailing/etag/fn/control
 // prettier-ignore
@@ -4766,6 +5049,24 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: v<((c: Record<string, unknown>) => { ok: boolean })>(), ...Red })); }
+
+// trailing/execute/arrow/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but not every execute result has it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsURedPart })); }
+
+// trailing/execute/intersection/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but not every execute result has it
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsURedPart })); }
+
+// trailing/execute/meta-assign/out-union-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads unsafe.a, but not every execute result has it
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsURedPart }), { responseMeta: { status: 201 } })); }
 
 // trailing/redactResponse/fn/control
 // prettier-ignore

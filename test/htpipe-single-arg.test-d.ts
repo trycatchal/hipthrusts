@@ -17,6 +17,8 @@ const F2 = {
     principal: ctx.ambient.user,
   }),
 };
+// A pipe's stages, without its type-only state.
+declare function stages<T>(pipe: T): Omit<T, '~hipState'>;
 const Tail = {
   finalAuthorize: () => true,
   execute: () => 1,
@@ -48,9 +50,12 @@ describe('HTPipe with one argument', () => {
     ).toBeFunction();
   });
 
-  it('has the same type as HTPipe(x, {})', () => {
-    expectTypeOf(HTPipe(F1)).toEqualTypeOf(HTPipe(F1, {}));
-    expectTypeOf(HTPipe(F2)).toEqualTypeOf(HTPipe(F2, {}));
-    expectTypeOf(HTPipe(Tail)).toEqualTypeOf(HTPipe(Tail, {}));
+  // (HTPipe(x, {}) also records, in its state, that an argument is typed
+  // {}, which only the "no stage provides it" sentences read: TypeScript
+  // types `flag ? fragment : {}` as {})
+  it('has the same stages as HTPipe(x, {})', () => {
+    expectTypeOf(stages(HTPipe(F1))).toEqualTypeOf(stages(HTPipe(F1, {})));
+    expectTypeOf(stages(HTPipe(F2))).toEqualTypeOf(stages(HTPipe(F2, {})));
+    expectTypeOf(stages(HTPipe(Tail))).toEqualTypeOf(stages(HTPipe(Tail, {})));
   });
 });

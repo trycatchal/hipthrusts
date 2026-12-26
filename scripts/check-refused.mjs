@@ -1,6 +1,6 @@
 // pnpm check:refused: test/refused holds valid code that a refusal rejects
-// (a check that turns down code it can't verify, rather than code that is
-// wrong), written as it was when it was supported, so that the cases are
+// (a check that turns down code it can't verify, or deny-safe code that a
+// rule rejects for consistency, rather than code that is wrong), written as it was when it was supported, so that the cases are
 // kept if support is ever revived. Each line a refusal rejects ends with
 // `// refused: <id>`. This type-checks tsconfig.refused.json and fails if
 //   - an error is on a line with no `// refused:` marker,
@@ -25,6 +25,20 @@ const REFUSALS = {
   // a handler with a fragment typed any, at an entry point (0a763bf)
   'unchecked-handler':
     /hipthrusts: this handler can't be checked: a fragment's type is any, or a check depends on a type parameter/,
+  // an optional reader of a key under ctx.ambient / ctx.inputs that only a
+  // fragment the types don't count as a stage provides: one that may be
+  // undefined, or one typed {} (c1aa475; deny-safe code, refused for
+  // consistency with the top-level rule)
+  'maybe-provider':
+    /hipthrusts: \w+ reads ctx\.(?:ambient|inputs)\.\w+, but no stage that runs before \w+ provides it \((?:\w+ may be undefined, so it isn't counted as a stage|a fragment typed \{\} provides nothing)/,
+  // an HTPipe call with more than 8 combinations of union-typed fragments
+  // (c308103, which lowered the cap from 16)
+  'union-cap':
+    /hipthrusts: this HTPipe call has more than 8 combinations of union-typed fragments/,
+  // a preAuthorize / loadResources / finalAuthorize result typed with a
+  // template-literal pattern index signature (round 13)
+  'index-result':
+    /hipthrusts: \w+ returns a type with an index signature \(its values: [^)]*\), so it may hold any key/,
 };
 const MARKER = /\/\/ refused: ([\w-]+)\s*$/;
 

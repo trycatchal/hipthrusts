@@ -105,6 +105,71 @@ const ReadsPartAmbOpt = {
 const ReadsPartInpOpt = {
   sanitizeInputs: (u: { part?: boolean }) => ({ id: String(u.part === true) }),
 };
+// an output typed as a union, read as it (ReadsU…), with a key only one
+// member has as optional (…Opt) and as always set (…Part); by the stage
+// given X's output (ctx.ambient, a sanitizer's input, ctx.inputs, the
+// context, an execute or redactResponse output)
+type UOut = { kind: 'a'; a: string } | { kind: 'b'; b: number };
+const ReadsUAmb = {
+  preAuthorize: (c: { ambient: UOut }) =>
+    c.ambient.kind === 'a' ? c.ambient.a !== '' : c.ambient.b > 0,
+};
+const ReadsUAmbOpt = {
+  preAuthorize: (c: { ambient: { kind: string; a?: string } }) =>
+    c.ambient.a === 'x',
+};
+const ReadsUAmbPart = {
+  preAuthorize: (c: { ambient: { a: string } }) => c.ambient.a === 'x',
+};
+const ReadsUInp = {
+  sanitizeInputs: (u: UOut) => ({ id: u.kind === 'a' ? u.a : String(u.b) }),
+};
+const ReadsUInpOpt = {
+  sanitizeInputs: (u: { kind: string; a?: string }) => ({ id: String(u.a) }),
+};
+const ReadsUInpPart = { sanitizeInputs: (u: { a: string }) => ({ id: u.a }) };
+const ReadsUIn = {
+  finalAuthorize: (c: { inputs: UOut }) =>
+    c.inputs.kind === 'a' ? c.inputs.a !== '' : c.inputs.b > 0,
+};
+const ReadsUInOpt = {
+  finalAuthorize: (c: { inputs: { kind: string; a?: string } }) =>
+    c.inputs.a === 'x',
+};
+const ReadsUInPart = {
+  finalAuthorize: (c: { inputs: { a: string } }) => c.inputs.a === 'x',
+};
+const ReadsUFin = {
+  finalAuthorize: (c: UOut) => (c.kind === 'a' ? c.a !== '' : c.b > 0),
+};
+const ReadsUFinOpt = {
+  finalAuthorize: (c: { kind: string; a?: string }) => c.a === 'x',
+};
+const ReadsUFinPart = { finalAuthorize: (c: { a: string }) => c.a === 'x' };
+const ReadsUExec = {
+  execute: (c: UOut) => ({ ok: c.kind === 'a' ? c.a !== '' : c.b > 0 }),
+};
+const ReadsUExecOpt = {
+  execute: (c: { kind: string; a?: string }) => ({ ok: c.a === 'x' }),
+};
+const ReadsUExecPart = { execute: (c: { a: string }) => ({ ok: c.a === 'x' }) };
+const ReadsURed = {
+  redactResponse: (u: UOut) => ({ ok: u.kind === 'a' ? u.a !== '' : u.b > 0 }),
+};
+const ReadsURedOpt = {
+  redactResponse: (u: { kind: string; a?: string }) => ({ ok: u.a === 'x' }),
+};
+const ReadsURedPart = {
+  redactResponse: (u: { a: string }) => ({ ok: u.a === 'x' }),
+};
+// read an optional key a result typed with a pattern index signature
+// (ret-pattern) may have
+const ReadsPatFin = {
+  finalAuthorize: (c: { part_x?: boolean }) => !c.part_x,
+};
+const ReadsPatExec = {
+  execute: (c: { part_x?: boolean }) => ({ ok: !c.part_x }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -141,9 +206,53 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/extractAmbient/or-undef/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/optional/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/partial/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/cond-undef/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
 // express/extractAmbient/index-req/ext-part-opt (ext-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/extractAmbient/nested-optional/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/meta-spread+maybe/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-provider
+
+// express/extractAmbient/meta-assign+maybe/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-provider
+
+// express/extractAmbient/maybe+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/maybe+ret-union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+
+// express/extractAmbient/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => UOut) }>(), ReadsUAmb, San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/extractAmbient/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => UOut) }>(), ReadsUAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
 // express/extractInputs/index-opt/control
 // prettier-ignore
@@ -161,6 +270,14 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/extractInputs/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => UOut) }>(), ReadsUInp, San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/extractInputs/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => UOut) }>(), ReadsUInpOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
 // express/sanitizeInputs/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); } // refused: index-frag
@@ -176,6 +293,14 @@ const mkNext = makeNextHandlerFactory({});
 // express/sanitizeInputs/index-req/out-loose (out-loose)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/sanitizeInputs/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => UOut) }>(), ReadsUIn, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/sanitizeInputs/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => UOut) }>(), ReadsUInOpt, Pre, Fin, Exec, Red)); } // refused: index-frag
 
 // express/preAuthorize/index-opt/control
 // prettier-ignore
@@ -353,6 +478,14 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red)); } // refused: index-frag
 
+// express/preAuthorize/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: index-frag
+
+// express/preAuthorize/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFinOpt, Fin, Exec, Red)); } // refused: index-frag
+
 // express/loadResources/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-frag
@@ -500,6 +633,14 @@ const mkNext = makeNextHandlerFactory({});
 // express/loadResources/index-req/dep-same-part-opt (dep-same-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartLoadOpt, Fin, Exec, Red)); } // refused: index-frag
+
+// express/loadResources/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: index-frag
+
+// express/loadResources/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFinOpt, Fin, Exec, Red)); } // refused: index-frag
 
 // express/finalAuthorize/index-opt/control
 // prettier-ignore
@@ -676,6 +817,14 @@ const mkNext = makeNextHandlerFactory({});
 // express/finalAuthorize/index-req/dep-same-part-opt (dep-same-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartFinOpt, Exec, Red)); } // refused: index-frag
+
+// express/finalAuthorize/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red)); } // refused: index-frag
+
+// express/finalAuthorize/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExecOpt, Exec, Red)); } // refused: index-frag
 
 // express/etag/index-opt/control
 // prettier-ignore
@@ -961,6 +1110,14 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), Red)); } // refused: index-ctx
 
+// express/execute/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Record<string, AnyFn> & { execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURed, Red)); } // refused: index-frag
+
+// express/execute/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Record<string, AnyFn> & { execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt, Red)); } // refused: index-frag
+
 // express/redactResponse/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-frag
@@ -1120,6 +1277,14 @@ const mkNext = makeNextHandlerFactory({});
 // express/redactResponse/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>())); } // refused: index-ctx
+
+// express/redactResponse/index-req/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>(), ReadsURed)); } // refused: index-frag
+
+// express/redactResponse/index-req/out-union-opt (out-union-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt)); } // refused: index-frag
 
 // trailing/preAuthorize/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
