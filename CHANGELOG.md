@@ -474,6 +474,13 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `never`). The other sentences: `the handler has no execute stage (…)`;
     `preAuthorize must be synchronous (…)`; `finalAuthorize reads ctx.count
     as number, but the stages before finalAuthorize provide it as string`;
+    `finalAuthorize reads ctx.blocked, but not every result of the stages
+    before finalAuthorize has it (…); declare it optional in
+    finalAuthorize's context (blocked?: …) and handle the missing case`;
+    `finalAuthorize reads ctx.principal as string, but preAuthorize may be
+    undefined, so finalAuthorize gets ctx.principal from preAuthorize or
+    from the stages before it, and one of them has it as an object;
+    declare finalAuthorize's context with a type that takes both`;
     `loadResources reads ctx.count as number, but the loadResources before
     it provides it as string`; `the preAuthorize stages declare context
     types that contradict each other, so no context satisfies them all`;
@@ -549,6 +556,26 @@ compiled in 1.4.0 from compiling; see **Changed**.
       other stages, were already rejected):
       `HTPipe({ preAuthorize: (c: { revoked: any }) => !c.revoked }, …)`;
       in a pre-built `finishPipe` trailing stage too;
+    - a key that only some results of an earlier stage have isn't
+      provided to a stage that declares it non-optional (or without `|
+      undefined`): a conditional load (`if (!doc) return {}; return {
+      doc }`, a return typed `{ doc } | {}`), a loader typed `{ doc } |
+      undefined` or `| null` (the lifecycle reads a falsy result as `{}`)
+      and a union of functions one of which returns `{}` may each leave
+      the key undefined, so a deny check such as `(c: { blocked: boolean
+      }) => !c.blocked` let the request through. 1.4.0's `HTPipe`
+      accepted these (its `finishPipe` rejected them):
+      `HTPipe(San, Pre, { loadResources: async (): Promise<{ blocked:
+      boolean } | {}> => … }, { finalAuthorize: (c: { blocked: boolean })
+      => !c.blocked }, …)`. The sentence: `finalAuthorize reads
+      ctx.blocked, but not every result of the stages before
+      finalAuthorize has it (one may return a value without it, or a
+      falsy one); declare it optional in finalAuthorize's context
+      (blocked?: …) and handle the missing case`, which the
+      TS-normalized `return {}` form (`{ blocked?: undefined } | {
+      blocked }`) now gets too, where it got `… provide it as undefined`.
+      An authorization stage's `null` / `undefined` denies, so its `R |
+      undefined` still provides `R`'s keys;
     - a stage whose context parameter is optional, or typed `X |
       undefined` / `X | null`, needs what `X` needs (the lifecycle always
       passes the context object, so the stage still reads `X`'s keys):
@@ -681,22 +708,38 @@ compiled in 1.4.0 from compiling; see **Changed**.
       as an object, but the stages before finalAuthorize provide it as
       string`), also when the replacing stage is typed `() => X |
       undefined`, and an inline one gets the new type;
-    - a loader with a conditional return (`(): { doc } | {}`) counts as
-      providing `doc`, as in `HTPipe` (it was rejected);
+    - a key that only some results of a trailing stage have (a
+      conditional load `(): { doc } | {}`, a loader typed `{ doc } |
+      undefined` or `| null`, a union of functions one of which returns
+      `{}`) isn't provided to a later stage that declares it
+      non-optional, as in 1.4.0 (now with the sentence `finalAuthorize
+      reads ctx.doc, but not every result of the stages before
+      finalAuthorize has it (…); declare it optional in finalAuthorize's
+      context (doc?: …) and handle the missing case`); `HTPipe` now
+      rejects it too (see "Stricter checks" above);
     - for a pre-built trailing stage whose declared context the pipe
       doesn't provide, `finishPipe` returns the pipe, as `HTPipe` does,
       and the adapter reports the sentence (`finalAuthorize reads
       ctx.principal, but no stage that runs before finalAuthorize provides
       it`), where `finishPipe` returned `HipTrailingDepNotMet`;
     - after an error in a `finishPipe` call whose handler has inline
-      stages (a misspelt stage, an extraction stage), the adapter reports
-      `this finishPipe call has a type error (reported at the call), so
-      its handler can't be checked here`.
+      stages (a misspelt stage, an extraction stage), or whose
+      `responseMeta` isn't a `ResponseMeta` or a function returning one,
+      the adapter reports `this finishPipe call has a type error
+      (reported at the call), so its handler can't be checked here`
+      (where a bad `responseMeta` also got tsc's raw "Types of property
+      'responseMeta' are incompatible" there);
+    - a handler typed `any` (`finishPipe(pipe, anyHandler)`, or a spread
+      of one) is reported at the adapter as `HTPipe(pipe, anyHandler)`
+      is: `this handler can't be checked: a fragment's type is any, …`
+      (1.4.0 rejected it with tsc's raw text).
     Kept: the handler's excess-property checks (TS2353 for
     `extractAmbient`, `extractInputs`, `sanitizeInputs` or an unknown key,
     TS2561 "Did you mean" for a misspelt stage), a functional
     `responseMeta` typed with the finished context (its `response`
-    optional when there is an `etag`) and its return checked as
+    optional when there is an `etag`: in the handler or the pipe, also
+    one that may be undefined, or one only some members of a union-typed
+    pipe have) and its return checked as
     `ResponseMeta`, and a stage typed `(ctx: any) => …` not making later
     stages' contexts `any`. `PipeContext` and `FinishedContext` are
     unchanged; `FinishPipeHandler` and `FinishedPipe` are deprecated (they
@@ -786,15 +829,23 @@ compiled in 1.4.0 from compiling; see **Changed**.
   output and the one before it; a later stage that reads a key it
   returns must take its type (a `preAuthorize` typed `{ preAuthorize?: ()
   => { principal: string } }` after one that provides a `User` makes a
-  later `principal.role` read an error); and a later `{ etag?: G }`
+  later `principal.role` read an error: `finalAuthorize reads
+  ctx.principal as an object, but preAuthorize may be undefined, so
+  finalAuthorize gets ctx.principal from preAuthorize or from the stages
+  before it, and one of them has it as string; …`); and a later `{ etag?: G }`
   doesn't hide an earlier etag's needs. A key that only some members of
   such a stage's return type (`{ principal: string } | {}`), or of a
-  union of functions, return counts too. A spread or `Object.assign`
+  union of functions, return counts too (as a value the later stage may
+  get). A spread or `Object.assign`
   that adds a key that isn't a stage (`{ ...pipe, responseMeta }`) keeps
   these checks. In `finishPipe`'s trailing handler a stage that may be
   undefined is read the same way, and a later inline stage whose context
   has a key only that stage provides is an error, since it may read it
-  (as an inline stage after such a stage in the same `HTPipe` fragment):
+  (as an inline stage after such a stage in the same `HTPipe` fragment),
+  and one whose context has a key that stage replaces is typed with the
+  new value only, so the sentence names the stage that may be undefined
+  (`… but preAuthorize may be undefined, so finalAuthorize gets
+  ctx.principal from preAuthorize or from the stages before it, …`):
   declare that stage's context, or put the stage that may be undefined
   in the pipe. (Some forms aren't checked yet: see "Known gaps" in
   docs/composition.md.)
@@ -816,7 +867,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
   `preAuthorize` typed `() => { principal: string } | undefined` after
   one that provides a `User` compiled although it replaces `principal`,
   and a key only such a stage provides was "not provided". Now its object
-  members contribute their keys.
+  members contribute their keys (a loader's may still be left out, so a
+  stage that reads one must declare it optional: see "Stricter checks").
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported
