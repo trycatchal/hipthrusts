@@ -191,13 +191,20 @@ request with a `500`:
 - an `Error`, returned instead of thrown. Throw it to deny.
 
 Any other object still passes and contributes its keys, including a
-class instance or a null-prototype object. `PreAuthorizeTo`,
+null-prototype object. A class instance passes too, but the context gets
+only its own enumerable properties (the lifecycle spreads the result,
+as it does a loader's):
+its getters and methods are left out, though its type lists them, so a
+later `(ctx: { locked: boolean }) => !ctx.locked` reads a getter `locked`
+as `undefined`. Return the instance under a key (`{ account }`), not the
+instance itself. `PreAuthorizeTo`,
 `PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
 store the projector's value under a key instead of spreading it, so a
 collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
 return it as the stage result, so the rule above applies):
-`PreAuthorizeTo((ctx) => ctx.ambient.user.roles, 'roles')` passes with
-the roles array. A returned `Error` is still a `500`.
+`PreAuthorizeTo((ctx: { ambient: { user: User } }) =>
+ctx.ambient.user.roles, 'roles')` passes with the roles array, and a
+later stage reads it as `ctx.roles`. A returned `Error` is still a `500`.
 
 `redactResponse` optionally takes the final context as a second
 argument, so redaction can depend on the caller — no need to smuggle

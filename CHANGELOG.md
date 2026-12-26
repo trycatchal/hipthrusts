@@ -490,7 +490,7 @@ compiled in 1.4.0 from compiling; see **Changed**.
     the same forms for a chained `redactResponse` or `sanitizeInputs`
     (`… but the sanitizeInputs before it returns no such key`);
     `loadResources contributes ctx.defer, but that key is reserved by the
-    lifecycle; rename it`; the three index-signature sentences (see
+    lifecycle; rename it`; the index-signature sentences (see
     below); `preAuthorize is typed never, so it is not a
     stage function`; `argument 3 is typed never, so it is not a
     fragment`; `HTPipe is given an array spread (...fragments), …`; and `the
@@ -628,21 +628,69 @@ compiled in 1.4.0 from compiling; see **Changed**.
       (`(n: number) => …`; the other stages' were already rejected);
     - a stage typed as a union of functions, one member of which requires
       an argument the lifecycle never passes (as before, rest and optional
-      parameters are fine).
+      parameters are fine);
+    - two composed `extractAmbient` (or `extractInputs`) stages, one of
+      whose results may be falsy: the composed extractor reads each
+      result as `result || {}`, so `session && { readOnly }` (or a result
+      typed `{ readOnly } | undefined`) contributes nothing when it is
+      falsy, and `(c: { ambient: { readOnly: boolean } }) =>
+      !c.ambient.readOnly` let the request through. 1.4.0 accepted this
+      with the falsy extractor second (and rejected it, with raw text,
+      with it first). Now: `preAuthorize reads ctx.ambient.readOnly, but
+      extractAmbient may return a result without it; declare it optional
+      in preAuthorize's context (ambient: { readOnly?: … }) and make
+      preAuthorize deny when it is missing`. A later extractor reading
+      the key from its raw input gets `extractAmbient reads raw.readOnly,
+      but the extractAmbient before it may return a result without it;
+      …`. Write `ambient: { readOnly?: boolean }` and `readOnly ===
+      false`;
+    - the first `sanitizeInputs` reading a key that only some of the
+      `extractInputs` results have (`dryRun && { dryRun: … }`, one
+      extractor or several: the adapters spread a falsy result as `{}`
+      over the request's inputs), which 1.4.0 accepted: `sanitizeInputs
+      reads unsafeInputs.dryRun, but extractInputs may return a result
+      without it; declare it optional in sanitizeInputs's input (dryRun?:
+      …) and handle the missing case`;
+    - a key read from a value typed with an index signature, by a stage
+      given that value: a redactor reading `execute`'s
+      `Record<string, string>` result (`redactResponse reads unsafe.out,
+      but execute returns a type with an index signature, which may not
+      have it; declare out in execute's result`) or a chained sanitizer
+      or redactor reading the previous one's (`… but the sanitizeInputs
+      before it returns a type with an index signature, …; declare page
+      in its result`), which 1.4.0's `HTPipe` accepted (most forms); a
+      stage reading a key of an index-signature value in its context
+      (`… reads ctx.inputs.tags.kind, but the stages before preAuthorize
+      provide ctx.inputs.tags as a type with an index signature, which
+      may not have it; declare kind in its type`), which it rejected with
+      raw text, now gets this sentence. Declare the key (`{ out: string } & Record<string,
+      string>`), or read the value as an index signature
+      (`(u: Record<string, string>) => u.out ?? ''`).
   - **BREAKING: index-signature types the checks can't read are
     refused.** Each lets a stage run without what it reads (1.4.0
     rejected some of these, with raw text, and accepted the rest; an
     earlier draft of these types accepted them all):
-    - a stage's context parameter typed with an index signature whose
-      values can't be `undefined`: `(c: Record<string, boolean>) =>
-      !c.blocked` reads any key as set, and passed everyone when nothing
-      provides `blocked`. The sentence: `finalAuthorize's context
-      parameter is typed with an index signature whose values (boolean)
-      can't be undefined, but a key no stage provides is undefined at
-      runtime; declare the keys finalAuthorize reads instead, or type the
-      values unknown (Record<string, unknown>)`. Write `(c: { blocked:
-      boolean }) => …` (or `Record<string, unknown>`, which requires
-      nothing). An index signature nested inside the context
+    - a stage's context parameter typed with an index signature, whatever
+      its values: `(c: Record<string, boolean>) => !c.blocked` reads any
+      key as set, and `Record<string, unknown>`, `Record<string, boolean
+      | undefined>`, `Partial<Record<string, boolean>>`, a template-literal
+      key (`` Record<`is${string}`, boolean> ``) or a number index require
+      nothing, so either way the types can't check which keys the stage
+      reads, and `!c.blocked` passed everyone when nothing provides
+      `blocked`. A zod `.passthrough()` schema's type (`{ blocked: boolean
+      } & { [k: string]: unknown }`) is refused too. The sentence:
+      `finalAuthorize's context parameter is typed with an index
+      signature, so the types can't check which keys it reads, and a key
+      no stage provides is undefined at runtime; declare the keys
+      finalAuthorize reads (a context typed any opts out)` (with declared
+      keys next to the index signature: `… declare the keys it reads,
+      with no index signature (for zod, drop .passthrough()); a context
+      typed any opts out`). Write `(c: { blocked?: boolean }) =>
+      c.blocked === false` (the key declared, so a stage that provides it
+      is checked, and one that doesn't is an error), `(c: object) => …`
+      for a stage that reads no key, and drop `.passthrough()` from a zod
+      context schema. A context typed `any`, or `Record<string, any>`,
+      still opts out. An index signature nested inside the context
       (`inputs: Record<string, string>`) is unaffected;
     - a fragment (an `HTPipe` argument or a `finishPipe` handler) typed
       with an index signature (`Record<string, F>`, also with stages
@@ -914,6 +962,33 @@ compiled in 1.4.0 from compiling; see **Changed**.
   trailing handler), and a loader's reads as `{}`, so `c.inputs.id && {
   doc }` provides `doc` to a reader that declares it optional (1.4.0
   rejected that).
+- **`HTPipe`: an optional reader of a key that a stage of its own kind
+  provides only sometimes.** `HTPipe(OptionalAuth, { preAuthorize: (c: {
+  principal?: User }) => !!c.principal && … })`, where `OptionalAuth`
+  returns `{ principal }` or `true`, said `no stage that runs before
+  preAuthorize provides it`; it compiles now (also for `loadResources` and
+  `finalAuthorize`, and through `finishPipe`). A reader that takes the
+  key as always set gets `preAuthorize reads ctx.principal, but the
+  preAuthorize before it may return a result without it; declare it
+  optional in preAuthorize's context (principal?: …) and make
+  preAuthorize deny when it is missing`. Likewise an optional reader
+  whose only declared key is the one an extractor may leave out
+  (`ambient: { readOnly?: boolean }`) compiles, where tsc's weak-type
+  check rejected it.
+- **The `*To` / `*FromTo` helpers and zod's `PojoToValidated` type their
+  result with the key they store under.** `PreAuthorizeTo((c) =>
+  c.ambient.user.roles, 'roles')` was typed as returning `{ [x: string]:
+  string[] }`, which is refused as an index-signature result (1.4.0
+  rejected most of these with raw text), so no handler could use these
+  helpers; now
+  it returns `{ roles: string[] }` (type-only; the emitted code is
+  unchanged), and so do `ExtractAmbientTo`, `ExtractInputsTo`,
+  `SanitizeInputsTo`, `LoadResourcesTo`, `FinalAuthorizeTo`, `ExecuteTo`,
+  `RedactResponseTo` and their `*FromTo` forms. `PojoToValidated(key,
+  schema, 'validated')` gains a `TNewKey` type parameter, inferred from
+  its third argument. (A `*From` / `*FromTo` projector whose parameter is
+  annotated still doesn't infer the context type, as in 1.4.0: leave it
+  unannotated, or pass the type arguments.)
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported
