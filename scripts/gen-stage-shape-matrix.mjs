@@ -740,6 +740,10 @@ const ctxSentence = (k, shape, never) =>
     : `${k}'s context parameter is ${never ? 'typed never' : 'not typed as an object'}, but the lifecycle always calls ${k} with the context object`;
 const deps = (k) =>
   `${k} reads ctx.principal, but no stage that runs before ${k} provides it`;
+// a later stage reads a key a stage that may be undefined replaces, with
+// the type before it (it may get either value)
+const maybeSentence = (r, path, key, want, m, got) =>
+  `${r} reads ctx.${path} as ${want}, but ${m} may be undefined, so ${r} gets ctx.${key} from ${m} or from the stages before it, and one of them has it as ${got}; declare ${r}'s context with a type that takes both`;
 // (a stage that may be undefined isn't counted, so nothing provides it)
 const partSentence = (k, shape) => {
   const r = {
@@ -793,21 +797,45 @@ const EXPECT = {
   'out-type': (k, shape) =>
     k === 'redactResponse' && maybeish(shape)
       ? 'redactResponse reads unsafe.ok as boolean, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has it as string'
-      : {
-          extractAmbient:
-            'preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number',
-          sanitizeInputs:
-            'finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number',
-          execute:
-            'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
-          redactResponse:
-            'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
-        }[k],
-  shadow: (k) => {
+      : // (a nested HTPipe of a sanitizer that may be undefined keeps that
+        // record: the extractor's is KNOWN below)
+        maybeish(shape) &&
+          (shape !== 'nested-optional' || k === 'sanitizeInputs') &&
+          ['extractAmbient', 'sanitizeInputs'].includes(k)
+        ? k === 'extractAmbient'
+          ? maybeSentence(
+              'preAuthorize',
+              'ambient.tenant',
+              'ambient',
+              'string',
+              k,
+              'number'
+            )
+          : maybeSentence(
+              'finalAuthorize',
+              'inputs.id',
+              'inputs',
+              'string',
+              k,
+              'number'
+            )
+        : {
+            extractAmbient:
+              'preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number',
+            sanitizeInputs:
+              'finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number',
+            execute:
+              'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
+            redactResponse:
+              'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
+          }[k],
+  shadow: (k, shape) => {
     const r = k === 'finalAuthorize' ? 'execute' : 'finalAuthorize';
-    return `${r} reads ctx.principal as an object, but the stages before ${r} provide it as string`;
+    return maybeish(shape) && shape !== 'nested-optional'
+      ? maybeSentence(r, 'principal', 'principal', 'an object', k, 'string')
+      : `${r} reads ctx.principal as an object, but the stages before ${r} provide it as string`;
   },
-  'shadow-kind': (k) => EXPECT.shadow(k),
+  'shadow-kind': (k, shape) => EXPECT.shadow(k, shape),
   defer: (k) =>
     `${k} contributes ctx.defer, but that key is reserved by the lifecycle; rename it`,
   'dep-opt': (k) => deps(k),

@@ -67,7 +67,7 @@ toExpressHandler(finishPipe(front, { execute: ExecDoc.execute, redactResponse: (
 // a reader of ctx after one that may be undefined
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but sanitizeInputs may be undefined, so finalAuthorize gets ctx.inputs from sanitizeInputs or from the stages before it, and one of them has it as number; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, mSan, Pre, { finalAuthorize: (c: { inputs: { id: string } }) => c.inputs.id !== 'x' }, Exec, Red));
 const GivesPrin = { preAuthorize: () => ({ principal: v<User>() }) };
 declare const mPrin: { preAuthorize?: () => { principal: string } };
@@ -75,7 +75,7 @@ const ReadsRole = {
   finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
 };
 // main: compiles
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesPrin, mPrin, ReadsRole, Exec, Red));
 // (as when it is definite)
 // main: an error too (TS2345)

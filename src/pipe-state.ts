@@ -1683,7 +1683,11 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
               ]
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
-              : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+              : MaybeAlso<Stage, Has, Str<K>> extends infer M extends string
+                ? [M] extends [never]
+                  ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+                  : `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Str<OneOf<M>>} may be undefined, so ${Stage} gets ctx.${Str<K>} from ${Str<OneOf<M>>} or from the stages before it, and one of them has it as ${TName<P>}; declare ${Stage}'s context with a type that takes both`
+                : never
             : Explain<Need[K], At<Before, K>, Str<K>> extends [
                   'missing',
                   infer Path extends string,
@@ -1735,6 +1739,21 @@ type MaybeFor<M, Has, Key extends string> = M extends string
       : never
   : never;
 type MaybeStage<Has> = Has extends `~maybe ${infer K}` ? K : never;
+// A stage that may be undefined and would provide Key, before Stage (also
+// when a definite stage of its kind exists: then the key's value is the
+// earlier one's or its own). For a stage whose context mismatches Key's
+// type, the value may be either: an inline stage after it in the same
+// fragment is typed with its value only.
+type MaybeAlso<Stage extends string, Has, Key extends string> = [
+  Stage,
+] extends [keyof Earlier]
+  ? MaybeKey<MaybeStage<Has> & Earlier[Stage & keyof Earlier], Has, Key>
+  : never;
+type MaybeKey<M, Has, Key extends string> = M extends string
+  ? `~maybe ${M} provides ${Key}` extends Has
+    ? M
+    : never
+  : never;
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign), ";
 

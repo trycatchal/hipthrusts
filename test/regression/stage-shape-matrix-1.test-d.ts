@@ -394,7 +394,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/optional/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as number; declare preAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: number }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/overload/out-type
@@ -406,7 +406,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/index-opt/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as number; declare preAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { tenant: number }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/nested-optional/out-type
@@ -436,7 +436,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/maybe+union-fn/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number
+// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as number; declare preAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: number }) | ((raw: unknown) => { tenant: string }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/fn/control
@@ -1025,7 +1025,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/sanitizeInputs/partial/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but sanitizeInputs may be undefined, so finalAuthorize gets ctx.inputs from sanitizeInputs or from the stages before it, and one of them has it as number; declare finalAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(San, v<Partial<{ sanitizeInputs: ((u: { id: string }) => { id: number }) }>>(), ReadsId, Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/intersection/out-type
@@ -1067,7 +1067,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/sanitizeInputs/maybe+ret-union/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but sanitizeInputs may be undefined, so finalAuthorize gets ctx.inputs from sanitizeInputs or from the stages before it, and one of them has it as number; declare finalAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: number } | { id: string }) }>(), ReadsId, Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/arrow/any-value
@@ -2167,7 +2167,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/partial/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 { toExpressHandler(HTPipe(San, Pre, GivesPre, v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>>(), ReadsPrinFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/overload/shadow

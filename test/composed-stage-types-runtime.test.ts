@@ -31,7 +31,7 @@ describe('composed stage types', () => {
       finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
     };
     const pipe = HTPipe(San, GivesPrin, anon, NotBanned, Rest);
-    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the deny check read 'anon'.role (undefined), so it let a banned
@@ -100,7 +100,7 @@ describe('composed stage types', () => {
       NotBanned,
       Rest
     );
-    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
     const handler = withDefaultImplementations(pipe);
     // without the header the banned principal is denied; with it, the
     // deny check reads 'anon'.role (undefined)

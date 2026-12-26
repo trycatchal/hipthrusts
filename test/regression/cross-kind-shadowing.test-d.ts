@@ -46,11 +46,11 @@ toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => v<{ princip
 // a loader that may be undefined: either value
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: flag ? Anon.loadResources : undefined }, ReadsRole, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesUser, v<{ loadResources?: () => { principal: string } }>(), ReadsRole, Exec, Red));
 // a union of functions
 // main: compiles
@@ -64,7 +64,7 @@ toExpressHandler(HTPipe(San, GivesUser, { finalAuthorize: flag ? () => ({ princi
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: async () => ({ principal: 'anon' }), ...Exec, ...Red }));
 // main: TS2345 Argument of type 'FinishedPipe<…
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: flag ? Anon.loadResources : undefined, ...Exec, ...Red }));
 
 // controls: these compile

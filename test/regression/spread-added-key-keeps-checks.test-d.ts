@@ -80,7 +80,7 @@ const ReadsRole = {
 };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler({ ...HTPipe(San, GivesUser, mAnon, ReadsRole, Exec, Red), responseMeta: { status: 201 } });
 // main: compiles
 // prettier-ignore

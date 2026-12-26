@@ -36,16 +36,16 @@ const ReadsDoc = {
 const actAs = (): { principal: string } | {} => (hdr ? { principal: hdr } : {});
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesUser, { preAuthorize: flag ? actAs : undefined }, ReadsRole, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesUser, v<{ preAuthorize?: () => { principal: string } | { other: 1 } }>(), ReadsRole, Exec, Red));
 // a union of functions
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, GivesUser, v<{ preAuthorize?: (() => { principal: string }) | (() => { other: 1 }) }>(), ReadsRole, Exec, Red));
 // a member typed with another object type
 const asGuest = (): { principal: Guest } | Record<never, never> =>
@@ -57,7 +57,7 @@ toExpressHandler(HTPipe(San, GivesUser, { preAuthorize: flag ? asGuest : undefin
 // a loader and an extractor
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.doc as an object, but the stages before finalAuthorize provide it as null
+// @ts-expect-error - finalAuthorize reads ctx.doc as an object, but loadResources may be undefined, so finalAuthorize gets ctx.doc from loadResources or from the stages before it, and one of them has it as null; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, Pre, GivesDoc, v<{ loadResources?: () => Promise<{ doc: null } | { other: 1 }> }>(), ReadsDoc, Exec, Red));
 const loadShared = async (): Promise<
   { doc: { sharedWith: string[] } } | {}
@@ -68,16 +68,16 @@ const loadShared = async (): Promise<
 toExpressHandler(HTPipe(San, GivesUser, GivesDoc, { loadResources: flag ? loadShared : undefined }, ReadsDoc, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.doc as an object, but the stages before finalAuthorize provide it as null
+// @ts-expect-error - finalAuthorize reads ctx.doc as an object, but loadResources may be undefined, so finalAuthorize gets ctx.doc from loadResources or from the stages before it, and one of them has it as null; declare finalAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(San, Pre, GivesDoc, v<{ loadResources?: (() => Promise<{ doc: null }>) | (() => Promise<{ other: 1 }>) }>(), ReadsDoc, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.isAdmin as boolean, but the stages before preAuthorize provide it as string
+// @ts-expect-error - preAuthorize reads ctx.ambient.isAdmin as boolean, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as string; declare preAuthorize's context with a type that takes both
 toExpressHandler(HTPipe(v<{ extractAmbient: () => { isAdmin: boolean } }>(), v<{ extractAmbient?: () => { isAdmin: string } | {} }>(), San, { preAuthorize: (c: { ambient: { isAdmin: boolean } }) => c.ambient.isAdmin }, Fin, Exec, Red));
 // finalAuthorize, read by execute
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.grant as 'all', but the stages before execute provide it as 'none'
+// @ts-expect-error - execute reads ctx.grant as 'all', but finalAuthorize may be undefined, so execute gets ctx.grant from finalAuthorize or from the stages before it, and one of them has it as 'none'; declare execute's context with a type that takes both
 toExpressHandler(HTPipe(San, Pre, { finalAuthorize: () => ({ grant: 'all' as const }) }, v<{ finalAuthorize?: () => { grant: 'none' } | {} }>(), { execute: (c: { grant: 'all' }) => ({ ok: c.grant === 'all' }) }, Red));
 
 // read by a later stage of the same kind
