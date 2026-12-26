@@ -2119,12 +2119,11 @@ export type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [
 // unannotated parameter, tsc can't infer the arguments' tuple (because
 // each argument's check depends on the ones before it) and falls back to
 // the constraint C: say what to do instead.
-export type ArgChecks<Ts extends readonly unknown[], C> =
-  number extends Ts['length']
-    ? readonly HipError<SameT<Ts, C> extends true ? InlineMsg : ArraySpreadMsg>[]
-    : {
-        [I in keyof Ts]: ArgErrAt<Ts, I> & NeverArgErr<Ts>;
-      };
+export type ArgChecks<Ts extends readonly unknown[], C> = {
+  [I in keyof Ts]: number extends Ts['length']
+    ? HipError<SameT<Ts, C> extends true ? InlineMsg : ArraySpreadMsg>
+    : ArgErrAt<Ts, I> & NeverArgErr<Ts>;
+};
 export type InlineMsg =
   "a stage in this HTPipe call has an unannotated parameter (or is typed unknown), and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, or write those stages with extendPipe(pipe, { … }) or stagesAfter(pipe, { … }), which type them from the pipe";
 // HTPipe's result for the arguments Ts (C: as above).

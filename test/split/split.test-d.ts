@@ -69,7 +69,7 @@ describe('assembly', () => {
   it("doesn't type an inline stage, and says what to do", () => {
     // @ts-expect-error - a stage in this HTPipe call has an unannotated parameter (or is typed unknown), and HTPipe doesn't infer stage types
     HTPipe(Base, {
-      // @ts-expect-error - Property 'principal' does not exist on type 'HTPipe_does_not_type_inline_ctx__annotate_it_or_use_extendPipe'
+      // @ts-expect-error - Parameter 'c' implicitly has an 'any' type.
       finalAuthorize: (c) => !!c.principal,
     });
     // zero-parameter and annotated inline stages are declared types

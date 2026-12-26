@@ -601,7 +601,7 @@ export function HTPipe(): {};
 // known. A problem no argument's own parameter type reports, such as an
 // argument typed never, is reported where the pipe is used.)
 export function HTPipe<Ts extends readonly AssemblyArg[]>(
-  ...objs: Ts & ArgChecks<Ts, readonly AssemblyArg[]>
+  ...objs: { [I in keyof Ts]: Ts[I] & ArgChecks<Ts, readonly AssemblyArg[]>[I] }
 ): AssembledPipe<Ts, readonly AssemblyArg[]>;
 export function HTPipe(...objs: any[]) {
   if (objs.length === 0) {
