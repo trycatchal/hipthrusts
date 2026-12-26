@@ -69,6 +69,9 @@
     "check:exports": "attw --pack . --profile node16",
     "smoke": "node scripts/smoke.cjs && node scripts/smoke.mjs",
     "check:matrix": "node scripts/gen-stage-shape-matrix.mjs --verify",
+    "compare:upstream": "node scripts/compare-upstream.mjs --out .upstream/report.md --json .upstream/report.json && node scripts/matrix-verdicts.mjs --out .upstream/matrix.md",
+    "typecheck:split": "tsc -p tsconfig.split-test.json",
+    "bench:types": "node scripts/bench-types.mjs",
     "docs:build": "typedoc",
     "prepublishOnly": "pnpm clean && pnpm build && pnpm check:exports && pnpm smoke",
     "prepack": "pnpm clean && pnpm build"
