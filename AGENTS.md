@@ -25,7 +25,8 @@ CI (`.github/workflows/ci.yml`) runs all of these. More in
 ## Layout
 
 - `src/index.ts`: `HTPipe` overloads and the lifecycle-stage helpers.
-- `src/types.ts`: the type machinery, which is the product.
+- `src/types.ts` and the type modules it and `src/index.ts` import: the type
+  machinery, which is the product.
 - `src/core.ts`, `src/finish-pipe.ts`, `src/lifecycle-functions.ts`: runtime pipeline.
 - `src/errors.ts`: `HipError` and its subclasses; adapters map them to HTTP.
 - `src/http-adapter.ts` plus one file per framework (`express.ts`, `fastify.ts`,
@@ -38,8 +39,8 @@ CI (`.github/workflows/ci.yml`) runs all of these. More in
 - Keep the required-stage guarantee: nothing may make a handler runnable
   without `sanitizeInputs`, `preAuthorize`, `finalAuthorize`, `execute` and
   `redactResponse`.
-- Changes to `src/types.ts` or the `HTPipe` overloads need type-level tests,
-  including negative ones (`@ts-expect-error`).
+- Changes to the type machinery or the `HTPipe` overloads need type-level
+  tests, including negative ones (`@ts-expect-error`).
 - New adapters: own `src/<name>.ts`, a subpath in `tshy.exports`, an optional
   peer dependency, tests, and an example in `examples/`.
 - Relative imports in `src/` use explicit `.js` extensions.
@@ -80,10 +81,12 @@ review mechanical.
   - **redaction gaps**: a response, error body or header that can carry
     fields `redactResponse` didn't produce, or internal details (stack
     traces, messages of non-`HipError` errors) leaking to the client;
-  - a **type-level hole**: a change to `src/types.ts` or the `HTPipe`
-    overloads that widens what compiles (missing required stage, unmet
-    dependency no longer a `HipDepNotMet` error) without a test proving it
-    still fails;
+  - a **type-level hole**: a change to the type machinery or the `HTPipe`
+    overloads that widens what compiles (a missing required stage, or an
+    unmet dependency, no longer an error) without a test proving it still
+    fails. What matters is that the code is rejected, not the error's
+    wording or type name: a change may replace `HipDepNotMet` and similar
+    marker types with plain-English messages;
   - a **correctness bug** in runtime behavior, a broken public API or
     subpath export, or a CJS/ESM build break CI wouldn't catch.
 - Everything else is a nit. Post at most five nits.
