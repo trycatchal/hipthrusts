@@ -1172,9 +1172,11 @@ type ArgState<T, N extends number> =
   IsAny<T> extends true ? AnyState : ArgStateOf<T, N>;
 type ArgStateOf<T, N extends number> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
-  : [MarkMsg<T>] extends [never]
-    ? ArgStateOfPipe<T>
-    : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>;
+  : [Refused<T, N>] extends [never]
+    ? [MarkMsg<T>] extends [never]
+      ? ArgStateOfPipe<T>
+      : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>
+    : ProblemState<Refused<T, N> & string>;
 // A result built from an `any` fragment stays unchecked when it is piped
 // again, also after a spread or Object.assign changed its stages.
 type ArgStateOfPipe<T> = T extends UncheckedPipe
@@ -1198,6 +1200,61 @@ export type FoldAll<
       ? FoldAll<R, N, [...I, 0]>
       : never
     : Join<S, ProblemState<ArraySpreadMsg>>;
+
+// ---- shapes HTPipe refuses ------------------------------------------------
+// Fragment and stage types that HTPipe could only check with a lot of
+// machinery (and that kept failing open), each refused with the way to
+// write it instead. never when T is none of them. Not for an HTPipe
+// result, whose types HTPipe wrote.
+type Refused<T, N extends number> = [T] extends [HipPipeState<any>]
+    ? never
+    : IsUnion<T> extends true
+      ? `argument ${N}'s type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)`
+      : string extends keyof T
+        ? `argument ${N} has an index signature (such as Record<string, …>), so hipthrusts can't tell its stages apart; give it a type with named stage keys`
+        : OneOf<RefusedStage<T>> extends infer M extends string
+          ? M
+          : never;
+type RefusedStage<T> = {
+  [K in keyof T & CalledKeys]-?: RefusedStageMsg<K & string, T, T[K]>;
+}[keyof T & CalledKeys];
+type RefusedStageMsg<K extends string, T, V> =
+  IsAny<V> extends true
+    ? `${K} is typed any, so hipthrusts can't check it; give it a function type`
+    : {} extends Pick<T, K & keyof T>
+      ? MaybeMsg<K>
+      : undefined extends V
+        ? MaybeMsg<K>
+        : IsUnion<V> extends true
+          ? `${K}'s type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))`
+          : CtxParamRefused<K, V>;
+type MaybeMsg<K extends string> =
+  `${K} may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes`;
+type CtxParamOf<K extends string, V> = V extends (...a: infer A) => any
+  ? K extends 'redactResponse'
+    ? A extends [any, ...infer R]
+      ? R extends []
+        ? unknown
+        : R[0]
+      : unknown
+    : K extends 'extractAmbient' | 'extractInputs' | 'sanitizeInputs'
+      ? unknown
+      : A extends []
+        ? unknown
+        : A[0]
+  : unknown;
+type CtxParamRefused<K extends string, V> =
+  CtxParamOf<K, V> extends infer P
+    ? unknown extends P
+      ? never
+      : undefined extends P
+        ? CtxRefusedMsg<K>
+        : IsUnion<P> extends true
+          ? CtxRefusedMsg<K>
+          : never
+    : never;
+type CtxRefusedMsg<K extends string> =
+  `${K}'s context parameter is optional or a union type; the lifecycle always passes ${K} one context object: type it as one object type`;
 
 // ---- the union cap --------------------------------------------------------
 // A union-typed argument folds member by member, so k two-member union
@@ -1305,11 +1362,9 @@ type Ok<T, P> = [0] extends [T extends unknown ? Zero<P> : never]
 type Zero<P> = [P] extends [never] ? 0 : never;
 
 // Intersected into argument N's parameter type: unknown, or the sentence.
-// (Not for a union-typed argument: tsc would elaborate the mismatch against
-// one member's type and never print the sentence; the result's
-// hipthrusts_broken_pipe mark still reports it where the pipe is used.)
+// (A union-typed argument is refused, with a sentence tsc prints.)
 export type CallErr<S, T, N extends number> = Report<
-  Ok<T, IsUnion<T> extends true ? never : CallProblem<S, T, N>>,
+  Ok<T, CallProblem<S, T, N>>,
   CallProblem<S, T, N>
 >;
 // The overloads' `this` type: unknown, or the sentence of a problem no
@@ -2054,3 +2109,26 @@ export type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [
         [...PrefixOf<Ts, N>, 0]['length'] & number
       >
     : unknown;
+// The whole rest parameter's check. An array spread (the types don't know
+// how many fragments) fails every element with the sentence. An argument
+// typed never accepts anything, so its sentence goes on the other
+// arguments (tsc reports the first).
+export type ArgChecks<Ts extends readonly unknown[]> =
+  number extends Ts['length']
+    ? readonly HipError<ArraySpreadMsg>[]
+    : {
+        [I in keyof Ts]: [Ts[I]] extends [never]
+          ? unknown
+          : ArgErrAt<Ts, I> & NeverArgErr<Ts>;
+      };
+type NeverAt<
+  Ts extends readonly unknown[],
+  I extends 0[] = [0],
+> = Ts extends readonly [infer H, ...infer R]
+  ? [H] extends [never]
+    ? I['length']
+    : NeverAt<R, [...I, 0]>
+  : never;
+type NeverArgErr<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
+  ? unknown
+  : HipError<NeverArgMsg<NeverAt<Ts> & number>>;

@@ -12,3 +12,4 @@ dist
 coverage
 doc
 test-build
+.upstream/

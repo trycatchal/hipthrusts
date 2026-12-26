@@ -37,7 +37,7 @@ import {
   SyncAuthorizeResult,
 } from './types.js';
 import type {
-  ArgErrAt,
+  ArgChecks,
   FoldAll,
   ResultOf,
 } from './pipe-state.js';
@@ -598,7 +598,7 @@ export function HTPipe(): {};
 // known. A problem no argument's own parameter type reports, such as an
 // argument typed never, is reported where the pipe is used.)
 export function HTPipe<Ts extends readonly AssemblyArg[]>(
-  ...objs: { [I in keyof Ts]: Ts[I] & ArgErrAt<Ts, I> }
+  ...objs: Ts & ArgChecks<Ts>
 ): ResultOf<FoldAll<Ts>>;
 export function HTPipe(...objs: any[]) {
   if (objs.length === 0) {

@@ -78,22 +78,28 @@ export type ContextAt<
 export type UnsafeAt<P> = CUnsafeAt<After<P>, never>;
 
 // The stages object's contextual type: per-stage return type parameters
-// (so a stage sees what the stages before it in the object contribute) and
-// per-stage context type parameters defaulted to what's available there.
-type Stages<
+// (so a stage sees what the stages before it in the object contribute), and
+// each stage's context computed from those, behind NoInfer (a stage whose
+// context parameter is typed `any`, such as a spread-in redactor built
+// elsewhere, must not infer `any` back into the others' contexts).
+type Stages<S, A, Z, Pr, L, F, E> = Tpl<
   A,
   Z,
   Pr,
   L,
   F,
   E,
-  CP,
-  CL,
-  CF,
-  CE,
-  CU,
-> = Tpl<A, Z, Pr, L, F, E, CP, CL, CF, CE, CE, CU, CE> & {
-  responseMeta?: ResponseMeta | ((ctx: CE) => ResponseMeta);
+  NoInfer<CPreAt<S, A, Z>>,
+  NoInfer<CLoadAt<S, A, Z, Pr>>,
+  NoInfer<CFinalAt<S, A, Z, Pr, L>>,
+  NoInfer<CExecAt<S, A, Z, Pr, L, F>>,
+  NoInfer<CExecAt<S, A, Z, Pr, L, F>>,
+  NoInfer<CUnsafeAt<S, E>>,
+  NoInfer<CExecAt<S, A, Z, Pr, L, F>>
+> & {
+  responseMeta?:
+    | ResponseMeta
+    | ((ctx: NoInfer<CExecAt<S, A, Z, Pr, L, F>>) => ResponseMeta);
 };
 
 /**
@@ -117,15 +123,9 @@ export function stagesAfter<
   L = never,
   F = never,
   E = never,
-  S = After<P>,
-  CP = CPreAt<S, A, Z>,
-  CL = CLoadAt<S, A, Z, Pr>,
-  CF = CFinalAt<S, A, Z, Pr, L>,
-  CE = CExecAt<S, A, Z, Pr, L, F>,
-  CU = CUnsafeAt<S, E>,
 >(
   pipe: P,
-  stages: T & Stages<A, Z, Pr, L, F, E, CP, CL, CF, CE, CU> & NoExcess<T>
+  stages: T & Stages<After<P>, A, Z, Pr, L, F, E> & NoExcess<T>
 ): T {
   void pipe;
   return stages;
@@ -153,15 +153,9 @@ export function extendPipe<
   L = never,
   F = never,
   E = never,
-  S = After<P>,
-  CP = CPreAt<S, A, Z>,
-  CL = CLoadAt<S, A, Z, Pr>,
-  CF = CFinalAt<S, A, Z, Pr, L>,
-  CE = CExecAt<S, A, Z, Pr, L, F>,
-  CU = CUnsafeAt<S, E>,
 >(
   pipe: P,
-  stages: T & Stages<A, Z, Pr, L, F, E, CP, CL, CF, CE, CU> & NoExcess<T>
+  stages: T & Stages<After<P>, A, Z, Pr, L, F, E> & NoExcess<T>
 ): ResultOf<FoldAll<[P, T]>> {
   return (HTPipe as (...objs: any[]) => any)(pipe, stages);
 }
