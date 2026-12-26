@@ -543,18 +543,22 @@ export function RedactResponseFromTo<
 // error that explains itself.
 export interface HTPipe_does_not_type_inline_ctx__annotate_it_or_use_extendPipe {}
 type NoCtx = HTPipe_does_not_type_inline_ctx__annotate_it_or_use_extendPipe;
-// The shape an argument is contextually typed by (methods, so a declared
-// stage's own context type is accepted).
+// The shape an argument is contextually typed by. Each slot is a function
+// of the empty context (what an unannotated inline stage's parameter gets)
+// or `{}`, which any value is assignable to: the constraint rejects
+// nothing, so a stage that isn't a function, or takes more arguments than
+// the lifecycle passes, is reported by the fold with its own sentence.
+type Slot = ((context: NoCtx) => unknown) | {};
 interface AssemblyArg {
-  extractAmbient?(raw: any): unknown;
-  extractInputs?(canonical: any): unknown;
-  sanitizeInputs?(unsafeInputs: any): unknown;
-  preAuthorize?(context: NoCtx): unknown;
-  loadResources?(context: NoCtx): unknown;
-  finalAuthorize?(context: NoCtx): unknown;
-  etag?(context: NoCtx): unknown;
-  execute?(context: NoCtx): unknown;
-  redactResponse?(unsafe: NoCtx, context: NoCtx): unknown;
+  extractAmbient?: ((raw: any) => unknown) | {};
+  extractInputs?: ((canonical: any) => unknown) | {};
+  sanitizeInputs?: ((unsafeInputs: any) => unknown) | {};
+  preAuthorize?: Slot;
+  loadResources?: Slot;
+  finalAuthorize?: Slot;
+  etag?: Slot;
+  execute?: Slot;
+  redactResponse?: ((unsafe: NoCtx, context: NoCtx) => unknown) | {};
 }
 
 // Internal calls skip the overloads (resolving the inline-inference overloads with

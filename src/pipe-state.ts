@@ -2126,7 +2126,7 @@ export type ArgChecks<Ts extends readonly unknown[], C> =
         [I in keyof Ts]: ArgErrAt<Ts, I> & NeverArgErr<Ts>;
       };
 export type InlineMsg =
-  "a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, or write those stages with extendPipe(pipe, { … }) or stagesAfter(pipe, { … }), which type them from the pipe";
+  "a stage in this HTPipe call has an unannotated parameter (or is typed unknown), and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, or write those stages with extendPipe(pipe, { … }) or stagesAfter(pipe, { … }), which type them from the pipe";
 // HTPipe's result for the arguments Ts (C: as above).
 export type AssembledPipe<Ts extends readonly unknown[], C> =
   number extends Ts['length']
