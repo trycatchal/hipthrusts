@@ -260,7 +260,7 @@ every `RedactResponseWithZod` — silently turned every trailing stage's
 **A trailing stage that may be undefined** (`loadResources: flag ?
 loadDoc : undefined`, a spread `{ finalAuthorize?: … }`) is read as in
 `HTPipe`: it isn't counted as present, and what it returns isn't counted
-as provided. But `finishPipe` types each trailing stage's context before
+as provided. (A whole handler typed as a union isn't: see "Known gaps".) But `finishPipe` types each trailing stage's context before
 it knows which stages may be undefined, so a later *inline* stage's
 `ctx` still has what that stage returns, and it may read it. Such an
 inline stage is rejected when the stage that may be undefined is the
