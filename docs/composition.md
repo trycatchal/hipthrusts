@@ -361,12 +361,12 @@ below for where it is checked.
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
-| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`); an `etag` that returns something other than an entity-tag | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
+| a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature whose values can't be `undefined`; an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
 | an argument typed `never`; more than 8 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
 | an argument that may be `undefined` / `null`; an array spread | at the call (plain TypeScript errors; an array spread after 17 or more separate arguments, a sentence) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
-| an `async` `preAuthorize`; a contribution that shadows `defer`; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
+| an `async` `preAuthorize`; a contribution that shadows `defer`, or is typed with an index signature; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
 | a fragment typed `any`; a check that depends on a type parameter (a pipe adapted inside a generic function) | where the pipe is run: the adapters, the factories, `executeHipthrustable`, `withDefaultImplementations` (see "Generic helpers") |
 
 The sentences:
@@ -377,7 +377,7 @@ The sentences:
 | `preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize` | an `async` `preAuthorize` (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `loadResources reads ctx.principal, but no stage that runs before loadResources provides it` | nothing earlier provides the key (nested paths are named too: `ctx.inputs.slug`) |
 | `finalAuthorize reads ctx.count as number, but the stages before finalAuthorize provide it as string` | provided, with an incompatible type |
-| `finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case` | only some results of an earlier stage have the key: a conditional load (`{ blocked } \| {}`, or `return {}` on one path), a loader typed `R \| undefined` / `R \| null` (the lifecycle reads a falsy result as `{}`), a union of functions one of which returns `{}` (see "Conditional loads" below) |
+| `finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing` | only some results of the named earlier stage(s) have the key: a conditional load (`{ blocked } \| {}`, or `return {}` on one path), a loader typed `R \| undefined` / `R \| null` or written `id && { blocked }` (the lifecycle reads a result that isn't an object as `{}`), an authorizer's `{ scope } \| true` (`true` passes but provides nothing), a union of functions one of which returns `{}` (see "Conditional loads" below). A stage other than `preAuthorize` / `finalAuthorize` gets `… and handle the missing case`; when no single stage can be named, `… but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); …` |
 | `finalAuthorize reads ctx.principal as string, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as an object; declare finalAuthorize's context with a type that takes both` | a stage that may be undefined replaces the key with another type, so the stages after it may get either (for an inline stage after it in the same fragment, see "A trailing stage that may be undefined" above) |
 | `loadResources reads ctx.count as number, but the loadResources before it provides it as string` | an earlier stage of the same kind provides it, with an incompatible type (its value is what this stage sees) |
 | `the preAuthorize stages declare context types that contradict each other, so no context satisfies them all` | e.g. `{ kind: 'a' }` and `{ kind: 'b' }` |
@@ -388,6 +388,9 @@ The sentences:
 | `extractAmbient reads raw.isAdmin as boolean, but the extractAmbient before it returns it as string` (and `… returns no such key`; `extractInputs reads canonical.…`) | a later extractor gets the raw input with the earlier one's output spread over it, so a key the earlier one returns must have the type the later one reads it as |
 | `preAuthorize's type is a function type intersected with one that isn't (Object.assign over a stage types it as both the old stage and the new value), so the value may not be a function` | `Object.assign` (or an intersection type) put a value that isn't a function over a pipe's stage |
 | `loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it` | a contribution shadows a reserved key (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
+| `loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)` | a `preAuthorize`, `loadResources` or `finalAuthorize` result (or a member of it) typed `Record<string, …>`; a `Record<string, never>` member is read as `{}` |
+| `finalAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys finalAuthorize reads instead, or type the values unknown (Record<string, unknown>)` | `(ctx: Record<string, boolean>) => !ctx.blocked` reads any key as set, so the types can't check what it reads (also for `preAuthorize`, `loadResources`, `etag`, `execute`, and `redactResponse`'s second parameter). An index signature nested inside the context (`inputs: Record<string, string>`) is fine |
+| `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead` | an `HTPipe` argument or `finishPipe` handler typed `Record<string, F>` (also with stages declared next to the index signature) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
 | `preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage` | a stage key whose value's type isn't a function type: a non-function, a union with one, `unknown`, `Function` or a class (`undefined` means no stage) |
 | `preAuthorize requires more than one argument, but the lifecycle calls it with one` (`redactResponse … more than two arguments …`) | a stage with a required parameter the lifecycle never passes |
@@ -410,8 +413,16 @@ What counts as provided matches the runtime: a stage sees only what the
 stages *before* it returned, so reading a key only a later stage of the
 same kind contributes is an error, and a key nothing provides is an error
 whatever its declared type — optional, `any` or `unknown` included (it's
-always `undefined` at runtime). An index-signature context
-(`Record<string, unknown>`) or an `any` context requires nothing. Piped
+always `undefined` at runtime). An index-signature context whose values
+may be `undefined` (`Record<string, unknown>`) or an `any` context
+requires nothing; one whose values can't be (`Record<string, boolean>`)
+is refused (it would read a key nothing provides as set). An
+authorization stage's result provides its keys only when it is an
+object: `true` passes and provides nothing, and any other value
+(`false`, `''`, `0`, `null`, `undefined`) denies, so no later stage
+runs: `ctx.ambient.token && { principal }` provides `principal`. A
+loader's result that isn't an object provides nothing (the lifecycle
+reads a falsy one as `{}`). Piped
 `execute`s all get the same context, so a second `execute` can't read the
 first one's result. A stage typed as a union of functions needs what every
 member needs. A key that a union-typed return (or a union of functions)
@@ -550,20 +561,27 @@ A few patterns to know:
   (`{ ownerId: string; save(): Promise<unknown> }`). It compiles faster
   and produces readable errors.
 - **Conditional loads: a stage that reads the key must declare it
-  optional.** `if (!doc) return {}; return { doc }` (a union return), a
-  loader typed `{ doc } | undefined` or `| null` (the lifecycle reads a
-  falsy result as `{}`) and a union of loader functions one of which
-  returns `{}` may all leave `ctx.doc` undefined. A later stage that
-  declares `(ctx: { doc: Doc }) => …` is an error (`… reads ctx.doc, but
-  not every result of the stages before finalAuthorize has it …`): its
-  `!ctx.doc.locked`-style check would read `undefined`. Declare it
-  optional (`(ctx: { doc?: Doc }) => …`, or `doc: Doc | undefined`) and
-  handle the missing case; an inline stage gets the union context and
-  narrows it (`'doc' in ctx && …`). An authorization stage's
-  `null` / `undefined` denies, so `(): { scope } | undefined` from
-  `preAuthorize` or `finalAuthorize` still provides `scope`; its `{}`
-  (truthy, so it passes) does not. A member that returns `doc` with
-  another type is an error too.
+  optional, and handle the missing case safely.** `if (!doc) return {};
+  return { doc }` (a union return), a loader typed `{ doc } | undefined`
+  or `| null`, or written `ctx.inputs.id && { doc }` (the lifecycle reads
+  a result that isn't an object as `{}`), and a union of loader functions
+  one of which returns `{}` may all leave `ctx.doc` undefined. So may an
+  authorizer typed `{ scope } | true` (`true` passes but provides
+  nothing). A later stage that declares `(ctx: { doc: Doc }) => …` is an
+  error (`… reads ctx.doc, but loadResources may return a result without
+  it …`): its `!ctx.doc.locked`-style check would read `undefined`.
+  Declare it optional (`(ctx: { doc?: Doc }) => …`, or `doc: Doc |
+  undefined`) and decide what a missing value means. In an authorizer
+  that is a denial: write `(ctx: { doc?: Doc }) => !!ctx.doc &&
+  !ctx.doc.locked`, or for a flag `(ctx: { blocked?: boolean }) =>
+  ctx.blocked === false`, not `!ctx.doc?.locked` or `!ctx.blocked`, which
+  compile but pass every request a result without the key reaches. An
+  inline stage gets the union context and narrows it (`'doc' in ctx &&
+  …`). An authorization stage's falsy result denies, so `(): { scope } |
+  undefined` (or `token && { scope }`) from `preAuthorize` or
+  `finalAuthorize` still provides `scope`; its `{}` or `true` (both pass)
+  does not. A member that returns `doc` with another type is an error
+  too.
 - **`any`-typed context keys** still have to be provided by an earlier
   stage in an `HTPipe`; a hand-written config tolerates them. Either way
   you lose the type of the value — prefer real types.
@@ -589,8 +607,3 @@ without what it declares; avoid them in security-relevant stages:
   an extractor's output (`HTPipe(maybeHeader, ReadsHeader, …)`). 1.x
   rejects the nested form only because it counts a stage that may be
   undefined as one that is always set.
-- **A stage key that only an index signature declares**
-  (`Record<string, (c: unknown, role: string) => boolean>` as a
-  fragment) isn't read as a stage, though the lifecycle calls whatever
-  function it holds under a stage key. Declare the stages a fragment has
-  (`Record<string, F> & { preAuthorize?: G }` is checked as declared).

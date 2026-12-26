@@ -474,9 +474,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
     `never`). The other sentences: `the handler has no execute stage (…)`;
     `preAuthorize must be synchronous (…)`; `finalAuthorize reads ctx.count
     as number, but the stages before finalAuthorize provide it as string`;
-    `finalAuthorize reads ctx.blocked, but not every result of the stages
-    before finalAuthorize has it (…); declare it optional in
-    finalAuthorize's context (blocked?: …) and handle the missing case`;
+    `finalAuthorize reads ctx.blocked, but loadResources may return a
+    result without it; declare it optional in finalAuthorize's context
+    (blocked?: …) and make finalAuthorize deny when it is missing`;
     `finalAuthorize reads ctx.principal as string, but preAuthorize may be
     undefined, so finalAuthorize gets ctx.principal from preAuthorize or
     from the stages before it, and one of them has it as an object;
@@ -490,7 +490,8 @@ compiled in 1.4.0 from compiling; see **Changed**.
     the same forms for a chained `redactResponse` or `sanitizeInputs`
     (`… but the sanitizeInputs before it returns no such key`);
     `loadResources contributes ctx.defer, but that key is reserved by the
-    lifecycle; rename it`; `preAuthorize is typed never, so it is not a
+    lifecycle; rename it`; the three index-signature sentences (see
+    below); `preAuthorize is typed never, so it is not a
     stage function`; `argument 3 is typed never, so it is not a
     fragment`; `HTPipe is given an array spread (...fragments), …`; and `the
     handler may be undefined`. The full list is
@@ -560,22 +561,29 @@ compiled in 1.4.0 from compiling; see **Changed**.
       provided to a stage that declares it non-optional (or without `|
       undefined`): a conditional load (`if (!doc) return {}; return {
       doc }`, a return typed `{ doc } | {}`), a loader typed `{ doc } |
-      undefined` or `| null` (the lifecycle reads a falsy result as `{}`)
-      and a union of functions one of which returns `{}` may each leave
-      the key undefined, so a deny check such as `(c: { blocked: boolean
-      }) => !c.blocked` let the request through. 1.4.0's `HTPipe`
-      accepted these (its `finishPipe` rejected them):
+      undefined`, `| null` or `| true`, or written `id && { doc }` (the
+      lifecycle reads a result that isn't an object as `{}`), an
+      authorizer typed `{ scope } | true` (`true` passes but provides
+      nothing) and a union of functions one of which returns `{}` may
+      each leave the key undefined, so a deny check such as `(c: {
+      blocked: boolean }) => !c.blocked` let the request through. 1.4.0's
+      `HTPipe` accepted all of these but the union of functions, which it
+      rejected too (its `finishPipe` rejected the loader forms):
       `HTPipe(San, Pre, { loadResources: async (): Promise<{ blocked:
       boolean } | {}> => … }, { finalAuthorize: (c: { blocked: boolean })
-      => !c.blocked }, …)`. The sentence: `finalAuthorize reads
-      ctx.blocked, but not every result of the stages before
-      finalAuthorize has it (one may return a value without it, or a
-      falsy one); declare it optional in finalAuthorize's context
-      (blocked?: …) and handle the missing case`, which the
+      => !c.blocked }, …)`. The sentence names the stage: `finalAuthorize
+      reads ctx.blocked, but loadResources may return a result without
+      it; declare it optional in finalAuthorize's context (blocked?: …)
+      and make finalAuthorize deny when it is missing` (`… and handle the
+      missing case` for a stage that doesn't authorize), which the
       TS-normalized `return {}` form (`{ blocked?: undefined } | {
       blocked }`) now gets too, where it got `… provide it as undefined`.
-      An authorization stage's `null` / `undefined` denies, so its `R |
-      undefined` still provides `R`'s keys;
+      Declaring it optional isn't enough for a deny check: `(c: {
+      blocked?: boolean }) => !c.blocked` compiles and still passes a
+      request without it; write `c.blocked === false`. An authorization
+      stage's falsy result denies, so its `R | undefined`, or `token && {
+      principal }` (typed `'' | undefined | { principal }`), still
+      provides `R`'s keys;
     - a stage whose context parameter is optional, or typed `X |
       undefined` / `X | null`, needs what `X` needs (the lifecycle always
       passes the context object, so the stage still reads `X`'s keys):
@@ -621,6 +629,38 @@ compiled in 1.4.0 from compiling; see **Changed**.
     - a stage typed as a union of functions, one member of which requires
       an argument the lifecycle never passes (as before, rest and optional
       parameters are fine).
+  - **BREAKING: index-signature types the checks can't read are
+    refused.** Each lets a stage run without what it reads (1.4.0
+    rejected some of these, with raw text, and accepted the rest; an
+    earlier draft of these types accepted them all):
+    - a stage's context parameter typed with an index signature whose
+      values can't be `undefined`: `(c: Record<string, boolean>) =>
+      !c.blocked` reads any key as set, and passed everyone when nothing
+      provides `blocked`. The sentence: `finalAuthorize's context
+      parameter is typed with an index signature whose values (boolean)
+      can't be undefined, but a key no stage provides is undefined at
+      runtime; declare the keys finalAuthorize reads instead, or type the
+      values unknown (Record<string, unknown>)`. Write `(c: { blocked:
+      boolean }) => …` (or `Record<string, unknown>`, which requires
+      nothing). An index signature nested inside the context
+      (`inputs: Record<string, string>`) is unaffected;
+    - a fragment (an `HTPipe` argument or a `finishPipe` handler) typed
+      with an index signature (`Record<string, F>`, also with stages
+      declared next to it): it may hold a function under any stage key,
+      which the lifecycle calls although the types can't see it (a known
+      gap before). The sentence: `this fragment's type has an index
+      signature (Record<string, …>), so it may hold stages the types
+      can't see, which the lifecycle would still call; declare the keys
+      the fragment has instead`. Type it `{ preAuthorize?: G }`;
+    - a `preAuthorize`, `loadResources` or `finalAuthorize` result typed
+      with an index signature (it was already rejected, as shadowing the
+      reserved `defer`) gets its own sentence: `loadResources returns a
+      type with an index signature (its values: boolean), so it may hold
+      any key, the lifecycle's reserved defer included; declare the keys
+      it returns (Record<string, never> or {} for none)`. A
+      `Record<string, never>` member (typescript-eslint's empty object
+      type) is now read as `{}`: `Promise<{ doc } | Record<string,
+      never>>` compiles with a reader that declares `doc` optional.
   - **BREAKING: a handler whose fragments can't be checked can no longer
     be run.** Every adapter, `make*HandlerFactory` converter,
     `executeHipthrustable` and `withDefaultImplementations` now rejects an
@@ -713,9 +753,9 @@ compiled in 1.4.0 from compiling; see **Changed**.
       undefined` or `| null`, a union of functions one of which returns
       `{}`) isn't provided to a later stage that declares it
       non-optional, as in 1.4.0 (now with the sentence `finalAuthorize
-      reads ctx.doc, but not every result of the stages before
-      finalAuthorize has it (…); declare it optional in finalAuthorize's
-      context (doc?: …) and handle the missing case`); `HTPipe` now
+      reads ctx.doc, but loadResources may return a result without it;
+      declare it optional in finalAuthorize's context (doc?: …) and make
+      finalAuthorize deny when it is missing`); `HTPipe` now
       rejects it too (see "Stricter checks" above);
     - for a pre-built trailing stage whose declared context the pipe
       doesn't provide, `finishPipe` returns the pipe, as `HTPipe` does,
@@ -822,8 +862,7 @@ compiled in 1.4.0 from compiling; see **Changed**.
   stage ran without it. Now each of these
   is the same error as for a stage that is always set (it still isn't
   counted as present, or as providing anything), and so is a reserved
-  key it returns. A stage declared next to an index signature
-  (`Record<string, F> & { preAuthorize?: G }`) is checked as declared.
+  key it returns.
   And the stages after such a stage must take both values it may leave:
   a later chained `sanitizeInputs` / `redactResponse` must take its
   output and the one before it; a later stage that reads a key it
@@ -869,6 +908,12 @@ compiled in 1.4.0 from compiling; see **Changed**.
   and a key only such a stage provides was "not provided". Now its object
   members contribute their keys (a loader's may still be left out, so a
   stage that reads one must declare it optional: see "Stricter checks").
+  The same goes for any other result that isn't an object: an
+  authorizer's `''`, `0` or `0n` denies, so `c.ambient.token && {
+  principal }` provides `principal` (1.4.0 rejected it in a `finishPipe`
+  trailing handler), and a loader's reads as `{}`, so `c.inputs.id && {
+  doc }` provides `doc` to a reader that declares it optional (1.4.0
+  rejected that).
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported
