@@ -244,13 +244,16 @@ type RWEach<A, B> = B extends unknown
 // value in its `{}` member).
 type Over<A, B> = [B] extends [never]
   ? A
-  : B extends unknown
-    ? [keyof B] extends [never]
-      ? A
-      : [keyof B & KeysOfAny<A>] extends [never]
-        ? A & B
-        : OmitEach<A, keyof B> & B
-    : never;
+  : // (no key in common: nothing to replace)
+    [KeysOfAny<B> & KeysOfAny<A>] extends [never]
+    ? A & B
+    : B extends unknown
+      ? [keyof B] extends [never]
+        ? A
+        : [keyof B & KeysOfAny<A>] extends [never]
+          ? A & B
+          : OmitEach<A, keyof B> & B
+      : never;
 type OmitEach<A, K extends PropertyKey> = A extends unknown
   ? Omit<A, K>
   : never;
