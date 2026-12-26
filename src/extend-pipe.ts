@@ -18,6 +18,7 @@ import { HTPipe } from './index.js';
 import type { ResponseMeta } from './http-adapter.js';
 import type { ReturnsPromiseLike } from './types.js';
 import type {
+  BrokenPipe,
   CallErr,
   CExecAt,
   CFinalAt,
@@ -232,6 +233,12 @@ export function stagesAfter<
   return stages;
 }
 
+// When the stages object fails its check at the call and one of its stages
+// has an unannotated parameter, tsc gives up inferring T (it is {}), so the
+// result would claim the stages are missing: say why instead.
+type EmptyMsg =
+  'this extendPipe call has a type error (reported at the call), or no stages, so the stages after the pipe can\'t be checked here';
+
 /**
  * `HTPipe(pipe, stagesAfter(pipe, stages))`: the pipe with `stages` after
  * it, each unannotated stage typed from the pipe (and from the stages
@@ -262,7 +269,9 @@ export function extendPipe<
     Stages<After<P>, A, Z, Pr, L, F, E, R, G> &
     NoExcess<T> &
     StagesErr<P, T>
-): ResultOf<FoldAll<[P, T]>> {
+): [keyof T] extends [never]
+  ? ResultOf<FoldAll<[P]>> & BrokenPipe<EmptyMsg>
+  : ResultOf<FoldAll<[P, T]>> {
   return (HTPipe as (...objs: any[]) => any)(pipe, stages);
 }
 
