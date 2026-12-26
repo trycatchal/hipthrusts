@@ -146,11 +146,15 @@ const mkNext = makeNextHandlerFactory({});
 { toExpressHandler({ ...Object.assign({}, goodAll, { extractAmbient: v<((raw: unknown) => { tenant: string })>() }) }); }
 
 // express/extractAmbient/index-opt/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/index-req/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/repipe/control
@@ -274,7 +278,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/index-req/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - extractAmbient requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown, extra: string) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/nested-optional/arity
@@ -328,7 +332,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/index-opt/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - extractAmbient's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: number }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/lone-union/nonfn
@@ -358,7 +362,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/index-req/chain
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: { tenant: number }) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/generic/chain
@@ -406,7 +410,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/index-opt/out-type
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.tenant as string, but extractAmbient may be undefined, so preAuthorize gets ctx.ambient from extractAmbient or from the stages before it, and one of them has it as number; declare preAuthorize's context with a type that takes both
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { tenant: number }) }>(), ReadsAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/nested-optional/out-type
@@ -504,11 +508,15 @@ const mkNext = makeNextHandlerFactory({});
 { toExpressHandler({ ...Object.assign({}, goodAll, { extractInputs: v<((raw: unknown) => { q: string })>() }) }); }
 
 // express/extractInputs/index-opt/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/index-req/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/repipe/control
@@ -674,7 +682,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractInputs/index-req/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - extractInputs's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: number }>(), San, Pre, Fin, Exec, Red)); }
 
 // express/extractInputs/union/chain
@@ -789,11 +797,15 @@ const mkNext = makeNextHandlerFactory({});
 { toExpressHandler({ ...Object.assign({}, goodAll, { sanitizeInputs: v<((u: { id: string }) => { id: string })>() }) }); }
 
 // express/sanitizeInputs/index-opt/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/index-req/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/repipe/control
@@ -1037,7 +1049,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/sanitizeInputs/index-req/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => { id: number }) }>(), ReadsId, Pre, Fin, Exec, Red)); }
 
 // express/sanitizeInputs/generic/out-type
@@ -1151,11 +1163,15 @@ const mkNext = makeNextHandlerFactory({});
 { toExpressHandler({ ...Object.assign({}, goodAll, { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>() }) }); }
 
 // express/preAuthorize/index-opt/control
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/index-req/control
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/repipe/control
@@ -1549,7 +1565,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-req/dep
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { principal: User }) => boolean) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/nested-optional/dep
@@ -1627,7 +1643,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-opt/dep-later
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { principal: User }) => boolean) }>(), GivesPre, Fin, Exec, Red)); }
 
 // express/preAuthorize/nested/dep-later
@@ -1777,13 +1793,13 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-opt/async
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: (() => Promise<boolean>) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/index-req/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: (() => Promise<boolean>) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/repipe/async
@@ -2017,13 +2033,13 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-opt/promise
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/index-req/promise
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: (() => boolean | Promise<boolean>) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/repipe/promise
@@ -2179,7 +2195,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-req/shadow
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, GivesPre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => { principal: string }) }>(), ReadsPrinFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/nested-optional/shadow
@@ -2251,7 +2267,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-opt/defer
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { inputs: { id: string } }) => { defer: string }) }>(), Fin, Exec, Red)); }
 
 // express/preAuthorize/nested/defer
@@ -2487,7 +2503,9 @@ const mkNext = makeNextHandlerFactory({});
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: { (c: { inputs: { id: string } }): '' | { part: boolean }; (c: { inputs: { id: string } }, more?: 1): '' | { part: boolean } } }>(), ReadsPartFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/index-req/dep-part-str
+// main: an error too
 // prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => '' | { part: boolean }) }>(), ReadsPartFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/nested-optional/dep-part-str
@@ -2551,7 +2569,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-opt/dep-part-num
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.part, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { inputs: { id: string } }) => 0 | { part: boolean }) }>(), ReadsPartFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/nested/dep-part-num
@@ -2675,7 +2693,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-req/dep-part-true
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartFin, Fin, Exec, Red)); }
 
 // express/preAuthorize/nested-optional/dep-part-true
@@ -2725,6 +2743,76 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFin, Fin, Exec, Red)); }
+
+// express/preAuthorize/optional/dep-index
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/spread/dep-index
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ toExpressHandler({ ...good, preAuthorize: v<((c: Record<string, boolean>) => boolean)>() }); }
+
+// express/preAuthorize/index-opt/dep-index
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/class-field/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ class C { preAuthorize = v<((c: Record<string, boolean>) => boolean)>(); } toExpressHandler(HTPipe(San, Pre, new C(), Fin, Exec, Red)); }
+
+// express/preAuthorize/lone-fn/dep-index
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-spread/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/preAuthorize/union-fn+ret-union/dep-index
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorize's context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys preAuthorize reads instead, or type the values unknown (Record<string, unknown>)
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, boolean>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/or-undef/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/intersection/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) & { tag: 'x' } }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/assign-spread/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler({ ...Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) }); }
+
+// express/preAuthorize/generic/dep-index-unknown
+// prettier-ignore
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, Fin, Exec, Red); } toExpressHandler(mk(v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>())); }
+
+// express/preAuthorize/lone-overload/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: Record<string, unknown>): boolean; (c: Record<string, unknown>, more?: 1): boolean } }>(), Fin, Exec, Red)); }
+
+// express/preAuthorize/meta-assign+union-fn/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/preAuthorize/maybe+ret-union/dep-index-unknown
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); }
 
 describe('stage-shape-matrix-1', () => {
   it('type-checks as recorded', () => {

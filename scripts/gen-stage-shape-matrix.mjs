@@ -325,6 +325,19 @@ const DEFECTS = {
     arrow: () =>
       '(c: { inputs: { id: string } }) => (c.inputs.id ? { part: true } : true)',
   },
+  // a context parameter typed with an index signature whose values can't
+  // be undefined (it reads any key as set; one nothing provides is
+  // undefined at run time): refused
+  'dep-index': {
+    only: hasCtx,
+    fn: (k) => [`${before(k)}c: Record<string, boolean>`, KINDS[k].ok[1]],
+  },
+  // the same with unknown values, which requires nothing (valid)
+  'dep-index-unknown': {
+    only: hasCtx,
+    valid: () => true,
+    fn: (k) => [`${before(k)}c: Record<string, unknown>`, KINDS[k].ok[1]],
+  },
 };
 const DEFECT_NAMES = Object.keys(DEFECTS);
 const PART_DEFECTS = DEFECT_NAMES.filter((d) => d.startsWith('dep-part'));
@@ -798,6 +811,13 @@ const lackingShape = (shape) =>
   unionish(shape) ||
   mods(shape).includes('ret-union') ||
   shape.startsWith('handler-union');
+const indexCtxSentence = (k) =>
+  `${k}'s context parameter is typed with an index signature whose values (boolean) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys ${k} reads instead, or type the values unknown (Record<string, unknown>)`;
+// every case of a fragment typed with an index signature (the index-*
+// shapes) is refused
+const INDEX_FRAG =
+  "this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead";
+const indexShape = (shape) => shape.startsWith('index-');
 const EXPECT = {
   control: () => null,
   arity: (k, shape) =>
@@ -894,6 +914,8 @@ const EXPECT = {
   'dep-part-num': (k, shape) => EXPECT['dep-part-str'](k, shape),
   'dep-part-big': (k, shape) => EXPECT['dep-part-str'](k, shape),
   'dep-part-true': (k, shape) => partSentence(k, shape),
+  'dep-index': (k) => indexCtxSentence(k),
+  'dep-index-unknown': () => null,
   'etag-shape': () =>
     'etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined',
   // An execute typed any returns unknown, which the redactor's input
@@ -906,7 +928,8 @@ const EXPECT = {
   'never-value': (k) => `${k} is typed never, so it is not a stage function`,
 };
 // what the case's entry reports for its defect
-const reported = (c) => EXPECT[c.defect](c.kind, c.shape);
+const reported = (c) =>
+  indexShape(c.shape) ? INDEX_FRAG : EXPECT[c.defect](c.kind, c.shape);
 // a case that must compile: a control, or a valid variant of a defect
 const isControl = (c) =>
   (c.defect === 'control' || !!DEFECTS[c.defect].valid?.(c.kind)) &&

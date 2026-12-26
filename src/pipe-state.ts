@@ -397,8 +397,51 @@ type CtxParamMsg<T> = FirstStr<
     CtxOf<'etag', GetM<T, 'etag'>, 0>,
     CtxOf<'execute', GetM<T, 'execute'>, 0>,
     CtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
+    IndexCtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
+    IndexCtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
+    IndexCtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
+    IndexCtxOf<'etag', GetM<T, 'etag'>, 0>,
+    IndexCtxOf<'execute', GetM<T, 'execute'>, 0>,
+    IndexCtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
   ]
 >;
+// A context parameter typed with an index signature whose values can't be
+// undefined (`(ctx: Record<string, boolean>) => !ctx.blocked`) reads any
+// key as set, but a key no stage provides is undefined at run time: the
+// types can't check which keys it reads, so it is refused.
+// (`Record<string, unknown>` / `Record<string, any>`, or a key declared
+// next to the index signature, are fine: see UnmetKeys.)
+type IndexCtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
+  ? never
+  : IndexCtxEach<F, I> extends infer V
+    ? [V] extends [never]
+      ? never
+      : `${Stage}'s context parameter is typed with an index signature whose values (${TName<V>}) can't be undefined, but a key no stage provides is undefined at runtime; declare the keys ${Stage} reads instead, or type the values unknown (Record<string, unknown>)`
+    : never;
+type IndexCtxEach<F, I extends 0 | 1> = F extends unknown
+  ? IndexVal<Exclude<ParamOf<F, I>, null | undefined>>
+  : never;
+type IndexVal<P> =
+  IsAny<P> extends true
+    ? never
+    : P extends object
+      ? string extends keyof P
+        ? undefined extends P[string & keyof P]
+          ? never
+          : P[string & keyof P]
+        : never
+      : never;
+// A fragment typed with an index signature (`Record<string, F>`) may hold
+// a function under any stage key, which the lifecycle calls, but which the
+// types can't see: refused, so its stages are declared.
+type IndexFragMsg<T> =
+  IsAny<T> extends true
+    ? never
+    : true extends (
+          T extends unknown ? (string extends keyof T ? true : never) : never
+        )
+      ? `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead`
+      : never;
 // A stage typed as a union of functions may be any of them, so each
 // member's context parameter is checked on its own (their intersection, the
 // context the stage needs, can be an object when one of them isn't).
@@ -567,6 +610,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
   meta: NonStageKeys<T>;
   problem: FirstStr<
     [
+      IndexFragMsg<T>,
       NeverStageMsg<T>,
       NonFnStageMsg<T>,
       ArityMsg<T>,
