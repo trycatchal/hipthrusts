@@ -275,4 +275,52 @@ describe('composed stage types', () => {
     // undefined and let the request through
     expect(result.response).toEqual({ secret: 'staff only' });
   });
+
+  it('a finishPipe trailing loader that returns undefined on one path, read by a declared finalAuthorize', async () => {
+    const front = HTPipe(San, Pre);
+    const isBlocked = async () => true; // every user is blocked
+    const finished = finishPipe(front, {
+      loadResources: async (c: { inputs: { id: string } }) => {
+        if (c.inputs.id === 'x') return undefined;
+        return { blocked: await isBlocked() };
+      },
+      finalAuthorize: (c: { blocked: boolean }) => !c.blocked,
+      ...Rest,
+    });
+    // @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+    const handler = withDefaultImplementations(finished);
+    const result = await executeHipthrustable(handler, {});
+    // the loader's undefined is read as {}, so the block check read
+    // undefined and let a blocked user through
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a loader typed `R | {}` that returns {}, read by a declared finalAuthorize', async () => {
+    const MaybeBlocked = {
+      loadResources: async (): Promise<{ blocked: boolean } | {}> => ({}),
+    };
+    const NotBlocked = {
+      finalAuthorize: (c: { blocked: boolean }) => !c.blocked,
+    };
+    const pipe = HTPipe(San, Pre, MaybeBlocked, NotBlocked, Rest);
+    // @ts-expect-error - finalAuthorize reads ctx.blocked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (blocked?: …) and handle the missing case
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
+
+  it('a preAuthorize typed `{ k } | {}` that returns {}, read by a declared finalAuthorize in a later fragment', async () => {
+    const front = HTPipe(San, Pre);
+    const MaybeLocked = { preAuthorize: (): { locked: boolean } | {} => ({}) };
+    const NotLocked = {
+      finalAuthorize: (c: { locked: boolean }) => !c.locked,
+    };
+    const pipe = HTPipe(front, MaybeLocked, NotLocked, Rest);
+    // @ts-expect-error - finalAuthorize reads ctx.locked, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (locked?: …) and handle the missing case
+    const handler = withDefaultImplementations(pipe);
+    const result = await executeHipthrustable(handler, {});
+    // {} is truthy, so preAuthorize allowed the request, and the lock
+    // check read undefined
+    expect(result.response).toEqual({ secret: 'staff only' });
+  });
 });

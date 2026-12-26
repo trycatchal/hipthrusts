@@ -104,13 +104,16 @@ declare const either: typeof adminOnly | typeof hasLoader;
 // main: compiles
 toExpressHandler(finishPipe(front, either));
 
-// A conditional load (a union return) counts as providing the key, as in
-// HTPipe (before this change, finishPipe rejected it)
+// A conditional load (a union return) doesn't provide the key to a stage
+// that declares it non-optional (see conditional-load-readers.test-d.ts)
 // main: an error (TS2345)
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.doc, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (doc?: …) and handle the missing case
 toExpressHandler(finishPipe(front, { loadResources: (): { doc: { ownerId: string } } | {} => ({}), finalAuthorize: (c: { doc: { ownerId: string } }) => !!c.doc, ...Ok }));
+// (before this change: compiled)
 // main: compiles
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.doc, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (doc?: …) and handle the missing case
 toExpressHandler(HTPipe(front, { loadResources: (): { doc: { ownerId: string } } | {} => ({}), finalAuthorize: (c: { doc: { ownerId: string } }) => !!c.doc, ...Ok }));
 
 // Excess properties on the handler literal

@@ -45,6 +45,14 @@ const ReadsPrinFin = { finalAuthorize: (c: { principal: User }) => !!c };
 const ReadsPrinExec = {
   execute: (c: { principal: User }) => ({ ok: !!c }),
 };
+// read ctx.part, as always set
+const ReadsPartFin = { finalAuthorize: (c: { part: boolean }) => !c.part };
+const ReadsPartEtag = { etag: (c: { part: boolean }) => String(c.part) };
+const ReadsPartRed = {
+  redactResponse: (u: { ok: boolean }, c: { part: boolean }) => ({
+    ok: u.ok && !c.part,
+  }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };

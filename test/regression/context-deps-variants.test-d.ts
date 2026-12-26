@@ -13,8 +13,10 @@ const Fin = { finalAuthorize: () => true };
 const Red = { redactResponse: (x: number) => x };
 declare const maybeDoc: () => { doc: Doc } | {};
 // B1: loadResources returns {doc}|{}; execute requires doc
-// compiles: a known gap, as on main: loadResources may return {}, so ctx.doc may be absent
+// (before this change: compiled, a known gap)
+// main: compiles
 toExpressHandler(
+  // @ts-expect-error - execute reads ctx.doc, but not every result of the stages before execute has it (one may return a value without it, or a falsy one); declare it optional in execute's context (doc?: …) and handle the missing case
   HTPipe(
     San,
     Pre,

@@ -45,6 +45,14 @@ const ReadsPrinFin = { finalAuthorize: (c: { principal: User }) => !!c };
 const ReadsPrinExec = {
   execute: (c: { principal: User }) => ({ ok: !!c }),
 };
+// read ctx.part, as always set
+const ReadsPartFin = { finalAuthorize: (c: { part: boolean }) => !c.part };
+const ReadsPartEtag = { etag: (c: { part: boolean }) => String(c.part) };
+const ReadsPartRed = {
+  redactResponse: (u: { ok: boolean }, c: { part: boolean }) => ({
+    ok: u.ok && !c.part,
+  }),
+};
 // provide ctx.principal, but run after the stage that reads it
 const GivesPre = { preAuthorize: () => ({ principal: v<User>() }) };
 const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
@@ -864,6 +872,462 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
 { toExpressHandler(HTPipe(San, Pre, GivesPre, v<{ loadResources: ((c: { inputs: { id: string } }) => { principal: string } | {}) }>(), ReadsPrinFin, Fin, Exec, Red)); }
+
+// express/loadResources/arrow/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: (c: { inputs: { id: string } }) => v<{ part: boolean } | {}>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/optional/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-alt/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | {})>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-opt/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/class-field/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources = v<((c: { inputs: { id: string } }) => { part: boolean } | {})>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/meta-spread/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+maybe/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+ret-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/maybe+ret-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/fn/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/arrow/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: (c: { inputs: { id: string } }) => v<{ part: boolean } | undefined>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/or-undef/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) | undefined }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/optional/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/partial/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-undef/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | undefined)>() : undefined }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-alt/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | undefined)>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/overload/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: { (c: { inputs: { id: string } }): { part: boolean } | undefined; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | undefined } }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/intersection/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) & { tag: 'x' } }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-opt/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-req/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/repipe/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested-optional/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/generic/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, ReadsPartEtag, Fin, Exec, Red); } toExpressHandler(mk(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>())); }
+
+// express/loadResources/class-field/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources = v<((c: { inputs: { id: string } }) => { part: boolean } | undefined)>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/class-method/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources(c: { inputs: { id: string } }): { part: boolean } | undefined { return v<{ part: boolean } | undefined>(); } } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/meta-spread/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+maybe/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+maybe/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+union-fn/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+union-fn/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+ret-union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined | {}) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+ret-union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined | {}) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/maybe+union-fn/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/maybe+ret-union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | undefined | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/union-fn+ret-union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/ret-union/dep-part-undef
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | undefined | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/fn/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/arrow/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: (c: { inputs: { id: string } }) => v<{ part: boolean } | null>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/or-undef/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) | undefined }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/optional/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/partial/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-undef/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | null)>() : undefined }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-alt/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | null)>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/overload/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: { (c: { inputs: { id: string } }): { part: boolean } | null; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | null } }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/intersection/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) & { tag: 'x' } }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-opt/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-req/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/repipe/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested-optional/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/generic/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, ReadsPartEtag, Fin, Exec, Red); } toExpressHandler(mk(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>())); }
+
+// express/loadResources/class-field/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources = v<((c: { inputs: { id: string } }) => { part: boolean } | null)>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/class-method/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources(c: { inputs: { id: string } }): { part: boolean } | null { return v<{ part: boolean } | null>(); } } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/meta-spread/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+maybe/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+maybe/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+union-fn/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+union-fn/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/meta-spread+ret-union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null | {}) }>(), ReadsPartEtag, Fin, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/loadResources/meta-assign+ret-union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null | {}) }>(), ReadsPartEtag, Fin, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/loadResources/maybe+union-fn/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/maybe+ret-union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean } | null | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/union-fn+ret-union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/ret-union/dep-part-null
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | null | {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/arrow/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: v<((c: { inputs: { id: string } }) => { part: boolean }) | (() => {})>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/optional/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/cond-alt/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean }) | (() => {})>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/index-opt/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but no stage that runs before etag provides it
+{ toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources?: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/nested/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>()), ReadsPartEtag, Fin, Exec, Red)); }
+
+// express/loadResources/class-field/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - etag reads ctx.part, but not every result of the stages before etag has it (one may return a value without it, or a falsy one); declare it optional in etag's context (part?: …) and handle the missing case
+{ class C { loadResources = v<((c: { inputs: { id: string } }) => { part: boolean }) | (() => {})>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsPartEtag, Fin, Exec, Red)); }
 
 // express/finalAuthorize/fn/control
 // prettier-ignore
@@ -1798,6 +2262,114 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
 { toExpressHandler(HTPipe(San, Pre, Fin, GivesLoad, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { principal: string } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPrinExec, Exec, Red)); }
+
+// express/finalAuthorize/union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/partial/dep-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/overload/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | {}; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | {} } }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/index-req/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/nested-optional/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>()), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/class-method/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ class C { finalAuthorize(c: { inputs: { id: string } }): { part: boolean } | {} { return v<{ part: boolean } | {}>(); } } toExpressHandler(HTPipe(San, Pre, Fin, new C(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/lone-arrow/dep-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, { finalAuthorize: (c: { inputs: { id: string } }) => v<{ part: boolean } | {}>() }, ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/lone-overload/dep-part
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: { (c: { inputs: { id: string } }): { part: boolean } | {}; (c: { inputs: { id: string } }, more?: 1): { part: boolean } | {} } }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/meta-assign/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) }>(), ReadsPartRed, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/finalAuthorize/meta-spread+union-fn/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartRed, Exec, Red), responseMeta: { status: 201 } }); }
+
+// express/finalAuthorize/meta-assign+ret-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) }>(), ReadsPartRed, Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/finalAuthorize/union-fn+ret-union/dep-part
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | {} | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/union/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/partial/dep-part-fn
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/index-req/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/nested-optional/dep-part-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but no stage that runs before redactResponse provides it
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>()), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/lone-fn/dep-part-fn
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) }>(), ReadsPartRed, Exec, Red)); }
+
+// express/finalAuthorize/lone-union/dep-part-fn
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - redactResponse reads ctx.part, but not every result of the stages before redactResponse has it (one may return a value without it, or a falsy one); declare it optional in redactResponse's context (part?: …) and handle the missing case
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean }) | (() => {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartRed, Exec, Red)); }
 
 // express/etag/fn/control
 // prettier-ignore

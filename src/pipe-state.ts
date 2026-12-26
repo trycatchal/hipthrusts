@@ -1570,8 +1570,10 @@ type HasKeyOf<B, K extends PropertyKey, V> =
       : false;
 // The top-level keys of a stage's context need that what runs before it (B)
 // doesn't provide. B may be a union (a stage that returns `{} | { doc }`):
-// some member must provide the key, and no member may provide it with a
-// type the stage doesn't take. Index signatures require no particular
+// for a key the stage declares non-optional (and not `| undefined`), every
+// member must provide it (MissingIn); for an optional one, some member
+// must; and no member may provide it with a type the stage doesn't take.
+// Index signatures require no particular
 // key. Any other key nothing provides is unmet whatever its declared type,
 // optional, `any` or `unknown`: at runtime it is always undefined.
 export type UnmetKeys<Need, B, All = Need> = keyof {
@@ -1589,8 +1591,28 @@ export type UnmetKeys<Need, B, All = Need> = keyof {
           ? never
           : [Extract<B, { [P in K]: Need[K] }>] extends [never]
             ? K
-            : WrongIn<B, K, ValAt<All, K>>]: 0;
+            : MissingIn<B, K, Need[K]> extends true
+              ? K
+              : WrongIn<B, K, ValAt<All, K>>]: 0;
 };
+// Does some member of B lack key K, or have it optional, while the stage
+// takes no undefined there? That member may be the one the stage gets: a
+// conditional return (`{ doc } | {}`, or TS's `{ doc?: undefined } | { doc }`
+// for `return {}` on one path), a loader's falsy result (read as `{}`), or
+// one function of a union.
+type MissingIn<B, K extends PropertyKey, V> = undefined extends V
+  ? false
+  : true extends (
+        B extends unknown
+          ? K extends keyof B
+            ? {} extends Pick<B, K>
+              ? true
+              : false
+            : true
+          : never
+      )
+    ? true
+    : false;
 // (Need may be a union, which the mapping above takes member by member: a
 // member of B fits if its value fits any of Need's members, All.)
 type ValAt<T, K extends PropertyKey> = T extends unknown
@@ -1647,26 +1669,37 @@ type DepMsg<Stage extends string, Need, Before, Has = never> = [Need] extends [
         ? ComposedMark<Stage, K> extends Has
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
           : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
-        : Explain<Need[K], At<Before, K>, Str<K>> extends [
-              'type',
-              infer Path extends string,
-              infer N,
-              infer P,
-            ]
+        : (
+              {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
+            ) extends true
           ? ComposedMark<Stage, K> extends Has
-            ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
-            : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+            ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, Str<K>>}`
+            : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, Str<K>>}`
           : Explain<Need[K], At<Before, K>, Str<K>> extends [
-                'missing',
+                'type',
                 infer Path extends string,
+                infer N,
+                infer P,
               ]
             ? ComposedMark<Stage, K> extends Has
-              ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
-            : // not expected (Explain names every flagged key); never let a
-              // flagged key pass silently
-              `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
+              ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
+              : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+            : Explain<Need[K], At<Before, K>, Str<K>> extends [
+                  'missing',
+                  infer Path extends string,
+                ]
+              ? ComposedMark<Stage, K> extends Has
+                ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+                : `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${MaybeNote<Stage, Has, Str<K>>}`
+              : // not expected (Explain names every flagged key); never let a
+                // flagged key pass silently
+                `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
+
+type SomeLack<
+  Stage extends string,
+  Key extends string,
+> = `not every result of the stages before ${Stage} has it (one may return a value without it, or a falsy one); declare it optional in ${Stage}'s context (${Key}?: …) and handle the missing case`;
 
 // An earlier stage typed as a function or undefined isn't counted (see
 // MaybeMark), which the "no stage provides it" sentences then say.

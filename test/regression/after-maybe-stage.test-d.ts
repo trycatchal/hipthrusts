@@ -145,9 +145,16 @@ toExpressHandler(HTPipe(San, Pre, Fin, Exec, mExecOk, Red));
 // (main: an error, TS2559: it has no etag in an HTPipe fragment)
 // prettier-ignore
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { etag: () => 'v1' }, v<{ etag?: () => string }>()));
-// conditional loads: a key some members don't return still counts
+// conditional loads: a key some members don't return isn't provided to a
+// stage that declares it non-optional (its `{}` member leaves it undefined)
+// (before this change: compiled)
+// main: compiles
 // prettier-ignore
+// @ts-expect-error - finalAuthorize reads ctx.principal, but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); declare it optional in finalAuthorize's context (principal?: …) and handle the missing case
 toExpressHandler(HTPipe(San, Pre, v<{ loadResources: () => { principal: User } | {} }>(), ReadsRole, Exec, Red));
+// (the stage that declares it optional compiles)
+// prettier-ignore
+toExpressHandler(HTPipe(San, Pre, v<{ loadResources: () => { principal: User } | {} }>(), { finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'admin' }, Exec, Red));
 // prettier-ignore
 toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: () => { ok: true } | { ok: false } }>(), Red));
 
