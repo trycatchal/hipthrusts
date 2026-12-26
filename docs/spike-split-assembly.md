@@ -220,3 +220,91 @@ pnpm compare:upstream   # fetch the rebuild branch, run its tests against this s
 node scripts/compare-upstream.mjs --ref <any ref>   # another branch or commit
 node scripts/compare-upstream.mjs --ref HEAD --absolute --tests test/split  # this branch's own sentences
 ```
+
+## Update: against the rebuild at `6a1bd32`
+
+Since the first version of this write-up, the spike has had these changes:
+- **Ported from the rebuild:** its `Need` fix (strips `null | undefined`)
+  and its `ResultOf` fix. Without the `Need` fix, 72 full-matrix cases were
+  accepted here but rejected there: a stage replaced on a pipe result whose
+  context is `c?:` or `| undefined`.
+- **`extendPipe` now reports at its call** what `HTPipe` would report at an
+  argument: a chain or same-kind clash, a stage that isn't a function, an
+  arity problem. It also reports an async `preAuthorize`, a contribution
+  named like a reserved key, and a functional `responseMeta` that returns no
+  response metadata. These reuse HTPipe's checks; the helper adds none of
+  its own.
+- **After a failed `extendPipe` call,** the adapter says the call failed.
+  Before, it claimed that stages were missing.
+
+### Full matrix
+
+`gen-stage-shape-matrix.mjs --check-against <main src>` on all 7,170 cases,
+for both trailing targets:
+
+| | rebuild, finishPipe | spike, finishPipe | rebuild, HTPipe | spike, HTPipe |
+|---|---|---|---|---|
+| rejected by 1.x, accepted here (a check lost) | 0 | 0 | 0 | 0 |
+| defect cases the rebuild rejects and the spike accepts | | 0 | | 0 |
+| defect cases the spike rejects and the rebuild accepts | | 248 | | 205 |
+| controls that don't compile | 0 | 245 | 0 | 245 |
+
+- **Defect cases only the spike rejects** are all of the `dep-union`
+  defect: a context parameter typed as a union of objects, which the spike
+  refuses.
+- **The 245 failing controls** are all controls of the refused shapes:
+  maybe-undefined (`or-undef`, `optional`, `partial`, `cond-undef`,
+  `nested-optional`, and the `+maybe` combinations), index signatures, union
+  of functions combined with union returns, and a union-typed trailing
+  handler that may be undefined. None is a control of any other shape.
+- **Sentence mismatches:** 3,786 cases don't have the rebuild's EXPECT
+  sentence. All but 13 are cases of a refused shape or a refused defect
+  (`any`/`unknown` value, optional or union context). Those 13 are
+  overloaded stages: still rejected, with a different first message.
+
+### Regression tests at `6a1bd32`
+
+130 files; 68 behave as on the rebuild.
+
+**Valid code the rebuild compiles that the spike rejects:**
+- 105 refusals;
+- 157 unannotated inline stages in `HTPipe`;
+- 181 refused shapes in the matrix files;
+- 16 others, all consequences of those two choices or tests of internals.
+  Examples: a `finishPipe` stage that reads a key after a refused or
+  inline-broken pipe, and `typeof HTPipe<T>`.
+
+Two "others" are holes the rebuild's own tests mark ("compiles (hole)",
+"EXPECT error") and that the spike closes.
+
+**Expected errors the spike lacks (8):**
+- **Allowed by design:** `extractAmbient`, `extractInputs` and
+  `sanitizeInputs` in the stages after a pipe (×4).
+- **Edge cases:** a lone argument typed `never` is reported at the adapter;
+  `HTPipe.bind(null)` gets no message.
+- **Fixed since that run:** a functional `responseMeta` with a bad status
+  (×2) is now reported at the call.
+
+### Where errors appear (finishPipe, same code on both)
+
+| mistake | rebuild (6a1bd32) | spike |
+|---|---|---|
+| a shared fragment's unmet dep, in a partial pipe or spread into the handler | at the adapter: "finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it" | same, same place |
+| a trailing inline etag returns a number | at the handler object: "etag returns number, but an etag stage must return …"; at the adapter: "this finishPipe call has a type error (reported at the call) …" | same at the handler object; at the adapter: "this extendPipe call has a type error (reported at the call) …" |
+| a trailing inline execute doesn't fit the redactor | at the adapter: "redactResponse reads unsafe.id as string, but execute returns it as number" | same, same place |
+| async preAuthorize | at the handler object: "preAuthorize must be synchronous …"; follow-on at the adapter | same |
+| typo'd stage key | at the key: TS2561 naming `FinishTpl<…>`; at the adapter: "no finalAuthorize stage" | at the key: "finalAuthorise is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: …)"; adapter same |
+
+### Performance at `6a1bd32`
+
+| | rebuild | spike |
+|---|---|---|
+| private app, whole project | 3.51M | 3.54M |
+| bench: 10 / 70 endpoints | 312k / 866k | 355k / 1,017k |
+| per added endpoint | ~9.2k | ~11.0k |
+| one HTPipe call, 4 / 8 / 16 / 32 arguments | 231k / 240k / 249k / 290k | 230k / 239k / 258k / 305k |
+
+Both are linear, and the spike costs about 1.2× per endpoint.
+
+The private app still needs no changes: the same 96 pre-existing errors
+with either build.
