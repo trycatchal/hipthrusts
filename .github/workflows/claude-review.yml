@@ -45,14 +45,16 @@ jobs:
       actions: read
       checks: read
       statuses: read
-    uses: heyhoomin/skills/.github/workflows/claude-review.yml@f019d0a181b52bb20a8ed052eae418d3d4226107
+    uses: heyhoomin/skills/.github/workflows/claude-review.yml@c3bb2512ff6243c0ad398414dd97cd14969278bc
     with:
       pr: ${{ github.event.issue.number || inputs.pr }}
       round: ${{ inputs.round }}
       trigger: ${{ github.event.comment.id || inputs.trigger }}
       commenter: ${{ github.event.comment.user.login }}
-      # Optional. Leave out to use claude-code-action's defaults.
-      # model: <model id>
-      # effort: <low|medium|high|xhigh|max>
+      # The model comes from the CLAUDE_REVIEW_MODEL repository variable
+      # (Settings → Secrets and variables → Actions → Variables), so it can
+      # change without a commit; unset uses claude-code-action's default.
+      model: ${{ vars.CLAUDE_REVIEW_MODEL }}
+      effort: high
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
