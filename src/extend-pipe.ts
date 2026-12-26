@@ -146,7 +146,9 @@ type Out<S, E> = [E] extends [never]
   : Awaited<E>;
 type HasETag<S, G> = [G] extends [never]
   ? S extends St
-    ? In<'etag', S['has']>
+    ? 'etag' extends keyof S['meta']
+      ? true
+      : false
     : false
   : true;
 type MetaCtx<S, A, Z, Pr, L, F, E, R, G> = Simplify<
