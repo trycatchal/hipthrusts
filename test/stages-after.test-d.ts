@@ -159,6 +159,23 @@ describe('stagesAfter / ContextAt / UnsafeAt', () => {
     );
   });
 
+  it('a failed call: its error at the call, and its result says so where used', () => {
+    // @ts-expect-error - extra is not a stage or responseMeta, so it would be ignored; did you mean extractAmbient?
+    const Stages = stagesAfter(Base, {
+      finalAuthorize: (c) => c.principal.id === 'x',
+      ...Exec,
+      extra: 1,
+    });
+    toExpressHandler(
+      // @ts-expect-error - this stagesAfter call has a type error (reported at the call), so its stages can't be checked here
+      HTPipe(
+        Base,
+        // @ts-expect-error - this stagesAfter call has a type error (reported at the call), so its stages can't be checked here
+        Stages
+      )
+    );
+  });
+
   it('names a key that is neither a stage nor responseMeta', () => {
     // @ts-expect-error - exectue is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)
     stagesAfter(Base, { exectue: () => 1 });
