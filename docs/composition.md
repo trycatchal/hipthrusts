@@ -855,6 +855,15 @@ without what it declares; avoid them in security-relevant stages:
   returns `any` (a `res.json()`), an unannotated `responseMeta`'s context
   is `any`, as it is in `HTPipeWithInfer` (an annotated one is checked
   against the context before `execute`). Give the stage a return type.
+- **A class instance's getters and methods.** The types give a context
+  the keys of a stage's result type, a class's getters and methods
+  included, but the lifecycle spreads the result, which copies only its
+  own enumerable keys. A stage that contributes a class instance is a
+  `500` (a contribution must be a plain object), but `execute`'s result
+  is the response and isn't checked: a functional `responseMeta` that
+  reads a getter of an `execute` result that is a class instance (an ORM
+  document) reads `undefined`. Read it through `ctx.response`, or return
+  a plain object from `execute`.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose

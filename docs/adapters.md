@@ -54,8 +54,22 @@ adapter's `define*Handler` helper, which types them.
 of the final context. tRPC has no `responseMeta` — procedures return
 values, not HTTP responses.
 
-`responseMeta` (like any non-stage key) passes through `HTPipe`
-composition with right-wins semantics, so it can live on any fragment.
+A functional `responseMeta`'s context is the one `execute` got, with
+`execute`'s result spread over it, then `response`, the redacted
+response. A spread copies only an object's own enumerable keys, so for a
+class instance (the Mongoose document `ThingModel.create` resolves to,
+above) it copies its own fields (a Mongoose document's internals, such
+as `_doc` and `$isNew`), not its class's getters and methods: `ctx.name`
+is `undefined` there, although the types give it the document's type.
+Read the response through `ctx.response`, or return a plain object from
+`execute` (`.toObject()`, a lean query). (`execute`'s result isn't
+required to be a plain object, as a stage's contribution is: it is the
+response.)
+
+`responseMeta` passes through `HTPipe` composition with right-wins
+semantics, so it can live on any fragment. It is the one key a fragment
+may have besides its stages: any other key throws when the pipe is built
+(and is a type error).
 
 `responseMeta` applies to **successful** responses (and 304s) only. An
 error response never gets it: a functional `responseMeta` isn't called,
