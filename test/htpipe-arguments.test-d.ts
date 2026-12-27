@@ -224,11 +224,11 @@ declare const u5:
   | { preAuthorize: () => { a5: 1 } }
   | { preAuthorize: () => { b5: 1 } };
 
-describe('the union cap', () => {
-  // Each union-typed argument multiplies the states the types fold; past 8
-  // the call is an error with a sentence, instead of a slow check.
+describe('union-typed arguments (once the union cap)', () => {
+  // A union-typed argument is refused, however many members it has (an
+  // earlier cap refused only calls with more than 8 combinations).
 
-  it('9 or more are an error at the HTPipe call, and where the pipe is used', () => {
+  it('are an error at the HTPipe call, and where the pipe is used', () => {
     // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, u1, u2, u3, u4, Tail);
     // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
@@ -241,7 +241,7 @@ describe('the union cap', () => {
     HTPipe(San, u1, u2, u3, u4, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
-  it('counts the members of one union-typed argument too', () => {
+  it('one union-typed argument with many members too', () => {
     // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, nine, Tail);
   });

@@ -638,7 +638,7 @@ describe('arguments that are not fragments', () => {
     HTPipe(Sanitize, chain, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
-  it('union-typed fragments (once more than 8 combinations)', () => {
+  it('union-typed fragments', () => {
     // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     const pipe = HTPipe(Sanitize, u1, u2, u3, u4, Tail);
     expectTypeOf<

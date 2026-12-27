@@ -80,7 +80,7 @@ sees what the earlier ones of its kind returned; `execute` runs both, with
 the same context, and keeps the right result. Across kinds the later stage
 wins too: a `loadResources` that returns a key a `preAuthorize` provided
 replaces it for every stage after it, so those stages must take the
-loader's type (a stage that may be undefined leaves either value).
+loader's type.
 
 ### How many arguments
 
@@ -216,8 +216,8 @@ export const GET = toNextHandler(finishPipe(
 Runtime is literally `HTPipe(pipe, handler)`, and so are the checks: the
 handler is checked as `HTPipe` checks a fragment, with the same
 sentences (a key nothing provides, a key a trailing stage replaces with
-another type, each member of a handler typed as a union, a trailing stage
-that may be undefined), and `finishPipe` returns what `HTPipe` returns.
+another type, the shapes `HTPipe` refuses), and `finishPipe` returns what
+`HTPipe` returns.
 Pipe-internal requirements (like the scoped finders' `queryScope`) still
 surface at the adapter boundary.
 
@@ -236,12 +236,13 @@ functional `responseMeta` receives the **final context** — everything
 response). With an [`etag` stage](./lifecycle.md#conditional-get-the-etag-stage)
 in play a `304` is possible, and that branch has no `response`, so the
 type makes it optional — narrow with `if (ctx.response)`. That holds for
-an `etag` in the handler or in the pipe, also one that may be undefined
-(`etag: flag ? f : undefined`, a conditional spread) or one that only
-some members of a union-typed pipe have. (A conditional expression
+an `etag` in the handler or in the pipe. (A conditional expression
 `finishPipe(flag ? withETag : Pipe, …)` is typed by TypeScript as `Pipe`'s
 type alone, since `withETag`'s type is a subtype of it, so its etag isn't
-seen: declare the union's type, or narrow `ctx.response` anyway.)
+seen: choose between two whole handlers, `flag ? finishPipe(withETag, …)
+: finishPipe(Pipe, …)`, or narrow `ctx.response` anyway. A pipe or
+handler declared with a union type is refused, as in `HTPipe`: see
+"Refused shapes".)
 
 ```ts
 finishPipe(Pipe, {
@@ -269,29 +270,13 @@ every `RedactResponseWithZod` — silently turned every trailing stage's
 `ctx` into `any`.)
 
 **A trailing stage that may be undefined** (`loadResources: flag ?
-loadDoc : undefined`, a spread `{ finalAuthorize?: … }`) is read as in
-`HTPipe`: it isn't counted as present, and what it returns isn't counted
-as provided. A later *inline* stage's `ctx` still has what that stage
-returns (as for an inline stage after one in the same `HTPipe`
-fragment), and an inline stage counts as reading its whole context, so
-it is rejected when the stage that may be undefined is the only one
-providing a key in its context (`finalAuthorize reads ctx.doc, but no
-stage that runs before finalAuthorize provides it (loadResources may be
-undefined, so it isn't counted as a stage)`), even when it doesn't read
-the key. And for a key that stage *replaces* (a `preAuthorize: flag ? ()
-=> ({ principal: 'anon' }) : undefined` after a pipe that provides a
-`User`), the inline `ctx` has only the new type, `principal: string`,
-although at runtime it may be either: it is rejected with `finalAuthorize
-reads ctx.principal as string, but preAuthorize may be undefined, so
-finalAuthorize gets ctx.principal from preAuthorize or from the stages
-before it, and one of them has it as an object; declare finalAuthorize's
-context with a type that takes both`, and a read that handles both
-(`typeof c.principal === 'string' || c.principal.role …`) also gets
-TS2339 on `never`. Declare the context the later stage reads (`(ctx: {
-principal: User | string }) => …`), or put the stage that may be
-undefined in the pipe (`finishPipe(HTPipe(Pipe, { loadResources: flag ?
-loadDoc : undefined }), { … })`), where the inline stage's `ctx` has
-both values and doesn't have what it may add.
+loadDoc : undefined`, a spread `{ finalAuthorize?: … }`) is refused, as
+in `HTPipe` (see "Refused shapes"): `loadResources may be undefined (an
+optional key, Partial or | undefined); hipthrusts doesn't compose a stage
+that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or
+choose between two whole pipes`. Write `loadResources: (c) => (flag ?
+loadDoc(c) : {})`, and declare what it may leave out optional where it
+is read (`(c: { doc?: Doc }) => …`).
 
 Division of labor with the per-adapter `defineXHandler` helpers: those
 give contextual typing to a single *whole* config object (and are the
@@ -338,8 +323,9 @@ Argument of type '{ sanitizeInputs: (u: { slug: string; }) => { slug: string; };
 '{ sanitizeInputs: …; } & { hipthrusts_error: "hipthrusts: sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key"; } & Tpl<…>'.
 ```
 
-A never-typed argument, the union cap (below) and, in a call with more
-than 16 arguments, the problems above are reported on the call itself (TS2684,
+A never-typed argument, a union-typed argument (also on the argument)
+and, in a call with more than 16 arguments, the problems above are
+reported on the call itself (TS2684,
 "The 'this' context of type 'void' is not assignable to method's 'this'
 of type '{ hipthrusts_error: "hipthrusts: …" }'", at the `HTPipe` name),
 because no parameter type can report them. The failed call still returns
@@ -350,9 +336,7 @@ As with any call TypeScript rejects, the inline stages in a failed
 `HTPipe` call lose their inferred `ctx`, so each may also show
 "Parameter 'c' implicitly has an 'any' type"; those go away with the
 first error.
-(A union-typed argument's problem is reported only where the pipe is
-used: tsc would explain the mismatch against one member's type, without
-the sentence.) An argument whose type is a type parameter, as in a
+An argument whose type is a type parameter, as in a
 generic helper `<T extends object>(frag: T) => HTPipe(San, frag)`, isn't
 checked at the call (its type isn't known there). See "Generic helpers"
 below for where it is checked.
@@ -362,8 +346,9 @@ below for where it is checked.
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
-| an argument typed `never`; more than 8 combinations of union-typed fragments | at the call (on the `HTPipe` name) |
-| an argument that may be `undefined` / `null`; an array spread | at the call (plain TypeScript errors; an array spread after 17 or more separate arguments, a sentence) |
+| an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
+| an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
+| an array spread | at the call (TS2556; after 17 or more separate arguments, a sentence) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
 | an `async` `preAuthorize`; a contribution that shadows `defer`, or is typed with an index signature; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
@@ -377,15 +362,13 @@ The sentences:
 | `preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize` | an `async` `preAuthorize` (in `finishPipe`'s trailing handler, reported on the `finishPipe` call) |
 | `loadResources reads ctx.principal, but no stage that runs before loadResources provides it` | nothing earlier provides the key (nested paths are named too: `ctx.inputs.slug`) |
 | `finalAuthorize reads ctx.count as number, but the stages before finalAuthorize provide it as string` | provided, with an incompatible type |
-| `finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing` | only some results of the named earlier stage(s) have the key: a conditional load (`{ blocked } \| {}`, or `return {}` on one path), a loader typed `R \| undefined` / `R \| null` or written `id && { blocked }` (the lifecycle reads a result that isn't an object as `{}`), an authorizer's `{ scope } \| true` (`true` passes but provides nothing), a union of functions one of which returns `{}` (see "Conditional loads" below). A stage other than `preAuthorize` / `finalAuthorize` gets `… and handle the missing case`; when no single stage can be named, `… but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); …` |
-| `finalAuthorize reads ctx.principal as string, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as an object; declare finalAuthorize's context with a type that takes both` | a stage that may be undefined replaces the key with another type, so the stages after it may get either (for an inline stage after it in the same fragment, see "A trailing stage that may be undefined" above) |
+| `finalAuthorize reads ctx.blocked, but loadResources may return a result without it; declare it optional in finalAuthorize's context (blocked?: …) and make finalAuthorize deny when it is missing` | only some results of the named earlier stage(s) have the key: a conditional load (`{ blocked } \| {}`, or `return {}` on one path), a loader typed `R \| undefined` / `R \| null` or written `id && { blocked }` (the lifecycle reads a result that isn't an object as `{}`), an authorizer's `{ scope } \| true` (`true` passes but provides nothing) (see "Conditional loads" below). A stage other than `preAuthorize` / `finalAuthorize` gets `… and handle the missing case`; when no single stage can be named, `… but not every result of the stages before finalAuthorize has it (one may return a value without it, or a falsy one); …` |
 | `loadResources reads ctx.count as number, but the loadResources before it provides it as string` | an earlier stage of the same kind provides it, with an incompatible type (its value is what this stage sees) |
 | `preAuthorize reads ctx.principal, but the preAuthorize before it may return a result without it; declare it optional in preAuthorize's context (principal?: …) and make preAuthorize deny when it is missing` | an earlier stage of the same kind provides the key in only some of its results (an optional-auth `token ? { principal } : true`, a loader's `id && { blocked }`); a reader that declares it optional (`(c: { principal?: User }) => !!c.principal && …`) compiles |
 | `the preAuthorize stages declare context types that contradict each other, so no context satisfies them all` | e.g. `{ kind: 'a' }` and `{ kind: 'b' }` |
 | `redactResponse reads unsafe.body, but the execute result has no such key` / `redactResponse reads unsafe.title as string, but execute returns it as number` / `redactResponse takes unsafe as string, but execute returns number` | the first redactor can't take `execute`'s output (`… reads unsafe.body, but not every execute result has it`: only some members of a union-typed result have the key) |
 | `redactResponse takes unsafe as number, but the redactResponse before it returns string` (and the `reads …` forms) | a chained redactor can't take the previous one's output |
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
-| `redactResponse reads unsafe.title, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key` (`… and one of them has it as number`, `… and one of them is string`; also for `sanitizeInputs`) | the chained stage before it may be undefined, so this one may get either value, and one of them doesn't fit |
 | `extractAmbient reads raw.isAdmin as boolean, but the extractAmbient before it returns it as string` (and `… returns no such key`; `extractInputs reads canonical.…`) | a later extractor gets the raw input with the earlier one's output spread over it, so a key the earlier one returns must have the type the later one reads it as (`extractAmbient reads raw.readOnly, but the extractAmbient before it may return a result without it; …`: the earlier one's result may be falsy, which is read as `{}`) |
 | `preAuthorize reads ctx.ambient.readOnly, but extractAmbient may return a result without it; declare it optional in preAuthorize's context (ambient: { readOnly?: … }) and make preAuthorize deny when it is missing` | two `extractAmbient` stages compose into one that reads each result as `result \|\| {}` and merges them, so one written `session && { readOnly }` or typed `{ readOnly } \| undefined` contributes nothing when it is falsy, and a stage that reads the key as always set may get `undefined`. Declare it optional and decide (`c.ambient.readOnly === false`). A single `extractAmbient`'s result is `ctx.ambient` itself, which then may be `undefined` (`… provide it as undefined`) |
 | `preAuthorize reads ctx.inputs.last4, but sanitizeInputs may return a result without it; declare it optional in preAuthorize's context (inputs: { last4?: … }) and make preAuthorize deny when it is missing` | the sanitizer's output is a union (a zod `discriminatedUnion`, `z.union`, `.or()`, `SanitizeInputsSwitch`, a hand-typed union), and only some members have the key. Read the union itself (`(c: { inputs: Pay }) => c.inputs.kind === 'card' ? … : …`, or an inline stage, which narrows by the discriminant), or the key as optional |
@@ -399,15 +382,22 @@ The sentences:
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
 | `preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage` | a stage key whose value's type isn't a function type: a non-function, a union with one, `unknown`, `Function` or a class (`undefined` means no stage) |
 | `preAuthorize requires more than one argument, but the lifecycle calls it with one` (`redactResponse … more than two arguments …`) | a stage with a required parameter the lifecycle never passes |
-| `a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one` | a stage typed as a union of functions, one of which has such a parameter (the stage may be that one) |
 | `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
 | `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
-| `a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object` (`… typed never …`) | a stage typed as a union of functions, one of which has such a context parameter |
 | `etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined` | an `etag` stage whose result can't be an entity-tag (`etag reads ctx.principal, but no stage that runs before etag provides it` and the other stage checks apply to `etag` too; it gets `execute`'s context) |
-| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a required stage typed only as a function or `undefined` (an optional property, `F \| undefined`, a `Partial<…>`, `flag ? f : undefined`). Such a stage isn't counted as present, and what it returns isn't counted as provided (a key only it could provide, before the stage that reads it, gets `… provides it (loadResources may be undefined, so it isn't counted as a stage)`). But it runs whenever it is set, so it is checked like any other stage: its arity, its context parameter, what it reads, a chained stage's input, an `async` `preAuthorize`, a reserved key it returns. And after it, a value is either what it was before or what the stage makes of it, so the stages after it must take both: a later chained stage's input, a later stage that reads a key it returns with another type (`finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; …`), a key that only some members of its return type (or of a union of functions) return, a later `etag` that may be undefined (the earlier etag's needs still count) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | at the adapter, a pipe result whose required stage a spread or `Object.assign` replaced with one that may be undefined (`{ ...pipe, preAuthorize: flag ? f : undefined }`) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
+| `argument 3 is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }` | a stage function passed as an argument, which the lifecycle would never call |
+| `argument 3 is an array, not a fragment (an object of stages); pass each fragment as its own argument` | an array of fragments as one argument |
+| `argument 3 is string, not a fragment (an object of stages)` | a primitive argument |
+| `finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?` (`… check its spelling (the stages: …)` when no stage key is close) | a fragment, or a pipe result spread at an adapter, with a key the lifecycle never reads: a misspelt stage, or a note (keep notes in comments) |
+| `argument 3 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes` | an argument that may be `undefined` or `null` (`flag ? Fin : undefined`) |
+| `finalAuthorize may be undefined (an optional key, Partial or \| undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes` | see "Refused shapes" below |
+| `finalAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))` | see "Refused shapes" below |
+| `argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)` | see "Refused shapes" below |
+| `finalAuthorize's context parameter is optional or a union type; the lifecycle always passes finalAuthorize one context object: type it as one object type, with the keys that may be missing optional` | see "Refused shapes" below |
+| `finalAuthorize is typed any, so hipthrusts can't check it; give it a function type` | see "Refused shapes" below |
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
-| `this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type` | see "Union-typed fragments" below |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
@@ -437,15 +427,13 @@ reach the nested rule with code 1.4.0 accepted:
   {} provides nothing, and TypeScript types `flag ? fragment : {}` as {}:
   make the stage itself conditional instead)`. Spread (`{ ...(flag ?
   UserExt : {}) }`) or typed `{ extractAmbient?: … }`, the extractor may be
-  undefined, which isn't counted as a stage (`(extractAmbient may be
-  undefined, …)`). Make the extractor definite and its result conditional:
+  undefined, and a union that keeps both members (`flag ? UserExt :
+  GuestExt`) is a union-typed argument: both are refused (see "Refused
+  shapes"). Make the extractor definite and its result conditional:
   `{ extractAmbient: (raw) => ({ user: flag ? raw.req.user : undefined })
   }`. (The rule stays because the same form fails open with a deny
   check: `flag ? BlockExt : {}` with `!c.ambient.blocked` passes everyone
-  when the flag is off.) When the fragment is a union that keeps both
-  members (`flag ? UserExt : GuestExt`), the sentence ends `(some members
-  of a union-typed fragment or handler provide it, but each member is
-  checked on its own)`.
+  when the flag is off.)
 - **A shared context type.** A stage typed with an app-wide
   `AppAmbient` (`{ reqId: string; user?: User; locale?: string }`) in a
   pipe whose extractor returns only `{ reqId, user }` gets `preAuthorize
@@ -473,9 +461,8 @@ runs: `ctx.ambient.token && { principal }` provides `principal`. A
 loader's result that isn't an object provides nothing (the lifecycle
 reads a falsy one as `{}`). Piped
 `execute`s all get the same context, so a second `execute` can't read the
-first one's result. A stage typed as a union of functions needs what every
-member needs. A key that a union-typed return (or a union of functions)
-provides in only some members isn't provided to a stage that declares
+first one's result. A key that a union-typed return provides in only
+some members isn't provided to a stage that declares
 it non-optional, since a member without it may be the one it gets (see
 "Conditional loads" below); nor is it if some member provides it with a
 type the reading stage doesn't take;
@@ -483,28 +470,59 @@ likewise, every member of an `execute` result typed as a union must fit
 `redactResponse`. A possibly-`undefined` `HTPipe` argument is an error at
 the `HTPipe` call (it throws at runtime).
 
-**Union-typed fragments.** A union-typed handler or fragment
-(`flag ? asAdmin : asMember`) is checked member by member and passes only
-if every member does; the sentence is a failing member's. Members may
-return different types (`{ role: 'admin' }` / `{ role: 'member' }`, or
-unrelated keys); an inline stage after the fragment sees what every
-member provides. Each union-typed argument multiplies the combinations
-the types check (three two-member unions in one call are 8), and the
-check time grows with them, so a call with more than 8 combinations is
-an error (the cap sentence above). Give some of those fragments a single
-type (an annotation that covers every member). Nesting doesn't help: an
-`HTPipe` result of union-typed fragments is itself union-typed, with one
-member per combination.
+**Refused shapes.** A few stage and fragment shapes are refused, each
+with a sentence that names the rewrite. Their checks took a lot of type
+machinery and kept letting a stage run without what it reads in some
+arrangement, and each has a plain way to write it:
 
-Inline stages that read `ctx` after union-typed fragments are the costly
-case: each one's context is computed for every combination. A few of
-them after 4 to 8 combinations can make tsc stop with TS2589, "Type
-instantiation is excessively deep and possibly infinite" (three after 8
-combinations, or six after 4, are enough). That error names nothing
-hipthrusts can explain. To avoid it, annotate `ctx` on those stages
-(`(c: { inputs: { id: string } }) => …`), or build them first, in their
-own `HTPipe`, and pipe the union-typed fragments after it
-(`HTPipe(HTPipe(San, …inline stages), unionA, unionB, …)`).
+- **A stage that may be undefined**: an optional key (`{ finalAuthorize?:
+  F }`), `F | undefined`, a `Partial<…>`, `{ finalAuthorize: flag ? check
+  : undefined }`. `finalAuthorize may be undefined (an optional key,
+  Partial or | undefined); hipthrusts doesn't compose a stage that may be
+  missing: branch inside it, (c) => (flag ? check(c) : true), or choose
+  between two whole pipes`. Make the stage definite and branch inside it,
+  doing nothing when the flag is off: `true` for an authorizer, `{}` for
+  `loadResources` and `extractAmbient`, `raw` for `extractInputs`, the
+  input for `redactResponse` (and for a `sanitizeInputs` after another
+  one), `undefined` for `etag`. A first `sanitizeInputs` has nothing to
+  pass on, so choose between two whole pipes. An argument that may be
+  `undefined` or `null` (`flag ? Fin : undefined`) gets `argument 3 may be
+  undefined; hipthrusts doesn't compose a fragment that may be missing:
+  …`.
+- **A stage typed as a union of functions** (`{ finalAuthorize: flag ? f
+  : g }`). `finalAuthorize's type is a union of functions (as from flag ?
+  f : g); write one function that branches: (c) => (flag ? f(c) : g(c))`
+  (`(u, c) => …` for `redactResponse`, `(raw) => …` for an extractor,
+  `(u) => …` for `sanitizeInputs`). Type the branching function's context
+  with what either branch reads.
+- **A union-typed fragment** (`HTPipe(San, flag ? asAdmin : asMember,
+  …)`, also a union of two `HTPipe` results, and a `finishPipe` pipe or
+  handler typed as a union). `argument 2's type is a union of fragments
+  (as from flag ? a : b); hipthrusts doesn't compose union-typed
+  fragments: make the stages conditional instead (one fragment whose
+  stages branch inside), or choose between two whole pipes, flag ?
+  HTPipe(…, a) : HTPipe(…, b)`, on the argument and on the `HTPipe`
+  name. Choosing between whole handlers at the adapter
+  (`toExpressHandler(flag ? pipeA : pipeB)`) compiles: each member is
+  checked as a handler, and passes only if every member does.
+- **A context parameter that is optional or a union type** (`(c?: Ctx)
+  => …`, `(c: Ctx | undefined) => …`, `(c: A | B) => …`).
+  `finalAuthorize's context parameter is optional or a union type; the
+  lifecycle always passes finalAuthorize one context object: type it as
+  one object type, with the keys that may be missing optional`. The
+  lifecycle passes one context object, and the checks can't tell which
+  member a stage that narrows expects. Write `(c: { principal?: User;
+  doc?: Doc }) => …`. An inline stage is fine: its parameter is typed with
+  the context `HTPipe` gives it (a union after a loader typed `{ doc } |
+  {}`, which the stage narrows with `'doc' in c`).
+- **A stage typed `any`**. `finalAuthorize is typed any, so hipthrusts
+  can't check it; give it a function type`. (A whole fragment typed `any`
+  is accepted by `HTPipe`, and rejected where the pipe is run: see
+  "Generic helpers".)
+
+Union-typed *data* is fine: a stage that returns a union, a sanitizer
+whose output is a union, an `execute` result typed as a union. The valid
+code each refusal rejects is kept in the repository's `test/refused/`.
 
 **Generic helpers.** A helper generic over a fragment can build a pipe
 and return it; its result is checked where it's used with a concrete
@@ -554,21 +572,20 @@ library's types), against the previous types:
 
 | one call | instantiations | previous types |
 | --- | --- | --- |
-| a shared front pipe and 2 to 4 inline stages | about 14,600 | about 2,400 |
+| a shared front pipe and 2 to 4 inline stages | about 16,600 | about 2,400 |
 | 6 inline stages, each reading `ctx` | about 28,600 | about 3,700 |
 | inline arguments reading `ctx`: 4 / 8 / 12 / 16 | 12,300 / 39,300 / 81,200 / 140,400 | 2,600 / 5,800 / – / – |
-| union combinations: 1 / 2 / 4 / 8 | 9,500 / 19,400 / 47,300 / 141,500 | 1,600 / – / 2,900 / – |
 
-(– : the previous types rejected that call.) So a call's cost grows
-faster than linearly in union combinations (the
-cap of 8 bounds it) and roughly quadratically in inline arguments that
-read `ctx`, since each one's context is computed from the arguments
-before it. A nested `HTPipe` counts as one argument of the outer call,
+(– : the previous types rejected that call. The other rows were measured
+before the checks for the refused shapes, which add about 12% to the
+first row.) So a call's cost grows roughly quadratically in inline
+arguments that read `ctx`, since each one's context is computed from the
+arguments before it. A nested `HTPipe` counts as one argument of the outer call,
 and a pre-built fragment (a `const` with its own types) has no context
 to infer, so moving stages into either keeps a long call cheap. On a
-large application, the whole check took about 3.3M instantiations
+large application, the whole check took about 3.4M instantiations
 against 2.4M with the previous types, and about 15% longer (33s against
-29s), in about the same memory.
+29s, measured at 3.3M), in about the same memory.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
@@ -588,8 +605,10 @@ an override that drops one of those keys is an error, with the
 `… was composed with ctx.… in its context …` sentence; build the pipe
 again from its fragments instead. A stage that reads a key, an optional
 one included, keeps a required context parameter in the result's type,
-and a stage that may be undefined (with no definite one of its kind) is
-an optional key of the result, so the checks read them as before.
+so the checks read it as before. A stage that a spread or
+`Object.assign` replaces is checked for the shapes `HTPipe` refuses (a
+required stage replaced by one that may be undefined gets `the handler's
+finalAuthorize stage may be undefined (…)`).
 
 A **hand-written** config (not an `HTPipe` result) is checked by the
 per-stage `*DepsMet` types instead, and the error names a branded marker:
@@ -623,8 +642,8 @@ A few patterns to know:
   optional, and handle the missing case safely.** `if (!doc) return {};
   return { doc }` (a union return), a loader typed `{ doc } | undefined`
   or `| null`, or written `ctx.inputs.id && { doc }` (the lifecycle reads
-  a result that isn't an object as `{}`), and a union of loader functions
-  one of which returns `{}` may all leave `ctx.doc` undefined. So may an
+  a result that isn't an object as `{}`) may all leave `ctx.doc`
+  undefined. So may an
   authorizer typed `{ scope } | true` (`true` passes but provides
   nothing). A later stage that declares `(ctx: { doc: Doc }) => …` is an
   error (`… reads ctx.doc, but loadResources may return a result without
@@ -653,27 +672,19 @@ A few patterns to know:
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
 
-- **A context parameter typed as a union of objects** (`(c: A | B) =>
-  …`) is read as needing only the keys every member of its type needs.
-  (1.x accepts these too.) Type the context parameter as one object type
-  with the keys the stage reads. (An optional one, or one typed `X |
-  undefined`, needs what `X` needs: the lifecycle always passes the
-  context.)
-- **A stage that may be undefined, with no stage of its kind before it,
-  in a nested `HTPipe`** (`HTPipe(GivesPrincipal, HTPipe(maybeAnon),
-  ReadsPrincipal)`, with `maybeAnon` typed `{ preAuthorize?: () => {
-  principal: string } }`): the nested result keeps no record of what an
-  extractor, `preAuthorize`, `loadResources` or `finalAuthorize` of that
-  kind may return, so the outer call sees only the earlier stage's
-  `principal`. The same holds after stages there that lack the key. In the
-  same call (`HTPipe(GivesPrincipal, maybeAnon, ReadsPrincipal)`) it is an
-  error. Likewise, a later extractor's input isn't checked against such
-  an extractor's output (`HTPipe(maybeHeader, ReadsHeader, …)`). 1.x
-  rejects the nested form only because it counts a stage that may be
-  undefined as one that is always set.
-- **An `extractInputs` that may be undefined** (`HTPipe(Ids, maybeFlags,
-  ReadsFlag, …)`): the first sanitizer's input is checked only against
-  extractors that always run; with one that may be undefined it is the
-  request's inputs, as with no `extractInputs`, and isn't checked (1.x
-  accepts these too). The sanitizer is what validates them: take the key
-  optional (`(u: { dryRun?: boolean }) => …`) or as `unknown`.
+- **A hand-written config given to an adapter** (a plain object, not an
+  `HTPipe` or `finishPipe` result) is checked by the `*DepsMet` types,
+  which don't refuse the shapes above: a stage typed as a union of
+  functions, or one whose context parameter is optional or a union type,
+  compiles there, checked as 1.x checks it (a required stage that may be
+  undefined is an error there too). Build the handler with `HTPipe` or
+  `finishPipe` for the full checks.
+- **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
+  type when `b`'s is a subtype of it, so the other member isn't seen
+  (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose
+  members are assignable to each other (two functions, one of which reads
+  an optional key the other doesn't declare) as one type, so it isn't
+  refused, and a context parameter typed as such a union (`(c: { doc:
+  Doc } | { doc: Doc; extra?: X }) => …`) is read as needing only what
+  every member needs. (1.x accepts these too.) Type the stage, and its
+  context parameter, as one type.

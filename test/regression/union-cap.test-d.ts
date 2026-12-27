@@ -1,4 +1,6 @@
-// The union cap: how many combinations of union-typed fragments a call may have.
+// Once the union cap (how many combinations of union-typed fragments a call
+// may have): a union-typed argument is now refused whatever its count (the
+// valid cases are in test/refused/union-fragment.test-d.ts).
 // Each @ts-expect-error records the error these types report on the
 // next line; a `main:` note says what the 1.x types reported there.
 
@@ -21,21 +23,21 @@ const u2 = f ? m('a2') : m('b2');
 const u3 = f ? m('a3') : m('b3');
 const u4 = f ? m('a4') : m('b4');
 const u5 = f ? m('a5') : m('b5');
-// 16 states: fine
+// 16 states (fine under the cap)
 // main: compiles
 // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const ok16 = HTPipe(San, u1, u2, u3, u4, Rest);
 // main: compiles
 // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(ok16);
-// 32 states: cap
+// 32 states (past the cap)
 // main: compiles
 // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const cap = HTPipe(San, u1, u2, u3, u4, u5, Rest);
 // main: an error too (TS2345)
 // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(cap);
-// inline stages after the cap: no TS7006 noise expected
+// inline stages after the refused arguments
 // main: compiles
 // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const cap2 = HTPipe(
