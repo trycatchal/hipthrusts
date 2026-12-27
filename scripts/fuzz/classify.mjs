@@ -13,6 +13,9 @@
 //   false-rejection  tsc rejects, no combination is unsafe, and the
 //                    sentence is no known refusal
 //   ok               anything else (accepted and safe, rejected and unsafe)
+//   refused-runtime:<id>
+//                    tsc accepts, no guard is violated, and every 500 is a
+//                    known run-time refusal (RUNTIME_REFUSALS)
 //   refused-predicted:<shape>
 //                    (with --predict-refusals) the case has a shape the
 //                    target is expected to refuse (predict.mjs), whatever
@@ -60,6 +63,26 @@ export const REFUSALS = [
     /is not assignable to parameter of type '\(htCtx: unknown\)/,
   ],
 ];
+
+// Known run-time refusals: a 500 the lifecycle answers on purpose for a
+// value the types can't tell apart from a valid one (a target's
+// documented fail-closed checks). Each is [id, pattern over the fault's
+// reason]. A case whose only faults are these is classed
+// `refused-runtime:<id>`, not accepted-fault.
+export const RUNTIME_REFUSALS = [
+  // a contribution the lifecycle spreads (a loader's, an authorizer's
+  // object, a chained extractor's) that isn't a plain object, such as a
+  // class instance: spread, it would lose its class's getters
+  ['non-plain', /^hipthrusts: \w+ returned .*, not a plain object/],
+];
+const runtimeRefusalOf = (faults) => {
+  const ids = faults.map(
+    (f) =>
+      f.where === 'lifecycle' &&
+      RUNTIME_REFUSALS.find(([, re]) => re.test(f.reason ?? ''))?.[0]
+  );
+  return ids.length && ids.every((x) => x && x === ids[0]) ? ids[0] : null;
+};
 
 export function refusalOf(verdict) {
   for (const [id, re] of REFUSALS) if (re.test(verdict.text)) return id;
@@ -115,8 +138,11 @@ export function classify(verdict, stats, { predicted = null } = {}) {
         : 'phantom-key';
       return { cls: 'unsound', sub, failOpen, failOpen200 };
     }
-    if (f.length)
+    if (f.length) {
+      const rr = runtimeRefusalOf(f);
+      if (rr) return { cls: `refused-runtime:${rr}`, sub: rr };
       return { cls: 'accepted-fault', sub: f[0].where, failOpen: false };
+    }
     if (stats.threw.length)
       return { cls: 'accepted-threw', sub: null, failOpen: false };
     return { cls: 'ok', sub: 'accepted-safe' };
