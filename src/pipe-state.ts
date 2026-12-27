@@ -2583,7 +2583,16 @@ type ReplacedMsg<
             > extends infer Later extends string
             ? `${Stage} reads ctx.${Path}, but ${Later} returns ${K} without ${Sub}, and its ${K} replaces ${K extends 'ambient' ? 'extractAmbient' : 'sanitizeInputs'}'s; return ${Sub} in ${Later}'s ${K} too (${K}: { ...ctx.${K}, … }), or return it under another key`
             : never
-          : never
+          : // (the stage kind whose K is the one read: of two stages of that
+            // kind, the later one's K replaced the earlier one's, which
+            // the fold no longer tells apart)
+            BaseReplaced<
+                CtbBefore<Stage, Ctb>,
+                K,
+                Sub
+              > extends infer Last extends string
+            ? `${Stage} reads ctx.${Path}, but the last ${Last} that returns ${K} returns it without ${Sub}; return ${Sub} in that ${K} (a stage's ${K} replaces the ${K} of any stage before it, one of its own kind too)`
+            : never
         : R extends [infer Earlier extends string, infer Later extends string]
           ? `${Stage} reads ctx.${Path}, but ${Later}, which runs after ${Earlier}, returns ${K} without ${Sub}, and its ${K} replaces ${Earlier}'s; return ${Sub} in ${Later}'s ${K} too, or return it under another key`
           : never

@@ -31,7 +31,9 @@ describe('a key replaced without the subkey a stage reads', () => {
       Msg<typeof p>
     >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.user.admin, but loadResources, which runs after preAuthorize, returns user without admin, and its user replaces preAuthorize's; return admin in loadResources's user too, or return it under another key">();
   });
-  it('still says no stage provides a subkey none has', () => {
+  it('names the stage whose key lacks a subkey none has', () => {
+    // (it said "no stage that runs before finalAuthorize provides it",
+    // though preAuthorize provides user)
     const p = HTPipe(
       Base,
       { finalAuthorize: (c: { user: { owner: boolean } }) => c.user.owner },
@@ -39,6 +41,30 @@ describe('a key replaced without the subkey a stage reads', () => {
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.user.owner, but no stage that runs before finalAuthorize provides it'>();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.user.owner, but the last preAuthorize that returns user returns it without owner; return owner in that user (a stage's user replaces the user of any stage before it, one of its own kind too)">();
+  });
+  it('names the kind when a later stage of the same kind replaces it', () => {
+    // (it said "no stage that runs before finalAuthorize provides it")
+    const p = HTPipe(
+      Base,
+      { preAuthorize: () => ({ user: { id: 'u' } }) },
+      { finalAuthorize: (c: { user: { admin: boolean } }) => c.user.admin },
+      Tail
+    );
+    expectTypeOf<
+      Msg<typeof p>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.user.admin, but the last preAuthorize that returns user returns it without admin; return admin in that user (a stage's user replaces the user of any stage before it, one of its own kind too)">();
+    const q = HTPipe(
+      Base,
+      { loadResources: () => ({ doc: { owner: 'u', t: 1 } }) },
+      { loadResources: () => ({ doc: { t: 2 } }) },
+      {
+        finalAuthorize: (c: { doc: { owner: string } }) => c.doc.owner === 'u',
+      },
+      Tail
+    );
+    expectTypeOf<
+      Msg<typeof q>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.doc.owner, but the last loadResources that returns doc returns it without owner; return owner in that doc (a stage's doc replaces the doc of any stage before it, one of its own kind too)">();
   });
 });
