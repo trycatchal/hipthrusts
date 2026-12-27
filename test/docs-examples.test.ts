@@ -1,4 +1,4 @@
-// The README's and docs/composition.md's main examples compile under the
+// The README's, docs/composition.md's and docs/adapters.md's main examples compile under the
 // test config (strict), with realistic model types: a mongoose-like
 // ThingModel whose findById(...).exec() is Promise<Thing | null>. Each
 // ```ts block is taken from the markdown as it is, its 'hipthrusts'
@@ -17,6 +17,7 @@ const dir = path.join(root, 'test', '__docs_examples__');
 
 const PRELUDE = `
 import { z } from 'zod';
+export { z };
 import { htZodFactory } from '../../src/zod.js';
 export { toNextHandler } from '../../src/next.js';
 export { toExpressHandler } from '../../src/express.js';
@@ -24,16 +25,23 @@ export type Thing = { _id: string; id: string; name: string; ownerId: string; sa
 type Query<T> = { exec(): Promise<T>; lean(): { exec(): Promise<T> } };
 export declare const ThingModel: {
   findById(id: string): Query<Thing | null>;
+  findByIdAndUpdate(id: string, update: { name: string }): Promise<Thing>;
+  create(doc: { name: string }): Promise<Thing>;
   find(filter: {}, projection: {}): { lean(): Promise<Thing[]> };
 };
 type Router = { get(path: string, h: unknown): void; put(path: string, h: unknown): void };
 export declare const app: Router;
 export declare const thingRouter: Router;
 export type Principal = { id: string; access: string[] };
+export type User = { id: string; role: string };
 export type NextRaw = { principal: unknown };
 export const Params = z.object({ id: z.string() });
 export const { SanitizeInputsSlicesWithZod } = htZodFactory();
 export declare const gatherContext: () => Promise<{ principal: unknown }>;
+export declare const readSession: (req: unknown) => Promise<User | undefined>;
+export declare const t: {
+  procedure: { input(schema: unknown): { mutation(resolver: unknown): unknown } };
+};
 `;
 const PRELUDE_NAMES = [
   'Thing',
@@ -41,10 +49,14 @@ const PRELUDE_NAMES = [
   'app',
   'thingRouter',
   'Principal',
+  'User',
   'NextRaw',
   'Params',
   'SanitizeInputsSlicesWithZod',
   'gatherContext',
+  'readSession',
+  'z',
+  't',
   'toNextHandler',
   'toExpressHandler',
 ];
@@ -73,6 +85,10 @@ const SPECIFIERS: Record<string, string> = {
   'hipthrusts/express': '../../src/express.js',
   'hipthrusts/next': '../../src/next.js',
   'hipthrusts/zod': '../../src/zod.js',
+  'hipthrusts/hono': '../../src/hono.js',
+  'hipthrusts/fastify': '../../src/fastify.js',
+  'hipthrusts/trpc': '../../src/trpc.js',
+  '@/lib/session': './prelude.js',
   './shared': './shared.js',
 };
 // The block as a module: its imports pointed at src, and the prelude's and
@@ -102,6 +118,7 @@ function asModule(code: string, own: 'shared' | 'block') {
 }
 
 const COMPOSITION = 'docs/composition.md';
+const ADAPTERS = 'docs/adapters.md';
 // composition.md's fragments the other examples use (the "Compose" and
 // "Partial pipelines" blocks), and the README's two shared fragments
 const SHARED = [
@@ -115,7 +132,10 @@ const SHARED = [
 const SHARED_IMPORTS = `import { PreAuthorize, SanitizeInputsSlices } from '../../src/index.js';\n`;
 
 const EXAMPLES = {
-  'README: the opening example': block('README.md', 'extractAmbient:  (raw)'),
+  'README: the opening example': block(
+    'README.md',
+    'extractAmbient:  (raw: { req'
+  ),
   'README: Compose': block('README.md', 'export const RequireThingOwner'),
   'README: No magic': block(
     'README.md',
@@ -134,6 +154,18 @@ const EXAMPLES = {
     COMPOSITION,
     'export const GET = toNextHandler'
   ).split('// the same stages, named')[0],
+  'adapters.md: HTTP response metadata': block(
+    ADAPTERS,
+    'responseMeta:    (ctx) => ({'
+  ),
+  'adapters.md: tRPC': block(ADAPTERS, 'toTrpcProcedure(HTPipeWithInfer'),
+  'adapters.md: Hono': block(ADAPTERS, 'toHonoHandler(HTPipeWithInfer'),
+  'adapters.md: Fastify': block(ADAPTERS, 'toFastifyHandler(HTPipeWithInfer'),
+  'adapters.md: Next.js': block(ADAPTERS, 'export const GET = toNextHandler('),
+  'adapters.md: Defining handlers away from the route': block(
+    ADAPTERS,
+    'export const getThing = defineExpressHandler'
+  ),
 };
 type Name = keyof typeof EXAMPLES;
 

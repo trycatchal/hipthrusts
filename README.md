@@ -20,21 +20,29 @@ Fastify, or Next.js (App Router). It doesn't replace your router, your
 ORM, or your auth layer — it gives the per-request handler a backbone.
 
 ```ts
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
-app.get('/things/:id', toExpressHandler({
-  extractAmbient:  (raw)    => ({ user: raw.req.user }),
-  sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-  preAuthorize:    (ctx)   => ctx.ambient.user?.role === 'reader',
+app.get('/things/:id', toExpressHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: { req: { user: User } }) => ({ user: raw.req.user }),
+  sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+    id: String(inputs.params.id),
+  }),
+  preAuthorize:    (ctx) => ctx.ambient.user.role === 'reader',
   loadResources:   async (ctx) => ({
     thing: await ThingModel.findById(ctx.inputs.id).exec(),
   }),
-  finalAuthorize:  (ctx)   =>
-    !!ctx.thing && ctx.thing.ownerId === ctx.ambient.user.id,
-  execute:         (ctx)   => ctx.thing,
+  // (contributing the found thing: the stages after it get a Thing, not
+  // the loader's Thing | null)
+  finalAuthorize:  (ctx) =>
+    ctx.thing?.ownerId === ctx.ambient.user.id && { thing: ctx.thing },
+  execute:         (ctx) => ctx.thing,
   redactResponse:  (thing) => ({ id: thing.id, name: thing.name }),
-}));
+})));
 ```
+
+`HTPipeWithInfer` types each stage's `ctx` from the stages before it, so
+only the two that read the request are annotated.
 
 Delete any of the five required stages and TypeScript fails the build.
 Throw a `HipError` (`HipNotFound`, `HipForbidden`, …) from any stage and
@@ -178,30 +186,43 @@ but built-in TypeScript:
 import { HipBadInputs, HipForbidden, HipNotFound } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
+type Ambient = { user: User };
+type Inputs = { id: string };
+
 app.get('/things/:id', toExpressHandler({
-  extractAmbient: (raw) => ({ user: raw.req.user }),
-  sanitizeInputs: (inputs) => {
-    if (typeof inputs.params?.id !== 'string') {
+  extractAmbient: (raw: { req: { user: User } }): Ambient => ({
+    user: raw.req.user,
+  }),
+  sanitizeInputs: (inputs: { params: { id?: unknown } }): Inputs => {
+    if (typeof inputs.params.id !== 'string') {
       throw new HipBadInputs('id must be a string');
     }
     return { id: inputs.params.id };
   },
-  preAuthorize: (ctx) => ctx.ambient.user?.role === 'reader',
-  loadResources: async (ctx) => {
+  preAuthorize: (ctx: { ambient: Ambient }) =>
+    ctx.ambient.user.role === 'reader',
+  loadResources: async (ctx: { inputs: Inputs }) => {
     const thing = await ThingModel.findById(ctx.inputs.id).exec();
     if (!thing) throw new HipNotFound('Thing not found');
     return { thing };
   },
-  finalAuthorize: (ctx) => {
+  finalAuthorize: (ctx: { ambient: Ambient; thing: Thing }) => {
     if (ctx.thing.ownerId !== ctx.ambient.user.id) {
       throw new HipForbidden();
     }
     return true;
   },
-  execute: (ctx) => ctx.thing,
-  redactResponse: (thing) => ({ id: thing.id, name: thing.name }),
+  execute: (ctx: { thing: Thing }) => ctx.thing,
+  redactResponse: (thing: Thing) => ({ id: thing.id, name: thing.name }),
 }));
 ```
+
+The adapter still checks the stages against each other (`finalAuthorize`
+reading `ctx.thing` that no stage before it provides is a compile
+error), but it doesn't infer the stages of an object written by hand:
+each one declares the context it reads. (An unannotated one is an error
+that says to annotate it, or to build the handler with `HTPipeWithInfer`
+or `defineExpressHandler`, which infer them.)
 
 ## Philosophy
 

@@ -19,8 +19,11 @@ HTTP-style adapters (Express, Hono, Fastify, Next.js) accept an optional
 or response headers without leaving the declarative shape:
 
 ```ts
-toExpressHandler({
-  sanitizeInputs:  (i) => i,
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toExpressHandler } from 'hipthrusts/express';
+
+toExpressHandler(HTPipeWithInfer({
+  sanitizeInputs:  (i: { body: { name: string } }) => i,
   preAuthorize:    () => true,
   finalAuthorize:  () => true,
   execute:         (ctx) => ThingModel.create(ctx.inputs.body),
@@ -29,8 +32,13 @@ toExpressHandler({
     status: 201,
     headers: { Location: `/things/${ctx.response.id}` },
   }),
-});
+}));
 ```
+
+(These examples build the handler with `HTPipeWithInfer`, which types
+each stage's `ctx` from the stages before it; an adapter given an object
+written by hand doesn't infer its stages, so each would need an
+annotation.)
 
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
 of the final context. tRPC has no `responseMeta` — procedures return
@@ -297,19 +305,20 @@ async request context (e.g. the auth principal) into the raw envelope.
 The same handler config works with tRPC; only the adapter changes:
 
 ```ts
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toTrpcProcedure } from 'hipthrusts/trpc';
 
 export const updateThing = t.procedure
   .input(z.object({ id: z.string(), name: z.string() }))
-  .mutation(toTrpcProcedure({
-    extractAmbient:  (raw) => ({ user: raw.ctx.user }),
-    sanitizeInputs:  (i)   => i,
+  .mutation(toTrpcProcedure(HTPipeWithInfer({
+    extractAmbient:  (raw: { ctx: { user?: User } }) => ({ user: raw.ctx.user }),
+    sanitizeInputs:  (i: { id: string; name: string }) => i,
     preAuthorize:    (ctx) => !!ctx.ambient.user,
     finalAuthorize:  ()    => true,
     execute:         async (ctx) =>
       ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
     redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-  }));
+  })));
 ```
 
 The lifecycle, the type-checking, the failure routing — all identical
@@ -332,21 +341,29 @@ the same way — the adapter decides what `sanitizeInputs` receives.
 
 ```ts
 import { Hono } from 'hono';
-import { toHonoHandler } from 'hipthrusts/hono';
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toHonoHandler, type HonoRaw } from 'hipthrusts/hono';
 
 const app = new Hono();
 
-app.get('/things/:id', toHonoHandler({
-  extractAmbient:  (raw)    => ({ user: raw.c.get('user') }),
-  sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-  preAuthorize:    (ctx) => !!ctx.ambient.user,
+app.get('/things/:id', toHonoHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: HonoRaw) => ({
+    user: raw.c.get('user') as User | undefined,
+  }),
+  sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+    id: String(inputs.params.id),
+  }),
+  // (contributing the user: the stages after it get a User, not
+  // User | undefined)
+  preAuthorize:    (ctx) => ctx.ambient.user && { user: ctx.ambient.user },
   loadResources:   async (ctx) => ({
     thing: await ThingModel.findById(ctx.inputs.id).exec(),
   }),
-  finalAuthorize:  (ctx) => ctx.thing?.ownerId === ctx.ambient.user.id,
+  finalAuthorize:  (ctx) =>
+    ctx.thing?.ownerId === ctx.user.id && { thing: ctx.thing },
   execute:         (ctx) => ctx.thing,
   redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-}));
+})));
 ```
 
 The adapter parses the JSON body for non-`GET`/`HEAD`/`DELETE` methods
@@ -358,22 +375,28 @@ if you need it (e.g. cookies, session middleware values).
 
 ```ts
 import Fastify from 'fastify';
-import { toFastifyHandler } from 'hipthrusts/fastify';
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toFastifyHandler, type FastifyRaw } from 'hipthrusts/fastify';
 
 const app = Fastify();
 
-app.put('/things/:id', toFastifyHandler({
-  extractAmbient:  (raw)    => ({ user: (raw.req as any).user }),
-  sanitizeInputs:  (inputs) => ({
+app.put('/things/:id', toFastifyHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: FastifyRaw) => ({
+    user: (raw.req as { user?: User }).user,
+  }),
+  sanitizeInputs:  (inputs: {
+    params: { id?: unknown };
+    body: { name?: unknown };
+  }) => ({
     id:   String(inputs.params.id),
-    name: String((inputs.body as any).name),
+    name: String(inputs.body.name),
   }),
   preAuthorize:    (ctx) => !!ctx.ambient.user,
   finalAuthorize:  () => true,
   execute:         async (ctx) =>
     ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
   redactResponse:  (t) => ({ id: t.id, name: t.name }),
-}));
+})));
 ```
 
 Fastify already parses `params`, `query`, and `body` for you, so the
@@ -383,21 +406,25 @@ adapter just hands them through.
 
 ```ts
 // app/things/[id]/route.ts
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toNextHandler } from 'hipthrusts/next';
 import { readSession } from '@/lib/session';
 
 export const GET = toNextHandler(
-  {
-    extractAmbient:  (raw)    => ({ user: raw.user }),
-    sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-    preAuthorize:    (ctx) => !!ctx.ambient.user,
+  HTPipeWithInfer({
+    extractAmbient:  (raw: { user?: User }) => ({ user: raw.user }),
+    sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+      id: String(inputs.params.id),
+    }),
+    preAuthorize:    (ctx) => ctx.ambient.user && { user: ctx.ambient.user },
     loadResources:   async (ctx) => ({
       thing: await ThingModel.findById(ctx.inputs.id).exec(),
     }),
-    finalAuthorize:  (ctx) => ctx.thing?.ownerId === ctx.ambient.user.id,
+    finalAuthorize:  (ctx) =>
+      ctx.thing?.ownerId === ctx.user.id && { thing: ctx.thing },
     execute:         (ctx) => ctx.thing,
     redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-  },
+  }),
   {
     // Async setup that runs before the lifecycle; its result is merged
     // into `raw` so extractAmbient (and any other stage) can read it.
@@ -424,7 +451,9 @@ separately from where it's mounted, without losing type checking:
 import { defineExpressHandler, toExpressHandler } from 'hipthrusts/express';
 
 export const getThing = defineExpressHandler({
-  extractAmbient:  (raw)    => ({ user: raw.req.user }),
+  // (raw.req: express's Request; req.user as your auth middleware's
+  // types declare it)
+  extractAmbient:  (raw)    => ({ user: (raw.req as { user?: User }).user }),
   sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
   preAuthorize:    (ctx)    => !!ctx.ambient.user,
   finalAuthorize:  ()       => true,
