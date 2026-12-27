@@ -1429,7 +1429,7 @@ type FrontProblem<P> =
                   : `stagesAfter's first argument is ${TName<P>}, not a pipe or fragment (an object of stages); pass the pipe the stages run after`
           : never;
 type AfterHandlerMsg =
-  "this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))";
+  'this handler is a stagesAfter result, or spreads one, which holds only the stages written after its pipe; compose it after its pipe with HTPipe, not by spreading it into an object: HTPipe(pipe, stagesAfter(pipe, { … }))';
 type ArgStateOfFrag<T, N extends number, I> = [MarkMsg<T>] extends [never]
   ? ArgRefused<T, N, I> extends infer M extends string
     ? [M] extends [never]

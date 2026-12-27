@@ -34,7 +34,7 @@ const Purge = stagesAfter(WhenPurgeEnabled, {
   redactResponse: (u) => u,
 });
 type HandlerMsg =
-  "hipthrusts: this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))";
+  'hipthrusts: this handler is a stagesAfter result, or spreads one, which holds only the stages written after its pipe; compose it after its pipe with HTPipe, not by spreading it into an object: HTPipe(pipe, stagesAfter(pipe, { … }))';
 type FirstArgMsg =
   'hipthrusts: argument 1 is a stagesAfter result, which holds only the stages written after its pipe, so nothing would run before them here; put the pipe first: HTPipe(pipe, stagesAfter(pipe, { … }))';
 
@@ -45,6 +45,11 @@ describe('a stagesAfter result on its own', () => {
     toExpressHandler(Purge);
     const spread = { ...Purge };
     expectTypeOf<Msg<typeof spread>>().toEqualTypeOf<HandlerMsg>();
+    // spread after its pipe by hand (it said the handler holds none of
+    // the pipe's stages; it does, but the types can't tell which pipe the
+    // stages were typed after)
+    const byHand = { ...WhenPurgeEnabled, ...Purge };
+    expectTypeOf<Msg<typeof byHand>>().toEqualTypeOf<HandlerMsg>();
   });
 
   it("is refused as HTPipe's first argument", () => {
