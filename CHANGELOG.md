@@ -774,6 +774,14 @@ hand-written config); see **Changed**.
       reads unsafeInputs.dryRun, but extractInputs may return a result
       without it; declare it optional in sanitizeInputs's input (dryRun?:
       …) and handle the missing case`;
+    - the first `sanitizeInputs` reading a key that `extractInputs`
+      returns with another type (`{ force: raw.query.force }` before a
+      sanitizer typed `(u: { force: boolean })`, where `?force=false`
+      passed the truthy `'false'` on), also a key only some results have
+      (compared where it is set) and one only the sanitizer input's index
+      signature covers (`Record<string, number>`): `sanitizeInputs reads
+      unsafeInputs.force as boolean, but extractInputs returns it as
+      string`;
     - a key read from a value typed with an index signature, by a stage
       given that value: a redactor reading `execute`'s
       `Record<string, string>` result (`redactResponse reads unsafe.out,
