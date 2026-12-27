@@ -147,6 +147,44 @@ describe("a key only some members of extractInputs' result have", () => {
   });
 });
 
+describe('a sanitizer input with a primitive member', () => {
+  // (the sanitizer gets an object either way: the request's inputs with
+  // the extractor's result spread over them, a falsy one as {})
+  it('is checked by its object members', () => {
+    // (fuzz smoke 367: compiled, and the sanitizer got the request's
+    // inputs, without tenant, when the extractor returned '')
+    const P = HTPipe(
+      {
+        extractInputs: (raw: { query: { t?: string } }) =>
+          (raw.query.t ?? '') && { tenant: true },
+      },
+      {
+        sanitizeInputs: (u: string | { tenant: boolean }) => ({
+          id: typeof u === 'string' ? u : String(u.tenant),
+        }),
+      },
+      Rest
+    );
+    expectTypeOf<
+      Msg<typeof P>
+    >().toEqualTypeOf<"hipthrusts: sanitizeInputs reads unsafeInputs.tenant, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (tenant?: …) and handle the missing case">();
+    toExpressHandler(
+      HTPipe(
+        {
+          extractInputs: (raw: { query: { t?: string } }) =>
+            (raw.query.t ?? '') && { tenant: true },
+        },
+        {
+          sanitizeInputs: (u: string | { tenant?: boolean }) => ({
+            id: typeof u === 'string' ? u : String(u.tenant),
+          }),
+        },
+        Rest
+      )
+    );
+  });
+});
+
 describe("a key extractInputs' result doesn't have", () => {
   it('stays unchecked (the request has it, or not)', () => {
     toExpressHandler(

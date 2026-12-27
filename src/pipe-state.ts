@@ -2936,15 +2936,24 @@ type Ctb<S extends St> = [S['pre'], S['load'], S['final']];
 // may be missing (a key only the sanitizer input's index signature covers
 // is not read as set); and a key every member has is the output's value,
 // so it must fit the type the sanitizer reads it as. (A key the output
-// lacks is the request's, which the types don't model.)
+// lacks is the request's, which the types don't model.) The sanitizer gets
+// an object either way, so an input typed with a primitive member too
+// (string | { tenant: boolean }) is checked by its object members.
 type ExInMsg<S extends St> =
   In<'extractInputs', S['has']> extends true
     ? In<'sanitizeInputs', S['has']> extends true
-      ? PlainObj<S['iUnsafe']> extends true
-        ? ExInMsgOf<S['iUnsafe'], SpreadContrib<S['ex']>>
+      ? PlainObj<ObjPart<S['iUnsafe']>> extends true
+        ? ExInMsgOf<ObjPart<S['iUnsafe']>, SpreadContrib<S['ex']>>
         : never
       : never
     : never;
+type ObjPart<T> =
+  IsAny<T> extends true
+    ? T
+    : Exclude<
+        T,
+        string | number | bigint | boolean | symbol | null | undefined
+      >;
 type ExInMsgOf<Need, Ex> =
   PartKeys<KnownKeys<Need>, Ex> extends infer K
     ? [K] extends [never]
