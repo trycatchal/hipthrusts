@@ -401,6 +401,25 @@ export type DefineMetaCtx<Safe, Amb, Pre, Load, Final, Unsafe, Resp, ETag> =
                 DefineCtx<Safe, Amb, Pre, Load, Final>,
                 { response?: undefined }
               >);
+// The context an annotated define*Handler responseMeta is checked against:
+// DefineMetaCtx (TCtx), except when execute returns any (a `res.json()`),
+// whose spread makes that context any, so any annotation would fit. It is
+// then the context before execute, with `response`: a key only execute
+// could provide is refused, as a pipe's responseMeta refuses it.
+export type DefineMetaCheckCtx<
+  Safe,
+  Amb,
+  Pre,
+  Load,
+  Final,
+  Unsafe,
+  Resp,
+  ETag,
+  TCtx,
+> =
+  IsAny<Unsafe> extends true
+    ? DefineMetaCtx<Safe, Amb, Pre, Load, Final, {}, Resp, ETag>
+    : TCtx;
 // Two stages' context needs, both of which the context must meet.
 // An intersection reads a key typed `any` in one need as `any` whatever
 // the other need's type there (`{ role: 'admin' } & any` is any), so a

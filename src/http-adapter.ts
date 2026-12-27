@@ -574,7 +574,7 @@ export type DefineMetaSlot<TCtx> =
 type AnyFunction = Function;
 // The checks a define*Handler helper makes once the stages' returns are
 // inferred (TKeys: the config's keys; TMeta: its responseMeta; TCtx: the
-// context its responseMeta is checked against, DefineMetaCtx; R: the
+// context its responseMeta is checked against, DefineMetaCheckCtx; R: the
 // stages' returns). The stage contexts need none: each is typed with what
 // the stages before it return, and only those the config has
 // (DefineLoadOf, DefineAmbOf).
@@ -590,10 +590,11 @@ export type DefineChecks<
     R
   >;
 // The check of an annotated responseMeta (TMeta) against the final context
-// (TCtx), once the stages' returns are inferred. tsc first checks the
-// config with the stages whose context it types left out, their returns
-// unknown (never for extractAmbient and etag): the check is lenient while
-// a stage the config has (TKeys: its keys) has such a return, as only then.
+// (TCtx). tsc first checks the config with the stages whose context it
+// types (the unannotated ones) left out, their returns not yet inferred
+// (HipNotInferred, never for extractAmbient and etag), which would refuse
+// a responseMeta reading their keys: the check waits for them. (A stage
+// typed to return unknown is inferred: its responseMeta is checked.)
 export type DefineMetaChecked<TKeys, TMeta, TCtx, R extends DefineReturns> =
   DefinePending<TKeys, R> extends true
     ? {}
@@ -602,6 +603,11 @@ export type DefineMetaChecked<TKeys, TMeta, TCtx, R extends DefineReturns> =
         ? {}
         : { responseMeta: (ctx: TCtx) => ResponseMeta }
       : {};
+// The return a define*Handler helper gives a stage's type parameter until
+// tsc has inferred it (its default): any value fits it, as unknown, so a
+// config tsc refuses before inferring the stage gets no second error on
+// that stage's return, but it is not unknown itself.
+export type HipNotInferred = {} | null | undefined;
 // (the returns of preAuthorize, finalAuthorize, execute, redactResponse,
 // loadResources (never without one), extractAmbient and etag)
 type DefineReturns = [
@@ -613,12 +619,12 @@ type DefineReturns = [
   unknown,
   unknown,
 ];
-type DefinePending<TKeys, R extends DefineReturns> = unknown extends
-  | R[0]
-  | R[1]
-  | R[2]
-  | R[3]
-  | R[4]
+type DefinePending<TKeys, R extends DefineReturns> = true extends
+  | NotInferred<R[0]>
+  | NotInferred<R[1]>
+  | NotInferred<R[2]>
+  | NotInferred<R[3]>
+  | NotInferred<R[4]>
   ? true
   : 'extractAmbient' extends TKeys
     ? [R[5]] extends [never]
@@ -630,6 +636,12 @@ type DefineEtagPending<TKeys, R extends DefineReturns> = 'etag' extends TKeys
     ? true
     : false
   : false;
+type NotInferred<T> =
+  (<V>() => V extends T ? 1 : 2) extends <V>() => V extends HipNotInferred
+    ? 1
+    : 2
+    ? true
+    : false;
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

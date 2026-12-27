@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import type {
   DefineAmbOf,
   DefineLoadOf,
+  DefineMetaCheckCtx,
   DefineMetaCtx,
   HipAdapterGate,
   NotNever,
@@ -26,6 +27,7 @@ import {
   HttpAdapterOptions,
   HttpHandlerConfig,
   type DefineChecks,
+  type HipNotInferred,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -69,11 +71,11 @@ export const defineFastifyHandler = <
   TInputs = HttpRawInputs,
   TSafeInputs = any,
   TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
+  TPreAuthOut = HipNotInferred,
+  TLoadResourcesOut = HipNotInferred,
+  TFinalAuthOut = HipNotInferred,
+  TUnsafeResponse = HipNotInferred,
+  TResponse = HipNotInferred,
   TETagOut extends ETagResult = never,
   TKeys extends PropertyKey = never,
   TMetaCtx = DefineMetaCtx<
@@ -115,7 +117,19 @@ export const defineFastifyHandler = <
     DefineChecks<
       TKeys,
       TMeta,
-      NoInfer<TMetaCtx>,
+      NoInfer<
+        DefineMetaCheckCtx<
+          TSafeInputs,
+          DefineAmbOf<TKeys, TAmbient>,
+          TPreAuthOut,
+          DefineLoadOf<TKeys, TLoadResourcesOut>,
+          TFinalAuthOut,
+          TUnsafeResponse,
+          TResponse,
+          TETagOut,
+          TMetaCtx
+        >
+      >,
       NoInfer<
         [
           TPreAuthOut,

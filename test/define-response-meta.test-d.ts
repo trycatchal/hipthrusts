@@ -182,6 +182,80 @@ describe("a define*Handler's functional responseMeta", () => {
     });
   });
 
+  it('checks an annotated one after a stage typed any or unknown', () => {
+    // (execute returns a res.json(): an annotated responseMeta is checked
+    // against the context before execute, with `response`)
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    defineExpressHandler({
+      ...San,
+      preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
+      finalAuthorize: () => true,
+      execute: () => fetchJson('u'),
+      redactResponse: (u) => u,
+      // @ts-expect-error - Property 'org' is missing in type '{ ownerId: string; }'
+      responseMeta: (c: { inputs: { org: string } }) => ({
+        headers: { 'x-org': c.inputs.org },
+      }),
+    });
+    defineFastifyHandler({
+      ...San,
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: () => fetchJson('u'),
+      redactResponse: (u) => u,
+      // @ts-expect-error - Property 'user' is missing in type …
+      responseMeta: (c: { user: { id: string } }) => ({
+        headers: { 'x-id': c.user.id },
+      }),
+    });
+    defineFastifyHandler({
+      ...San,
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: () => fetchJson('u'),
+      redactResponse: (u) => u,
+      responseMeta: (c: { inputs: { org: string } }) => ({
+        headers: { 'x-org': c.inputs.org },
+      }),
+    });
+    // (a stage typed to return unknown is inferred, not pending)
+    const db = { get: async (_id: string): Promise<unknown> => ({}) };
+    defineHonoHandler({
+      ...San,
+      preAuthorize: () => true,
+      loadResources: (c) => db.get(c.inputs.org),
+      finalAuthorize: () => true,
+      execute: () => ({ id: 'x' }),
+      redactResponse: (u) => u,
+      // @ts-expect-error - Property 'user' is missing in type …
+      responseMeta: (c: { user: { id: string } }) => ({
+        headers: { 'x-id': c.user.id },
+      }),
+    });
+    defineNextHandler({
+      ...San,
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: async (): Promise<unknown> => ({ x: 1 }),
+      redactResponse: (u) => u,
+      // @ts-expect-error - Property 'user' is missing in type …
+      responseMeta: (c: { user: { id: string } }) => ({
+        headers: { 'x-id': c.user.id },
+      }),
+    });
+    defineExpressHandler({
+      ...San,
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: () => ({ id: 'x' }),
+      redactResponse: (u): unknown => u,
+      // @ts-expect-error - Property 'user' is missing in type …
+      responseMeta: (c: { user: { id: string } }) => ({
+        headers: { 'x-id': c.user.id },
+      }),
+    });
+  });
+
   it('leaves an object responseMeta alone', () => {
     defineNextHandler({
       ...San,

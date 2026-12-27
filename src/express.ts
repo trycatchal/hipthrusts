@@ -3,6 +3,7 @@ import type {
   DefineAmbOf,
   DefineCtx,
   DefineLoadOf,
+  DefineMetaCheckCtx,
   DefineMetaCtx,
   HipAdapterGate,
   NotNever,
@@ -34,6 +35,7 @@ import {
   makeSentStatusAwareRunner,
   ResponseMeta,
   type DefineChecks,
+  type HipNotInferred,
   type DefineMetaSlot,
   responseHeaders,
   safeInvokeOnError,
@@ -146,11 +148,11 @@ export const defineExpressHandler = <
   TInputs = ExpressRawInputs,
   TSafeInputs = any,
   TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
+  TPreAuthOut = HipNotInferred,
+  TLoadResourcesOut = HipNotInferred,
+  TFinalAuthOut = HipNotInferred,
+  TUnsafeResponse = HipNotInferred,
+  TResponse = HipNotInferred,
   TETagOut extends ETagResult = never,
   TKeys extends PropertyKey = never,
   TMetaCtx = DefineMetaCtx<
@@ -191,7 +193,19 @@ export const defineExpressHandler = <
     DefineChecks<
       TKeys,
       TMeta,
-      NoInfer<TMetaCtx>,
+      NoInfer<
+        DefineMetaCheckCtx<
+          TSafeInputs,
+          DefineAmbOf<TKeys, TAmbient>,
+          TPreAuthOut,
+          DefineLoadOf<TKeys, TLoadResourcesOut>,
+          TFinalAuthOut,
+          TUnsafeResponse,
+          TResponse,
+          TETagOut,
+          TMetaCtx
+        >
+      >,
       NoInfer<
         [
           TPreAuthOut,
