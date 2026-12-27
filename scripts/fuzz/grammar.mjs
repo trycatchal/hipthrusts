@@ -68,6 +68,7 @@ export const FEATURES = [
   'const-fragment',
   'maybe-stage',
   'union-fn',
+  'any-stage',
   'handwritten',
   'shadow',
   'multi-scenario',
@@ -1511,6 +1512,19 @@ class Gen {
           s.unionWith = this.flag(false);
           this.feat('union-fn');
         }
+      }
+    }
+    // a stage typed any (from its own stream, so that adding the shape
+    // left every other case of a seed as it was)
+    const ra = rngFor(`any:${this.id}`, 0);
+    if (ra.chance(0.04)) {
+      const cands = frags
+        .filter((f) => f.f === 'obj')
+        .flatMap((f) => f.stages)
+        .filter((s) => !s.filler && !s.maybe && !s.unionWith);
+      if (cands.length) {
+        ra.pick(cands).anyStage = true;
+        this.feat('any-stage');
       }
     }
     // a spread override of one stage of the pipe

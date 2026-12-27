@@ -13,6 +13,11 @@
 //   false-rejection  tsc rejects, no combination is unsafe, and the
 //                    sentence is no known refusal
 //   ok               anything else (accepted and safe, rejected and unsafe)
+//   refused-predicted:<shape>
+//                    (with --predict-refusals) the case has a shape the
+//                    target is expected to refuse (predict.mjs), whatever
+//                    its verdict; sub: rejected | accepted, under: the class
+//                    it would have had
 
 // Known refusals: valid code a target refuses on purpose (the rebuild's
 // and the split's check-refused lists, plus documented limits). Each is
@@ -73,7 +78,18 @@ export function sentenceTemplate(s) {
     .replace(/its values: [^)]+\)/, 'its values: T)');
 }
 
-export function classify(verdict, stats) {
+export function classify(verdict, stats, { predicted = null } = {}) {
+  if (predicted) {
+    const under = classify(verdict, stats);
+    // (a refusal the target already makes, by its own sentence, stays one)
+    if (under.cls.startsWith('refused:')) return under;
+    return {
+      cls: `refused-predicted:${predicted}`,
+      sub: verdict.rejected ? 'rejected' : 'accepted',
+      under: under.cls,
+      failOpen: false,
+    };
+  }
   const v = stats.violations;
   const ph = stats.phantoms;
   const f = stats.faults;

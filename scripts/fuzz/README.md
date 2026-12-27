@@ -12,7 +12,8 @@ combination of its values gives any stage a disallowed value, that is a
 
 ```sh
 pnpm fuzz --target <checkout> [--baseline <checkout>] [--seed N] [--count M] \
-  [--time <s>] [--only <feature>] [--out <dir>] [--shrink-max N] [--no-shrink]
+  [--time <s>] [--only <feature>] [--out <dir>] [--shrink-max N] [--no-shrink] \
+  [--predict-refusals]
 pnpm fuzz:smoke   # fixed seed, 400 cases, no shrinking; exit 1 on any unsound case
 ```
 
@@ -25,6 +26,12 @@ pnpm fuzz:smoke   # fixed seed, 400 cases, no shrinking; exit 1 on any unsound c
 - `--only <feature>`: generate only cases with that grammar feature (see
   `FEATURES` in `grammar.mjs`), for example `to-union-var`, `zod-du`,
   `composed-extractor` or `res-pattern-index`.
+- `--predict-refusals`: classify every case with one of five shapes as
+  `refused-predicted:<shape>`, whatever the target's verdict: a stage that
+  may be undefined, a union of functions, a union of fragments, a context
+  parameter typed as a union, a stage typed `any` (see `predict.mjs`). For
+  a campaign on a checkout that doesn't refuse them yet. findings.md counts
+  them by shape, by verdict, and by the class they would otherwise have had.
 - Output: `findings.md`, `findings.json`, and `repros/NNN-*.ts` (the shrunk
   case, importing `hipthrusts`) with `NNN-*.mjs` (a standalone runtime demo
   that runs it with the branch choices that show the problem).
@@ -36,7 +43,7 @@ against another checkout.
 Files: `grammar.mjs` (the generator), `types.mjs` (the type model:
 rendered as TS, as runtime inhabitants, as guards, and as zod), `render.mjs`,
 `check.mjs` (the type verdicts: worker threads, many cases per program),
-`run.mjs` (the runtime oracle), `classify.mjs`, `shrink.mjs`, `report.mjs`
+`run.mjs` (the runtime oracle), `classify.mjs`, `predict.mjs`, `shrink.mjs`, `report.mjs`
 and `cli.mjs`.
 
 What the oracle can't see:

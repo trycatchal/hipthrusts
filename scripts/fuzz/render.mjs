@@ -161,6 +161,7 @@ export class Renderer {
   stageEntry(s) {
     const val = this.parts(s.value);
     if (s.kind === 'etag') this.hasEtag = true;
+    if (s.anyStage) return `${s.kind}: (${val}) as any`;
     if (s.maybe) return `${s.kind}: ${s.maybe} ? ${val} : undefined`;
     if (s.unionWith) {
       const alt =

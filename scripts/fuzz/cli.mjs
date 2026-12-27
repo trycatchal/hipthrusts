@@ -1,6 +1,7 @@
 // pnpm fuzz --target <dir> [--seed N] [--count M] [--baseline <dir>]
 //           [--out <dir>] [--only <grammar-feature>] [--time <seconds>]
 //           [--workers N] [--shrink-max N] [--no-shrink] [--runtime auto|dist|src]
+//           [--predict-refusals]
 // pnpm fuzz:smoke   (a fixed seed and count against this checkout; exits 1
 //                    on any unsound-accepted case)
 //
@@ -52,6 +53,7 @@ function parseArgs(argv) {
     else if (x === '--no-shrink') a.shrinkMax = 0;
     else if (x === '--runtime') a.runtime = next();
     else if (x === '--smoke') a.smoke = true;
+    else if (x === '--predict-refusals') a.predict = true;
     else if (x === '--fail-on-unsound') a.failOnUnsound = true;
     else if (x === '--quiet') a.quiet = true;
     else if (x === '--help' || x === '-h') a.help = true;
@@ -108,7 +110,11 @@ export async function main(argv) {
   fs.mkdirSync(out, { recursive: true });
   const scratch = path.join(out, '.work');
   const target = loadTarget(a.target, { runtime: a.runtime, scratch });
-  const engine = new Engine(target, { workers: a.workers, scratch });
+  const engine = new Engine(target, {
+    workers: a.workers,
+    scratch,
+    predict: !!a.predict,
+  });
   await engine.init();
   let base = null;
   if (a.baseline) {
@@ -126,7 +132,7 @@ export async function main(argv) {
 
   // ---- the campaign ---------------------------------------------------------------
   const t0 = Date.now();
-  const counts = { cases: 0, byClass: {} };
+  const counts = { cases: 0, byClass: {}, predicted: {} };
   const bump = (k) => (counts.byClass[k] = (counts.byClass[k] || 0) + 1);
   // findings by pre-group key (the class, its sub-kind and sentence, the
   // kind that got the bad value, and the case's provider / reader / slot
@@ -158,6 +164,10 @@ export async function main(argv) {
       combos += r.stats.runs;
       if (isFinding(r.k)) found.push(r);
       else bump(r.k.cls);
+      if (r.k.under) {
+        const pk = `${r.k.cls.slice('refused-predicted:'.length)} ${r.k.sub} ${r.k.under}`;
+        counts.predicted[pk] = (counts.predicted[pk] || 0) + 1;
+      }
     }
     // confirm the sampled findings with more combinations
     const sampled = found.filter((r) => !r.stats.exhaustive);

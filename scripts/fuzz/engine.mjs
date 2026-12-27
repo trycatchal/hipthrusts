@@ -6,11 +6,13 @@ import { runtimeOf } from './target.mjs';
 import { loadRuntimeBatch, runCase } from './run.mjs';
 import { fnName } from './render.mjs';
 import { classify } from './classify.mjs';
+import { predictedRefusalOf } from './predict.mjs';
 import { hash } from './rng.mjs';
 
 export class Engine {
-  constructor(target, { workers, scratch }) {
+  constructor(target, { workers, scratch, predict = false }) {
     this.target = target;
+    this.predict = predict;
     this.checker = new Checker(target, workers ? { workers } : {});
     this.scratch = scratch;
     this.nb = 0;
@@ -73,7 +75,9 @@ export class Engine {
       case: c,
       verdict: vs[c.id],
       stats: ss[c.id],
-      k: classify(vs[c.id], ss[c.id]),
+      k: classify(vs[c.id], ss[c.id], {
+        predicted: this.predict ? predictedRefusalOf(c) : null,
+      }),
     }));
   }
   async close() {

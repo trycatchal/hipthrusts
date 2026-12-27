@@ -136,6 +136,20 @@ export function writeReport(outDir, run) {
   ))
     L.push(`| ${k} | ${n} |`);
   L.push('');
+  const pred = Object.entries(counts.predicted ?? {});
+  if (pred.length) {
+    L.push('## Predicted refusals (--predict-refusals)');
+    L.push('');
+    L.push(
+      'Cases with a shape the target is expected to refuse, by shape, whether the target already rejects it, and the class the case would otherwise have had. `accepted unsound` rows are shapes the target still accepts unsoundly: the planned refusal has to catch them.'
+    );
+    L.push('');
+    L.push('| shape | verdict | would be | cases |');
+    L.push('| --- | --- | --- | --- |');
+    for (const [k, n] of pred.sort((a, b) => b[1] - a[1]))
+      L.push(`| ${k.split(' ').join(' | ')} | ${n} |`);
+    L.push('');
+  }
   L.push(`## Findings (shrunk, by root cause): ${groups.length}`);
   L.push('');
   const byCls = {};

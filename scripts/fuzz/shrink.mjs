@@ -228,6 +228,8 @@ export function candidates(c) {
             push((x) => void delete fragLists(x)[li][i].stages[j].maybe);
           if (s.unionWith)
             push((x) => void delete fragLists(x)[li][i].stages[j].unionWith);
+          if (s.anyStage)
+            push((x) => void delete fragLists(x)[li][i].stages[j].anyStage);
           // split a fragment's stage off into its own fragment
           if (f.stages.length > 1)
             push((x) => {
