@@ -33,6 +33,13 @@
 //     HTPipe reports (not with --update: MAIN_ACCEPTS records finishPipe);
 //     --trailing HTPipeWithInfer, as HTPipeWithInfer(front, handler);
 //     --trailing stagesAfter, as HTPipe(front, stagesAfter(front, handler)).
+//     The four give every case the same verdict and the same sentences; the
+//     errors differ only in where and how often they are reported:
+//     finishPipe also reports a problem with what a stage returns (a
+//     Promise from a sync stage, a Defer) at the handler's own stage, and a
+//     misspelt key with tsc's TS2561 next to the sentence; stagesAfter reports a problem of the stages at its
+//     own argument and again at HTPipe's (the same sentence), and a
+//     non-function stage also with tsc's TS2322 at the property.
 //   node scripts/gen-stage-shape-matrix.mjs --list [--only <regex>]
 //     prints each case's id and code.
 //   node scripts/gen-stage-shape-matrix.mjs --verify
@@ -51,7 +58,8 @@ const self = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(self), '..');
 const argv = process.argv.slice(2);
 // The call the trailing entry finishes a pipe with: finishPipe(front,
-// handler), or HTPipe(front, handler).
+// handler), HTPipe(front, handler), HTPipeWithInfer(front, handler) or
+// HTPipe(front, stagesAfter(front, handler)).
 const TRAIL = argv.includes('--trailing')
   ? argv[argv.indexOf('--trailing') + 1]
   : 'finishPipe';

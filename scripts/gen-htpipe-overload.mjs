@@ -15,6 +15,30 @@ if (!/^[0-9]+$/.test(arg) || !Number.isSafeInteger(N) || N < 1) {
   process.exit(1);
 }
 const file = new URL('../src/index.ts', import.meta.url);
+// Each argument's type is StagesArg's (src/pipe-state.ts), the type of
+// stagesAfter's stages parameter, with its body written out (so tsc's
+// message starts with the sentence, not the alias's name): StagesArg is
+// the one place it is defined, and this script writes it out at both.
+const stateSrc = fs.readFileSync(
+  new URL('../src/pipe-state.ts', import.meta.url),
+  'utf8'
+);
+const sa = /^export type StagesArg<([^>]*)> =\s*([^;]*);/m.exec(stateSrc);
+if (!sa) {
+  console.error('StagesArg not found in src/pipe-state.ts');
+  process.exit(1);
+}
+const saParams = sa[1].split(',').map((p) => p.trim().split(/\s/)[0]);
+const saBody = sa[2].replace(/\s+/g, ' ').trim();
+const stagesArg = (...args) => {
+  if (args.length !== saParams.length) throw new Error('StagesArg arity');
+  const sub = new Map(saParams.map((p, i) => [p, args[i]]));
+  return saBody.replace(/\b[A-Z][A-Za-z0-9]*\b/g, (w) => sub.get(w) ?? w);
+};
+
+// Each overload's return type is HTPipe's result type for the same
+// arguments (AssembledPipe), so a call types as HTPipe(a1, stagesAfter(a1,
+// a2), stagesAfter(HTPipe(a1, a2), a3), …) does.
 // One overload per argument count, with REQUIRED parameters: an optional
 // parameter would accept `undefined`, and inference would drop the
 // `| undefined` of a possibly-undefined fragment.
@@ -32,7 +56,7 @@ for (let n = 1; n <= N; n++) {
       `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},`
     );
     ps.push(
-      `  obj${k}: CallErr<S${k}, T${k}, ${k}, ${X(k)}> & T${k} & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
+      `  obj${k}: ${stagesArg(`S${k}`, `T${k}`, `${k}`, ...['A', 'Z', 'P', 'L', 'F', 'E', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT'].map((x) => `${x}${k}`))}`
     );
   }
   overloads.push(`<
@@ -40,7 +64,7 @@ ${tp.join('\n')}
 >(
   this: CallThis<S${n}, T${n}, ${n}, [A${n}, Z${n}, P${n}, L${n}, F${n}], [${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}]>,
 ${ps.join(',\n')}
-): CResult<S${n}, T${n}, ${n}, [A${n}, Z${n}, P${n}, L${n}, F${n}]>;`);
+): AssembledPipe<[${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}], readonly AssemblyArg[]>;`);
 }
 // Past the inline limit (N + 1 arguments or more): pre-typed fragments still
 // fold exactly, but an inline, unannotated stage's `ctx` is a named, empty
@@ -62,7 +86,7 @@ const pastNote = `// Past the inline limit: pre-typed fragments still fold exact
 const pastSig = `<${ks.map((k) => `T${k}`).join(', ')}, R extends PastInlineLimitShape[]>(
   this: CallThisAll<${all}>,
   ${ks.map((k) => `obj${k}: T${k} & PastInlineLimitShape`).join(', ')}, ...more: R
-): ResultOf<FoldAll<${all}>>;`;
+): AssembledPipe<${all}, readonly AssemblyArg[]>;`;
 const asMember = (sig) =>
   `  // prettier-ignore\n  ${sig.replace(/\n/g, '\n  ')}`;
 const block = `// GEN-BEGIN (scripts/gen-htpipe-overload.mjs ${N})
@@ -81,6 +105,22 @@ src = src.replace(
   `HTPipeWithInfer_has_over_${N}_args_so_inline_ctx_is_untyped_use_stagesAfter`
 );
 fs.writeFileSync(file, src);
+
+// stagesAfter's stages parameter (src/stages-after.ts).
+const afterFile = new URL('../src/stages-after.ts', import.meta.url);
+const afterSrc = fs.readFileSync(afterFile, 'utf8');
+const stagesLine = /^ {2}stages: .*$/m;
+if (!stagesLine.test(afterSrc)) {
+  console.error("stagesAfter's stages parameter not found");
+  process.exit(1);
+}
+fs.writeFileSync(
+  afterFile,
+  afterSrc.replace(
+    stagesLine,
+    `  stages: ${stagesArg('S', 'T', '2', 'A', 'Z', 'Pr', 'L', 'F', 'E', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT')}`
+  )
+);
 console.log(
   `wrote the HTPipeWithInfer overloads for 1 to ${N} arguments (${block.split('\n').length} lines)`
 );

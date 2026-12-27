@@ -2565,35 +2565,18 @@ export type Slot<C, R> =
   | Callable;
 // The parameter type of an inline stages object after state S, as argument
 // N: HTPipe's check of it against S (CallErr) and the template its stages
-// are typed by (Tpl). R: the per-stage return type parameters [A, Z, P, L,
-// F, E] (so a stage sees what the object's earlier stages contribute); C:
-// the per-stage context type parameters [CP, CL, CF, CE, CR, CU, CT], each
+// are typed by (Tpl). A, Z, P, L, F, E: the per-stage return type
+// parameters (so a stage sees what the object's earlier stages contribute);
+// CP, CL, CF, CE, CR, CU, CT: the per-stage context type parameters, each
 // defaulting to the context at that point (so an unannotated stage sees it,
 // and a stage annotated `(ctx: any) =>` infers any into its own only).
-// stagesAfter's stages and each HTPipeWithInfer argument have this type.
-export type StagesArg<
-  S,
-  T,
-  N extends number,
-  R extends unknown[],
-  C extends unknown[],
-> = CallErr<S, T, N, [R[0], R[1], R[2], R[3], R[4]]> &
-  T &
-  Tpl<
-    R[0],
-    R[1],
-    R[2],
-    R[3],
-    R[4],
-    R[5],
-    C[0],
-    C[1],
-    C[2],
-    C[3],
-    C[4],
-    C[5],
-    C[6]
-  >;
+// stagesAfter's stages and each HTPipeWithInfer argument have this type:
+// scripts/gen-htpipe-overload.mjs writes this body out at each of them, as
+// tsc's message would otherwise start with this alias's name rather than
+// the sentence.
+// prettier-ignore
+export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> =
+  CallErr<S, T, N, [A, Z, P, L, F]> & T & Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT>;
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   extractAmbient?: Slot<any, A>;
   extractInputs?: (canonical: any) => unknown;

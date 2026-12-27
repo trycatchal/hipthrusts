@@ -47,10 +47,7 @@ import type {
   CPreAt,
   CallErr,
   CallThis,
-  CResult,
   CUnsafeAt,
-  FoldAll,
-  ResultOf,
   CallThisAll,
   Init,
   Step,
@@ -635,7 +632,7 @@ export interface HTPipeWithInferFn {
   >(
     this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
     obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>
-  ): CResult<S1, T1, 1, [A1, Z1, P1, L1, F1]>;
+  ): AssembledPipe<[T1], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -650,7 +647,7 @@ export interface HTPipeWithInferFn {
     this: CallThis<S2, T2, 2, [A2, Z2, P2, L2, F2], [T1, T2]>,
     obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
     obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>
-  ): CResult<S2, T2, 2, [A2, Z2, P2, L2, F2]>;
+  ): AssembledPipe<[T1, T2], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -670,7 +667,7 @@ export interface HTPipeWithInferFn {
     obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
     obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
     obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>
-  ): CResult<S3, T3, 3, [A3, Z3, P3, L3, F3]>;
+  ): AssembledPipe<[T1, T2, T3], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -695,7 +692,7 @@ export interface HTPipeWithInferFn {
     obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, CP2, CL2, CF2, CE2, CR2, CU2, CT2>,
     obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
     obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>
-  ): CResult<S4, T4, 4, [A4, Z4, P4, L4, F4]>;
+  ): AssembledPipe<[T1, T2, T3, T4], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -725,7 +722,7 @@ export interface HTPipeWithInferFn {
     obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, CP3, CL3, CF3, CE3, CR3, CU3, CT3>,
     obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
     obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>
-  ): CResult<S5, T5, 5, [A5, Z5, P5, L5, F5]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -760,7 +757,7 @@ export interface HTPipeWithInferFn {
     obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, CP4, CL4, CF4, CE4, CR4, CU4, CT4>,
     obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
     obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>
-  ): CResult<S6, T6, 6, [A6, Z6, P6, L6, F6]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -800,7 +797,7 @@ export interface HTPipeWithInferFn {
     obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, CP5, CL5, CF5, CE5, CR5, CU5, CT5>,
     obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
     obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>
-  ): CResult<S7, T7, 7, [A7, Z7, P7, L7, F7]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -845,7 +842,7 @@ export interface HTPipeWithInferFn {
     obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, CP6, CL6, CF6, CE6, CR6, CU6, CT6>,
     obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
     obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>
-  ): CResult<S8, T8, 8, [A8, Z8, P8, L8, F8]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -895,7 +892,7 @@ export interface HTPipeWithInferFn {
     obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, CP7, CL7, CF7, CE7, CR7, CU7, CT7>,
     obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
     obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>
-  ): CResult<S9, T9, 9, [A9, Z9, P9, L9, F9]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -950,7 +947,7 @@ export interface HTPipeWithInferFn {
     obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, CP8, CL8, CF8, CE8, CR8, CU8, CT8>,
     obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
     obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>
-  ): CResult<S10, T10, 10, [A10, Z10, P10, L10, F10]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1010,7 +1007,7 @@ export interface HTPipeWithInferFn {
     obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, CP9, CL9, CF9, CE9, CR9, CU9, CT9>,
     obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
     obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>
-  ): CResult<S11, T11, 11, [A11, Z11, P11, L11, F11]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1075,7 +1072,7 @@ export interface HTPipeWithInferFn {
     obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, CP10, CL10, CF10, CE10, CR10, CU10, CT10>,
     obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
     obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>
-  ): CResult<S12, T12, 12, [A12, Z12, P12, L12, F12]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1145,7 +1142,7 @@ export interface HTPipeWithInferFn {
     obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, CP11, CL11, CF11, CE11, CR11, CU11, CT11>,
     obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
     obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>
-  ): CResult<S13, T13, 13, [A13, Z13, P13, L13, F13]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1220,7 +1217,7 @@ export interface HTPipeWithInferFn {
     obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, CP12, CL12, CF12, CE12, CR12, CU12, CT12>,
     obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
     obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>
-  ): CResult<S14, T14, 14, [A14, Z14, P14, L14, F14]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1300,7 +1297,7 @@ export interface HTPipeWithInferFn {
     obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, CP13, CL13, CF13, CE13, CR13, CU13, CT13>,
     obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
     obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>
-  ): CResult<S15, T15, 15, [A15, Z15, P15, L15, F15]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15], readonly AssemblyArg[]>;
   // prettier-ignore
   <
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
@@ -1385,7 +1382,7 @@ export interface HTPipeWithInferFn {
     obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, CP14, CL14, CF14, CE14, CR14, CU14, CT14>,
     obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, CP15, CL15, CF15, CE15, CR15, CU15, CT15>,
     obj16: CallErr<S16, T16, 16, [A16, Z16, P16, L16, F16]> & T16 & Tpl<A16, Z16, P16, L16, F16, E16, CP16, CL16, CF16, CE16, CR16, CU16, CT16>
-  ): CResult<S16, T16, 16, [A16, Z16, P16, L16, F16]>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16], readonly AssemblyArg[]>;
   // Past the inline limit: pre-typed fragments still fold exactly, but an
   // inline, unannotated stage's `ctx` is a named, empty type, so reading
   // anything from it is an error whose text says what to do. 17 required
@@ -1397,7 +1394,7 @@ export interface HTPipeWithInferFn {
   <T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, R extends PastInlineLimitShape[]>(
     this: CallThisAll<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, ...R]>,
     obj1: T1 & PastInlineLimitShape, obj2: T2 & PastInlineLimitShape, obj3: T3 & PastInlineLimitShape, obj4: T4 & PastInlineLimitShape, obj5: T5 & PastInlineLimitShape, obj6: T6 & PastInlineLimitShape, obj7: T7 & PastInlineLimitShape, obj8: T8 & PastInlineLimitShape, obj9: T9 & PastInlineLimitShape, obj10: T10 & PastInlineLimitShape, obj11: T11 & PastInlineLimitShape, obj12: T12 & PastInlineLimitShape, obj13: T13 & PastInlineLimitShape, obj14: T14 & PastInlineLimitShape, obj15: T15 & PastInlineLimitShape, obj16: T16 & PastInlineLimitShape, obj17: T17 & PastInlineLimitShape, ...more: R
-  ): ResultOf<FoldAll<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, ...R]>>;
+  ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, ...R], readonly AssemblyArg[]>;
 } // GEN-END (a trailing comment: on its own line, tsc would emit it)
 
 // The shape an HTPipe argument is contextually typed by. Each slot is a
