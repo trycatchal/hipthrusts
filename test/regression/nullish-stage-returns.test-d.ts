@@ -33,7 +33,7 @@ toExpressHandler(HTPipe(San, GivesUser, { preAuthorize: () => v<{ principal: str
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: () => v<{ principal: string } | undefined>() }, ReadsRole, Exec, Red));
 // main: TS2345 Argument of type '{ sanitizeInputs: () => { id: string; }; } & { preAuthorize: …
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.doc as an object | undefined, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - finalAuthorize reads ctx.doc as an object, but the stages before finalAuthorize provide it as string
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => v<{ doc: User } | null>() }, { loadResources: async () => v<{ doc: string } | undefined>() }, { finalAuthorize: (c: { doc?: User }) => !!c.doc }, Exec, Red));
 
 // controls: these compile

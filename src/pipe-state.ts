@@ -2416,6 +2416,15 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
                   : Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
+// A top-level key read as optional (`user?: …`, `user: X | undefined`):
+// its type without undefined against what is provided, without undefined
+// (which the read allows), so the sentence names the actual difference
+// (`ctx.user.id as number, … as string`), not the undefined.
+type ExplainTop<N, P, Path extends string> = undefined extends N
+  ? IsAny<N> extends true
+    ? Explain<N, P, Path>
+    : Explain<Exclude<N, undefined>, Exclude<P, undefined>, Path>
+  : Explain<N, P, Path>;
 // When no required key explains it: a key N declares optional that some
 // member of P has with another type (compared without undefined, which
 // the optional key allows), else a key N declares as any, required, that
@@ -2503,7 +2512,7 @@ type DepMsg<
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
               : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
-            : Explain<Need[K], At<Before, K>, Str<K>> extends [
+            : ExplainTop<Need[K], At<Before, K>, Str<K>> extends [
                   'type',
                   infer Path extends string,
                   infer N,
@@ -2522,7 +2531,7 @@ type DepMsg<
                     `the stages before ${Stage} provide`,
                     P
                   >
-              : Explain<Need[K], At<Before, K>, Str<K>> extends [
+              : ExplainTop<Need[K], At<Before, K>, Str<K>> extends [
                     'missing',
                     infer Path extends string,
                   ]
@@ -2542,7 +2551,7 @@ type DepMsg<
                         ? `${Stage} reads ctx.${Path}, but ${SomeLack<Stage, `${R}: { ${N}?: … }`, R extends 'ambient' ? 'extractAmbient' : 'sanitizeInputs'>}`
                         : never
                     : never
-                : Explain<Need[K], At<Before, K>, Str<K>> extends [
+                : ExplainTop<Need[K], At<Before, K>, Str<K>> extends [
                       'index',
                       infer Path extends string,
                       infer Key extends string,

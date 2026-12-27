@@ -184,3 +184,68 @@ describe('union data read through an optional key by a chained stage', () => {
     >().toEqualTypeOf<'hipthrusts: redactResponse reads unsafe.secret as number, but execute returns it as string'>();
   });
 });
+
+describe('a top-level key read as optional with a nested mismatch', () => {
+  // (it was "reads ctx.user as an object | undefined, but … provide it as
+  // an object", which reads as if undefined were the problem)
+  const Front = HTPipe(San, {
+    preAuthorize: () => ({ user: { id: 'u' }, n: 1 }),
+  });
+  const userId =
+    'hipthrusts: finalAuthorize reads ctx.user.id as number, but the stages before finalAuthorize provide it as string' as const;
+  it('names the nested key and both types', () => {
+    const opt = HTPipe(
+      Front,
+      {
+        finalAuthorize: (c: { user?: { id: number } }) => !!c.user,
+      },
+      Exec
+    );
+    expectTypeOf<Msg<typeof opt>>().toEqualTypeOf<typeof userId>();
+    const orUndef = HTPipe(
+      Front,
+      {
+        finalAuthorize: (c: { user: { id: number } | undefined }) => !!c.user,
+      },
+      Exec
+    );
+    expectTypeOf<Msg<typeof orUndef>>().toEqualTypeOf<typeof userId>();
+    const hand = {
+      ...Front,
+      ...Exec,
+      finalAuthorize: (c: { user?: { id: number } }) => !!c.user,
+    };
+    expectTypeOf<Msg<typeof hand>>().toEqualTypeOf<typeof userId>();
+  });
+  it('names the type without undefined for a primitive', () => {
+    const p = HTPipe(
+      Front,
+      { finalAuthorize: (c: { n?: string }) => !!c.n },
+      Exec
+    );
+    expectTypeOf<
+      Msg<typeof p>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.n as string, but the stages before finalAuthorize provide it as number'>();
+  });
+  it('does the same in execute and responseMeta', () => {
+    const ex = HTPipe(
+      Front,
+      { finalAuthorize: () => true },
+      {
+        execute: (c: { user?: { id: number } }) => ({ ok: !!c.user }),
+        redactResponse: (u: { ok: boolean }) => u,
+      }
+    );
+    expectTypeOf<
+      Msg<typeof ex>
+    >().toEqualTypeOf<'hipthrusts: execute reads ctx.user.id as number, but the stages before execute provide it as string'>();
+    const meta = HTPipe(Front, { finalAuthorize: () => true }, Exec, {
+      responseMeta: (c: { user?: { id: number } }) => ({
+        status: c.user ? 200 : 201,
+      }),
+    });
+    expectTypeOf<
+      Msg<typeof meta>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.user.id as number, but the stages before responseMeta provide it as string'>();
+  });
+});
