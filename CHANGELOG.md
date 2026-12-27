@@ -51,8 +51,9 @@ unchanged), and splits the typing of inline stages from `HTPipe`:
 `HTPipe` now assembles fragments whose stages have declared types (no
 argument limit, a one-sentence error at the adapter), and an unannotated
 inline stage in an `HTPipe` argument is an error that says what to use
-instead: the new `HTPipeWithInfer` (1.4.0's `HTPipe` typing, which infers
-inline stages from the arguments before them) or the new
+instead: the new `HTPipeWithInfer` (which infers inline stages from the
+arguments before them, as 1.4.0's `finishPipe` inferred its handler's;
+1.4.0's `HTPipe` typed them `any`) or the new
 `stagesAfter(pipe, { … })` (types stages written after a pipe, for
 `HTPipe`). `finishPipe` is deprecated in favour of `HTPipeWithInfer`; code
 written for it compiles as it did. The new checks
@@ -504,11 +505,23 @@ hand-written config); see **Changed**.
       pipe>` (new) name the contexts it gives a stage, for annotating one
       by hand.
     In `HTPipeWithInfer`, `stagesAfter` and `finishPipe`'s pipe argument,
-    an unannotated extractor's or sanitizer's parameter is `unknown`
-    where 1.4.0's `HTPipe` made it `any` (reading it unannotated is an
-    error), and a functional `responseMeta` gets the final context, as in
-    `finishPipe`'s handler (1.4.0's `HTPipe` left it implicitly `any`,
-    and rejected an argument with only a `responseMeta`).
+    the first unannotated extractor's or sanitizer's parameter is
+    `unknown` where 1.4.0's `HTPipe` made it `any` (reading it
+    unannotated is an error); one after another of its kind gets what
+    that one returns, as the lifecycle passes it on (a sanitizer the
+    output, `{}` if it is falsy; an extractor the output, typed alone,
+    though the lifecycle spreads it over the raw request). A functional
+    `responseMeta` gets the final context, as in `finishPipe`'s handler
+    (1.4.0's `HTPipe` left it implicitly `any`, and rejected an argument
+    with only a `responseMeta`). After a stage that may leave a key out
+    (a loader returning `{ doc }` or `undefined`), an inline stage's
+    context is a union whose members without the key have it as
+    optional `undefined`, as TypeScript types a conditional's object
+    literals: `c.doc?.owner` compiles (it was TS2339 in 1.4.0's
+    `finishPipe`, which keeps the plain union, where `'doc' in c`
+    narrows). A misspelt stage key, or a stage that isn't a function, in
+    an inline stages object gets the sentence `HTPipe` gives, where
+    tsc's TS2561 or TS2322 named the internal template type.
   - **One-sentence errors.** For an `HTPipe` / `finishPipe` result, the
     adapters (and `executeHipthrustable` / `withDefaultImplementations`)
     report the handler's first problem as a sentence, e.g.
@@ -537,16 +550,21 @@ hand-written config); see **Changed**.
     fragment`; `HTPipe is given an array spread (...fragments), …`; and `the
     handler may be undefined`. The full list is
     in [docs/composition.md](./docs/composition.md#type-troubleshooting).
-    A hand-written config (not an `HTPipe` result) is checked as before,
-    with the `HipDepNotMet` / `HipReservedContextKey` markers, with two
-    changes: a stage's optional context key is checked like a required
-    one (a stage before it must return it), where 1.4.0 rejected every
-    optional key with raw text, so `(c: { doc?: Doc }) => …` after a
-    loader of `doc` now compiles; and a `preAuthorize` reading a
-    top-level key other than `ambient`, `inputs` or `defer`, which no
-    stage before it can provide (always `undefined`, so `!c.blocked`
-    passed everyone), is `HipDepNotMet<"preAuthorize", "blocked">`
-    (1.4.0 accepted it).
+    A hand-written config (not an `HTPipe` result) given to an adapter
+    or a core entry point gets the checks `HTPipe(config)` makes, with
+    the same sentences, where 1.4.0 checked it per stage with the
+    `HipDepNotMet` / `HipReservedContextKey` markers. **BREAKING** for
+    some configs 1.4.0 accepted, each of which passed a check at run time
+    or failed with a `500`: an index-signature context, a key read as
+    present that a result may lack (`{ principal } | {}`), the inputs of
+    a sanitizer that may return `0`, a functional `responseMeta` reading
+    a key nothing provides, a key read as `any` that nothing provides,
+    and a `preAuthorize` reading a top-level key other than `ambient`,
+    `inputs` or `defer`, which no stage before it can provide (always
+    `undefined`, so `!c.blocked` passed everyone). A stage's optional
+    context key, which 1.4.0 rejected with raw text, compiles where
+    `HTPipe` accepts it. (A config typed with an index signature, and a
+    `define*Handler` result, keep the per-stage checks.)
   - **Some problems are reported at the `HTPipe` call**: those no other
     fragment can fix, piped later or in front. On the argument that
     brings it (TS2345, with the sentence in the parameter type): a chained
@@ -554,9 +572,9 @@ hand-written config); see **Changed**.
     one's output; a key an earlier stage of the same kind provides with
     an incompatible type, or without a nested key the stage reads; a
     stage typed `never`, or whose type isn't a function type
-    (`preAuthorize's type is not a function type (…)`; for a value that is
-    no function at all, such as `5`, tsc's own message, with the sentence
-    where the pipe is used; `undefined` still means no stage); a stage
+    (`preAuthorize's type is not a function type (…)`, also for a value
+    that is no function at all, such as `5`, in every entry point;
+    `undefined` still means no stage); a stage
     with a required parameter the lifecycle never passes (`preAuthorize
     requires more than one argument, but the lifecycle calls it with
     one`); a context parameter typed as a non-object or `never`
@@ -591,6 +609,15 @@ hand-written config); see **Changed**.
     [docs/composition.md](./docs/composition.md#type-troubleshooting).
   - **Stricter checks, each matching runtime** (each can stop code that
     compiled from compiling):
+    - an authorizer that may return a string or a number other than `''`
+      and `0` (it always denies with it): `finalAuthorize may return
+      string, but an authorizer returns true, false or an object (to pass
+      with what it found, return it in an object; a falsy value denies,
+      as false does)`;
+    - a stage that reads a key as `any` (a helper's context, such as
+      `PojoToValidated`'s, now typed `unknown` there) no longer erases
+      another stage's requirement of that key's type: the other stage's
+      type is checked;
     - a stage reading a key only a *later* stage of its kind contributes:
       `HTPipe({ preAuthorize: (c: { user: User }) => !!c.user }, { preAuthorize: () => ({ user }) }, …)`;
     - a key nothing provides that a stage declares as `any`, or that
@@ -825,7 +852,30 @@ hand-written config); see **Changed**.
       template-literal pattern key (above). A
       `Record<string, never>` member (typescript-eslint's empty object
       type) is now read as `{}`: `Promise<{ doc } | Record<string,
-      never>>` compiles with a reader that declares `doc` optional.
+      never>>` compiles with a reader that declares `doc` optional;
+    - a key of `ctx.ambient` or `ctx.inputs` a stage reads as optional
+      that the stages before it have only through an index signature
+      whose values it doesn't take (`extractAmbient: (): Record<string,
+      boolean>` read as `ambient: { user?: { role } }`): tsc doesn't
+      compare an index signature with an optional key, but at run time
+      the key may be there, a `boolean` (1.4.0 accepted it). The
+      sentence: `finalAuthorize reads ctx.ambient.user as an object, but
+      the stages before finalAuthorize provide ctx.ambient with an index
+      signature, so user may be there as boolean; declare user in its
+      type`;
+    - two extractors of a kind of which one returns an index-signature
+      type and the other a key that type doesn't allow
+      (`Record<string, boolean>` beside `{ reqId: string }`): their
+      merged result has a type no value has. The sentence: `two
+      extractAmbient stages' results are merged into one object, but one
+      returns a type with an index signature and the other returns reqId
+      with a type that index signature doesn't allow; return the
+      index-signature type under a key (flags: Record<string, …>)`. (The
+      merge also keeps the other result's declared keys now, which it
+      dropped.) A context parameter typed as an array gets its own
+      sentence: `finalAuthorize's context parameter is typed as an array,
+      but the lifecycle passes finalAuthorize one context object: type it
+      as an object type with the keys finalAuthorize reads`.
   - **BREAKING: a handler whose fragments can't be checked can no longer
     be run.** Every adapter, `make*HandlerFactory` converter,
     `executeHipthrustable` and `withDefaultImplementations` now rejects an
@@ -870,12 +920,15 @@ hand-written config); see **Changed**.
       undefined); hipthrusts doesn't compose a stage that may be missing:
       branch inside it, (c) => (flag ? check(c) : true), or choose between
       two whole pipes`. The rewrite does what the stage does when it is
-      set, and nothing when it isn't, per stage: `true` for an
-      authorizer, `{}` for `loadResources` and `extractAmbient`, `raw`
-      for `extractInputs`, the input for `redactResponse` (and for a
-      `sanitizeInputs` after another one), `undefined` for `etag`; a
-      first `sanitizeInputs`, which has nothing to pass on, chooses
-      between two whole pipes. A required stage of a pipe result replaced
+      set, and nothing when it isn't, per stage, in a form whose type
+      keeps what the stage may contribute (TypeScript types `flag ? x :
+      {}` as `{}` when `x`'s type is a subtype of it): `true` for an
+      authorizer, `undefined` for `loadResources` and `etag`, `{}` for
+      `extractAmbient` with its result declared with the keys optional,
+      `raw` for `extractInputs` and the input for a `sanitizeInputs`
+      after another one, each with its result type declared, the input
+      for `redactResponse`; a first `sanitizeInputs`, which has nothing
+      to pass on, chooses between two whole pipes. A required stage of a pipe result replaced
       by a spread with one that may be undefined (`toExpressHandler({
       ...pipe, finalAuthorize: flag ? f : undefined })`) gets `the
       handler's finalAuthorize stage may be undefined (a handler needs
