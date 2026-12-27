@@ -276,8 +276,13 @@ type RW<A, B> =
 type RWEach<A, B> = B extends unknown
   ? [keyof A & keyof B] extends [never]
     ? A & B
-    : Omit<A, keyof B> & B
+    : OmitOver<A, keyof B> & B
   : never;
+// (Omit, but of a type with a string index signature, which Omit reduces
+// to the index signature, dropping its declared keys: those are kept.)
+type OmitOver<A, K extends PropertyKey> = string extends keyof A
+  ? { [P in keyof A as P extends K ? never : P]: A[P] }
+  : Omit<A, K>;
 // What a stage sees after an earlier context A and a later stage kind's
 // contribution B: at run time the later value replaces the earlier one
 // (right wins). Per member of either union (a `{ … } | {}` return keeps A's
@@ -912,8 +917,50 @@ type MorePairProblem<S extends St, G extends St> = FirstStr<
           SpreadContrib<S['ex']>
         >
       : never,
+    Both<S, G, 'extractAmbient'> extends true
+      ? IndexMergeMsg<
+          'extractAmbient',
+          SpreadContrib<S['ambient']>,
+          SpreadContrib<G['ambient']>
+        >
+      : never,
+    Both<S, G, 'extractInputs'> extends true
+      ? IndexMergeMsg<
+          'extractInputs',
+          SpreadContrib<S['ex']>,
+          SpreadContrib<G['ex']>
+        >
+      : never,
   ]
 >;
+// Two extractors' results are merged into one object, so a result typed
+// with an index signature (Record<string, V>) beside another's key of a
+// type V doesn't allow makes a type that no value has, which a stage that
+// reads the merged object as Record<string, V> would trust (and the merge
+// may replace the key with an index value, or the index values with it).
+// Refused: such a result belongs under a key of its own.
+type IndexMergeMsg<Stage extends string, A, B> = [
+  IndexClash<A, B> | IndexClash<B, A>,
+] extends [never]
+  ? never
+  : Str<OneOf<IndexClash<A, B> | IndexClash<B, A>>> extends infer K extends
+        string
+    ? `two ${Stage} stages' results are merged into one object, but one returns a type with an index signature and the other returns ${K} with a type that index signature doesn't allow; return the index-signature type under a key (${K extends 'flags' ? 'values' : 'flags'}: Record<string, …>)`
+    : never;
+// The keys of O whose type the string index signature of I doesn't allow.
+type IndexClash<I, O> = I extends unknown
+  ? string extends keyof I
+    ? O extends unknown
+      ? keyof {
+          [K in keyof KnownCtxKeys<O> as [O[K & keyof O]] extends [
+            I[string & keyof I],
+          ]
+            ? never
+            : K]: 0;
+        }
+      : never
+    : never
+  : never;
 // A later extractor gets the raw input with the earlier one's output
 // spread over it, so a key the earlier one returns must have the type the
 // later one reads it as.
@@ -2101,11 +2148,53 @@ export type UnmetKeys<Need, B, All = Need> =
 type LifecycleObjKey = 'ambient' | 'inputs';
 type NestedUnmet<Need, B> = keyof {
   [K in keyof Need & LifecycleObjKey as [
-    NestedAbsent<Need[K], At<B, K>>,
+    NestedAbsent<Need[K], At<B, K>> | NestedIndexWrong<Need[K], At<B, K>>,
   ] extends [never]
     ? never
     : K]: 0;
 };
+// The optional keys of N that some member of P has only through an index
+// signature whose values the stage doesn't take there (`ambient: { user?:
+// { role } }` from an extractAmbient typed Record<string, boolean>): tsc
+// doesn't compare an index signature with an optional key, but at run
+// time the value may be there, with the index signature's type.
+type NestedIndexWrong<N, P> =
+  IsAny<N> extends true
+    ? never
+    : IsAny<P> extends true
+      ? never
+      : PlainObj<Exclude<N, undefined>> extends true
+        ? IndexWrongKeys<Exclude<N, undefined>, P>
+        : never;
+type IndexWrongKeys<N, P> = keyof {
+  [NK in keyof KnownKeys<N> as {} extends Pick<N, NK & keyof N>
+    ? IndexOnly<P, NK> extends true
+      ? [IndexValAt<P, NK>] extends [N[NK & keyof N]]
+        ? never
+        : NK
+      : never
+    : never]: 0;
+};
+type IndexWrongMsg<Stage extends string, K extends string, N, P> =
+  OneOf<NestedIndexWrong<N, P>> extends infer NK extends keyof Exclude<
+    N,
+    undefined
+  >
+    ? `${Stage} reads ctx.${K}.${Str<NK>} as ${TName<
+        Exclude<Exclude<N, undefined>[NK], undefined>
+      >}, but the stages before ${Stage} provide ctx.${K} with an index signature, so ${Str<NK>} may be there as ${TName<
+        IndexValAt<P, NK>
+      >}; declare ${Str<NK>} in its type`
+    : never;
+// (the values of the members of P that have key K only through an index
+// signature)
+type IndexValAt<P, K> = P extends unknown
+  ? K extends keyof KnownCtxKeys<P>
+    ? never
+    : K extends keyof P
+      ? P[K]
+      : never
+  : never;
 // The optional keys of the stage's N (ctx.ambient / ctx.inputs as the stage
 // declares it) that no member of P (as the stages provide it) has.
 type NestedAbsent<N, P> =
@@ -2325,13 +2414,15 @@ type DepMsg<
             ? `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, `the ${Stage} before it`>}`
             : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>>}`
         : K extends NestedUnmet<Need, Before>
-          ? Str<
-              OneOf<NestedAbsent<Need[K], At<Before, K>>>
-            > extends infer NK extends string
-            ? ComposedMark<Stage, K> extends Has
-              ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>, NK>}`
-            : never
+          ? [NestedAbsent<Need[K], At<Before, K>>] extends [never]
+            ? IndexWrongMsg<Stage, Str<K>, Need[K], At<Before, K>>
+            : Str<
+                  OneOf<NestedAbsent<Need[K], At<Before, K>>>
+                > extends infer NK extends string
+              ? ComposedMark<Stage, K> extends Has
+                ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
+                : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>, NK>}`
+              : never
           : (
                 {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
               ) extends true
