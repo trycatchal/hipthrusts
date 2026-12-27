@@ -751,7 +751,7 @@ type AuthRet<Stage extends string, F> = [F] extends [never]
 // (array, Map, Set, generator), an Error, a thenable. (Of its objects: a
 // string is an Iterable to TypeScript too.)
 type RefusedAuthObj<R> = Extract<
-  Extract<R, object>,
+  Exclude<Extract<R, object>, string | number | bigint | symbol>,
   Iterable<unknown> | Error | PromiseLike<unknown>
 >;
 type RefusedAuthName<R> = [Extract<R, readonly unknown[]>] extends [never]
@@ -765,10 +765,10 @@ type RefusedAuthName<R> = [Extract<R, readonly unknown[]>] extends [never]
       : 'a Set'
     : 'a Map'
   : 'an array';
-type BadAuth<R> = Exclude<
-  R,
-  object | boolean | null | undefined | void | '' | 0 | 0n
->;
+type BadAuth<R> =
+  | Exclude<R, object | boolean | null | undefined | void | '' | 0 | 0n>
+  // a branded primitive (string & { __brand }) is an object to Exclude
+  | Exclude<Extract<R, string | number | bigint | symbol>, '' | 0 | 0n>;
 // What an etag stage reads (it is single-valued, kept in meta: the last
 // fragment's runs), with the context execute gets.
 type EtagNeed<M> = 'etag' extends keyof M ? Need<P0<GetM<M, 'etag'>>> : {};

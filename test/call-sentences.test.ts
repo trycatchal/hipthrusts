@@ -31,6 +31,8 @@ const SNIPPETS = {
   nonFnHTPipe: `HTPipe(Base, { finalAuthorize: true });`,
   arrayCtx: `HTPipe(Base, { finalAuthorize: (c: string[]) => c.length > 0 });`,
   authString: `HTPipe(Base, { finalAuthorize: () => 'yes' });`,
+  authBranded: `type UserId = string & { __brand: 'UserId' };
+HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => c.user.id as UserId });`,
   authArray: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => c.user.id !== '' && [c.user.id] });`,
   authMap: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => new Map([[c.user.id, 1]]) });`,
   authSet: `HTPipe(Base, { finalAuthorize: async () => new Set(['a']) });`,
@@ -154,6 +156,13 @@ describe("a stage the lifecycle would call with what it can't take", () => {
     expect(report('authString')).toEqual({
       sentences: [
         'finalAuthorize may return string, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)',
+      ],
+      codes: [],
+    });
+    // (a branded string compiled: it is an object to Exclude)
+    expect(report('authBranded')).toEqual({
+      sentences: [
+        'finalAuthorize may return a string intersected with an object type (such as a branded string), but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)',
       ],
       codes: [],
     });
