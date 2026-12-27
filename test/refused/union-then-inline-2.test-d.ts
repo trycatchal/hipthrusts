@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 declare const flag: boolean;
 type User = { id: string };
@@ -20,10 +20,10 @@ const asAdmin = { preAuthorize: () => ({ role: 'admin' as const }) };
 const asUser = { preAuthorize: () => ({ role: 'user' as const }) };
 // a union fragment, then an inline stage
 // prettier-ignore
-const h = HTPipe(San, flag ? asAdmin : asUser, { // refused: union-fragment
+const h = HTPipeWithInfer(San, flag ? asAdmin : asUser, { // refused: union-fragment
   finalAuthorize: (c) => c.role === 'admin', // refused: union-fragment +follow-on
   execute: () => 1,
-  redactResponse: (x) => x, // refused: union-fragment +follow-on
+  redactResponse: (x) => x,
 });
 // prettier-ignore
 toExpressHandler(h); // refused: union-fragment
@@ -32,10 +32,10 @@ const loadA = { loadResources: () => ({ doc: { id: 'a' } as User }) };
 const loadB = { loadResources: () => ({ doc: { id: 'b' } as User, extra: 1 }) };
 const loadC = { loadResources: () => ({ other: 1 }) };
 // prettier-ignore
-HTPipe(San, { preAuthorize: () => true }, flag ? loadA : loadC, { // refused: union-fragment
-  finalAuthorize: (c) => true, // refused: union-fragment +follow-on
-  execute: (c) => 1, // refused: union-fragment +follow-on
-  redactResponse: (x) => x, // refused: union-fragment +follow-on
+HTPipeWithInfer(San, { preAuthorize: () => true }, flag ? loadA : loadC, { // refused: union-fragment
+  finalAuthorize: (c) => true,
+  execute: (c) => 1,
+  redactResponse: (x) => x,
 });
 // finishPipe equivalent
 // prettier-ignore

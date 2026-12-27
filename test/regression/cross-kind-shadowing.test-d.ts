@@ -7,7 +7,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 type User = { id: string; role: string };
 declare function v<T>(): T;
@@ -33,11 +33,11 @@ toExpressHandler(HTPipe(San, GivesUser, { finalAuthorize: () => ({ principal: 'a
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - TS2339 Property 'role' does not exist on type 'string'.
-toExpressHandler(HTPipe(San, GivesUser, Anon, { finalAuthorize: (c) => c.principal.role !== 'banned' }, Exec, Red));
+toExpressHandler(HTPipeWithInfer(San, GivesUser, Anon, { finalAuthorize: (c) => c.principal.role !== 'banned' }, Exec, Red));
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - TS2339 Property 'role' does not exist on type 'string'.
-toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => ({ principal: 'anon' }), finalAuthorize: (c) => c.principal.role !== 'banned' }, Exec, Red));
+toExpressHandler(HTPipeWithInfer(San, GivesUser, { loadResources: async () => ({ principal: 'anon' }), finalAuthorize: (c) => c.principal.role !== 'banned' }, Exec, Red));
 // a union return: the later value in one member
 // main: compiles
 // prettier-ignore
@@ -69,9 +69,9 @@ toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: 
 
 // controls: these compile
 // prettier-ignore
-toExpressHandler(HTPipe(San, GivesUser, Anon, { finalAuthorize: (c) => c.principal.length > 0 }, Exec, Red));
+toExpressHandler(HTPipeWithInfer(San, GivesUser, Anon, { finalAuthorize: (c) => c.principal.length > 0 }, Exec, Red));
 // prettier-ignore
-toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => ({ principal: 'anon' }), finalAuthorize: (c) => c.principal.length > 0 }, Exec, Red));
+toExpressHandler(HTPipeWithInfer(San, GivesUser, { loadResources: async () => ({ principal: 'anon' }), finalAuthorize: (c) => c.principal.length > 0 }, Exec, Red));
 // prettier-ignore
 toExpressHandler(HTPipe(San, GivesUser, Anon, { finalAuthorize: (c: { principal: string }) => c.principal !== '' }, Exec, Red));
 // a compatible replacement

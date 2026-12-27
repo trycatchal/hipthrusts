@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
 type User = { id: string; isAdmin: boolean };
 declare const flag: boolean;
 const Ambient = {
@@ -41,7 +41,7 @@ const B = flag
         c.ambient.user ? { principal: c.ambient.user, memberId: 'y' } : false,
     };
 // prettier-ignore
-HTPipe(Ambient, San, B, { finalAuthorize: (c) => !!c.principal }); // refused: union-fragment +follow-on
+HTPipeWithInfer(Ambient, San, B, { finalAuthorize: (c) => !!c.principal }); // refused: union-fragment +follow-on
 // C: literal-discriminated
 const C = flag
   ? {
@@ -57,7 +57,7 @@ const C = flag
           : false,
     };
 // prettier-ignore
-HTPipe(Ambient, San, C, { finalAuthorize: (c) => c.role === 'admin' }); // refused: union-fragment +follow-on
+HTPipeWithInfer(Ambient, San, C, { finalAuthorize: (c) => c.role === 'admin' }); // refused: union-fragment +follow-on
 // D: two different loaders
 const D = flag
   ? {
@@ -72,6 +72,6 @@ const D = flag
       }),
     };
 // prettier-ignore
-HTPipe(Ambient, San, { preAuthorize: () => true }, D, { // refused: union-fragment
+HTPipeWithInfer(Ambient, San, { preAuthorize: () => true }, D, { // refused: union-fragment
   finalAuthorize: (c) => !!c.post, // refused: union-fragment +follow-on
 });

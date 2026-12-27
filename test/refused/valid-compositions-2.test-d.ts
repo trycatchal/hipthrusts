@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 declare const flag: boolean;
 type User = { id: string; role: 'admin' | 'member' };
@@ -27,7 +27,7 @@ const Amb = {
 };
 const San = { sanitizeInputs: (u: any) => ({ slug: String(u.slug) }) };
 // method shorthand, async loader, inline contextual typing
-const h1 = HTPipe(Amb, San, {
+const h1 = HTPipeWithInfer(Amb, San, {
   preAuthorize(c) {
     return { principal: c.ambient.user };
   },
@@ -55,19 +55,19 @@ function ownerCheck<K extends string>(k: K) {
 const MaybeLoad: { loadResources?: () => { extra: number } } = {};
 // prettier-ignore
 toExpressHandler(
-  HTPipe( // refused: maybe-stage
+  HTPipeWithInfer( // refused: maybe-stage
     San,
     { preAuthorize: () => true, loadResources: undefined },
     MaybeLoad, // refused: maybe-stage
-    { finalAuthorize: () => true, execute: () => 1, redactResponse: (x) => x } // refused: maybe-stage +follow-on
+    { finalAuthorize: () => true, execute: () => 1, redactResponse: (x) => x }
   )
 );
 // union of fragments with differing returns, then inline stage reading common key
 const a = { preAuthorize: () => ({ role: 'admin' as const, x: 1 }) };
 const b = { preAuthorize: () => ({ role: 'member' as const, y: 'z' }) };
 // prettier-ignore
-HTPipe(San, flag ? a : b, { // refused: union-fragment
-  finalAuthorize: (c) => { // refused: union-fragment +follow-on
+HTPipeWithInfer(San, flag ? a : b, { // refused: union-fragment
+  finalAuthorize: (c) => {
     // compiles (main: TS2344 Type 'false' does not satisfy the constraint 'true'.)
     assert<Eq<typeof c.role, 'admin' | 'member'>>(); // refused: union-fragment +follow-on
     return true;
@@ -78,9 +78,9 @@ const r1 = HTPipe(San, { preAuthorize: () => true });
 const r2 = HTPipe(San, { preAuthorize: () => ({ k: 1 }) });
 // prettier-ignore
 toExpressHandler(
-  HTPipe(flag ? r1 : r2, { // refused: union-fragment
+  HTPipeWithInfer(flag ? r1 : r2, { // refused: union-fragment
     finalAuthorize: () => true,
     execute: () => 1,
-    redactResponse: (x) => x, // refused: union-fragment +follow-on
+    redactResponse: (x) => x,
   })
 );

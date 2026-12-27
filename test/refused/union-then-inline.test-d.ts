@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({}) };
 const a = HTPipe(San, {
@@ -26,11 +26,11 @@ const d = HTPipe(San, {
   finalAuthorize: () => ({ z: 1 }),
 });
 // prettier-ignore
-HTPipe(flag ? a : b, { finalAuthorize: (ctx) => !!ctx.principal.id }); // refused: union-fragment +follow-on
+HTPipeWithInfer(flag ? a : b, { finalAuthorize: (ctx) => !!ctx.principal.id }); // refused: union-fragment +follow-on
 // prettier-ignore
-HTPipe(flag ? c : d, { execute: (ctx) => ctx.principal.id }); // refused: union-fragment +follow-on
+HTPipeWithInfer(flag ? c : d, { execute: (ctx) => ctx.principal.id }); // refused: union-fragment +follow-on
 // prettier-ignore
-HTPipe( // refused: union-fragment
+HTPipeWithInfer( // refused: union-fragment
   flag ? a : b,
   { execute: () => 1 },
   { execute: (ctx) => ctx.principal.id } // refused: union-fragment +follow-on

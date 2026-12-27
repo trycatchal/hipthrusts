@@ -2,7 +2,7 @@
 // context inferred from the arguments before them (up to 16 arguments).
 // Run via `vitest --typecheck` (enabled in vitest.config.ts).
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, SanitizeInputs } from '../src/index.js';
+import { HTPipe, HTPipeWithInfer, SanitizeInputs } from '../src/index.js';
 import type { HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe } from '../src/index.js';
 import { toExpressHandler } from '../src/express.js';
 
@@ -15,7 +15,7 @@ const Z = { preAuthorize: () => true };
 
 describe('inline stages', () => {
   it('see what the earlier arguments provide', () => {
-    HTPipe(
+    HTPipeWithInfer(
       Authed,
       {
         loadResources: (ctx) => {
@@ -36,7 +36,7 @@ describe('inline stages', () => {
   });
 
   it("see their own fragment's earlier stages", () => {
-    HTPipe(Sanitize, {
+    HTPipeWithInfer(Sanitize, {
       preAuthorize: () => ({ principal: { id: 'u' } }),
       loadResources: (ctx) => ({ mine: ctx.principal.id }),
       finalAuthorize: (ctx) => {
@@ -47,7 +47,7 @@ describe('inline stages', () => {
   });
 
   it('reading a key nothing provides is a compile error at the stage', () => {
-    HTPipe(Authed, {
+    HTPipeWithInfer(Authed, {
       loadResources: (ctx) => {
         // @ts-expect-error - nothing provides `thing`
         return { owner: ctx.thing };
@@ -58,7 +58,7 @@ describe('inline stages', () => {
   it('compose into an adapter-ready handler with zero annotations', () => {
     expectTypeOf(
       toExpressHandler(
-        HTPipe(
+        HTPipeWithInfer(
           Authed,
           {
             loadResources: (ctx) => ({
@@ -78,7 +78,7 @@ describe('inline stages', () => {
 
 describe('the 16-argument limit for inline inference', () => {
   it('the 16th argument is still inferred', () => {
-    HTPipe(Authed, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, {
+    HTPipeWithInfer(Authed, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, {
       loadResources: (ctx) => {
         expectTypeOf(ctx.principal).toEqualTypeOf<User>();
         return {};
@@ -87,7 +87,7 @@ describe('the 16-argument limit for inline inference', () => {
   });
 
   it('past 16 arguments, an inline ctx is a named empty type that says to nest', () => {
-    HTPipe(Authed, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, {
+    HTPipeWithInfer(Authed, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, {
       loadResources: (ctx) => {
         expectTypeOf(
           ctx
@@ -118,7 +118,7 @@ describe('the 16-argument limit for inline inference', () => {
 
   it('nesting keeps inline inference', () => {
     const Many = HTPipe(Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z);
-    HTPipe(Authed, Many, {
+    HTPipeWithInfer(Authed, Many, {
       loadResources: (ctx) => {
         expectTypeOf(ctx.principal).toEqualTypeOf<User>();
         return {};

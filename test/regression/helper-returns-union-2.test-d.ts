@@ -3,7 +3,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipeWithInfer } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 type User = { id: string; isAdmin: boolean };
 
@@ -25,7 +25,7 @@ const Ambient = {
 const San = { sanitizeInputs: () => ({}) };
 
 const h = toExpressHandler(
-  HTPipe(Ambient, San, requireRole('admin'), {
+  HTPipeWithInfer(Ambient, San, requireRole('admin'), {
     finalAuthorize: () => true,
     execute: (ctx) => ctx.principal.id,
     redactResponse: (id) => ({ id }),

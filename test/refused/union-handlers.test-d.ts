@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 import {
   withDefaultImplementations,
@@ -74,9 +74,9 @@ toExpressHandler(
 // union in HTPipe inline: should pass
 // prettier-ignore
 toExpressHandler(
-  HTPipe(flag ? a : b, { // refused: union-fragment
+  HTPipeWithInfer(flag ? a : b, { // refused: union-fragment
     finalAuthorize: (c) => !!c.principal.id, // refused: union-fragment +follow-on
     execute: (c) => c.principal.id, // refused: union-fragment +follow-on
-    redactResponse: (x) => x, // refused: union-fragment +follow-on
+    redactResponse: (x) => x,
   })
 );

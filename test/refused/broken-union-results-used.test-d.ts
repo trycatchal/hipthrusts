@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({ a: 1 }) };
@@ -35,10 +35,10 @@ const brokenH = HTPipe(San, flag ? SanNeedsS : SanNeedsT, { // refused: union-fr
 const asAdmin = { preAuthorize: () => ({ role: 'admin' as const }) };
 const asMember = { preAuthorize: () => ({ role: 'member' as const }) };
 // prettier-ignore
-const u = HTPipe(San, flag ? asAdmin : asMember, { // refused: union-fragment
+const u = HTPipeWithInfer(San, flag ? asAdmin : asMember, { // refused: union-fragment
   finalAuthorize: (c) => c.role === 'admin', // refused: union-fragment +follow-on
   execute: () => 1,
-  redactResponse: (x) => x, // refused: union-fragment +follow-on
+  redactResponse: (x) => x,
 });
 // prettier-ignore
 toExpressHandler(u); // refused: union-fragment

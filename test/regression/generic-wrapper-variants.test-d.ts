@@ -3,13 +3,13 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 const San = { sanitizeInputs: () => ({ a: 1 }) };
 const Pre = { preAuthorize: () => true };
 // generic over a document type (not a naked fragment)
 function crud<D extends { id: string }>(load: () => Promise<D>) {
-  return HTPipe(
+  return HTPipeWithInfer(
     San,
     Pre,
     { loadResources: async () => ({ doc: await load() }) },

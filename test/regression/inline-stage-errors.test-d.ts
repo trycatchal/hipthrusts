@@ -3,11 +3,11 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipeWithInfer } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 // 3 args, an inline stage reads a key that isn't there (a typo)
 toExpressHandler(
-  HTPipe(
+  HTPipeWithInfer(
     { sanitizeInputs: () => ({ id: 'x' }) },
     { preAuthorize: () => ({ principal: { id: 'u' } }) },
     {
@@ -23,7 +23,7 @@ toExpressHandler(
 toExpressHandler(
   // main: compiles
   // @ts-expect-error - redactResponse takes unsafe as number, but execute returns string
-  HTPipe(
+  HTPipeWithInfer(
     { sanitizeInputs: () => ({ id: 'x' }) },
     {
       preAuthorize: () => true,

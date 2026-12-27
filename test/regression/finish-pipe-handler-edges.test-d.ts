@@ -8,7 +8,7 @@
 // `(before this change: …)` note what this branch reported before.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import type { HipAdapterGate } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 type User = { id: string; role: string };
@@ -123,7 +123,7 @@ describe('an inline stage after a stage that may be undefined and replaces a key
     // main: an error (TS7006: its inline ctx is untyped)
     // prettier-ignore
     // @ts-expect-error - the handler has no finalAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
-    toExpressHandler(HTPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c) => c.principal.length > 0, ...Ok }));
+    toExpressHandler(HTPipeWithInfer(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c) => c.principal.length > 0, ...Ok }));
     // a declared reader of the old type gets the same sentence
     // prettier-ignore
     // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes

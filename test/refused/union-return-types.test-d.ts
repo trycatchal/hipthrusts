@@ -11,7 +11,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({ q: 's' }) };
 const Pre = { preAuthorize: () => true };
@@ -19,8 +19,8 @@ const loadA = { loadResources: () => ({ doc: 1 }) };
 const loadB = { loadResources: () => ({ other: 'x' }) };
 const loadC = { loadResources: () => ({ doc: 1, other: 'x' }) };
 // prettier-ignore
-HTPipe(San, Pre, flag ? loadA : loadB, { // refused: union-fragment
-  finalAuthorize: (c) => c.inputs.q === 's', // refused: union-fragment +follow-on
+HTPipeWithInfer(San, Pre, flag ? loadA : loadB, { // refused: union-fragment
+  finalAuthorize: (c) => c.inputs.q === 's',
 });
 const roleA = { preAuthorize: () => ({ role: 'admin' as string }) };
 const roleB = { preAuthorize: () => ({ role: 'user' as string }) };

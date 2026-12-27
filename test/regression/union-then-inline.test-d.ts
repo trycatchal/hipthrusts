@@ -3,7 +3,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({}) };
 const a = HTPipe(San, {
@@ -17,7 +17,7 @@ const d = HTPipe(San, {
   preAuthorize: () => ({ principal: { id: 'c' } }),
   finalAuthorize: () => ({ z: 1 }),
 });
-HTPipe(flag ? a : c, { finalAuthorize: (ctx) => !!ctx.principal.id });
+HTPipeWithInfer(flag ? a : c, { finalAuthorize: (ctx) => !!ctx.principal.id });
 const ab = flag ? a : b;
 
 describe('union-then-inline', () => {

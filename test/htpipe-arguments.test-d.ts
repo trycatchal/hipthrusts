@@ -5,7 +5,7 @@
 // points, the adapter factories and a generic wrapper over an adapter.
 // Run via `vitest --typecheck` (enabled in vitest.config.ts).
 import { describe, expectTypeOf, it } from 'vitest';
-import { finishPipe, HTPipe } from '../src/index.js';
+import { finishPipe, HTPipe, HTPipeWithInfer } from '../src/index.js';
 import type {
   HasResponseMeta,
   HipAdapterGate,
@@ -106,7 +106,7 @@ describe('a union-typed handler passes only if every member does', () => {
 
   it("an inline stage only sees what every member's pipe provides", () => {
     // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
-    HTPipe(San, maybePrincipal, {
+    HTPipeWithInfer(San, maybePrincipal, {
       // @ts-expect-error - `principal` is missing in one member
       finalAuthorize: (c) => !!c.principal.id,
     });
@@ -138,7 +138,7 @@ describe('a union-typed handler passes only if every member does', () => {
     const b = HTPipe(San, { preAuthorize: () => ({ principal: { id: 'b' } }) });
     expectTypeOf(
       toExpressHandler(
-        HTPipe(flag ? a : b, {
+        HTPipeWithInfer(flag ? a : b, {
           finalAuthorize: (c) => !!c.principal.id,
           execute: (c) => c.principal.id,
           redactResponse: (x) => x,

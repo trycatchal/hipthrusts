@@ -3,7 +3,7 @@
 // sees only what the stages before it provided.
 // Run via `vitest --typecheck` (enabled in vitest.config.ts).
 import { describe, expectTypeOf, it } from 'vitest';
-import { finishPipe, HTPipe } from '../src/index.js';
+import { finishPipe, HTPipe, HTPipeWithInfer } from '../src/index.js';
 import { toExpressHandler } from '../src/express.js';
 
 type User = { id: string };
@@ -198,7 +198,7 @@ describe('redactResponse', () => {
     };
     expectTypeOf(
       toExpressHandler(
-        HTPipe(Head, {
+        HTPipeWithInfer(Head, {
           finalAuthorize: () => true,
           execute: fail,
           redactResponse: (x) => x,

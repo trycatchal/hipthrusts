@@ -3,7 +3,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 // (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
 // typed {}, so the padding is a fragment with only a responseMeta object.)
@@ -22,7 +22,7 @@ const Amb = {
 };
 const San = { sanitizeInputs: (u: any) => ({ slug: String(u.slug) }) };
 // method shorthand, async loader, inline contextual typing
-const h1 = HTPipe(Amb, San, {
+const h1 = HTPipeWithInfer(Amb, San, {
   preAuthorize(c) {
     return { principal: c.ambient.user };
   },
@@ -40,7 +40,7 @@ const RO2: Readonly<{ finalAuthorize: (c: { tag: string }) => boolean }> = {
   finalAuthorize: (c) => c.tag === 'x',
 };
 toExpressHandler(
-  HTPipe(San, RO, RO2, { execute: () => 1, redactResponse: (x) => x })
+  HTPipeWithInfer(San, RO, RO2, { execute: () => 1, redactResponse: (x) => x })
 );
 // generic factory
 function ownerCheck<K extends string>(k: K) {
@@ -52,7 +52,7 @@ function ownerCheck<K extends string>(k: K) {
 }
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ extractAmbient: (_raw: unknown) => { user: User; }; } & { sanit…)
-  HTPipe(
+  HTPipeWithInfer(
     Amb,
     San,
     { preAuthorize: (c) => ({ principal: c.ambient.user }) },
@@ -66,7 +66,7 @@ toExpressHandler(
 // explicit undefined stage in a fragment, and an optional-typed fragment var
 const MaybeLoad: { loadResources?: () => { extra: number } } = {};
 // hover checks of inline ctx
-HTPipe(Amb, San, {
+HTPipeWithInfer(Amb, San, {
   preAuthorize: (c) => {
     // compiles (main: TS2344 Type 'false' does not satisfy the constraint 'true'.)
     assert<Eq<typeof c.inputs, { slug: string }>>();
@@ -79,7 +79,9 @@ const b = { preAuthorize: () => ({ role: 'member' as const, y: 'z' }) };
 // finishPipe still infers
 toExpressHandler(
   finishPipe(
-    HTPipe(Amb, San, { preAuthorize: (c) => ({ principal: c.ambient.user }) }),
+    HTPipeWithInfer(Amb, San, {
+      preAuthorize: (c) => ({ principal: c.ambient.user }),
+    }),
     {
       finalAuthorize: (c) => c.principal.role === 'admin',
       execute: (c) => ({ s: c.inputs.slug }),
@@ -93,7 +95,7 @@ const r2 = HTPipe(San, { preAuthorize: () => ({ k: 1 }) });
 // 16 inline args
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ extractAmbient: (_raw: unknown) => { user: User; }; } & { sanit…)
-  HTPipe(
+  HTPipeWithInfer(
     Amb,
     San,
     { preAuthorize: (c) => ({ p: c.ambient.user }) },
@@ -118,7 +120,7 @@ toExpressHandler(
 );
 // redactResponse with explicit context
 toExpressHandler(
-  HTPipe(
+  HTPipeWithInfer(
     Amb,
     San,
     { preAuthorize: (c) => ({ principal: c.ambient.user }) },
@@ -132,7 +134,7 @@ toExpressHandler(
 // etag in an HTPipe fragment, inline
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ extractAmbient: (_raw: unknown) => { user: User; }; } & { sanit…)
-  HTPipe(
+  HTPipeWithInfer(
     Amb,
     San,
     { preAuthorize: () => true },

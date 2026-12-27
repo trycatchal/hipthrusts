@@ -3,7 +3,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipeWithInfer } from '../../src/index.js';
 type User = { id: string; isAdmin: boolean };
 declare const flag: boolean;
 const Ambient = {
@@ -22,7 +22,7 @@ const A = flag
       preAuthorize: (c: { ambient: { user: User | null } }) =>
         c.ambient.user ? { principal: c.ambient.user } : false,
     };
-HTPipe(Ambient, San, A, { finalAuthorize: (c) => !!c.principal });
+HTPipeWithInfer(Ambient, San, A, { finalAuthorize: (c) => !!c.principal });
 // B: unrelated contributions
 const B = flag
   ? {

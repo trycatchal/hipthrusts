@@ -12,6 +12,7 @@ import { z } from 'zod';
 import {
   FinalAuthorize,
   HTPipe,
+  HTPipeWithInfer,
   PreAuthorize,
   SanitizeInputs,
   finishPipe,
@@ -43,7 +44,7 @@ const HandTyped = SanitizeInputs(
 toExpressHandler(HTPipe(ReqId, SanitizeInputsWithZod(Loose), PreAuthorize((c: { inputs: { body: { title: string } } }) => c.inputs.body.title !== ''), FinalAuthorize(() => true), Ok));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, SanitizeInputsWithZod(Loose), { preAuthorize: (c) => c.inputs.body.title !== '' }, FinalAuthorize(() => true), Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, SanitizeInputsWithZod(Loose), { preAuthorize: (c) => c.inputs.body.title !== '' }, FinalAuthorize(() => true), Ok));
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, HandTyped, PreAuthorize((c: { inputs: { body: { title: string } } }) => c.inputs.body.title !== ''), FinalAuthorize(() => true), Ok));

@@ -15,7 +15,12 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { FinalAuthorize, HTPipe, finishPipe } from '../../src/index.js';
+import {
+  FinalAuthorize,
+  HTPipe,
+  HTPipeWithInfer,
+  finishPipe,
+} from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 type User = { id: string; role: string };
 declare function v<T>(): T;
@@ -48,7 +53,7 @@ const front = HTPipe(San, { preAuthorize: () => ({ principal: v<User>() }) });
 toExpressHandler(HTPipe(Amb, San, { preAuthorize: (c: { ambient: { token?: string } }) => c.ambient.token && { principal: verify(c.ambient.token) } }, NotBanned, Ok));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(Amb, San, { preAuthorize: (c: { ambient: { token?: string } }) => c.ambient.token && { principal: verify(c.ambient.token) }, finalAuthorize: (c) => c.principal.role !== 'banned' }, Ok));
+toExpressHandler(HTPipeWithInfer(Amb, San, { preAuthorize: (c: { ambient: { token?: string } }) => c.ambient.token && { principal: verify(c.ambient.token) }, finalAuthorize: (c) => c.principal.role !== 'banned' }, Ok));
 // main: an error too (TS2345)
 // prettier-ignore
 toExpressHandler(finishPipe(HTPipe(Amb, San), { preAuthorize: (c) => c.ambient.token && { principal: verify(c.ambient.token) }, ...NotBanned, ...Ok }));

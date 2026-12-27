@@ -3,14 +3,14 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipeWithInfer } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 // (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
 // typed {}, so the padding is a fragment with only a responseMeta object.)
 const Pad = { responseMeta: { status: 200 } };
 toExpressHandler(
   // compiles (main: TS2345 Argument of type 'Pick<{ sanitizeInputs: () => { q: string; }; preAuthorize: () => …)
-  HTPipe({
+  HTPipeWithInfer({
     sanitizeInputs: () => ({ q: 's' }),
     preAuthorize: () => ({ principal: { id: 'u' } }),
     finalAuthorize: (c) => !!c.principal.id && c.inputs.q === 's',
@@ -19,7 +19,7 @@ toExpressHandler(
   })
 );
 toExpressHandler(
-  HTPipe(
+  HTPipeWithInfer(
     {
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
@@ -33,7 +33,7 @@ toExpressHandler(
 );
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { q: string; }; } & { preAuthorize: () =>…)
-  HTPipe(
+  HTPipeWithInfer(
     {
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
@@ -64,7 +64,7 @@ toExpressHandler(
 );
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { q: string; }; } & { preAuthorize: () =>…)
-  HTPipe(
+  HTPipeWithInfer(
     {
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
@@ -97,7 +97,7 @@ toExpressHandler(
 // 17: expect NestCtx error
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { q: string; }; } & { preAuthorize: () =>…)
-  HTPipe(
+  HTPipeWithInfer(
     {
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),

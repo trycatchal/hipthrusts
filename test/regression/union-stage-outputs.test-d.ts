@@ -22,6 +22,7 @@ import {
   ExtractInputs,
   FinalAuthorize,
   HTPipe,
+  HTPipeWithInfer,
   LoadResources,
   PreAuthorize,
   RedactResponse,
@@ -76,7 +77,7 @@ type Mode =
 toExpressHandler(HTPipe(ReqId, SanitizeInputsWithZod(Pay), PreAuthorize((c: { inputs: Pay }) => c.inputs.kind === 'card' ? c.inputs.last4.length === 4 : c.inputs.iban !== ''), Final, Ok));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, SanitizeInputsWithZod(Pay), { preAuthorize: (c) => c.inputs.kind === 'card' ? c.inputs.last4.length === 4 : c.inputs.iban !== '' }, Final, Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, SanitizeInputsWithZod(Pay), { preAuthorize: (c) => c.inputs.kind === 'card' ? c.inputs.last4.length === 4 : c.inputs.iban !== '' }, Final, Ok));
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, SanitizeInputsWithZod(Pay), PreAuthorize((c: { inputs: { kind: string; note?: string } }) => c.inputs.note !== 'blocked'), Final, Ok));
@@ -135,7 +136,7 @@ const CallerExt = ExtractAmbient(
 toExpressHandler(HTPipe(CallerExt, San, PreAuthorize((c: { ambient: Caller }) => c.ambient.kind === 'user' ? c.ambient.user.role === 'admin' : c.ambient.apiKey !== ''), Final, Ok));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(CallerExt, San, { preAuthorize: (c) => c.ambient.kind === 'user' ? c.ambient.user.role === 'admin' : c.ambient.apiKey !== '' }, Final, Ok));
+toExpressHandler(HTPipeWithInfer(CallerExt, San, { preAuthorize: (c) => c.ambient.kind === 'user' ? c.ambient.user.role === 'admin' : c.ambient.apiKey !== '' }, Final, Ok));
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(CallerExt, San, PreAuthorize((c: { ambient: { kind: string; user?: User } }) => c.ambient.user?.role === 'admin'), Final, Ok));
@@ -158,7 +159,7 @@ const BodyExt = ExtractInputs(
 toExpressHandler(HTPipe(ReqId, BodyExt, SanitizeInputs((u: Body) => ({ id: u.kind === 'a' ? u.a : String(u.b) })), Allow, Final, Ok));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, BodyExt, { sanitizeInputs: (u) => ({ id: u.kind === 'a' ? u.a : String(u.b) }) }, Allow, Final, Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, BodyExt, { sanitizeInputs: (u) => ({ id: u.kind === 'a' ? u.a : String(u.b) }) }, Allow, Final, Ok));
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, BodyExt, SanitizeInputs((u: { kind: string; a?: string }) => ({ id: String(u.a) })), Allow, Final, Ok));
@@ -179,7 +180,7 @@ const PayPre = PreAuthorize((c: { inputs: { id: string } }) =>
 );
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, ModePre, { finalAuthorize: (c) => c.mode === 'staff' ? c.staffId !== '' : c.token !== '' }, Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, San, ModePre, { finalAuthorize: (c) => c.mode === 'staff' ? c.staffId !== '' : c.token !== '' }, Ok));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, ModePre, FinalAuthorize((c: { mode: string; staffId?: string }) => c.staffId !== undefined), Ok));
@@ -200,7 +201,7 @@ const FoundLoad = LoadResources(
 );
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, FoundLoad, { finalAuthorize: (c) => c.found ? c.doc.ownerId !== '' : c.reason === '' }, Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, San, Allow, FoundLoad, { finalAuthorize: (c) => c.found ? c.doc.ownerId !== '' : c.reason === '' }, Ok));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, FoundLoad, FinalAuthorize((c: { found: boolean; doc?: { ownerId: string } }) => c.doc?.ownerId === 'o'), Ok));
@@ -218,7 +219,7 @@ const TierFinal = FinalAuthorize(
 const Red = RedactResponse((u: { ok: boolean }) => u);
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, TierFinal, { execute: (c) => ({ ok: c.tier === 'pro' ? c.quota > 0 : c.ads }) }, Red));
+toExpressHandler(HTPipeWithInfer(ReqId, San, Allow, TierFinal, { execute: (c) => ({ ok: c.tier === 'pro' ? c.quota > 0 : c.ads }) }, Red));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, TierFinal, Execute((c: { tier: string; quota?: number }) => ({ ok: (c.quota ?? 0) > 0 })), Red));
@@ -238,7 +239,7 @@ const OutExec = Execute(
 toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, RedactResponse((u: Out) => (u.status === 'ok' ? { d: u.data } : { c: u.code }))));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, { redactResponse: (u) => (u.status === 'ok' ? { d: u.data } : { c: u.code }) }));
+toExpressHandler(HTPipeWithInfer(ReqId, San, Allow, Final, OutExec, { redactResponse: (u) => (u.status === 'ok' ? { d: u.data } : { c: u.code }) }));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, RedactResponse((u: { status: string; data?: string }) => ({ d: u.data }))));
@@ -273,7 +274,7 @@ const ViewZ = z.discriminatedUnion('view', [
 toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, ViewRed, RedactResponse((u: View) => (u.view === 'full' ? { s: u.secret } : { i: u.id }))));
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, ViewRed, { redactResponse: (u) => (u.view === 'full' ? { s: u.secret } : { i: u.id }) }));
+toExpressHandler(HTPipeWithInfer(ReqId, San, Allow, Final, OutExec, ViewRed, { redactResponse: (u) => (u.view === 'full' ? { s: u.secret } : { i: u.id }) }));
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, ViewRed, RedactResponse((u: { view: string; secret?: string }) => ({ s: u.secret }))));
@@ -287,7 +288,7 @@ toExpressHandler(HTPipe(ReqId, San, Allow, Final, OutExec, ViewRed, RedactRespon
 
 describe('union-stage-outputs', () => {
   it('keeps each member of a sanitizer union output', () => {
-    HTPipe(ReqId, SanitizeInputsWithZod(Pay), {
+    HTPipeWithInfer(ReqId, SanitizeInputsWithZod(Pay), {
       preAuthorize: (c) => {
         expectTypeOf(c.inputs).toEqualTypeOf<Pay>();
         return true;

@@ -16,6 +16,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 import {
   FinalAuthorize,
   HTPipe,
+  HTPipeWithInfer,
   PreAuthorize,
   finishPipe,
 } from '../../src/index.js';
@@ -89,7 +90,7 @@ toExpressHandler(HTPipe(ReqId, maybeUser, San, PreAuthorize((c: { ambient: { use
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - Property 'blocked' does not exist on type '{ reqId: string; }'
-toExpressHandler(HTPipe(ReqId, San, { preAuthorize: (c) => !c.ambient.blocked }, FinalAuthorize(() => true), Ok));
+toExpressHandler(HTPipeWithInfer(ReqId, San, { preAuthorize: (c) => !c.ambient.blocked }, FinalAuthorize(() => true), Ok));
 
 // compiles: the key provided, in every result or only in some
 // prettier-ignore

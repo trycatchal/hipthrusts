@@ -13,7 +13,7 @@
 // points, the adapter factories and a generic wrapper over an adapter.
 // Run via `vitest --typecheck` (enabled in vitest.config.ts).
 import { describe, expectTypeOf, it } from 'vitest';
-import { finishPipe, HTPipe } from '../../src/index.js';
+import { finishPipe, HTPipe, HTPipeWithInfer } from '../../src/index.js';
 import type {
   HasResponseMeta,
   HipAdapterGate,
@@ -69,14 +69,14 @@ describe('a union-typed handler passes only if every member does', () => {
     // prettier-ignore
     expectTypeOf(
       toExpressHandler(
-        HTPipe( // refused: union-fn
+        HTPipeWithInfer( // refused: union-fn
           San,
           Pre,
           { loadResources: load }, // refused: union-fn
           {
             finalAuthorize: (c) => !!c.doc.id, // refused: union-fn +follow-on
             execute: () => 1,
-            redactResponse: (x) => x, // refused: union-fn +follow-on
+            redactResponse: (x) => x,
           }
         )
       )
@@ -95,10 +95,10 @@ describe('union-typed fragments whose members return different types', () => {
   };
   it('pipes: an inline stage after them sees what every member provides', () => {
     // prettier-ignore
-    const h = HTPipe(San, flag ? asAdmin : asMember, { // refused: union-fragment
+    const h = HTPipeWithInfer(San, flag ? asAdmin : asMember, { // refused: union-fragment
       finalAuthorize: (c) => c.role === 'admin', // refused: union-fragment +follow-on
       execute: () => 1,
-      redactResponse: (x) => x, // refused: union-fragment +follow-on
+      redactResponse: (x) => x,
     });
     // prettier-ignore
     expectTypeOf(toExpressHandler(h)).toBeFunction(); // refused: union-fragment
@@ -107,10 +107,10 @@ describe('union-typed fragments whose members return different types', () => {
     // prettier-ignore
     expectTypeOf(
       toExpressHandler(
-        HTPipe(flag ? a : b, { // refused: union-fragment
+        HTPipeWithInfer(flag ? a : b, { // refused: union-fragment
           finalAuthorize: (c) => !!c.principal.id, // refused: union-fragment +follow-on
           execute: (c) => c.principal.id, // refused: union-fragment +follow-on
-          redactResponse: (x) => x, // refused: union-fragment +follow-on
+          redactResponse: (x) => x,
         })
       )
     ).toBeFunction();
@@ -121,10 +121,10 @@ describe('union-typed fragments whose members return different types', () => {
     // prettier-ignore
     expectTypeOf(
       toExpressHandler(
-        HTPipe(San, Pre, flag ? loadThing : loadOther, { // refused: union-fragment
+        HTPipeWithInfer(San, Pre, flag ? loadThing : loadOther, { // refused: union-fragment
           finalAuthorize: () => true,
           execute: () => 1,
-          redactResponse: (x) => x, // refused: union-fragment +follow-on
+          redactResponse: (x) => x,
         })
       )
     ).toBeFunction();
@@ -147,10 +147,10 @@ describe('union-typed fragments whose members return different types', () => {
     // prettier-ignore
     expectTypeOf(
       toExpressHandler(
-        HTPipe(ambient, San, byRole, { // refused: union-fragment
+        HTPipeWithInfer(ambient, San, byRole, { // refused: union-fragment
           finalAuthorize: (c) => !!c.principal, // refused: union-fragment +follow-on
           execute: () => 1,
-          redactResponse: (x) => x, // refused: union-fragment +follow-on
+          redactResponse: (x) => x,
         })
       )
     ).toBeFunction();

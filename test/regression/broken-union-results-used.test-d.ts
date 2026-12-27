@@ -3,7 +3,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, finishPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({ a: 1 }) };
@@ -38,10 +38,10 @@ toExpressHandler({ ...brokenA, preAuthorize: () => true });
 toExpressHandler(
   // main: compiles
   // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
-  HTPipe(brokenH, {
+  HTPipeWithInfer(brokenH, {
     finalAuthorize: () => true,
     execute: () => 1,
-    // @ts-expect-error - TS7006 Parameter 'x' implicitly has an 'any' type.
+    // (no follow-on error: the stage keeps its context type)
     redactResponse: (x) => x,
   })
 );

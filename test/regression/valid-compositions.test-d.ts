@@ -4,7 +4,12 @@
 
 import { describe, expectTypeOf, it } from 'vitest';
 // Ordinary valid code that should compile.
-import { HTPipe, finishPipe, PreAuthorize } from '../../src/index.js';
+import {
+  HTPipe,
+  HTPipeWithInfer,
+  finishPipe,
+  PreAuthorize,
+} from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 import { toTrpcProcedure } from '../../src/trpc.js';
 type User = { id: string };
@@ -92,7 +97,7 @@ toExpressHandler(
 );
 // 7. inline inference
 toExpressHandler(
-  HTPipe(
+  HTPipeWithInfer(
     San,
     { preAuthorize: () => ({ principal: { id: 'u' } }) },
     {
@@ -116,7 +121,7 @@ toExpressHandler(
 );
 // 9. a stage typed with the full computed ctx incl defer
 toExpressHandler(
-  HTPipe(
+  HTPipeWithInfer(
     San,
     { preAuthorize: () => true },
     {
