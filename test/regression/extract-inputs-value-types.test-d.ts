@@ -100,6 +100,53 @@ describe("a key extractInputs' result always has", () => {
   });
 });
 
+describe("a key only some members of extractInputs' result have", () => {
+  // (where it is set, it is the result's value; elsewhere the request's)
+  const Some = {
+    extractInputs: (raw: { query: { q?: string } }) =>
+      raw.query.q ? { other: raw.query.q } : {},
+  };
+  it("is checked where it is set, against a sanitizer input's index signature too", () => {
+    // (fuzz 4148: compiled, and u.other was a string read as an object)
+    const P = HTPipe(
+      Some,
+      {
+        sanitizeInputs: (u: Record<string, object>) => ({
+          n: Object.keys(u).length,
+        }),
+      },
+      Rest
+    );
+    expectTypeOf<
+      Msg<typeof P>
+    >().toEqualTypeOf<'hipthrusts: sanitizeInputs reads unsafeInputs.other as an object, but extractInputs returns it as string'>();
+    const Q = HTPipe(
+      Some,
+      { sanitizeInputs: (u: { other?: number }) => ({ n: u.other }) },
+      Rest
+    );
+    expectTypeOf<
+      Msg<typeof Q>
+    >().toEqualTypeOf<'hipthrusts: sanitizeInputs reads unsafeInputs.other as number, but extractInputs returns it as string'>();
+  });
+  it('compiles when it fits', () => {
+    toExpressHandler(
+      HTPipe(
+        Some,
+        { sanitizeInputs: (u: { other?: string }) => ({ n: u.other }) },
+        Rest
+      )
+    );
+    toExpressHandler(
+      HTPipe(
+        Some,
+        { sanitizeInputs: (u: Record<string, unknown>) => ({ n: u.other }) },
+        Rest
+      )
+    );
+  });
+});
+
 describe("a key extractInputs' result doesn't have", () => {
   it('stays unchecked (the request has it, or not)', () => {
     toExpressHandler(

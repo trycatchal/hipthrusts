@@ -2947,7 +2947,13 @@ type ExInMsgOf<Need, Ex> =
         ? [T] extends [never]
           ? never
           : OneOf<T> extends infer T1 extends keyof Need
-            ? ExplainTop<Need[T1], ValAt<Ex, T1>, Str<T1>> extends infer E
+            ? ExplainTop<
+                Need[T1],
+                LackIn<Ex, T1> extends true
+                  ? Exclude<ValAt<Ex, T1>, undefined>
+                  : ValAt<Ex, T1>,
+                Str<T1>
+              > extends infer E
               ? E extends ['type', infer Path extends string, infer N, infer P]
                 ? AsBoth<
                     `sanitizeInputs reads unsafeInputs.${Path}`,
@@ -2969,15 +2975,19 @@ type ExInMsgOf<Need, Ex> =
         : never
       : `sanitizeInputs reads unsafeInputs.${Str<OneOf<K>>}, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (${Str<OneOf<K>>}?: …) and handle the missing case`
     : never;
-// The keys every member of Ex has (set) whose value doesn't fit what Need
-// reads.
+// The keys of Ex whose value doesn't fit what Need reads: a key only some
+// members have (set) is compared without the undefined of the others, as
+// the request's value is left where it is missing. (Need's index signature
+// covers a key it doesn't declare.)
 type ExTypeKeys<Need, Ex> = {
-  [K in keyof Need & keyof Ex]-?: LackIn<Ex, K> extends true
+  [K in keyof Need & KeysOfAny<Ex>]-?: [
+    LackIn<Ex, K> extends true
+      ? Exclude<ValAt<Ex, K>, undefined>
+      : ValAt<Ex, K>,
+  ] extends [Need[K]]
     ? never
-    : [ValAt<Ex, K>] extends [Need[K]]
-      ? never
-      : K;
-}[keyof Need & keyof Ex];
+    : K;
+}[keyof Need & KeysOfAny<Ex>];
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid). Per member of a union state.
 type StateMessage<S extends St, All = S> = S extends unknown
