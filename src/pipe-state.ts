@@ -1382,9 +1382,114 @@ type ArgState<T, N extends number> =
   IsAny<T> extends true ? AnyState : ArgStateOf<T, N>;
 type ArgStateOf<T, N extends number> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
-  : [MarkMsg<T>] extends [never]
-    ? ArgStateOfPipe<T>
-    : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>;
+  : [NotFragMsg<T, N>] extends [never]
+    ? [MarkMsg<T>] extends [never]
+      ? ArgStateOfPipe<T>
+      : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>
+    : ProblemState<NotFragMsg<T, N>>;
+
+// ---- arguments that aren't fragments -------------------------------------
+// The lifecycle runs only the stages of a fragment (an object whose stage
+// keys hold the stage functions), so anything else HTPipe is given would
+// be dropped at run time, the checks it was meant to add included: an
+// array, a function (a stage that isn't under its stage key), a primitive,
+// or a fragment with a key that is neither a stage nor responseMeta (a
+// misspelt stage key, such as finalAuthorise). Each is refused.
+// (An argument typed unknown is one tsc couldn't infer, past the inline
+// limit: the inline-limit context type reports it.)
+type NotFragMsg<T, N extends number> = unknown extends T
+  ? never
+  : [T] extends [readonly unknown[]]
+    ? `argument ${N} is an array, not a fragment (an object of stages); pass each fragment as its own argument`
+    : [Extract<T, null | undefined>] extends [never]
+      ? NotFragOf<T, N>
+      : [Exclude<T, null | undefined>] extends [never]
+        ? `argument ${N} is ${TName<T>}, not a fragment (an object of stages)`
+        : `argument ${N} may be ${TName<Extract<T, null | undefined>>}; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`;
+type NotFragOf<T, N extends number> = [T] extends [Callable]
+  ? `argument ${N} is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }`
+  : [T] extends [object]
+    ? UnknownKeyMsg<T>
+    : `argument ${N} is ${TName<T>}, not a fragment (an object of stages)`;
+// The keys a fragment or pipe result may have besides its stages: what the
+// adapters read (responseMeta), and the type-only marks of an HTPipe or
+// finishPipe result (a spread of one keeps them).
+type FragKey =
+  | CalledKeys
+  | 'responseMeta'
+  | '~hipState'
+  | 'hipthrusts_broken_pipe'
+  | 'hipthrusts_unchecked'
+  | '__hipFinishPipeError'
+  | '__hipTrailingDepNotMet'
+  | '~finishPipeNotInferred';
+// (Index-signature and template-literal pattern keys are left to
+// IndexFragMsg; symbol keys hold nothing the lifecycle reads.)
+type UnknownKeys<T> = keyof {
+  [K in keyof T as K extends FragKey
+    ? never
+    : K extends string
+      ? {} extends Record<K, 1>
+        ? never
+        : K
+      : never]: 0;
+};
+type UnknownKeyMsg<T> = [UnknownKeys<T>] extends [never]
+  ? never
+  : OneOf<UnknownKeys<T>> extends infer K extends string
+    ? `${K} is not a stage or responseMeta, so it would be ignored; ${[
+        Closest<K>,
+      ] extends [never]
+        ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)'
+        : `did you mean ${Closest<K>}?`}`
+    : never;
+// The stage key (or responseMeta) a misspelt key K was most likely meant
+// to be: the one it equals ignoring case, `_`, `-` and s for z
+// (finalAuthorise), else the one it shares the longest prefix with, of at
+// least 5 letters (execut, loadResource); never for none.
+type Closest<
+  K extends string,
+  C extends string[] = [
+    'extractAmbient',
+    'extractInputs',
+    'sanitizeInputs',
+    'preAuthorize',
+    'loadResources',
+    'finalAuthorize',
+    'etag',
+    'execute',
+    'redactResponse',
+    'responseMeta',
+  ],
+  Best extends string = never,
+  BL extends 0[] = [0, 0, 0, 0],
+> = C extends [infer H extends string, ...infer R extends string[]]
+  ? Norm<K> extends Norm<H>
+    ? H
+    : Prefix<Norm<K>, Norm<H>> extends infer L extends 0[]
+      ? L extends [...BL, 0, ...0[]]
+        ? Closest<K, R, H, L>
+        : Closest<K, R, Best, BL>
+      : never
+  : Best;
+type Norm<
+  S extends string,
+  Acc extends string = '',
+> = S extends `${infer H}${infer R}`
+  ? Norm<
+      R,
+      `${Acc}${H extends '_' | '-' ? '' : H extends 's' | 'S' ? 'z' : Lowercase<H>}`
+    >
+  : Acc;
+type Prefix<
+  A extends string,
+  B extends string,
+  N extends 0[] = [],
+> = A extends `${infer H}${infer RA}`
+  ? B extends `${H}${infer RB}`
+    ? Prefix<RA, RB, [...N, 0]>
+    : N
+  : N;
 // A result built from an `any` fragment stays unchecked when it is piped
 // again, also after a spread or Object.assign changed its stages.
 type ArgStateOfPipe<T> = T extends UncheckedPipe
@@ -2416,7 +2521,11 @@ type MemberMsgUnmarked<T, All> =
     : T extends HipFinishPipeError<infer M>
       ? M
       : T extends HipPipeState<any>
-        ? StateMessage<StateOf<T>, All>
+        ? // (a pipe result with a key added by a spread or Object.assign:
+          // a misspelt stage key would be ignored at run time)
+          [UnknownKeyMsg<T>] extends [never]
+          ? StateMessage<StateOf<T>, All>
+          : UnknownKeyMsg<T>
         : never;
 type PipeStates<T> = T extends HipPipeState<any> ? StateOf<T> : never;
 // A union-typed handler (`flag ? a : b`) passes only if every member does.

@@ -1465,6 +1465,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean>)>(), ...ReadsPatFin, ...Exec, ...Red })); }
 
+// trailing/preAuthorize/fn/arg-typo
+// main: compiles
+// prettier-ignore
+// @ts-expect-error - preAuthorise is not a stage or responseMeta, so it would be ignored
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorise: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); }
+
 // trailing/loadResources/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); }
@@ -2804,6 +2810,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...ReadsPatFin, ...Exec, ...Red })); }
 
+// trailing/loadResources/arrow/arg-typo
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResource is not a stage or responseMeta, so it would be ignored
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResource: (c: { inputs: { id: string } }) => v<{ doc: { n: number } }>(), ...Fin, ...Exec, ...Red })); }
+
+// trailing/loadResources/fn/arg-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is a function, not a fragment (an object of stages)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), v<((c: { inputs: { id: string } }) => { doc: { n: number } })>())); }
+
 // trailing/finalAuthorize/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); }
@@ -3904,6 +3922,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ...ReadsPatExec, ...Red })); }
 
+// trailing/finalAuthorize/fn/arg-array
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is an array, not a fragment (an object of stages)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), [v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>()])); }
+
 // trailing/etag/fn/control
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); }
@@ -4421,6 +4445,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); }
+
+// trailing/etag/fn/arg-prim
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is 'x', not a fragment (an object of stages)
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), 'x')); }
 
 // trailing/execute/fn/control
 // prettier-ignore

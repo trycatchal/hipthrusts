@@ -4318,6 +4318,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - preAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ReadsPatFin, Fin, Exec, Red)); }
 
+// express/preAuthorize/fn/arg-typo
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - preAuthorise is not a stage or responseMeta, so it would be ignored
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorise: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
+
 describe('stage-shape-matrix-1', () => {
   it('type-checks as recorded', () => {
     expectTypeOf(good).not.toBeAny();

@@ -31,6 +31,7 @@ The refusals, with the id the markers use:
 | `maybe-provider` | an optional reader of a key under `ctx.ambient` / `ctx.inputs` that only an extractor that may be undefined, or a fragment typed `{}` (`flag ? UserExt : {}`), provides | c1aa475 |
 | `union-cap` | an `HTPipe` call with 9 to 16 combinations of union-typed fragments (1.x compiles one union-typed argument with that many members) | c308103 (the cap lowered from 16 to 8) |
 | `index-result` | a `preAuthorize` / `loadResources` / `finalAuthorize` result typed with a template-literal pattern key, read by the key it holds (1.x rejected them too) | round 13 |
+| `non-stage-key` | a fragment, or a pipe result spread at an adapter, with a key that is neither a stage nor `responseMeta` (a note; misspelt stage keys are refused with it, since they fail open) | round 15 |
 
 `tsconfig.test.json` and vitest's typecheck leave this folder out, since
 its files don't compile. `pnpm check:refused` (`scripts/check-refused.mjs`,

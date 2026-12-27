@@ -39,6 +39,11 @@ const REFUSALS = {
   // template-literal pattern index signature (round 13)
   'index-result':
     /hipthrusts: \w+ returns a type with an index signature \(its values: [^)]*\), so it may hold any key/,
+  // a fragment (or a pipe result spread at an adapter) with a key that is
+  // neither a stage nor responseMeta, such as a note (round 15, with
+  // misspelt stage keys)
+  'non-stage-key':
+    /hipthrusts: \w+ is not a stage or responseMeta, so it would be ignored/,
 };
 const MARKER = /\/\/ refused: ([\w-]+)\s*$/;
 

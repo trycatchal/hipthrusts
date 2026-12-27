@@ -2067,6 +2067,18 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPatFin, Fin, Exec, Red)); }
 
+// express/loadResources/arrow/arg-typo
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - loadResource is not a stage or responseMeta, so it would be ignored
+{ toExpressHandler(HTPipe(San, Pre, { loadResource: (c: { inputs: { id: string } }) => v<{ doc: { n: number } }>() }, Fin, Exec, Red)); }
+
+// express/loadResources/fn/arg-fn
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is a function, not a fragment (an object of stages)
+{ toExpressHandler(HTPipe(San, Pre, v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), Fin, Exec, Red)); }
+
 // express/finalAuthorize/fn/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
@@ -3833,6 +3845,12 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - finalAuthorize returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => Record<`part_${string}`, boolean> | {}) }>(), ReadsPatExec, Exec, Red)); }
 
+// express/finalAuthorize/fn/arg-array
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is an array, not a fragment (an object of stages)
+{ toExpressHandler(HTPipe(San, Pre, Fin, [v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>()], Exec, Red)); }
+
 // express/etag/fn/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); }
@@ -4578,6 +4596,12 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 // @ts-expect-error - etag's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys etag reads (a context typed any opts out)
 { toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); }
+
+// express/etag/fn/arg-prim
+// main: an error too
+// prettier-ignore
+// @ts-expect-error - is 'x', not a fragment (an object of stages)
+{ toExpressHandler(HTPipe(San, Pre, Fin, 'x', Exec, Red)); }
 
 describe('stage-shape-matrix-2', () => {
   it('type-checks as recorded', () => {
