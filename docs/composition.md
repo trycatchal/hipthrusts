@@ -345,7 +345,10 @@ After a stage that may leave a key out (a loader returning `{ doc }` or
 without the key has it as optional `undefined`, as TypeScript types the
 object literals of `flag ? { doc } : {}`: read it with `c.doc?.owner` or
 `c.doc !== undefined && …`, or narrow on a discriminant. (`'doc' in c`
-narrows nothing on such a union, as on TypeScript's own.)
+narrows nothing on such a union, as on TypeScript's own. That holds for a
+union a stage *declares* too: after `{ kind: 'a'; a: A } | { kind: 'b'; b:
+B }`, the next inline stage's members have the other's key as optional
+`undefined`, so narrow with `c.kind === 'a'`, not `'a' in c`.)
 
 The first unannotated extractor or sanitizer gets `unknown`, not `any`:
 the raw request's and the canonical inputs' shapes are the adapter's, so
