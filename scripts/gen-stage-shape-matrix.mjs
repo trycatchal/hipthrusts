@@ -920,6 +920,11 @@ function build(kind, defect, shape, entry) {
       : c.pipe(x, how, decl, true);
   // replaces a stage of a complete pipe: nothing runs after it, and a
   // sanitizer or extractor replaced has none before it
+  // (piped again, as an adapter takes only a pipe, so a pipe with a stage
+  // replaced is checked by HTPipe, as it is re-read there; 1.x's adapter
+  // took the object itself, so --check-against gives 1.x the object, as
+  // its users wrote it: c.repipe false)
+  c.repipe = true;
   c.over = (h) =>
     finishing ||
     trailing ||
@@ -937,9 +942,9 @@ function build(kind, defect, shape, entry) {
     (['out-type', 'out-loose'].includes(defect) && kind !== 'execute') ||
     (defect === 'chain' && kind !== 'redactResponse')
       ? null
-      : // (piped again: an adapter takes only a pipe, so a pipe with a
-        // stage replaced is checked by HTPipe, as it is re-read there)
-        ENTRIES[entry](h.startsWith('HTPipe(') ? h : `HTPipe(${h})`);
+      : ENTRIES[entry](
+          !c.repipe || h.startsWith('HTPipe(') ? h : `HTPipe(${h})`
+        );
   c.overAll = c.over;
   const stmt = D.arg
     ? (D.arg === 'typo' ? ['fn', 'arrow'] : ['fn']).includes(shape)
@@ -947,6 +952,8 @@ function build(kind, defect, shape, entry) {
       : null
     : SHAPES[shape](c);
   if (stmt === null) return null;
+  c.repipe = false;
+  const mainStmt = D.arg ? stmt : SHAPES[shape](c);
   return {
     id: `${entry}/${kind}/${shape}/${defect}`,
     entry,
@@ -954,6 +961,8 @@ function build(kind, defect, shape, entry) {
     shape,
     defect,
     code: `{ ${stmt} }`,
+    // (what --check-against gives 1.x's types)
+    mainCode: `{ ${mainStmt} }`,
   };
 }
 
@@ -2184,7 +2193,9 @@ async function typeCheckPart(dir, name, srcDir, cases, main) {
   const file = path.join(dir, `cases-${name}.ts`);
   fs.writeFileSync(
     file,
-    lines.join('\n') + cases.map((c) => c.code).join('\n') + '\n'
+    lines.join('\n') +
+      cases.map((c) => (main ? c.mainCode : c.code)).join('\n') +
+      '\n'
   );
   const cfg = path.join(dir, `tsconfig-${path.basename(file, '.ts')}.json`);
   fs.writeFileSync(
