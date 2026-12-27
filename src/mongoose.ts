@@ -1438,7 +1438,7 @@ export function htMongooseFactory(mongoose: any) {
   function PojoToDocument<
     TPojoKey extends string,
     TMongooseModel extends Constructor<any>,
-    TContextIn extends { [key in TPojoKey]: any },
+    TContextIn extends { [key in TPojoKey]: unknown },
   >(pojoKey: TPojoKey, modelClass: TMongooseModel, newDocKey: string) {
     return LoadResources((context: TContextIn) => {
       return {

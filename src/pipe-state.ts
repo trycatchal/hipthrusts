@@ -286,8 +286,67 @@ type Over<A, B> = [B] extends [never]
 type OmitEach<A, K extends PropertyKey> = A extends unknown
   ? Omit<A, K>
   : never;
-type And<A, B> =
-  IsEmpty<B> extends true ? A : IsEmpty<A> extends true ? B : A & B;
+// Two stages' context needs, both of which the context must meet.
+// An intersection reads a key typed `any` in one need as `any` whatever
+// the other need's type there (`{ role: 'admin' } & any` is any), so a
+// stage that reads ctx.inputs as any (a helper's context, a stage that
+// only passes the key on) would erase another stage's requirement of the
+// key's type. Such a key is merged instead: the other need's type wins
+// (also below the top level), and a key both read as any stays any (it
+// must still be provided).
+type NeedAnd<A, B> =
+  IsEmpty<B> extends true
+    ? A
+    : IsEmpty<A> extends true
+      ? B
+      : [AnyClash<A, B>] extends [never]
+        ? A & B
+        : MergeNeed<A, B>;
+// The keys both needs read where one of them reads any (at the key, or
+// below it, down to a few levels).
+type AnyClash<A, B, D extends 0[] = []> = D['length'] extends 4
+  ? never
+  : {
+      [K in keyof A & keyof B]-?: IsAny<A[K]> extends true
+        ? IsAny<B[K]> extends true
+          ? never
+          : K
+        : IsAny<B[K]> extends true
+          ? K
+          : [
+                PlainObj<Exclude<A[K], undefined>>,
+                PlainObj<Exclude<B[K], undefined>>,
+              ] extends [true, true]
+            ? [
+                AnyClash<
+                  Exclude<A[K], undefined>,
+                  Exclude<B[K], undefined>,
+                  [...D, 0]
+                >,
+              ] extends [never]
+              ? never
+              : K
+            : never;
+    }[keyof A & keyof B];
+// (Homomorphic in A & B: a key is optional only where both needs read it
+// optional.)
+type MergeNeed<A, B, D extends 0[] = []> = {
+  [K in keyof (A & B)]: K extends AnyClash<A, B, D>
+    ? MergeVal<A[K & keyof A], B[K & keyof B], D>
+    : (A & B)[K];
+};
+type MergeVal<X, Y, D extends 0[]> =
+  IsAny<X> extends true
+    ? Y
+    : IsAny<Y> extends true
+      ? X
+      :
+          | MergeNeed<Exclude<X, undefined>, Exclude<Y, undefined>, [...D, 0]>
+          | (undefined extends X
+              ? undefined extends Y
+                ? undefined
+                : never
+              : never);
 type KnownKeys<T> = {
   [K in keyof T as string extends K
     ? never
@@ -893,14 +952,14 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   iUnsafe: In<'sanitizeInputs', S['has']> extends true
     ? S['iUnsafe']
     : G['iUnsafe'];
-  iPre: And<S['iPre'], Missing<G['iPre'], S['pre']>>;
-  iLoad: And<S['iLoad'], Missing<G['iLoad'], S['load']>>;
-  iFinal: And<S['iFinal'], Missing<G['iFinal'], S['final']>>;
-  iExec: And<S['iExec'], G['iExec']>;
+  iPre: NeedAnd<S['iPre'], Missing<G['iPre'], S['pre']>>;
+  iLoad: NeedAnd<S['iLoad'], Missing<G['iLoad'], S['load']>>;
+  iFinal: NeedAnd<S['iFinal'], Missing<G['iFinal'], S['final']>>;
+  iExec: NeedAnd<S['iExec'], G['iExec']>;
   iRedIn: In<'redactResponse', S['has']> extends true
     ? S['iRedIn']
     : G['iRedIn'];
-  iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
+  iRedCtx: NeedAnd<S['iRedCtx'], G['iRedCtx']>;
   meta: MetaRW<S['meta'], G['meta']>;
   // Every problem found so far: CallErr reports G's at its argument, and
   // the result's hipthrusts_broken_pipe mark (see ResultOf) carries them

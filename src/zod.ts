@@ -69,7 +69,7 @@ export function htZodFactory() {
   function PojoToValidated<
     TPojoKey extends string,
     TSchema extends z.ZodType<any, any, any>,
-    TContextIn extends { [key in TPojoKey]: any },
+    TContextIn extends { [key in TPojoKey]: unknown },
     // (the key it stores the parsed data under, so that the result is
     // typed with it and a later stage can read it; a key typed as a union
     // gives one result type per member, since only one key is stored)
