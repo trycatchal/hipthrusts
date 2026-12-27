@@ -50,7 +50,7 @@ const hwAsync = {
 };
 
 // valid
-toExpressHandler(flag ? good : hwGood);
+toExpressHandler(flag ? good : HTPipe(hwGood));
 // invalid
 // main: an error too (TS2345)
 // @ts-expect-error - TS2345 Argument of type '({ finalAuthorize: (context?: {} | undefined) => PromiseOrSync<boolean>; execute: (co…

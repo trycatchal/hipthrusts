@@ -25,12 +25,12 @@ import {
   HipUnauthorized,
   INTERNAL_ERROR_MESSAGE,
 } from '../src/errors';
-import { toExpressHandler } from '../src/express';
-import { toFastifyHandler } from '../src/fastify';
+import { defineExpressHandler, toExpressHandler } from '../src/express';
+import { defineFastifyHandler, toFastifyHandler } from '../src/fastify';
 import { toHonoHandler } from '../src/hono';
 import { FinallyInfo, HttpAdapterOptions } from '../src/http-adapter';
 import { toNextHandler } from '../src/next';
-import { toTrpcProcedure } from '../src/trpc';
+import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc';
 
 interface WireResponse {
   status: number;
@@ -505,7 +505,7 @@ describe('tRPC adapter error-path hardening', () => {
       throw new Error('logger down');
     };
     const procedure = toTrpcProcedure(
-      {
+      defineTrpcProcedure({
         ...okStages,
         execute: (ctx: { defer: (task: () => void) => void }) => {
           ctx.defer(() => {
@@ -513,7 +513,7 @@ describe('tRPC adapter error-path hardening', () => {
           });
           return { ok: true };
         },
-      },
+      }),
       {
         onError,
         finally: () => {
@@ -701,7 +701,7 @@ describe('restoring headers set before the adapter', () => {
       res.setHeader('Cache-Control', 'no-store');
       next();
     });
-    app.get(PATH, toExpressHandler(handler));
+    app.get(PATH, toExpressHandler(defineExpressHandler(handler)));
     const server = app.listen(0);
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const { port } = server.address() as AddressInfo;
@@ -719,7 +719,7 @@ describe('restoring headers set before the adapter', () => {
     app.addHook('onRequest', async (_req, reply) => {
       reply.header('Cache-Control', 'no-store');
     });
-    app.get(PATH, toFastifyHandler(handler));
+    app.get(PATH, toFastifyHandler(defineFastifyHandler(handler)));
     const res = await app.inject({ method: 'GET', url: PATH });
     expect(res.statusCode).toBe(500);
     expect(res.headers['cache-control']).toBe('no-store');

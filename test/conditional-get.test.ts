@@ -18,8 +18,8 @@ import {
   ifNoneMatchMatches,
   responseHeaders,
 } from '../src/http-adapter';
-import { toNextHandler } from '../src/next';
-import { toTrpcProcedure } from '../src/trpc';
+import { defineNextHandler, toNextHandler } from '../src/next';
+import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc';
 
 describe('formatETag', () => {
   it('quotes a bare value as a strong tag', () => {
@@ -294,7 +294,7 @@ describe('Next adapter conditional GET', () => {
 
   it('answers a match with a bodiless 304 carrying ETag + responseMeta headers', async () => {
     const { handler, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(304);
     expect(await res.text()).toBe('');
     expect(res.headers.get('etag')).toBe('"v1"');
@@ -304,7 +304,7 @@ describe('Next adapter conditional GET', () => {
 
   it('adds the ETag to a 200 on a miss', async () => {
     const { handler, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(
+    const res = await toNextHandler(defineNextHandler(handler))(
       get({ 'if-none-match': '"stale"' })
     );
     expect(res.status).toBe(200);
@@ -317,21 +317,21 @@ describe('Next adapter conditional GET', () => {
     const { handler } = conditionalHandler({
       tag: { value: 'v1', weak: true },
     });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(304);
     expect(res.headers.get('etag')).toBe('W/"v1"');
   });
 
   it('sends no ETag when the stage returns null', async () => {
     const { handler } = conditionalHandler({ tag: null });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(200);
     expect(res.headers.get('etag')).toBeNull();
   });
 
   it('a denied caller gets 403, never 304', async () => {
     const { handler, etag } = conditionalHandler({ allow: false });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(403);
     expect(res.headers.get('etag')).toBeNull();
     expect(etag).not.toHaveBeenCalled();
@@ -339,21 +339,23 @@ describe('Next adapter conditional GET', () => {
 
   it('a missing resource gets 404, never 304', async () => {
     const { handler, etag } = conditionalHandler({ found: false });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(404);
     expect(etag).not.toHaveBeenCalled();
   });
 
   it('handles HEAD like GET', async () => {
     const { handler } = conditionalHandler();
-    const res = await toNextHandler(handler)(get(GET_MATCH, 'HEAD'));
+    const res = await toNextHandler(defineNextHandler(handler))(
+      get(GET_MATCH, 'HEAD')
+    );
     expect(res.status).toBe(304);
     expect(res.headers.get('etag')).toBe('"v1"');
   });
 
   it('ignores the etag stage for other methods', async () => {
     const { handler, etag, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(
+    const res = await toNextHandler(defineNextHandler(handler))(
       new NextRequest('http://localhost/api/rollup', {
         method: 'POST',
         headers: GET_MATCH,
@@ -368,7 +370,7 @@ describe('Next adapter conditional GET', () => {
 
   it('an invalid tag is a 500', async () => {
     const { handler } = conditionalHandler({ tag: '"already-quoted"' });
-    const res = await toNextHandler(handler)(get());
+    const res = await toNextHandler(defineNextHandler(handler))(get());
     expect(res.status).toBe(500);
   });
 });
@@ -578,7 +580,7 @@ describe('Fastify adapter conditional GET', () => {
 describe('tRPC ignores the etag stage', () => {
   it('never runs it and always executes', async () => {
     const { handler, etag, execute } = conditionalHandler();
-    const procedure = toTrpcProcedure(handler);
+    const procedure = toTrpcProcedure(defineTrpcProcedure(handler));
     expect(await procedure({ ctx: {}, input: {} })).toEqual({ cube: 'big' });
     expect(etag).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();

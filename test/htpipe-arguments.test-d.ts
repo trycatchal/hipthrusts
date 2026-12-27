@@ -351,11 +351,13 @@ describe('an HTPipe result changed after the fact', () => {
     // @ts-expect-error - nothing provides ctx.principal to execute
     toExpressHandler({ ...good, execute: (c: { principal: User }) => c });
     expectTypeOf(
-      toExpressHandler({
-        ...good,
-        execute: () => 2,
-        responseMeta: { status: 201 },
-      })
+      toExpressHandler(
+        HTPipe({
+          ...good,
+          execute: () => 2,
+          responseMeta: { status: 201 },
+        })
+      )
     ).toBeFunction();
     const withMeta = HTPipe({ ...good, responseMeta: { status: 201 } });
     expectTypeOf(withMeta.responseMeta).toEqualTypeOf<{ status: number }>();
@@ -372,7 +374,7 @@ describe('an HTPipe result changed after the fact', () => {
     });
     expectTypeOf(toExpressHandler({ ...finished })).toBeFunction();
     expectTypeOf(
-      toExpressHandler({ ...finished, execute: () => 2 })
+      toExpressHandler(HTPipe({ ...finished, execute: () => 2 }))
     ).toBeFunction();
     // @ts-expect-error - the override drops `blocked`, which finalAuthorize reads
     toExpressHandler({ ...finished, preAuthorize: () => true });

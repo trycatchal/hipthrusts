@@ -15,10 +15,10 @@ const Tail = {
 const good = HTPipe(San, Pre, Tail);
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => {}; } & { preAuthorize: () => boolean; } …)
-  Object.assign({}, good, HTPipe({ extractAmbient: () => ({}) }))
+  HTPipe(Object.assign({}, good, HTPipe({ extractAmbient: () => ({}) })))
 );
 // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => {}; } & { preAuthorize: () => boolean; } …)
-toExpressHandler(Object.assign({}, HTPipe(San, Pre), HTPipe(Tail)));
+toExpressHandler(HTPipe(Object.assign({}, HTPipe(San, Pre), HTPipe(Tail))));
 const both = Object.assign({}, HTPipe(San, Pre), HTPipe(Tail));
 type K = keyof typeof both;
 

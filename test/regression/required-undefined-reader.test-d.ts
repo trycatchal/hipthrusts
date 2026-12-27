@@ -50,16 +50,18 @@ describe('a required key typed with undefined, after an optional one', () => {
       })
     );
     // (a hand-written config)
-    toExpressHandler({
-      ...San,
-      ...Pre,
-      ...Load,
-      ...Tail,
-      execute: (c: {
-        doc: Doc | undefined;
-        inputs: { id: string; q: string | undefined };
-      }) => ({ q: c.doc?.id ?? c.inputs.q ?? c.inputs.id }),
-    });
+    toExpressHandler(
+      HTPipe({
+        ...San,
+        ...Pre,
+        ...Load,
+        ...Tail,
+        execute: (c: {
+          doc: Doc | undefined;
+          inputs: { id: string; q: string | undefined };
+        }) => ({ q: c.doc?.id ?? c.inputs.q ?? c.inputs.id }),
+      })
+    );
   });
 
   it('is still refused without undefined, with another type, or unprovided', () => {

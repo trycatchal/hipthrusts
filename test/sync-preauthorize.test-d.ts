@@ -150,9 +150,9 @@ describe('an async preAuthorize is a compile error', () => {
   });
 
   it('in a preAuthorize that only sometimes returns a Promise', () => {
+    // @ts-expect-error - preAuthorize must be synchronous
     defineExpressHandler({
       ...rest,
-      // @ts-expect-error - preAuthorize must be synchronous
       preAuthorize: (ctx) =>
         ctx.inputs ? Promise.resolve(false) : { ok: true },
     });
@@ -240,18 +240,22 @@ describe('generic handler factories still compile', () => {
 
   it('a sanitizer or redactor generic over a zod schema', () => {
     function viaAdapter<S extends z.ZodType>(schema: S) {
-      return toExpressHandler({
-        ...rest,
-        sanitizeInputs: (unsafe: any) => schema.parse(unsafe.body),
-        preAuthorize: () => true,
-      });
+      return toExpressHandler(
+        HTPipe({
+          ...rest,
+          sanitizeInputs: (unsafe: any) => schema.parse(unsafe.body),
+          preAuthorize: () => true,
+        })
+      );
     }
     function viaTrpcRedactor<S extends z.ZodType>(schema: S) {
-      return toTrpcProcedure({
-        ...rest,
-        preAuthorize: () => true,
-        redactResponse: (unsafe: any) => schema.parse(unsafe),
-      });
+      return toTrpcProcedure(
+        HTPipe({
+          ...rest,
+          preAuthorize: () => true,
+          redactResponse: (unsafe: any) => schema.parse(unsafe),
+        })
+      );
     }
     function viaZodHelpers<S extends z.ZodObject<any>>(schema: S) {
       return toNextHandler(
@@ -269,25 +273,28 @@ describe('generic handler factories still compile', () => {
   });
 
   it('a CRUD factory generic over the document type', () => {
+    // (a factory returns the pipe, and it is adapted where its types are
+    // concrete: adapting a define*Handler result whose types depend on a
+    // type parameter is refused, as adapting such an HTPipe result is; the
+    // cases are in test/refused/plain-config-at-adapter.test-d.ts)
     function crud<TDoc extends object>(load: () => Promise<TDoc>) {
-      return toExpressHandler(
-        defineExpressHandler({
-          sanitizeInputs: (unsafe: any) => unsafe,
-          preAuthorize: () => true,
-          loadResources: async () => ({ doc: await load() }),
-          finalAuthorize: () => true,
-          execute: (ctx) => ctx.doc,
-          redactResponse: (doc) => doc,
-        })
-      );
+      return defineExpressHandler({
+        sanitizeInputs: (unsafe: any) => unsafe,
+        preAuthorize: () => true,
+        loadResources: async () => ({ doc: await load() }),
+        finalAuthorize: () => true,
+        execute: (ctx) => ctx.doc,
+        redactResponse: (doc) => doc,
+      });
     }
     function authzFactory<T extends object>(check: (ctx: any) => T) {
-      return toExpressHandler(
-        defineExpressHandler({ ...rest, preAuthorize: (ctx) => check(ctx) })
-      );
+      return defineExpressHandler({
+        ...rest,
+        preAuthorize: (ctx) => check(ctx),
+      });
     }
-    expectTypeOf(crud).toBeFunction();
-    expectTypeOf(authzFactory).toBeFunction();
+    toExpressHandler(crud(async () => ({ id: 'd' })));
+    toExpressHandler(authzFactory(() => ({ role: 'r' })));
   });
 });
 

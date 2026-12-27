@@ -1,13 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
-import type {
-  DefineAmbOf,
-  DefineLoadOf,
-  DefineMetaCheckCtx,
-  DefineMetaCtx,
-  HipAdapterGate,
-  NotNever,
-} from './pipe-state.js';
-import type { ETagResult } from './types.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
@@ -25,9 +17,6 @@ import {
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
-  HttpHandlerConfig,
-  type DefineChecks,
-  type HipNotInferred,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -38,12 +27,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  HasRequiredStages,
-  OptionalStagesShape,
-  PreAuthorizeOutIsSync,
-  StageOutsUnshadowed,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // The raw envelope a fastify handler receives. Fastify parses params/query/body
 // for us, so the baseline reads them straight off the request.
@@ -61,88 +45,13 @@ function fastifyBaselineExtractInputs(raw: FastifyRaw): HttpRawInputs {
   };
 }
 
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly fastify config authoring. Mirrors
-// defineExpressHandler; pass the result to toFastifyHandler.
-export const defineFastifyHandler = <
-  TInputs = HttpRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = HipNotInferred,
-  TLoadResourcesOut = HipNotInferred,
-  TFinalAuthOut = HipNotInferred,
-  TUnsafeResponse = HipNotInferred,
-  TResponse = HipNotInferred,
-  TETagOut extends ETagResult = never,
-  TKeys extends PropertyKey = never,
-  TMetaCtx = DefineMetaCtx<
-    TSafeInputs,
-    DefineAmbOf<TKeys, TAmbient>,
-    TPreAuthOut,
-    DefineLoadOf<TKeys, TLoadResourcesOut>,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse,
-    TETagOut
-  >,
-  TMeta = unknown,
->(
-  config: HttpHandlerConfig<
-    FastifyRaw,
-    TInputs,
-    TSafeInputs,
-    DefineAmbOf<TKeys, TAmbient>,
-    TPreAuthOut,
-    DefineLoadOf<TKeys, TLoadResourcesOut>,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse,
-    TETagOut,
-    TMetaCtx
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut> &
-    // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<
-      TPreAuthOut,
-      DefineLoadOf<TKeys, TLoadResourcesOut>,
-      TFinalAuthOut
-    > &
-    // and, once the stages' returns are inferred, an annotated
-    // responseMeta is checked
-    DefineChecks<
-      TKeys,
-      TMeta,
-      NoInfer<
-        DefineMetaCheckCtx<
-          TSafeInputs,
-          DefineAmbOf<TKeys, TAmbient>,
-          TPreAuthOut,
-          DefineLoadOf<TKeys, TLoadResourcesOut>,
-          TFinalAuthOut,
-          TUnsafeResponse,
-          TResponse,
-          TETagOut,
-          TMetaCtx
-        >
-      >,
-      NoInfer<
-        [
-          TPreAuthOut,
-          TFinalAuthOut,
-          TUnsafeResponse,
-          TResponse,
-          DefineLoadOf<TKeys, TLoadResourcesOut>,
-          TAmbient,
-          TETagOut,
-        ]
-      >
-    >
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toFastifyHandler, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw FastifyRaw and an unannotated extractInputs (or
+// sanitizeInputs) the canonical { params, query, body, headers }.
+export const defineFastifyHandler: DefineFn<FastifyRaw, HttpRawInputs> = ((
+  config: unknown
+) => config) as never;
 
 export function toFastifyHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,

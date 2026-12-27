@@ -1,13 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server.js';
-import type {
-  DefineAmbOf,
-  DefineLoadOf,
-  DefineMetaCheckCtx,
-  DefineMetaCtx,
-  HipAdapterGate,
-  NotNever,
-} from './pipe-state.js';
-import type { ETagResult } from './types.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -24,9 +16,6 @@ import {
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
-  HttpHandlerConfig,
-  type DefineChecks,
-  type HipNotInferred,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -36,12 +25,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  HasRequiredStages,
-  OptionalStagesShape,
-  PreAuthorizeOutIsSync,
-  StageOutsUnshadowed,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // App Router route context: params arrive as a Promise.
 export interface NextRouteContext {
@@ -78,88 +62,13 @@ function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
   };
 }
 
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly Next.js config authoring. Mirrors
-// defineExpressHandler; pass the result to toNextHandler.
-export const defineNextHandler = <
-  TInputs = HttpRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = HipNotInferred,
-  TLoadResourcesOut = HipNotInferred,
-  TFinalAuthOut = HipNotInferred,
-  TUnsafeResponse = HipNotInferred,
-  TResponse = HipNotInferred,
-  TETagOut extends ETagResult = never,
-  TKeys extends PropertyKey = never,
-  TMetaCtx = DefineMetaCtx<
-    TSafeInputs,
-    DefineAmbOf<TKeys, TAmbient>,
-    TPreAuthOut,
-    DefineLoadOf<TKeys, TLoadResourcesOut>,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse,
-    TETagOut
-  >,
-  TMeta = unknown,
->(
-  config: HttpHandlerConfig<
-    NextRaw,
-    TInputs,
-    TSafeInputs,
-    DefineAmbOf<TKeys, TAmbient>,
-    TPreAuthOut,
-    DefineLoadOf<TKeys, TLoadResourcesOut>,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse,
-    TETagOut,
-    TMetaCtx
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut> &
-    // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<
-      TPreAuthOut,
-      DefineLoadOf<TKeys, TLoadResourcesOut>,
-      TFinalAuthOut
-    > &
-    // and, once the stages' returns are inferred, an annotated
-    // responseMeta is checked
-    DefineChecks<
-      TKeys,
-      TMeta,
-      NoInfer<
-        DefineMetaCheckCtx<
-          TSafeInputs,
-          DefineAmbOf<TKeys, TAmbient>,
-          TPreAuthOut,
-          DefineLoadOf<TKeys, TLoadResourcesOut>,
-          TFinalAuthOut,
-          TUnsafeResponse,
-          TResponse,
-          TETagOut,
-          TMetaCtx
-        >
-      >,
-      NoInfer<
-        [
-          TPreAuthOut,
-          TFinalAuthOut,
-          TUnsafeResponse,
-          TResponse,
-          DefineLoadOf<TKeys, TLoadResourcesOut>,
-          TAmbient,
-          TETagOut,
-        ]
-      >
-    >
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toNextHandler, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw NextRaw and an unannotated extractInputs (or
+// sanitizeInputs) the canonical { params, query, body, headers }.
+export const defineNextHandler: DefineFn<NextRaw, HttpRawInputs> = ((
+  config: unknown
+) => config) as never;
 
 export function toNextHandler<
   TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,

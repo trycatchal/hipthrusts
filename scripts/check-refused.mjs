@@ -67,11 +67,12 @@ const REFUSALS = {
   // misspelt stage keys)
   'non-stage-key':
     /hipthrusts: \w+ is not a stage or responseMeta, so it would be ignored/,
-  // an unannotated stage parameter of a hand-written config given to an
-  // adapter that reads a key (round 18): tsc's TS2339 on
-  // HipUnannotatedContext<"…">, whose type argument is the sentence
-  'unannotated-hand':
-    /hipthrusts: \w+'s parameter has no type annotation, and an adapter doesn't infer/,
+  // an object given to an adapter that is not a pipe: a config written
+  // as a literal or declared, a pipe with a stage replaced by a spread or
+  // Object.assign (1.5.0; it replaced unannotated-hand, of round 18, the
+  // refusal of an unannotated stage in such a config that reads a key)
+  'plain-config-at-adapter':
+    /hipthrusts: pass a pipe to the adapter, not an object: wrap it in the adapter's define function/,
 };
 // What a refusal causes elsewhere in its statement, allowed on a line whose
 // marker names that refusal and adds `+follow-on`: once a call fails, its
@@ -125,8 +126,8 @@ const SAMPLES = {
   'non-stage-key': [
     'hipthrusts: note is not a stage or responseMeta, so it would be ignored',
   ],
-  'unannotated-hand': [
-    "hipthrusts: finalAuthorize's parameter has no type annotation, and an adapter doesn't infer",
+  'plain-config-at-adapter': [
+    "hipthrusts: pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })",
   ],
 };
 {

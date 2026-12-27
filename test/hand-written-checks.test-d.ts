@@ -1,14 +1,17 @@
-// A hand-written config given to an adapter gets the checks HTPipe(config)
-// makes, with the same sentences: before, it was checked per stage by the
-// deps-met types, which accepted several configs HTPipe refuses (each of
-// them passed a check at run time, or failed with a 500) and named a
-// branded marker (HipDepNotMet<"execute", "user">) instead of a sentence.
+// A hand-written config given to a core entry point (withDefaultImplementations,
+// executeHipthrustable) gets the checks HTPipe(config) makes, with the same
+// sentences: before, it was checked per stage by the deps-met types, which
+// accepted several configs HTPipe refuses (each of them passed a check at
+// run time, or failed with a 500) and named a branded marker
+// (HipDepNotMet<"execute", "user">) instead of a sentence. (An adapter takes
+// only a pipe: the configs below that compile, given to an adapter as they
+// are, are in test/refused/plain-config-at-adapter.test-d.ts; wrapped in
+// defineExpressHandler, they compile.)
 import { describe, expectTypeOf, it } from 'vitest';
-import type { HipAdapterGate } from '../src/index.js';
+import type { ConfigDepsMet } from '../src/index.js';
 import { defineExpressHandler, toExpressHandler } from '../src/express.js';
 
-type Msg<T> =
-  HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
+type Msg<T> = ConfigDepsMet<T> extends { hipthrusts_error: infer M } ? M : 'ok';
 
 declare const n: number;
 const Rest = {
@@ -76,7 +79,7 @@ describe('a hand-written config', () => {
         headers: { 'x-u': String(c.response.ok2 && c.ok) },
       }),
     };
-    toExpressHandler(ok);
+    toExpressHandler(defineExpressHandler(ok));
   });
   it('names the stage and the key of an unprovided read in a sentence', () => {
     const cfg = {
@@ -95,45 +98,46 @@ describe('a hand-written config', () => {
       Msg<typeof cfg>
     >().toEqualTypeOf<'hipthrusts: description is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'>();
     const route = { description: 'get thing', handler: Rest };
-    toExpressHandler(route.handler);
+    toExpressHandler(defineExpressHandler(route.handler));
   });
   it('compiles when HTPipe(config) does', () => {
-    toExpressHandler(Rest);
-    toExpressHandler({
-      ...Rest,
-      loadResources: (): { principal: boolean } | {} => ({}),
-      finalAuthorize: (c: { principal?: boolean }) => c.principal === true,
-    });
-    // (an unannotated stage that reads nothing from its context; one that
-    // reads a key is an error: see unannotated-hand-written.test-d.ts)
-    toExpressHandler({ ...Rest, execute: (c) => ({ ok: c !== undefined }) });
-    // (a define*Handler result keeps its exemption: checked when defined)
+    expectTypeOf<Msg<typeof Rest>>().toEqualTypeOf<'ok'>();
     toExpressHandler(defineExpressHandler(Rest));
+    toExpressHandler(
+      defineExpressHandler({
+        ...Rest,
+        loadResources: (): { principal: boolean } | {} => ({}),
+        finalAuthorize: (c: { principal?: boolean }) => c.principal === true,
+      })
+    );
+    toExpressHandler(
+      defineExpressHandler({ ...Rest, execute: (c) => ({ ok: !!c.inputs }) })
+    );
   });
 });
 
 describe('a define*Handler config', () => {
   it("refuses a stage that returns the lifecycle's reserved defer", () => {
     // (it compiled, and failed every request with a 500)
+    // @ts-expect-error - hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle …
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - Type '() => { defer: number; }' is not assignable to type 'HipReservedContextKey<"loadResources", "defer">'
       loadResources: () => ({ defer: 1 }),
     });
+    // @ts-expect-error - hipthrusts: finalAuthorize contributes ctx.defer, but that key is reserved by the lifecycle …
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - … HipReservedContextKey<"finalAuthorize", "defer">
       finalAuthorize: () => ({ defer: 'x' }),
     });
     defineExpressHandler({ ...Rest, loadResources: () => ({ deferred: 1 }) });
     // (a stage returning a type parameter isn't checked: the lifecycle's
-    // 500 still catches it)
+    // 500 still catches it. A generic function returns the pipe, which is
+    // adapted where its types are concrete: adapting it inside is refused,
+    // see test/refused/plain-config-at-adapter.test-d.ts)
     function loader<T extends object>(load: () => T) {
-      return toExpressHandler(
-        defineExpressHandler({ ...Rest, loadResources: () => load() })
-      );
+      return defineExpressHandler({ ...Rest, loadResources: () => load() });
     }
-    expectTypeOf(loader).toBeFunction();
+    toExpressHandler(loader(() => ({ doc: 1 })));
   });
 });
 

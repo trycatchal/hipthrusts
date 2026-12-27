@@ -199,7 +199,9 @@ describe('an async preAuthorize answers 500 through every adapter', () => {
 
   it('express, defined with defineExpressHandler', async () => {
     const handler = toExpressHandler(
-      defineExpressHandler(config({ preAuthorize: asyncFalse }))
+      // (config is typed any, which the types can't check: the run-time
+      // check is under test)
+      defineExpressHandler(config({ preAuthorize: asyncFalse })) as any
     );
     const res: any = {
       statusCode: 200,

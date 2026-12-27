@@ -7,6 +7,8 @@
 // annotated stage against the context that stage gets: a key that
 // finalAuthorize (or preAuthorize's `ambient`) returns may be read after
 // it, but not by finalAuthorize itself.
+// (Since define*Handler is typed by HTPipeWithInfer's checks, each refusal
+// is HTPipeWithInfer's sentence, reported at the call.)
 import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipeWithInfer } from '../src/index.js';
 import { defineExpressHandler, toExpressHandler } from '../src/express.js';
@@ -30,41 +32,41 @@ const Rest = {
 
 describe('a define*Handler config missing the stage a key needs', () => {
   it('is refused with no loadResources', () => {
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - Property 'doc' is missing in type '{ inputs: { org: string; }; } & HasDefer & { ambient: {}; }' but required in type '{ doc: { ownerId: string; }; }'
       finalAuthorize: (c: { doc: { ownerId: string } }) =>
         c.doc.ownerId === 'u',
     });
+    // @ts-expect-error - hipthrusts: execute reads ctx.doc, but no stage that runs before execute provides it
     defineFastifyHandler({
       ...Rest,
-      // @ts-expect-error - Property 'doc' is missing in type …
       execute: (c: { doc: string }) => ({ out: c.doc }),
     });
   });
 
   it("is refused for a key's type that only a loadResources could change", () => {
     // (runtime: ctx.inputs.org is the sanitizer's string)
+    // @ts-expect-error - hipthrusts: execute reads ctx.inputs.org as number, but the stages before execute provide it as string
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - The types of 'inputs.org' are incompatible between these types
       execute: (c: { inputs: { org: number } }) => ({
         out: c.inputs.org.toFixed(),
       }),
     });
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.user as number, but the stages before finalAuthorize provide it as string
     defineExpressHandler({
       ...Rest,
       preAuthorize: (c) => ({ user: c.inputs.org }),
-      // @ts-expect-error - Types of property 'user' are incompatible
       finalAuthorize: (c: { user: number }) => c.user > 1,
     });
   });
 
   it('is refused in a defineTrpcProcedure config too', () => {
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
     defineTrpcProcedure({
       ...Rest,
       sanitizeInputs: (u: { org: string }) => u,
-      // @ts-expect-error - Property 'doc' is missing in type …
       finalAuthorize: (c: { doc: string }) => c.doc !== '',
     });
     defineTrpcProcedure({
@@ -76,9 +78,9 @@ describe('a define*Handler config missing the stage a key needs', () => {
   });
 
   it('is refused with no extractAmbient', () => {
+    // @ts-expect-error - hipthrusts: preAuthorize reads ctx.ambient, but no stage that runs before preAuthorize provides it
     defineHonoHandler({
       ...Rest,
-      // @ts-expect-error - Property 'user' is missing in type '{}' but required in type '{ user: string; }'
       preAuthorize: (c: { ambient: { user: string } }) => !!c.ambient.user,
     });
   });
@@ -98,13 +100,17 @@ describe('a define*Handler config missing the stage a key needs', () => {
         preAuthorize: (c: { ambient: { user: string } }) => !!c.ambient.user,
       })
     );
-    // (a stage reading only what the stages before it provide, or an
-    // optional key, needs no loader; nor an optional ambient key)
+    // (a stage reading only what the stages before it provide needs no
+    // loader. An optional key that no stage provides, and ctx.ambient
+    // with no extractAmbient, are refused, as a pipe's are: they were
+    // accepted when define*Handler had its own checks)
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
     defineExpressHandler({
       ...Rest,
       preAuthorize: (c) => ({ user: c.inputs.org }),
       finalAuthorize: (c: { user: string; doc?: string }) => c.user === 'u',
     });
+    // @ts-expect-error - hipthrusts: preAuthorize reads ctx.ambient, but no stage that runs before preAuthorize provides it
     defineExpressHandler({
       ...Rest,
       preAuthorize: (c: { ambient: { user?: string } }) => !c.ambient.user,
@@ -155,16 +161,8 @@ describe('a define*Handler config without loadResources', () => {
         headers: { 'x-ver': String(c.ver) },
       }),
     });
-    // (as a hand-written config and HTPipeWithInfer accept it)
-    toExpressHandler({
-      ...San,
-      preAuthorize: () => true,
-      finalAuthorize: async (c: { inputs: { org: string } }) => ({
-        doc: { id: c.inputs.org, o: 'u' },
-      }),
-      execute: (c: { doc: { id: string } }) => ({ out: c.doc.id }),
-      redactResponse: (u: { out: string }) => u,
-    });
+    // (as HTPipeWithInfer accepts it; the hand-written config this was
+    // also checked as is refused: test/refused/plain-config-at-adapter)
     toExpressHandler(
       HTPipeWithInfer({
         ...San,
@@ -187,9 +185,9 @@ describe('a define*Handler config without loadResources', () => {
 
   it('refuses a stage reading a key only a later stage returns', () => {
     // (finalAuthorize's own contribution is not in its context)
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - Property 'doc' is missing in type …
       finalAuthorize: (c: { doc: { id: string } }) => ({ doc: c.doc }),
       execute: (c: { doc: { id: string } }) => ({ out: c.doc.id }),
     });
@@ -200,33 +198,33 @@ describe('a define*Handler config without loadResources', () => {
       finalAuthorize: async (c) => ({ doc: c.doc }),
       execute: (c: { doc: { id: string } }) => ({ out: c.doc.id }),
     });
+    // @ts-expect-error - hipthrusts: etag reads ctx.doc, but no stage that runs before etag provides it
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - Property 'doc' is missing in type …
       etag: (c: { doc: { v: number } }) => String(c.doc.v),
       // @ts-expect-error - Property 'doc' does not exist on type …
       execute: (c) => ({ out: String(c.doc.v) }),
     });
+    // @ts-expect-error - hipthrusts: finalAuthorize reads ctx.ambient, but no stage that runs before finalAuthorize provides it
     defineExpressHandler({
       ...Rest,
       preAuthorize: (c) => {
         // @ts-expect-error - Property 'user' does not exist on type '{}'
         return !!c.ambient.user;
       },
-      // @ts-expect-error - Property 'user' is missing in type '{}' …
       finalAuthorize: (c: { ambient: { user: string } }) => !!c.ambient.user,
     });
     // (finalAuthorize returns it only in some results: true contributes
     // nothing)
+    // @ts-expect-error - hipthrusts: execute reads ctx.doc, but finalAuthorize may return a result without it; declare it optional in …
     defineExpressHandler({
       ...Rest,
       finalAuthorize: (): true | { doc: { id: string } } => true,
-      // @ts-expect-error - Property 'doc' is missing in type …
       execute: (c: { doc: { id: string } }) => ({ out: c.doc.id }),
     });
+    // @ts-expect-error - hipthrusts: redactResponse reads ctx.doc, but no stage that runs before redactResponse provides it
     defineExpressHandler({
       ...Rest,
-      // @ts-expect-error - Property 'doc' is missing in type …
       redactResponse: (u: { out: string }, c: { doc: { id: string } }) => ({
         id: u.out + c.doc.id,
       }),

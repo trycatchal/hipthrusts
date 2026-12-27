@@ -50,18 +50,23 @@ describe('defineExpressHandler', () => {
 
 describe('toExpressHandler', () => {
   it('threads params/query/body into the lifecycle and responds with JSON', async () => {
-    const handler = toExpressHandler({
-      sanitizeInputs: (i: { params: { id: string }; body: { n: number } }) => ({
-        id: i.params.id,
-        n: i.body.n,
-      }),
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: { inputs: { id: string; n: number } }) => ({
-        echoed: ctx.inputs,
-      }),
-      redactResponse: (u: any) => u,
-    });
+    const handler = toExpressHandler(
+      defineExpressHandler({
+        sanitizeInputs: (i: {
+          params: { id: string };
+          body: { n: number };
+        }) => ({
+          id: i.params.id,
+          n: i.body.n,
+        }),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: { inputs: { id: string; n: number } }) => ({
+          echoed: ctx.inputs,
+        }),
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = fakeRes();
     await handler(
       rawReq({ params: { id: 'abc' }, body: { n: 7 } }) as any,
@@ -73,15 +78,17 @@ describe('toExpressHandler', () => {
   });
 
   it('responds directly to a denied authorization with a 403 error body', async () => {
-    const handler = toExpressHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => {
-        throw new HipForbidden('nope');
-      },
-      finalAuthorize: () => true,
-      execute: () => ({}),
-      redactResponse: (u: any) => u,
-    });
+    const handler = toExpressHandler(
+      defineExpressHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => {
+          throw new HipForbidden('nope');
+        },
+        finalAuthorize: () => true,
+        execute: () => ({}),
+        redactResponse: (u: any) => u,
+      })
+    );
     const next = vi.fn();
     const res = fakeRes();
     await handler(rawReq() as any, res, next as any);
@@ -92,7 +99,7 @@ describe('toExpressHandler', () => {
 
   it('delegateErrors forwards the HipError itself to next()', async () => {
     const handler = toExpressHandler(
-      {
+      defineExpressHandler({
         sanitizeInputs: (i: any) => i,
         preAuthorize: () => {
           throw new HipForbidden('nope');
@@ -100,7 +107,7 @@ describe('toExpressHandler', () => {
         finalAuthorize: () => true,
         execute: () => ({}),
         redactResponse: (u: any) => u,
-      },
+      }),
       { delegateErrors: true }
     );
     const next = vi.fn();
@@ -110,15 +117,17 @@ describe('toExpressHandler', () => {
   });
 
   it('issues a redirect when a HipRedirect is thrown', async () => {
-    const handler = toExpressHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new HipRedirect('/login');
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toExpressHandler(
+      defineExpressHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new HipRedirect('/login');
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = fakeRes();
     await handler(rawReq() as any, res, (() => undefined) as any);
     expect(res.redirectedTo).toBe('/login');
@@ -128,7 +137,7 @@ describe('toExpressHandler', () => {
   describe('a HipRedirect under delegateErrors', () => {
     const redirecting = (url: string) =>
       toExpressHandler(
-        {
+        defineExpressHandler({
           sanitizeInputs: (i: any) => i,
           preAuthorize: () => true,
           finalAuthorize: () => true,
@@ -136,7 +145,7 @@ describe('toExpressHandler', () => {
             throw new HipRedirect(url, 303);
           },
           redactResponse: (u: any) => u,
-        },
+        }),
         { delegateErrors: true }
       );
 
@@ -175,12 +184,12 @@ describe('express adapter options (Findings P1-5, P1-6)', () => {
     const seen: unknown[] = [];
     const boom = new Error('db down');
     const handler = toExpressHandler(
-      {
+      defineExpressHandler({
         ...okStages,
         loadResources: () => {
           throw boom;
         },
-      },
+      }),
       {
         onError: (e) => {
           seen.push(e);
@@ -202,7 +211,7 @@ describe('express adapter options (Findings P1-5, P1-6)', () => {
     res.on = (event: string, cb: () => void) => {
       listeners[event] = cb;
     };
-    const handler = toExpressHandler(okStages, {
+    const handler = toExpressHandler(defineExpressHandler(okStages), {
       afterResponse: (c) => {
         ctx = c;
       },

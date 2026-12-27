@@ -4,13 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import type {
-  DefineAmbOf,
-  DefineCtx,
-  DefineLoadOf,
-  HipAdapterGate,
-  NotNever,
-} from './pipe-state.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import {
   assertFragment,
   assertNotThenable,
@@ -22,13 +16,7 @@ import {
   HttpAdapterOptions,
   makeAfterResponseRunner,
 } from './http-adapter.js';
-import {
-  HasRequiredStages,
-  OptionalStagesShape,
-  PromiseOrSync,
-  PreAuthorizeOutIsSync,
-  StageOutsUnshadowed,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
 export interface TrpcRaw<TCtx = unknown, TInput = unknown> {
@@ -44,95 +32,16 @@ function trpcBaselineExtractInputs<TInput>(
   return raw.input;
 }
 
-// Handler config the dev writes for a tRPC procedure. `extractInputs` chains
-// AFTER the adapter baseline (which hands through the parsed `input`); if
-// omitted, the parsed input flows directly to sanitizeInputs. There is no
-// responseMeta/status here — tRPC procedures return their value directly.
-type TrpcHandlerConfig<
-  TCtx = unknown,
-  TInput = unknown,
-  TInputs = TInput,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
-> = {
-  extractAmbient?: (raw: TrpcRaw<TCtx, TInput>) => TAmbient;
-  extractInputs?: (canonical: TInput) => TInputs;
-  sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (context: DefineCtx<TSafeInputs, TAmbient>) => TPreAuthOut;
-  loadResources?: (
-    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>
-  ) => PromiseOrSync<TLoadResourcesOut>;
-  finalAuthorize: (
-    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut, TLoadResourcesOut>
-  ) => PromiseOrSync<TFinalAuthOut>;
-  execute: (
-    context: DefineCtx<
-      TSafeInputs,
-      TAmbient,
-      TPreAuthOut,
-      TLoadResourcesOut,
-      TFinalAuthOut
-    >
-  ) => PromiseOrSync<TUnsafeResponse>;
-  redactResponse: (
-    unsafe: Awaited<TUnsafeResponse>,
-    context: DefineCtx<
-      TSafeInputs,
-      TAmbient,
-      TPreAuthOut,
-      TLoadResourcesOut,
-      TFinalAuthOut
-    >
-  ) => TResponse;
-};
-
-type InferredTrpcConfig = OptionalStagesShape & HasRequiredStages;
-
-// Identity function for inference-friendly tRPC config authoring. Mirrors
-// defineExpressHandler; pass the result to toTrpcProcedure.
-export const defineTrpcProcedure = <
-  TCtx = unknown,
-  TInput = unknown,
-  TInputs = TInput,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
-  TKeys extends PropertyKey = never,
->(
-  config: TrpcHandlerConfig<
-    TCtx,
-    TInput,
-    TInputs,
-    TSafeInputs,
-    DefineAmbOf<TKeys, TAmbient>,
-    TPreAuthOut,
-    DefineLoadOf<TKeys, TLoadResourcesOut>,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut> &
-    // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<
-      TPreAuthOut,
-      DefineLoadOf<TKeys, TLoadResourcesOut>,
-      TFinalAuthOut
-    > &
-    // (the config's keys: a stage's context holds only what the stages it
-    // has return)
-    { [K in TKeys]?: unknown }
-): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
+// Types a handler written as one object for toTrpcProcedure, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw { ctx, input } and an unannotated
+// extractInputs (or sanitizeInputs) the parsed input. `extractInputs`
+// chains AFTER the adapter baseline (which hands through the parsed
+// `input`). There is no responseMeta here: tRPC procedures return their
+// value directly.
+export const defineTrpcProcedure: DefineFn<TrpcRaw, unknown> = ((
+  config: unknown
+) => config) as never;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only
 // the post-response ones apply. ctx.defer tasks run after the procedure

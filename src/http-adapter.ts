@@ -26,10 +26,10 @@ import {
 import {
   ETagResult,
   ETagValue,
+  HasDefer,
   PromiseOrSync,
   PromiseResolveOrSync,
 } from './types.js';
-import type { DefineCtx, DefineMetaCtx } from './pipe-state.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
 export interface HttpRawInputs {
@@ -508,142 +508,49 @@ export type HttpHandlerConfig<
   TFinalAuthOut = unknown,
   TUnsafeResponse = unknown,
   TResponse = unknown,
-  TETagOut extends ETagResult = never,
-  TMetaCtx = DefineMetaCtx<
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse,
-    TETagOut
-  >,
 > = {
   extractAmbient?: (raw: TRaw) => TAmbient;
   extractInputs?: (canonical: HttpRawInputs) => TInputs;
   sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (context: DefineCtx<TSafeInputs, TAmbient>) => TPreAuthOut;
+  preAuthorize: (
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient })
+  ) => TPreAuthOut;
   loadResources?: (
-    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
+      PromiseResolveOrSync<TPreAuthOut>
   ) => PromiseOrSync<TLoadResourcesOut>;
   finalAuthorize: (
-    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut, TLoadResourcesOut>
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
+      PromiseResolveOrSync<TPreAuthOut> &
+      PromiseResolveOrSync<TLoadResourcesOut>
   ) => PromiseOrSync<TFinalAuthOut>;
   execute: (
-    context: DefineCtx<
-      TSafeInputs,
-      TAmbient,
-      TPreAuthOut,
-      TLoadResourcesOut,
-      TFinalAuthOut
-    >
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
+      PromiseResolveOrSync<TPreAuthOut> &
+      PromiseResolveOrSync<TLoadResourcesOut> &
+      PromiseResolveOrSync<TFinalAuthOut>
   ) => PromiseOrSync<TUnsafeResponse>;
   redactResponse: (
     unsafe: PromiseResolveOrSync<TUnsafeResponse>,
-    context: DefineCtx<
-      TSafeInputs,
-      TAmbient,
-      TPreAuthOut,
-      TLoadResourcesOut,
-      TFinalAuthOut
-    >
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
+      PromiseResolveOrSync<TPreAuthOut> &
+      PromiseResolveOrSync<TLoadResourcesOut> &
+      PromiseResolveOrSync<TFinalAuthOut>
   ) => TResponse;
   etag?: (
-    context: DefineCtx<
-      TSafeInputs,
-      TAmbient,
-      TPreAuthOut,
-      TLoadResourcesOut,
-      TFinalAuthOut
-    >
-  ) => PromiseOrSync<TETagOut>;
-  responseMeta?: DefineMetaSlot<TMetaCtx>;
+    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
+      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
+      PromiseResolveOrSync<TPreAuthOut> &
+      PromiseResolveOrSync<TLoadResourcesOut> &
+      PromiseResolveOrSync<TFinalAuthOut>
+  ) => PromiseOrSync<ETagResult>;
+  responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
 };
-
-// A define*Handler config's responseMeta: an object, or a function of the
-// final context (TCtx: the define helper's own type parameter, defaulting
-// to DefineMetaCtx). An annotated one is checked by DefineMetaChecked, not
-// here: tsc checks an annotated function against its slot before the
-// stages whose context it types have been inferred, so a slot typed by
-// their returns would refuse it (and NoInfer: it infers nothing into
-// them).
-export type DefineMetaSlot<TCtx> =
-  | ResponseMeta
-  | ((ctx: NoInfer<TCtx>) => ResponseMeta)
-  | AnyFunction;
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-type AnyFunction = Function;
-// The checks a define*Handler helper makes once the stages' returns are
-// inferred (TKeys: the config's keys; TMeta: its responseMeta; TCtx: the
-// context its responseMeta is checked against, DefineMetaCheckCtx; R: the
-// stages' returns). The stage contexts need none: each is typed with what
-// the stages before it return, and only those the config has
-// (DefineLoadOf, DefineAmbOf).
-export type DefineChecks<
-  TKeys extends PropertyKey,
-  TMeta,
-  TCtx,
-  R extends DefineReturns,
-> = { responseMeta?: TMeta } & { [K in TKeys]?: unknown } & DefineMetaChecked<
-    TKeys,
-    TMeta,
-    TCtx,
-    R
-  >;
-// The check of an annotated responseMeta (TMeta) against the final context
-// (TCtx). tsc first checks the config with the stages whose context it
-// types (the unannotated ones) left out, their returns not yet inferred
-// (HipNotInferred, never for extractAmbient and etag), which would refuse
-// a responseMeta reading their keys: the check waits for them. (A stage
-// typed to return unknown is inferred: its responseMeta is checked.)
-export type DefineMetaChecked<TKeys, TMeta, TCtx, R extends DefineReturns> =
-  DefinePending<TKeys, R> extends true
-    ? {}
-    : TMeta extends (ctx: infer P) => unknown
-      ? [TCtx] extends [P]
-        ? {}
-        : { responseMeta: (ctx: TCtx) => ResponseMeta }
-      : {};
-// The return a define*Handler helper gives a stage's type parameter until
-// tsc has inferred it (its default): any value fits it, as unknown, so a
-// config tsc refuses before inferring the stage gets no second error on
-// that stage's return, but it is not unknown itself.
-export type HipNotInferred = {} | null | undefined;
-// (the returns of preAuthorize, finalAuthorize, execute, redactResponse,
-// loadResources (never without one), extractAmbient and etag)
-type DefineReturns = [
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-];
-type DefinePending<TKeys, R extends DefineReturns> = true extends
-  | NotInferred<R[0]>
-  | NotInferred<R[1]>
-  | NotInferred<R[2]>
-  | NotInferred<R[3]>
-  | NotInferred<R[4]>
-  ? true
-  : 'extractAmbient' extends TKeys
-    ? [R[5]] extends [never]
-      ? true
-      : DefineEtagPending<TKeys, R>
-    : DefineEtagPending<TKeys, R>;
-type DefineEtagPending<TKeys, R extends DefineReturns> = 'etag' extends TKeys
-  ? [R[6]] extends [never]
-    ? true
-    : false
-  : false;
-type NotInferred<T> =
-  (<V>() => V extends T ? 1 : 2) extends <V>() => V extends HipNotInferred
-    ? 1
-    : 2
-    ? true
-    : false;
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

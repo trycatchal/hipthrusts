@@ -39,7 +39,7 @@ declare const neverEtag: never;
 // in an HTPipe fragment)
 const Gives = { finalAuthorize: () => ({ principal: { id: 'u' } }) };
 declare const anyEtag: any;
-toExpressHandler({ ...good, etag: anyEtag }); // refused: any-stage
+toExpressHandler({ ...good, etag: anyEtag }); // refused: plain-config-at-adapter
 // a union-typed stage with a member whose context parameter isn't an object
 declare const either: {
   preAuthorize: ((n: number) => boolean) | ((c: { inputs: {} }) => boolean);

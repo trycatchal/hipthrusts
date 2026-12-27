@@ -90,13 +90,13 @@ describe("a define*Handler's functional responseMeta", () => {
   });
 
   it('checks an annotated one against the final context', () => {
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but no stage that runs before responseMeta provides it
     defineExpressHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: () => ({ id: 'x' }),
       redactResponse: (u) => ({ id: u.id }),
-      // @ts-expect-error - Property 'user' is missing in type …
       responseMeta: (c: { user: { id: string } }) => ({
         headers: { 'x-id': c.user.id },
       }),
@@ -146,17 +146,18 @@ describe("a define*Handler's functional responseMeta", () => {
         response: { id: string };
       }) => ({ headers: { 'x-id': c.response.id + c.user + c.doc.id } }),
     });
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.out as number, but the stages before responseMeta provide it as string
     defineExpressHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: (c) => ({ out: c.inputs.org }),
       redactResponse: (u) => ({ id: u.out }),
-      // @ts-expect-error - Type 'string' is not assignable to type 'number'
       responseMeta: (c: { out: number }) => ({
         headers: { 'x-id': String(c.out) },
       }),
     });
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.response, but not every result of the stages before responseMeta has it (one may …
     defineNextHandler({
       ...San,
       preAuthorize: () => true,
@@ -164,7 +165,6 @@ describe("a define*Handler's functional responseMeta", () => {
       etag: () => 'v',
       execute: () => ({ out: 'x' }),
       redactResponse: (u) => ({ id: u.out }),
-      // @ts-expect-error - Type 'undefined' is not assignable to type '{ id: string; }'
       responseMeta: (c: { response: { id: string } }) => ({
         headers: { 'x-id': c.response.id },
       }),
@@ -186,28 +186,32 @@ describe("a define*Handler's functional responseMeta", () => {
     // (execute returns a res.json(): an annotated responseMeta is checked
     // against the context before execute, with `response`)
     const fetchJson = async (_url: string): Promise<any> => ({});
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
     defineExpressHandler({
       ...San,
       preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
       finalAuthorize: () => true,
       execute: () => fetchJson('u'),
       redactResponse: (u) => u,
-      // @ts-expect-error - Property 'org' is missing in type '{ ownerId: string; }'
       responseMeta: (c: { inputs: { org: string } }) => ({
         headers: { 'x-org': c.inputs.org },
       }),
     });
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but execute returns any, which the lifecycle spreads over the context, so …
     defineFastifyHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: () => fetchJson('u'),
       redactResponse: (u) => u,
-      // @ts-expect-error - Property 'user' is missing in type …
       responseMeta: (c: { user: { id: string } }) => ({
         headers: { 'x-id': c.user.id },
       }),
     });
+    // (a key the stages before execute provide, too: execute's result,
+    // typed any, may replace it; this was accepted when define*Handler had
+    // its own checks, and is refused, as a pipe's is)
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
     defineFastifyHandler({
       ...San,
       preAuthorize: () => true,
@@ -220,6 +224,7 @@ describe("a define*Handler's functional responseMeta", () => {
     });
     // (a stage typed to return unknown is inferred, not pending)
     const db = { get: async (_id: string): Promise<unknown> => ({}) };
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but no stage that runs before responseMeta provides it
     defineHonoHandler({
       ...San,
       preAuthorize: () => true,
@@ -227,29 +232,28 @@ describe("a define*Handler's functional responseMeta", () => {
       finalAuthorize: () => true,
       execute: () => ({ id: 'x' }),
       redactResponse: (u) => u,
-      // @ts-expect-error - Property 'user' is missing in type …
       responseMeta: (c: { user: { id: string } }) => ({
         headers: { 'x-id': c.user.id },
       }),
     });
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but no stage that runs before responseMeta provides it
     defineNextHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: async (): Promise<unknown> => ({ x: 1 }),
       redactResponse: (u) => u,
-      // @ts-expect-error - Property 'user' is missing in type …
       responseMeta: (c: { user: { id: string } }) => ({
         headers: { 'x-id': c.user.id },
       }),
     });
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but no stage that runs before responseMeta provides it
     defineExpressHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: () => ({ id: 'x' }),
       redactResponse: (u): unknown => u,
-      // @ts-expect-error - Property 'user' is missing in type …
       responseMeta: (c: { user: { id: string } }) => ({
         headers: { 'x-id': c.user.id },
       }),

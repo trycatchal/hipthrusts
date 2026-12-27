@@ -126,12 +126,14 @@ toHonoHandler({ ...ok, ...meta, etag: (c: { nope: string }) => c.nope });
 
 // valid
 toExpressHandler({ ...ok, responseMeta: { status: 201 } });
-toExpressHandler(Object.assign({}, ok, meta, Exec2));
-toHonoHandler({
-  ...ok,
-  ...meta,
-  etag: (c: { principal: User }) => c.principal.id,
-});
+toExpressHandler(HTPipe(Object.assign({}, ok, meta, Exec2)));
+toHonoHandler(
+  HTPipe({
+    ...ok,
+    ...meta,
+    etag: (c: { principal: User }) => c.principal.id,
+  })
+);
 toExpressHandler({
   ...ok,
   responseMeta: (c: { response: { ok: boolean } }) => ({
@@ -139,7 +141,9 @@ toExpressHandler({
   }),
 });
 // main: an error too (1.x rejects this valid pipe)
-toExpressHandler({ ...HTPipe(San, GivesUser, NotBanned, Exec, Red), ...Exec2 });
+toExpressHandler(
+  HTPipe({ ...HTPipe(San, GivesUser, NotBanned, Exec, Red), ...Exec2 })
+);
 
 describe('spread-added-key-keeps-checks', () => {
   it('type-checks as recorded', () => {

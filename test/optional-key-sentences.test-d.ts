@@ -162,7 +162,7 @@ describe('union data read through an optional key by a chained stage', () => {
       execute: () => ({ kind: 'b' as const }),
       redactResponse: (u: { secret?: string }) => ({ has: !!u.secret }),
     });
-    toExpressHandler({ ...base, execute: exec });
+    toExpressHandler(HTPipe({ ...base, execute: exec }));
     const chained = HTPipe(
       Pay,
       Final,
@@ -215,7 +215,10 @@ describe('a top-level key read as optional with a nested mismatch', () => {
       ...Exec,
       finalAuthorize: (c: { user?: { id: number } }) => !!c.user,
     };
-    expectTypeOf<Msg<typeof hand>>().toEqualTypeOf<typeof userId>();
+    // (piped: an adapter takes only a pipe)
+    expectTypeOf<Msg<ReturnType<typeof HTPipe<[typeof hand]>>>>().toEqualTypeOf<
+      typeof userId
+    >();
   });
   it('names the type without undefined for a primitive', () => {
     const p = HTPipe(

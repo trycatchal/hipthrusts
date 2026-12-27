@@ -109,16 +109,18 @@ toExpressHandler({ ...Object.assign({}, good, { preAuthorize: v<number>() }) });
 
 // compiles: overrides that need nothing new
 // prettier-ignore
-toExpressHandler(Object.assign({}, good, { redactResponse: (u: { ok: boolean }) => ({ ok: !u.ok }) }));
-toExpressHandler(Object.assign({}, good, { preAuthorize: () => false }));
-toExpressHandler(Object.assign({}, withTag, { etag: () => 'v2' }));
+toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: (u: { ok: boolean }) => ({ ok: !u.ok }) })));
+toExpressHandler(
+  HTPipe(Object.assign({}, good, { preAuthorize: () => false }))
+);
+toExpressHandler(HTPipe(Object.assign({}, withTag, { etag: () => 'v2' })));
 // prettier-ignore
-toExpressHandler(Object.assign({}, good, { preAuthorize: v<{ (c: unknown): boolean; (c: unknown, more?: 1): boolean }>() }));
+toExpressHandler(HTPipe(Object.assign({}, good, { preAuthorize: v<{ (c: unknown): boolean; (c: unknown, more?: 1): boolean }>() })));
 // a declared overload set whose last signature needs more (main: compiles)
 // prettier-ignore
-toExpressHandler({ ...good, preAuthorize: v<{ (c: unknown): boolean; (c: unknown, more: 1): boolean }>() });
+toExpressHandler(HTPipe({ ...good, preAuthorize: v<{ (c: unknown): boolean; (c: unknown, more: 1): boolean }>() }));
 // prettier-ignore
-toExpressHandler(Object.assign({}, good, { execute: v<((c: unknown) => { ok: boolean }) & { tag: 'x' }>() }));
+toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: unknown) => { ok: boolean }) & { tag: 'x' }>() })));
 
 describe('assign-override-checks', () => {
   it('type-checks as recorded', () => {

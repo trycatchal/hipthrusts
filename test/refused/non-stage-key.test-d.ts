@@ -35,7 +35,7 @@ toExpressHandler(HTPipe(Base, Documented)); // refused: non-stage-key
 toExpressHandler({ ...HTPipe(Base, AdminOnly), route: '/admin' }); // refused: non-stage-key
 // a hand-written config, as a route table's entry may be written
 // prettier-ignore
-toExpressHandler({ // refused: non-stage-key
+toExpressHandler({ // refused: plain-config-at-adapter
   description: 'admins only',
   sanitizeInputs: () => ({}),
   preAuthorize: () => ({ principal: { role: 'admin' } as User }),

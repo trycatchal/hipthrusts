@@ -21,7 +21,7 @@ toExpressHandler(finished);
 // form below; before this release, finishPipe composed them with the
 // pipe's keys in their context)
 // main: TS2345 Argument of type '{ preAuthorize: () => boolean; sanitizeInputs: () => { q: string;…
-toExpressHandler({ ...finished, preAuthorize: () => true });
+toExpressHandler(HTPipe({ ...finished, preAuthorize: () => true }));
 toExpressHandler(
   HTPipe(base, {
     finalAuthorize: (_c: {}) => true,
@@ -29,14 +29,16 @@ toExpressHandler(
     redactResponse: (x: number) => x,
   })
 );
-toExpressHandler({
-  ...HTPipe(base, {
-    finalAuthorize: (_c: {}) => true,
-    execute: (_c: {}) => 1,
-    redactResponse: (x: number) => x,
-  }),
-  preAuthorize: () => true,
-});
+toExpressHandler(
+  HTPipe({
+    ...HTPipe(base, {
+      finalAuthorize: (_c: {}) => true,
+      execute: (_c: {}) => 1,
+      redactResponse: (x: number) => x,
+    }),
+    preAuthorize: () => true,
+  })
+);
 // any contribution
 const anyPre = HTPipe(San, { preAuthorize: (): any => true });
 toExpressHandler(
@@ -59,7 +61,7 @@ toExpressHandler(
 // re-pipe a finished result after an extra earlier-kind stage
 toExpressHandler(HTPipe(finished, { preAuthorize: () => ({ extra: 1 }) }));
 // override a stage with the same one: execute
-toExpressHandler({ ...finished, execute: () => 2 });
+toExpressHandler(HTPipe({ ...finished, execute: () => 2 }));
 // generic usage
 function mk<T extends { id: string }>(load: () => T) {
   return finishPipe(

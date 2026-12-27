@@ -54,10 +54,12 @@ toExpressHandler(Object.assign({}, HTPipe(Pre, Tail), ps));
 const good = HTPipe(San, Pre, Tail);
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => {}; } & { preAuthorize: () => boolean; } …)
-  Object.assign({}, good, HTPipe({ extractAmbient: () => ({}) }))
+  HTPipe(Object.assign({}, good, HTPipe({ extractAmbient: () => ({}) })))
 );
 // compiles (main: TS2345 Argument of type '{ loadResources: unknown; finalAuthorize: unknown; execute: unkno…)
-toExpressHandler({ ...good, ...HTPipe({ extractAmbient: () => ({}) }) });
+toExpressHandler(
+  HTPipe({ ...good, ...HTPipe({ extractAmbient: () => ({}) }) })
+);
 
 describe('two-results-combined-more', () => {
   it('type-checks as recorded', () => {

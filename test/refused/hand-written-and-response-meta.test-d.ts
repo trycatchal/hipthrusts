@@ -14,6 +14,9 @@
 // a functional responseMeta, in a fragment or a config: the adapters call
 // it with the final context. (An object responseMeta, optional or not, is
 // not a stage; define*Handler's results, already checked, are left alone.)
+//
+// (Since 1.5.0 an adapter takes only a pipe: the hand-written configs
+// below report plain-config-at-adapter first.)
 
 import { HTPipe, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
@@ -32,17 +35,17 @@ declare const checkA: (c: Ctx) => boolean;
 declare const checkB: (c: Ctx) => { role: string };
 // hand-written configs
 // prettier-ignore
-toExpressHandler({ ...Required, loadResources: maybeLoad }); // refused: maybe-stage
+toExpressHandler({ ...Required, loadResources: maybeLoad }); // refused: plain-config-at-adapter
 // prettier-ignore
-toExpressHandler({ ...Required, etag: flag ? () => 'v1' : undefined }); // refused: maybe-stage
+toExpressHandler({ ...Required, etag: flag ? () => 'v1' : undefined }); // refused: plain-config-at-adapter
 // prettier-ignore
-toExpressHandler({ ...Required, loadResources: anyStage }); // refused: any-stage
+toExpressHandler({ ...Required, loadResources: anyStage }); // refused: plain-config-at-adapter
 // prettier-ignore
-toExpressHandler({ ...Required, finalAuthorize: flag ? checkA : checkB }); // refused: union-fn
+toExpressHandler({ ...Required, finalAuthorize: flag ? checkA : checkB }); // refused: plain-config-at-adapter
 // prettier-ignore
-toExpressHandler({ ...Required, finalAuthorize: (c?: Ctx) => !!c }); // refused: ctx-union
+toExpressHandler({ ...Required, finalAuthorize: (c?: Ctx) => !!c }); // refused: plain-config-at-adapter
 // prettier-ignore
-toExpressHandler({ // refused: ctx-union
+toExpressHandler({ // refused: plain-config-at-adapter
   ...Required,
   finalAuthorize: (c: Ctx | { inputs: { id: number } }) => !!c.inputs,
 });
@@ -52,7 +55,7 @@ declare const metaB: (c: Ctx) => { status: number };
 // prettier-ignore
 toExpressHandler(HTPipe(Required, { responseMeta: flag ? meta : undefined })); // refused: maybe-stage
 // prettier-ignore
-toExpressHandler({ ...Required, responseMeta: flag ? meta : undefined }); // refused: maybe-stage
+toExpressHandler({ ...Required, responseMeta: flag ? meta : undefined }); // refused: plain-config-at-adapter
 // prettier-ignore
 toExpressHandler(HTPipe(Required, { responseMeta: anyStage })); // refused: any-stage
 // prettier-ignore
@@ -71,7 +74,7 @@ declare function v<T>(): T;
 // prettier-ignore
 toExpressHandler(HTPipe(Required, Pre, { etag: (c: { doc: boolean } | true) => (c === true ? undefined : 'v1') })); // refused: ctx-union
 // prettier-ignore
-toExpressHandler({ ...Required, execute: (c: Ctx | number) => ({ ok: typeof c !== 'number' }) }); // refused: ctx-union
+toExpressHandler({ ...Required, execute: (c: Ctx | number) => ({ ok: typeof c !== 'number' }) }); // refused: plain-config-at-adapter
 // a responseMeta context typed with an index signature, as other stages'
 // prettier-ignore
 toExpressHandler(HTPipe(Required, { responseMeta: (c: Record<string, boolean>) => ({ status: c.created ? 201 : 200 }) })); // refused: index-ctx

@@ -41,4 +41,4 @@ const fin = finishPipe(HTPipe(San, Pre, Fin), {
 const withTag = HTPipe(San, Pre, Fin, Exec, Red, { etag: () => 'v1' });
 const tagByUser = (c: { principal?: User }) => c.principal?.id ?? null;
 // a stage value typed any is accepted, as elsewhere
-toExpressHandler(Object.assign({}, good, { preAuthorize: v<any>() })); // refused: any-stage
+toExpressHandler(Object.assign({}, good, { preAuthorize: v<any>() })); // refused: plain-config-at-adapter

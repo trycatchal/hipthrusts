@@ -43,4 +43,4 @@ type Loose =
   | ((...all: unknown[]) => boolean);
 declare const loose: Loose;
 toExpressHandler(HTPipe(San, { preAuthorize: loose }, Tail)); // refused: union-fn
-toExpressHandler({ ...good, preAuthorize: loose }); // refused: union-fn
+toExpressHandler({ ...good, preAuthorize: loose }); // refused: plain-config-at-adapter

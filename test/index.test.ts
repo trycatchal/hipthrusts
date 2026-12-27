@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HTPipe, SanitizeInputsSlices, UNSAFE_SLICES } from '../src';
 import { executeHipthrustable, withDefaultImplementations } from '../src/core';
 import { HipForbidden } from '../src/errors';
-import { toExpressHandler } from '../src/express';
+import { defineExpressHandler, toExpressHandler } from '../src/express';
 import {
   AllAsyncStageKeys,
   AllStageKeys,
@@ -376,7 +376,7 @@ describe('HipThrusTS', () => {
             return { result: unsafe.result };
           },
         };
-        toExpressHandler(handlingStrategy);
+        toExpressHandler(defineExpressHandler(handlingStrategy));
       });
 
       it('errors when sanitizeInputs is missing at type level', () => {
@@ -547,14 +547,16 @@ describe('HipThrusTS', () => {
       const rawReq = { params: {}, query: {}, body: {}, headers: {} };
 
       it('applies static responseMeta status and headers', async () => {
-        const handler = toExpressHandler({
-          sanitizeInputs: (i: any) => i,
-          preAuthorize: () => true,
-          finalAuthorize: () => true,
-          execute: () => ({ id: '1' }),
-          redactResponse: (u: { id: string }) => ({ id: u.id }),
-          responseMeta: { status: 201, headers: { Location: '/things/1' } },
-        });
+        const handler = toExpressHandler(
+          defineExpressHandler({
+            sanitizeInputs: (i: any) => i,
+            preAuthorize: () => true,
+            finalAuthorize: () => true,
+            execute: () => ({ id: '1' }),
+            redactResponse: (u: { id: string }) => ({ id: u.id }),
+            responseMeta: { status: 201, headers: { Location: '/things/1' } },
+          })
+        );
         const res = fakeRes();
         await handler(rawReq as any, res, (() => undefined) as any);
         expect(res.statusCode).toBe(201);
@@ -563,20 +565,24 @@ describe('HipThrusTS', () => {
       });
 
       it('computes responseMeta status from the final context', async () => {
-        const handler = toExpressHandler({
-          sanitizeInputs: (i: { body: { created: boolean } }) => ({
-            created: i.body.created,
-          }),
-          preAuthorize: () => true,
-          finalAuthorize: () => true,
-          execute: (ctx: { inputs: { created: boolean } }) => ({
-            created: ctx.inputs.created,
-          }),
-          redactResponse: (u: { created: boolean }) => ({ created: u.created }),
-          responseMeta: (ctx: { response: { created: boolean } }) => ({
-            status: ctx.response.created ? 201 : 200,
-          }),
-        });
+        const handler = toExpressHandler(
+          defineExpressHandler({
+            sanitizeInputs: (i: { body: { created: boolean } }) => ({
+              created: i.body.created,
+            }),
+            preAuthorize: () => true,
+            finalAuthorize: () => true,
+            execute: (ctx: { inputs: { created: boolean } }) => ({
+              created: ctx.inputs.created,
+            }),
+            redactResponse: (u: { created: boolean }) => ({
+              created: u.created,
+            }),
+            responseMeta: (ctx: { response: { created: boolean } }) => ({
+              status: ctx.response.created ? 201 : 200,
+            }),
+          })
+        );
 
         const resCreated = fakeRes();
         await handler(
@@ -596,13 +602,15 @@ describe('HipThrusTS', () => {
       });
 
       it('translates a denied authorization to a direct 403 response', async () => {
-        const handler = toExpressHandler({
-          sanitizeInputs: (i: any) => i,
-          preAuthorize: () => false,
-          finalAuthorize: () => true,
-          execute: () => ({}),
-          redactResponse: (u: any) => u,
-        });
+        const handler = toExpressHandler(
+          defineExpressHandler({
+            sanitizeInputs: (i: any) => i,
+            preAuthorize: () => false,
+            finalAuthorize: () => true,
+            execute: () => ({}),
+            redactResponse: (u: any) => u,
+          })
+        );
         const res = fakeRes();
         await handler(rawReq as any, res, (() => undefined) as any);
         expect(res.statusCode).toBe(403);

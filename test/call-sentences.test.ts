@@ -60,6 +60,14 @@ defineExpressHandler({
   execute: (c) => ({ d: c.doc }),
   redactResponse: (u) => u,
 });`,
+  defineLiteral: `import { defineExpressHandler } from '../../src/express.js';
+defineExpressHandler({
+  sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  preAuthorize: () => true,
+  finalAuthorize: (c: { doc: { owner: string } }) => c.doc.owner === 'x',
+  execute: () => 1,
+  redactResponse: (u: number) => u,
+});`,
   handUnannotated: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler({
   sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
@@ -232,14 +240,22 @@ describe('an inline stage refused at an HTPipeWithInfer call, at the adapter', (
   });
 });
 
+const PLAIN =
+  "pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })";
+
 describe('a hand-written literal at an adapter', () => {
-  it('is reported at the argument, not as an excess first key', () => {
+  it('is refused at the argument, not as an excess first key', () => {
     // (it was TS2353 at sanitizeInputs: "Object literal may only specify
     // known properties, and 'sanitizeInputs' does not exist in type …",
-    // whichever stage was wrong)
+    // whichever stage was wrong; then the sentence of its first problem)
     const all = errors.get('handLiteral')!;
     expect(all.map((e) => e.slice(0, 6))).toEqual(['TS2345']);
-    expect(report('handLiteral').sentences).toEqual([
+    expect(report('handLiteral').sentences).toEqual([PLAIN]);
+  });
+  it('wrapped in define*Handler, gets the sentence of its problem', () => {
+    const all = errors.get('defineLiteral')!;
+    expect(all.map((e) => e.slice(0, 6))).toEqual(['TS2345']);
+    expect(report('defineLiteral').sentences).toEqual([
       'finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it',
     ]);
   });
@@ -258,11 +274,9 @@ describe('a define*Handler stage that returns the reserved defer', () => {
 });
 
 describe('an unannotated stage of a hand-written literal', () => {
-  it('suggests wrapping the object', () => {
+  it('gets the sentence that says to wrap the object, and no error of its own', () => {
     expect(report('handUnannotated')).toEqual({
-      sentences: [
-        "execute's parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or wrap the object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which infer them",
-      ],
+      sentences: [PLAIN],
       codes: [],
     });
   });

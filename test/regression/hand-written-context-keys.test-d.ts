@@ -15,6 +15,7 @@
 // next line; a `main:` note says what the 1.x types reported there.
 
 import { describe, expectTypeOf, it } from 'vitest';
+import { HTPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 type User = { id: string; role: string };
 const Ok = {
@@ -50,16 +51,16 @@ toExpressHandler({ ...San, loadResources: () => ({ doc: { ownerId: 'u' } }), pre
 // an optional key a stage provides compiles
 // main: an error (TS2345)
 // prettier-ignore
-toExpressHandler({ ...San, loadResources: () => ({ doc: { ownerId: 'u' } }), preAuthorize: () => true, finalAuthorize: (c: { doc?: { ownerId: string } }) => c.doc?.ownerId === 'u', ...Ok });
+toExpressHandler(HTPipe({ ...San, loadResources: () => ({ doc: { ownerId: 'u' } }), preAuthorize: () => true, finalAuthorize: (c: { doc?: { ownerId: string } }) => c.doc?.ownerId === 'u', ...Ok }));
 // main: an error (TS2345)
 // prettier-ignore
-toExpressHandler({ ...San, preAuthorize: () => ({ principal: { id: 'u', role: 'admin' } as User }), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'admin', ...Ok });
+toExpressHandler(HTPipe({ ...San, preAuthorize: () => ({ principal: { id: 'u', role: 'admin' } as User }), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'admin', ...Ok }));
 // (a stage that provides it optional, `{ principal?: User }`, compiles, as
 // in HTPipe: the reader declares it optional; 1.x's check asked for the
 // key itself)
 // main: an error (TS2345)
 // prettier-ignore
-toExpressHandler({ ...San, preAuthorize: (): { principal?: User } => ({}), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'a', ...Ok });
+toExpressHandler(HTPipe({ ...San, preAuthorize: (): { principal?: User } => ({}), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'a', ...Ok }));
 
 // preAuthorize reading a top-level key: nothing runs before it that
 // provides one
@@ -75,7 +76,7 @@ toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { blocked?: boolean }) => !
 // checked
 // main: compiles
 // prettier-ignore
-toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { ambient: { reqId: string }; inputs: { id: string }; defer: unknown }) => c.ambient.reqId !== c.inputs.id && !!c.defer, finalAuthorize: () => true, ...Ok });
+toExpressHandler(HTPipe({ ...Amb, ...San, preAuthorize: (c: { ambient: { reqId: string }; inputs: { id: string }; defer: unknown }) => c.ambient.reqId !== c.inputs.id && !!c.defer, finalAuthorize: () => true, ...Ok }));
 // (a key read as any is still read: nothing provides it, as HTPipe says)
 // main: compiles
 // prettier-ignore

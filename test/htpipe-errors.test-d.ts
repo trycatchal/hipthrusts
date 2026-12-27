@@ -14,6 +14,9 @@ import { toExpressHandler } from '../src/express.js';
 // The sentence the adapters report for T, or 'ok'.
 type Msg<T> =
   HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
+// (a pipe whose stages were changed afterwards is re-read when piped again;
+// given to an adapter as it is, it is refused: plain-config-at-adapter)
+type PipedMsg<T> = Msg<ReturnType<typeof HTPipe<[T]>>>;
 // The sentence HTPipe reports at the call for these arguments, or 'ok'.
 type CallMsg<Ts extends readonly unknown[]> =
   FoldErr<Ts> extends { hipthrusts_error: infer M } ? M : 'ok';
@@ -396,11 +399,11 @@ describe('a stage the lifecycle calls with arguments it does not declare', () =>
     expectTypeOf<
       CallMsg<typeof args>
     >().toEqualTypeOf<"hipthrusts: preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))">();
-    // a spread override is checked the same way at the adapter
+    // a spread override is checked the same way when piped again
     const good = HTPipe(Sanitize, Pre, Tail);
     const spread = { ...good, preAuthorize: check };
     expectTypeOf<
-      Msg<typeof spread>
+      PipedMsg<typeof spread>
     >().toEqualTypeOf<"hipthrusts: preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))">();
     type Red =
       | ((x: number) => number)
@@ -551,7 +554,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
     // (finalAuthorize's type reads every key contributed before it)
     const overridden = { ...finished, preAuthorize: () => true };
     expectTypeOf<
-      Msg<typeof overridden>
+      PipedMsg<typeof overridden>
     >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
     const piped = HTPipe(withTenant, {
       finalAuthorize: (_c: { tenant: string }) => true,
@@ -560,7 +563,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
     });
     const assigned = Object.assign({}, piped, { preAuthorize: () => true });
     expectTypeOf<
-      Msg<typeof assigned>
+      PipedMsg<typeof assigned>
     >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
     // re-piped
     expectTypeOf<
@@ -575,7 +578,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
       finalAuthorize: (c: { tenant: string; role: string }) => !!c.role,
     };
     expectTypeOf<
-      Msg<typeof added>
+      PipedMsg<typeof added>
     >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.role, but no stage that runs before finalAuthorize provides it'>();
     const tail = HTPipe(
       { finalAuthorize: (c: { tenant: string }) => !!c.tenant },
@@ -599,7 +602,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
     // (before this change, the same sentence ending "provides it with a
     // compatible type"; main: HipTrailingDepNotMet)
     expectTypeOf<
-      Msg<typeof spread>
+      PipedMsg<typeof spread>
     >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it'>();
   });
 });

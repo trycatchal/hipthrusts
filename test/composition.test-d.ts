@@ -117,14 +117,16 @@ describe('redactResponse context deps-met (P2-11)', () => {
   };
 
   it('a two-param redactor whose ctx key IS contributed compiles', () => {
-    const handler = toNextHandler({
-      ...baseStages,
-      finalAuthorize: () => ({ canSeeEmails: true }),
-      redactResponse: (
-        unsafe: { rows: { name: string; email: string }[] },
-        ctx: { canSeeEmails: boolean }
-      ) => (ctx.canSeeEmails ? unsafe.rows : []),
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...baseStages,
+        finalAuthorize: () => ({ canSeeEmails: true }),
+        redactResponse: (
+          unsafe: { rows: { name: string; email: string }[] },
+          ctx: { canSeeEmails: boolean }
+        ) => (ctx.canSeeEmails ? unsafe.rows : []),
+      })
+    );
     expectTypeOf(handler).toBeFunction();
   });
 

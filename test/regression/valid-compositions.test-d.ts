@@ -65,8 +65,8 @@ interface MyConf {
   redactResponse(x: number): number;
 }
 declare const conf: MyConf;
-toExpressHandler(conf);
-toTrpcProcedure(conf);
+toExpressHandler(HTPipe(conf));
+toTrpcProcedure(HTPipe(conf));
 // 5. optional key provided as optional
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { id: string; }; } & { preAuthorize: () =…)

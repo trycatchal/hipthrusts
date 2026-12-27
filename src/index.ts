@@ -1855,7 +1855,6 @@ export type {
   HipAdapterGate,
   HipPipeState,
   HipStagesAfter,
-  HipUnannotatedContext,
   HTPipeState,
   PipeResult,
   UncheckedPipe,

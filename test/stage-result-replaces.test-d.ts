@@ -7,7 +7,11 @@
 // replacement lacks gets a sentence that names the replacing stage.
 // (stage-result-replaces.test.ts checks the runtime side.)
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe, HTPipeWithInfer } from '../src/index.js';
+import {
+  HTPipe,
+  HTPipeWithInfer,
+  withDefaultImplementations,
+} from '../src/index.js';
 import type { ContextAt, HipAdapterGate } from '../src/index.js';
 import { defineExpressHandler, toExpressHandler } from '../src/express.js';
 import { defineTrpcProcedure } from '../src/trpc.js';
@@ -272,11 +276,18 @@ describe('a config whose state the types cannot read (an index signature)', () =
     execute: (c: { list: string[] }) => string[];
     redactResponse: (u: string[]) => string[];
   };
+  // (at a core entry point: an adapter takes only a pipe, and HTPipe
+  // refuses an index-signature fragment; the adapter cases are in
+  // test/refused/plain-config-at-adapter.test-d.ts)
   it('checks ctx.inputs against the stage that replaced it', () => {
-    // @ts-expect-error HipDepNotMet<'loadResources', 'inputs'>
-    toExpressHandler(null! as Cfg<{ inputs: { requestedBy: string } }>);
-    toExpressHandler(null! as Cfg<{ inputs: { org: string; by: string } }>);
-    toExpressHandler(null! as Cfg<boolean>);
+    withDefaultImplementations(
+      // @ts-expect-error HipDepNotMet<'loadResources', 'inputs'>
+      null! as Cfg<{ inputs: { requestedBy: string } }>
+    );
+    withDefaultImplementations(
+      null! as Cfg<{ inputs: { org: string; by: string } }>
+    );
+    withDefaultImplementations(null! as Cfg<boolean>);
   });
 });
 

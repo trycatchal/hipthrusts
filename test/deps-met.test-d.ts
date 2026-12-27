@@ -21,11 +21,13 @@ describe('deps-met tolerance (P1-8)', () => {
   it('a context key declared as `any` does not collapse inference', () => {
     // Repro 1 from the downstream port: `transferNumber: any` used to make
     // TConf resolve to never ("not assignable to parameter of type 'never'").
-    const handler = toNextHandler({
-      ...requiredStages,
-      loadResources: () => ({ transferNumber: '555' }),
-      finalAuthorize: (ctx: { transferNumber: any }) => !!ctx.transferNumber,
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...requiredStages,
+        loadResources: () => ({ transferNumber: '555' }),
+        finalAuthorize: (ctx: { transferNumber: any }) => !!ctx.transferNumber,
+      })
+    );
     expectTypeOf(handler).toBeFunction();
   });
 
@@ -37,11 +39,13 @@ describe('deps-met tolerance (P1-8)', () => {
       }
       return { doc: { id: 'x' }, extra: 1 };
     };
-    const handler = toNextHandler({
-      ...requiredStages,
-      loadResources,
-      finalAuthorize: (ctx: { doc?: { id: string } }) => !!ctx.doc,
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...requiredStages,
+        loadResources,
+        finalAuthorize: (ctx: { doc?: { id: string } }) => !!ctx.doc,
+      })
+    );
     expectTypeOf(handler).toBeFunction();
     // (read as present, it is refused, as by HTPipe: the {} result passes
     // a check that reads ctx.doc)
@@ -54,16 +58,18 @@ describe('deps-met tolerance (P1-8)', () => {
   });
 
   it('preAuthorize returns with a false branch still count as providers', () => {
-    const handler = toNextHandler({
-      ...requiredStages,
-      preAuthorize: () => {
-        if (Math.random() > 0.5) {
-          return false as const;
-        }
-        return { role: 'admin' };
-      },
-      finalAuthorize: (ctx: { role: string }) => ctx.role === 'admin',
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...requiredStages,
+        preAuthorize: () => {
+          if (Math.random() > 0.5) {
+            return false as const;
+          }
+          return { role: 'admin' };
+        },
+        finalAuthorize: (ctx: { role: string }) => ctx.role === 'admin',
+      })
+    );
     expectTypeOf(handler).toBeFunction();
   });
 

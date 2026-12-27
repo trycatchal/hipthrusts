@@ -20,7 +20,6 @@ import type {
   OptionalStagesShape,
   PreAuthorizeDepsMet,
   PromiseOrSync,
-  PromiseResolveOrSync,
   RedactResponseDepsMet,
   ReservedContextKey,
   ReservedKeysUnshadowed,
@@ -348,78 +347,6 @@ type Over<A, B> = [B] extends [never]
 type OmitEach<A, K extends PropertyKey> = A extends unknown
   ? Omit<A, K>
   : never;
-// The context a define*Handler stage gets: the lifecycle's inputs, ambient
-// and defer, with each earlier stage's result spread over them, as the
-// lifecycle does (a key a later stage returns replaces the earlier one,
-// ctx.inputs and ctx.ambient included). Pre / Load / Final: those stages'
-// returns, never for the ones that don't run before.
-export type DefineCtx<Safe, Amb, Pre = never, Load = never, Final = never> =
-  IsAny<Pre | Load | Final> extends true
-    ? any
-    : Over<
-        Over<
-          Over<
-            { inputs: PromiseResolveOrSync<Safe> } & HasDefer &
-              ([Amb] extends [never] ? {} : { ambient: Amb }),
-            [Pre] extends [never] ? never : AuthContrib<Pre>
-          >,
-          [Load] extends [never] ? never : LoadContrib<Load>
-        >,
-        [Final] extends [never] ? never : AuthContrib<Final>
-      >;
-// What a define*Handler config's loadResources and extractAmbient give the
-// stages after them (TKeys: the config's keys). tsc also infers those
-// stages' returns from a later stage's annotated context, which is what
-// lets that annotation compile while the stage's own return is still
-// unknown; without the stage, that inference was all there was, so a
-// stage read a key no stage provides (ctx.doc with no loader), and threw
-// at runtime. Without the stage, its contribution is nothing (and ambient
-// is {}): each stage's context holds only what the stages before it
-// return, and tsc checks each annotation against that.
-export type DefineLoadOf<TKeys, Load> = 'loadResources' extends TKeys
-  ? Load
-  : never;
-export type DefineAmbOf<TKeys, Amb> = 'extractAmbient' extends TKeys ? Amb : {};
-// The context a define*Handler's functional responseMeta gets: the final
-// context (DefineCtx with execute's result spread over it, then the
-// redacted `response`), as MetaCtxAt types a pipe's. Unsafe / Resp:
-// execute's and redactResponse's returns. ETag: the etag stage's return,
-// never without one; with one, a 304 is possible, whose context has no
-// execute keys and no `response`.
-export type DefineMetaCtx<Safe, Amb, Pre, Load, Final, Unsafe, Resp, ETag> =
-  IsAny<Pre | Load | Final | Unsafe> extends true
-    ? any
-    :
-        | ExecSpread<
-            DefineCtx<Safe, Amb, Pre, Load, Final>,
-            SpreadContrib<Awaited<Unsafe>>,
-            Resp
-          >
-        | ([ETag] extends [never]
-            ? never
-            : Over<
-                DefineCtx<Safe, Amb, Pre, Load, Final>,
-                { response?: undefined }
-              >);
-// The context an annotated define*Handler responseMeta is checked against:
-// DefineMetaCtx (TCtx), except when execute returns any (a `res.json()`),
-// whose spread makes that context any, so any annotation would fit. It is
-// then the context before execute, with `response`: a key only execute
-// could provide is refused, as a pipe's responseMeta refuses it.
-export type DefineMetaCheckCtx<
-  Safe,
-  Amb,
-  Pre,
-  Load,
-  Final,
-  Unsafe,
-  Resp,
-  ETag,
-  TCtx,
-> =
-  IsAny<Unsafe> extends true
-    ? DefineMetaCtx<Safe, Amb, Pre, Load, Final, {}, Resp, ETag>
-    : TCtx;
 // Two stages' context needs, both of which the context must meet.
 // An intersection reads a key typed `any` in one need as `any` whatever
 // the other need's type there (`{ role: 'admin' } & any` is any), so a
@@ -2138,8 +2065,8 @@ type FinalOut<S extends St> =
 // the context: re-read from this type (a spread override, Object.assign),
 // an optional parameter would read as needing nothing. So does one whose
 // input {} doesn't fit (a raw request typed string | { q: boolean }, which
-// has no key every member has): its `| undefined` would fit neither way
-// the type an adapter gives an unannotated stage (HipUnannotatedContext).
+// has no key every member has): its `| undefined` would fit neither
+// way.
 type Arg<N> = unknown extends N
   ? [arg?: unknown]
   : [keyof N] extends [never]
@@ -3357,17 +3284,19 @@ export interface HipFinishPipeError<M extends string> {
 // which the per-stage deps-met checks below cover).
 // (All: the states of every member of the handler, for UnionNote: a
 // union-typed fragment makes the pipe a union of pipes.)
-type MemberMsg<T, All = never> = T extends null | undefined
+// (Ad: true for an adapter, where a member that isn't a pipe is refused;
+// never for the core entry points, which check a hand-written config.)
+type MemberMsg<T, All = never, Ad = never> = T extends null | undefined
   ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
   : T extends HipStagesAfter
     ? AfterHandlerMsg
-    : MemberMsgOf<T, All>;
-type MemberMsgOf<T, All> = [MarkMsg<T>] extends [never]
+    : MemberMsgOf<T, All, Ad>;
+type MemberMsgOf<T, All, Ad> = [MarkMsg<T>] extends [never]
   ? T extends UncheckedPipe
     ? UncheckedMsg
-    : MemberMsgUnmarked<T, All>
+    : MemberMsgUnmarked<T, All, Ad>
   : OneOf<MarkMsg<T>>;
-type MemberMsgUnmarked<T, All> =
+type MemberMsgUnmarked<T, All, Ad> =
   // (before the phantom: a spread of finishPipe's error with a pipe has
   // both, and its stages are not the finished pipe's)
   T extends HipTrailingDepNotMet<infer Stage, infer Keys>
@@ -3379,13 +3308,34 @@ type MemberMsgUnmarked<T, All> =
           // a misspelt stage key would be ignored at run time; only looked
           // for once T isn't exactly the pipe's result)
           (
-            SameT<T, PipeResult<S>> extends true ? never : UnknownKeyMsg<T>
+            SameT<T, PipeResult<S>> extends true
+              ? never
+              : FirstStr<[UnknownKeyMsg<T>, ChangedPipeMsg<T, S, Ad>]>
           ) extends infer M
           ? [M] extends [never]
             ? StateMessage<StateOf<T>, All>
             : M
           : never
-        : HandMsg<T>;
+        : [Ad] extends [never]
+          ? HandMsg<T>
+          : PlainConfigMsg;
+// An adapter takes a pipe (an HTPipe, HTPipeWithInfer or finishPipe
+// result, or a define function's), not an object written or put together
+// by hand: each of those is typed by the pipe's own checks. A pipe whose
+// stages were changed afterwards (a spread override, Object.assign, a
+// stage left out by destructuring) is refused too; adding responseMeta by
+// a spread is not a change of its stages. (The sentence names no adapter:
+// a generic wrapper's HipAdapterGate<T, Shape> must be the adapter's own
+// constraint.)
+type PlainConfigMsg =
+  "pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })";
+type ChangedPipeMsg<T, S extends St, Ad> = [Ad] extends [never]
+  ? never
+  : [T] extends [PipeResult<S>]
+    ? SameStages<T, S> extends true
+      ? never
+      : PlainConfigMsg
+    : PlainConfigMsg;
 // A hand-written config: its refused stages, else what HTPipe(config)
 // would report, the same checks with the same sentences (the per-stage
 // deps-met checks in HipGate remain, for a config whose state can't be
@@ -3416,8 +3366,8 @@ type PipeStates<T> = T extends HipPipeState<any> ? StateOf<T> : never;
 // (Distributes over an inferred copy of TConf: distributing over TConf
 // itself would make the adapters' `TConf extends HipAdapterGate<TConf, …>`
 // constraint circular.)
-type GateMsg<TConf> = [TConf] extends [infer U]
-  ? OneOf<MemberMsg<U, PipeStates<U>>>
+type GateMsg<TConf, Ad = never> = [TConf] extends [infer U]
+  ? OneOf<MemberMsg<U, PipeStates<U>, Ad>>
   : never;
 // The `this` of every entry point that takes a handler. A `never` argument
 // satisfies any constraint, HipAdapterGate's and ConfigDepsMet's included
@@ -3429,11 +3379,11 @@ export type NotNever<T> = Report<Ok<T, never>, NeverHandlerMsg>;
 type NeverHandlerMsg =
   'this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never';
 
-// What every adapter requires of its argument. For an HTPipe / finishPipe
-// result: `Shape` when the handler is valid, else ONLY the sentence object
-// (so tsc's message is the sentence). For a hand-written config: `Shape` and
-// the per-stage deps-met checks. Generic wrappers that forward a TConf with
-// the same constraint still compile.
+// What every adapter requires of its argument: a pipe (an HTPipe,
+// HTPipeWithInfer or finishPipe result, or a define function's; see
+// PlainConfigMsg). `Shape` when the pipe is valid, else ONLY the sentence
+// object (so tsc's message is the sentence). Generic wrappers that forward
+// a TConf with the same constraint still compile.
 export type HipAdapterGate<TConf, Shape> = HipGate<
   HipError<UncheckedMsg>,
   TConf,
@@ -3442,12 +3392,10 @@ export type HipAdapterGate<TConf, Shape> = HipGate<
 // (E is the unchecked sentence's object, passed in so that when the check
 // can't be resolved, inside a generic function, tsc's message, which names
 // this alias with its type arguments, shows the sentence.)
-export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
-  ? [GateMsg<TConf>] extends [never]
-    ? [TConf] extends [HipPipeState<any>]
-      ? GateShape<Shape, HandOptional> & HipPipeState<any>
-      : GateShape<Shape, HandRequired> & HandWrittenDepsMet<Unfolded<TConf>>
-    : GateError<GateMsg<TConf>>
+export type HipGate<E, TConf, Shape> = [Settled<TConf, true>] extends ['ok']
+  ? [GateMsg<TConf, true>] extends [never]
+    ? GateShape<Shape> & HipPipeState<any>
+    : GateError<GateMsg<TConf, true>>
   : E;
 // The sentence's object, which also takes any other key: tsc's
 // excess-property check would otherwise report an object literal given to
@@ -3455,71 +3403,31 @@ export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
 // type '{ hipthrusts_error: … }'"), whatever stage is wrong; this way it
 // reports the argument (TS2345, "Property 'hipthrusts_error' is
 // missing"). (Through a conditional, so that tsc prints the object, with
-// the sentence, rather than this alias.)
+// the sentence, rather than this alias.) Its stages take any, so that an
+// unannotated stage of a refused literal (`toExpressHandler({ …,
+// execute: (c) => … })`) adds no error of its own (TS7006) to the
+// sentence.
 type GateError<M extends string> = M extends unknown
-  ? HipError<M> & AnyKeys
+  ? HipError<M> & RefusedStages & AnyKeys
   : never;
 interface AnyKeys {
   readonly [key: string]: unknown;
 }
-// The adapter's shape, with its stages (and responseMeta) as the ones
-// below: what an unannotated stage of a literal given to an adapter is
-// typed by.
-type GateShape<Shape, Stages> = Omit<
-  Shape,
-  AllStageKeys | 'etag' | 'responseMeta'
-> &
-  Stages &
-  ('responseMeta' extends keyof Shape ? HandMeta : {});
-// An unannotated stage parameter in a hand-written config (a literal given
-// to an adapter, `{ ...pipe, finalAuthorize: (c) => … }` included) gets
-// this type, which has no keys, so reading one is an error whose type names
-// the fix; the adapter's shape typed it any, which checked nothing.
-// (Through a conditional, so that tsc names the interface, with the
-// sentence, rather than this alias.) (The stages are methods, so an annotated stage, whose parameter type this one
-// is assignable to, still fits.)
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export interface HipUnannotatedContext<M extends string> {}
-type Unannotated<K extends string> = K extends string
-  ? HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or wrap the object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which infer them`>
-  : never;
-interface HandOptional {
-  extractAmbient?(raw: Unannotated<'extractAmbient'>): any;
-  extractInputs?(canonical: Unannotated<'extractInputs'>): any;
-  sanitizeInputs?(unsafeInputs: Unannotated<'sanitizeInputs'>): any;
-  preAuthorize?(context: Unannotated<'preAuthorize'>): any;
-  loadResources?(context: Unannotated<'loadResources'>): any;
-  finalAuthorize?(context: Unannotated<'finalAuthorize'>): any;
-  etag?(context: Unannotated<'etag'>): any;
-  execute?(context: Unannotated<'execute'>): any;
-  redactResponse?(
-    // (execute may return null or undefined, which an annotated redactor
-    // takes as `X | null`: the method's parameter must accept it. Written
-    // out, so that tsc prints the sentence rather than an alias.)
-    unsafe: Unannotated<'redactResponse'> | null | undefined,
-    context?: Unannotated<'redactResponse'>
-  ): any;
+interface RefusedStages {
+  extractAmbient?(raw: any): unknown;
+  extractInputs?(canonical: any): unknown;
+  sanitizeInputs?(unsafeInputs: any): unknown;
+  preAuthorize?(context: any): unknown;
+  loadResources?(context: any): unknown;
+  finalAuthorize?(context: any): unknown;
+  etag?(context: any): unknown;
+  execute?(context: any): unknown;
+  redactResponse?(unsafe: any, context: any): unknown;
+  responseMeta?: unknown;
 }
-interface HandRequired extends HandOptional {
-  sanitizeInputs(unsafeInputs: Unannotated<'sanitizeInputs'>): any;
-  preAuthorize(context: Unannotated<'preAuthorize'>): any;
-  finalAuthorize(context: Unannotated<'finalAuthorize'>): any;
-  execute(context: Unannotated<'execute'>): any;
-  redactResponse(
-    // (execute may return null or undefined, which an annotated redactor
-    // takes as `X | null`: the method's parameter must accept it. Written
-    // out, so that tsc prints the sentence rather than an alias.)
-    unsafe: Unannotated<'redactResponse'> | null | undefined,
-    context?: Unannotated<'redactResponse'>
-  ): any;
-}
-interface HandMeta {
-  responseMeta?: ResponseMeta | HandMetaFn['responseMeta'];
-}
-// (a method's type, so that an annotated responseMeta still fits)
-interface HandMetaFn {
-  responseMeta(ctx: Unannotated<'responseMeta'>): ResponseMeta;
-}
+// The adapter's shape without its stages and responseMeta, which the
+// pipe's own checks cover.
+type GateShape<Shape> = Omit<Shape, AllStageKeys | 'etag' | 'responseMeta'>;
 // The members of TConf the per-stage checks are for: hand-written configs
 // whose state can't be read (see HandMsg; the others got HTPipe's checks).
 // (Not HTPipe / finishPipe results; see GateMsg on why it doesn't
@@ -3564,7 +3472,11 @@ export type HipConfigGate<E, TConf> = [Settled<TConf>] extends ['ok']
 // rejects. (A pipe whose checks don't depend on the type parameter, such as
 // one whose sanitizer returns a schema's generic output that no stage
 // reads a key of, is still accepted.)
-type Settled<TConf> = [GateMsg<TConf>] extends [GateMsg<TConf>] ? 'ok' : 'no';
+type Settled<TConf, Ad = never> = [GateMsg<TConf, Ad>] extends [
+  GateMsg<TConf, Ad>,
+]
+  ? 'ok'
+  : 'no';
 type UncheckedMsg =
   "this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)";
 
@@ -3659,6 +3571,88 @@ export interface Tpl<
   // against the whole pipe's final context, and what it returns.)
   responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
 }
+// ---- define*Handler / defineTrpcProcedure -------------------------------
+// A define function is HTPipeWithInfer with one argument, the whole
+// handler: its stages are typed and checked as HTPipeWithInfer types and
+// checks them, except that an unannotated extractAmbient gets the adapter's
+// raw request (Raw), an unannotated extractInputs its canonical inputs
+// (Canon), and an unannotated sanitizeInputs what extractInputs returns
+// (X), else the canonical inputs; and that what an HTPipeWithInfer
+// argument leaves to the arguments after it (a missing stage, a key no
+// stage before its reader provides, a responseMeta's context) is reported
+// at the call, as the argument is the whole handler. The result is a pipe,
+// which every adapter takes.
+// (The define functions' type; the parameters are HTPipeWithInferFn's
+// first overload's, with X.)
+// prettier-ignore
+export interface DefineFn<Raw, Canon> {
+  <
+    T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
+    X1 = never,
+    S1 = Init,
+    CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
+    CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
+    FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
+  >(
+    this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
+    handler: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+  ): InferredPipe<[T1], readonly unknown[]>;
+}
+// The template a define function's handler is typed by: Tpl's, with the
+// adapter's raw request and canonical inputs for the first extractor and
+// sanitizer (see DefineFn). (Its own interface, rather than Tpl with
+// three slots replaced, so that tsc's messages name the stages.)
+export interface DefineTpl<
+  Raw,
+  Canon,
+  X,
+  A,
+  Z,
+  P,
+  L,
+  F,
+  E,
+  R,
+  G,
+  CP,
+  CL,
+  CF,
+  CE,
+  CR,
+  CU,
+  CT,
+  FC,
+> {
+  extractAmbient?: Slot<Raw, A>;
+  extractInputs?: Slot<Canon, X>;
+  sanitizeInputs?: Slot<[X] extends [never] ? Canon : X, Z>;
+  preAuthorize?: Slot<CP, P>;
+  loadResources?: Slot<CL, L>;
+  finalAuthorize?: Slot<CF, F>;
+  etag?: Slot<CT, G>;
+  execute?: Slot<CE, E>;
+  redactResponse?: RedactSlot<CU, CR, R>;
+  // (as Tpl's)
+  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
+}
+// What a define function reports at its call besides CallErr's problems:
+// what StateMessage reports of the handler (once CallErr reports nothing,
+// so that a call reports one sentence). (Not for a union-typed handler,
+// as CallErr: its use reports it.)
+export type DefineErr<S, T, X> = Report<
+  Ok<T, IsUnion<T> extends true ? never : DefineProblem<S, T, X>>,
+  DefineProblem<S, T, X>
+>;
+// (Nothing while T isn't inferred yet: see Uninferred.)
+type DefineProblem<S, T, X> =
+  SameT<T, Uninferred> extends true
+    ? never
+    : [CallProblem<S, T, 1, X>] extends [never]
+      ? Step<S, T, 1, X> extends infer N extends St
+        ? StateMessage<N>
+        : never
+      : never;
+
 // What an unannotated extractAmbient, extractInputs and sanitizeInputs get
 // after state S, as [raw, canonical, unsafeInputs]: unknown for the first
 // of its kind (the adapter's shape), and for a later one what the one

@@ -4,10 +4,10 @@
 // (In your own project, import from 'hipthrusts/...' instead of '../src/...'.)
 import { NextRequest } from 'next/server';
 import { HipBadInputs } from '../src/errors';
-import { toNextHandler } from '../src/next';
+import { defineNextHandler, toNextHandler } from '../src/next';
 
 const greet = toNextHandler(
-  {
+  defineNextHandler({
     // `gatherContext` (below) merged its result into the raw envelope, so
     // extractAmbient can read e.g. an authenticated principal here.
     extractAmbient: (raw: { principal?: string }) => ({
@@ -29,7 +29,7 @@ const greet = toNextHandler(
       requestedBy: ctx.ambient.principal ?? 'anonymous',
     }),
     redactResponse: (u: { message: string; requestedBy: string }) => u,
-  },
+  }),
   {
     // e.g. read the signed-in user from Clerk/your auth before the lifecycle.
     gatherContext: async (_req: NextRequest) => ({
