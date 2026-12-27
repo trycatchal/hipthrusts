@@ -125,5 +125,13 @@ describe('a define*Handler config', () => {
       finalAuthorize: () => ({ defer: 'x' }),
     });
     defineExpressHandler({ ...Rest, loadResources: () => ({ deferred: 1 }) });
+    // (a stage returning a type parameter isn't checked: the lifecycle's
+    // 500 still catches it)
+    function loader<T extends object>(load: () => T) {
+      return toExpressHandler(
+        defineExpressHandler({ ...Rest, loadResources: () => load() })
+      );
+    }
+    expectTypeOf(loader).toBeFunction();
   });
 });

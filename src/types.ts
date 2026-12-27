@@ -512,11 +512,16 @@ export type StageOutsUnshadowed<TPre, TLoad, TFinal> = OutUnshadowed<
 > &
   OutUnshadowed<'loadResources', PromiseResolveOrSync<TLoad>> &
   OutUnshadowed<'finalAuthorize', PromiseResolveOrSync<TFinal>>;
-type OutUnshadowed<K extends AllStageKeys, TReturn> = [
-  ShadowedReservedKeys<TReturn>,
-] extends [never]
-  ? {}
-  : Record<K, HipReservedContextKey<K, ShadowedReservedKeys<TReturn>>>;
+// (a predicate tested against true, as PreAuthorizeOutIsSync does: a
+// return type that is a type parameter then gives {}, not a conditional
+// type nothing is assignable to)
+type OutUnshadowed<K extends AllStageKeys, TReturn> =
+  HasReservedKey<TReturn> extends true
+    ? Record<K, HipReservedContextKey<K, ShadowedReservedKeys<TReturn>>>
+    : {};
+type HasReservedKey<TReturn> = [ShadowedReservedKeys<TReturn>] extends [never]
+  ? false
+  : true;
 
 // No context-contributing stage may return a reserved key.
 export type ReservedKeysUnshadowed<T> = StageUnshadowed<T, 'preAuthorize'> &
