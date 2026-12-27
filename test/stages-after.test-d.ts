@@ -407,3 +407,16 @@ describe('a functional responseMeta', () => {
     );
   });
 });
+
+describe('a misspelt or non-function stage beside an unannotated one', () => {
+  it("gets HTPipe's sentence (test/call-sentences.test.ts asserts its text)", () => {
+    // @ts-expect-error - exectue is not a stage or responseMeta, so it would be ignored; check its spelling (…)
+    stagesAfter(Base, { exectue: (c) => c.inputs });
+    // @ts-expect-error - finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?
+    HTPipeWithInfer(Base, { finalAuthorise: (c) => c.principal.id === 'u' });
+    // @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+    stagesAfter(Base, { finalAuthorize: true, execute: (c) => c.inputs });
+    // @ts-expect-error - finalAuthorize's type is not a function type (…)
+    HTPipeWithInfer(Base, { finalAuthorize: true });
+  });
+});
