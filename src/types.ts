@@ -230,6 +230,31 @@ type ProvidesKey<TReturn, TKey extends PropertyKey, TValue> = [
   ? false
   : true;
 
+// ctx.inputs / ctx.ambient for a stage after preAuthorize: the lifecycle's,
+// unless a stage before it returns the key, whose value then replaces it
+// (each stage's result is spread over the context): the last such stage
+// must provide it.
+type InitKeyUpTo<
+  T,
+  TValue,
+  TKey extends PropertyKey,
+  TStage extends string,
+  TBefore extends AllStageKeys[],
+> = TBefore extends [
+  ...infer Init extends AllStageKeys[],
+  infer K extends AllStageKeys,
+]
+  ? TKey extends KeysOf<StageReturnOf<T, K>>
+    ? IsAny<TValue> extends true
+      ? {}
+      : ProvidesKey<StageReturnOf<T, K>, TKey, TValue> extends true
+        ? {}
+        : HipDepNotMet<TStage, TKey>
+    : InitKeyUpTo<T, TValue, TKey, TStage, Init>
+  : ReturnedTypeUpToPreAuthorize<TValue, TKey>;
+type KeysOf<T> = T extends object ? keyof T : never;
+type AfterFinalStages = ['preAuthorize', 'loadResources', 'finalAuthorize'];
+
 type ReturnedTypeUpToPreAuthorize<TValue, TKey> = TKey extends 'inputs'
   ? HasSanitizeInputs<any, TValue>
   : TKey extends 'ambient'
@@ -316,7 +341,13 @@ type AllInitKeys = 'ambient' | 'inputs' | ReservedContextKey;
 
 export type LoadResourcesDepsMet<T> = IntersectProperties<{
   [P in keyof OptionalLoadResourcesParams<T>]: [P] extends [AllInitKeys]
-    ? ReturnedTypeUpToPreAuthorize<OptionalLoadResourcesParams<T>[P], P>
+    ? InitKeyUpTo<
+        T,
+        OptionalLoadResourcesParams<T>[P],
+        P,
+        'loadResources',
+        ['preAuthorize']
+      >
     : ReturnedSomewhereUpToLoadResources<
         T,
         OptionalLoadResourcesParams<T>[P],
@@ -348,7 +379,13 @@ type ReturnedSomewhereUpToFinalAuthorize<
 export type FinalAuthorizeDepsMet<T extends HasFinalAuthorize<any, any>> =
   IntersectProperties<{
     [P in keyof Parameters<T['finalAuthorize']>[0]]: [P] extends [AllInitKeys]
-      ? ReturnedTypeUpToPreAuthorize<Parameters<T['finalAuthorize']>[0][P], P>
+      ? InitKeyUpTo<
+          T,
+          Parameters<T['finalAuthorize']>[0][P],
+          P,
+          'finalAuthorize',
+          ['preAuthorize', 'loadResources']
+        >
       : ReturnedSomewhereUpToFinalAuthorize<
           T,
           Parameters<T['finalAuthorize']>[0][P],
@@ -390,7 +427,13 @@ type ReturnedSomewhereUpToExecute<
 
 export type ExecuteDepsMet<T> = IntersectProperties<{
   [P in keyof OptionalExecuteParams<T>]: [P] extends [AllInitKeys]
-    ? ReturnedTypeUpToPreAuthorize<OptionalExecuteParams<T>[P], P>
+    ? InitKeyUpTo<
+        T,
+        OptionalExecuteParams<T>[P],
+        P,
+        'execute',
+        AfterFinalStages
+      >
     : ReturnedSomewhereUpToExecute<T, OptionalExecuteParams<T>[P], P>;
 }>;
 
@@ -423,7 +466,13 @@ export type RedactResponseDepsMet<T extends HasRedactResponse<any, any>> =
     // context to redactResponse).
     IntersectProperties<{
       [P in keyof RedactResponseCtxParam<T>]: [P] extends [AllInitKeys]
-        ? ReturnedTypeUpToPreAuthorize<RedactResponseCtxParam<T>[P], P>
+        ? InitKeyUpTo<
+            T,
+            RedactResponseCtxParam<T>[P],
+            P,
+            'redactResponse',
+            AfterFinalStages
+          >
         : ReturnedSomewhereUpToExecute<
             T,
             RedactResponseCtxParam<T>[P],

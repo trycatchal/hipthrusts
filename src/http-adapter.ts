@@ -24,10 +24,10 @@ import {
 import {
   ETagResult,
   ETagValue,
-  HasDefer,
   PromiseOrSync,
   PromiseResolveOrSync,
 } from './types.js';
+import type { DefineCtx } from './pipe-state.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
 export interface HttpRawInputs {
@@ -510,42 +510,40 @@ export type HttpHandlerConfig<
   extractAmbient?: (raw: TRaw) => TAmbient;
   extractInputs?: (canonical: HttpRawInputs) => TInputs;
   sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient })
-  ) => TPreAuthOut;
+  preAuthorize: (context: DefineCtx<TSafeInputs, TAmbient>) => TPreAuthOut;
   loadResources?: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut>
+    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>
   ) => PromiseOrSync<TLoadResourcesOut>;
   finalAuthorize: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut>
+    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut, TLoadResourcesOut>
   ) => PromiseOrSync<TFinalAuthOut>;
   execute: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
+    context: DefineCtx<
+      TSafeInputs,
+      TAmbient,
+      TPreAuthOut,
+      TLoadResourcesOut,
+      TFinalAuthOut
+    >
   ) => PromiseOrSync<TUnsafeResponse>;
   redactResponse: (
     unsafe: PromiseResolveOrSync<TUnsafeResponse>,
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
+    context: DefineCtx<
+      TSafeInputs,
+      TAmbient,
+      TPreAuthOut,
+      TLoadResourcesOut,
+      TFinalAuthOut
+    >
   ) => TResponse;
   etag?: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
+    context: DefineCtx<
+      TSafeInputs,
+      TAmbient,
+      TPreAuthOut,
+      TLoadResourcesOut,
+      TFinalAuthOut
+    >
   ) => PromiseOrSync<ETagResult>;
   responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
 };

@@ -20,6 +20,7 @@ import type {
   OptionalStagesShape,
   PreAuthorizeDepsMet,
   PromiseOrSync,
+  PromiseResolveOrSync,
   RedactResponseDepsMet,
   ReservedContextKey,
   ReservedKeysUnshadowed,
@@ -302,6 +303,25 @@ type Over<A, B> = [B] extends [never]
 type OmitEach<A, K extends PropertyKey> = A extends unknown
   ? Omit<A, K>
   : never;
+// The context a define*Handler stage gets: the lifecycle's inputs, ambient
+// and defer, with each earlier stage's result spread over them, as the
+// lifecycle does (a key a later stage returns replaces the earlier one,
+// ctx.inputs and ctx.ambient included). Pre / Load / Final: those stages'
+// returns, never for the ones that don't run before.
+export type DefineCtx<Safe, Amb, Pre = never, Load = never, Final = never> =
+  IsAny<Pre | Load | Final> extends true
+    ? any
+    : Over<
+        Over<
+          Over<
+            { inputs: PromiseResolveOrSync<Safe> } & HasDefer &
+              ([Amb] extends [never] ? {} : { ambient: Amb }),
+            [Pre] extends [never] ? never : AuthContrib<Pre>
+          >,
+          [Load] extends [never] ? never : LoadContrib<Load>
+        >,
+        [Final] extends [never] ? never : AuthContrib<Final>
+      >;
 // Two stages' context needs, both of which the context must meet.
 // An intersection reads a key typed `any` in one need as `any` whatever
 // the other need's type there (`{ role: 'admin' } & any` is any), so a
@@ -2023,8 +2043,10 @@ export type CtxBase<S extends St> = S extends unknown
         : {}) &
       HasDefer
   : never;
-type BeforeLoad<S extends St> = Base<S> & S['pre'];
-// (a later kind's key replaces an earlier kind's: see Over)
+// (a later kind's key replaces an earlier kind's, as the lifecycle spreads
+// each stage's result over the context: see Over. A preAuthorize that
+// returns `inputs` or `ambient` replaces the lifecycle's.)
+type BeforeLoad<S extends St> = Over<Base<S>, S['pre']>;
 type BeforeFinal<S extends St> = Over<BeforeLoad<S>, S['load']>;
 type BeforeExec<S extends St> = Over<BeforeFinal<S>, S['final']>;
 export type PipeExec<S extends St> =
@@ -2543,7 +2565,15 @@ type ReplacedMsg<
     ? never
     : Replaced<CtbBefore<Stage, Ctb>, K, Sub> extends infer R
       ? [R] extends [never]
-        ? never
+        ? K extends LifecycleObjKey
+          ? BaseReplaced<
+              CtbBefore<Stage, Ctb>,
+              K,
+              Sub
+            > extends infer Later extends string
+            ? `${Stage} reads ctx.${Path}, but ${Later} returns ${K} without ${Sub}, and its ${K} replaces ${K extends 'ambient' ? 'extractAmbient' : 'sanitizeInputs'}'s; return ${Sub} in ${Later}'s ${K} too (${K}: { ...ctx.${K}, … }), or return it under another key`
+            : never
+          : never
         : R extends [infer Earlier extends string, infer Later extends string]
           ? `${Stage} reads ctx.${Path}, but ${Later}, which runs after ${Earlier}, returns ${K} without ${Sub}, and its ${K} replaces ${Earlier}'s; return ${Sub} in ${Later}'s ${K} too, or return it under another key`
           : never
@@ -2563,6 +2593,18 @@ type CtbBefore<
           [Ctb[1], 'loadResources'],
           [Ctb[2], 'finalAuthorize'],
         ];
+// The last stage of L that returns K, when it returns K without Sub:
+// its K replaced the lifecycle's ctx.ambient / ctx.inputs (see BeforeLoad).
+type BaseReplaced<L, K extends string, Sub extends string> = L extends [
+  ...infer Init,
+  [infer C, infer Name extends string],
+]
+  ? K extends KeysOfAny<C>
+    ? CtbHasSub<C, K, Sub> extends true
+      ? never
+      : Name
+    : BaseReplaced<Init, K, Sub>
+  : never;
 // [the earlier stage, the later one], or never
 type Replaced<L, K extends string, Sub extends string> = L extends [
   ...infer Init,
@@ -2892,9 +2934,18 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
         All
       >
   : never;
+// (The lifecycle spreads execute's result over the context, then sets
+// `response` and `defer`: each replaces a key of the same name. A 304
+// skips execute: that context is the one execute would have got.)
 type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
-  ? BeforeExec<S> & Partial<ExecKeys<S>> & { response?: PipeRedacted<S> }
-  : Over<BeforeExec<S>, ExecKeys<S>> & { response: PipeRedacted<S> };
+  ?
+      | ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>
+      | Over<BeforeExec<S>, { response?: undefined }>
+  : ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>;
+type ExecSpread<C, X, R> = Over<
+  Over<C, OmitEach<X, ReservedContextKey>>,
+  { response: R }
+>;
 type ExecKeys<S extends St> = [PipeExec<S>] extends [never]
   ? {}
   : SpreadContrib<Awaited<PipeExec<S>>>;
@@ -3215,7 +3266,7 @@ type WithAZ<S extends St, A, Z> = JoinPlain<
   >
 >;
 type AvPreAt<S extends St, A, Z> = Simplify<
-  CtxBase<WithAZ<S, A, Z>> & S['pre']
+  Over<CtxBase<WithAZ<S, A, Z>>, S['pre']>
 >;
 // (in the order the stages run: the earlier arguments' preAuthorize, this
 // one's, the earlier arguments' loadResources, this one's, …; a later
@@ -3339,13 +3390,16 @@ type MetaETag<M> = M extends unknown
 // against the whole pipe's final context, as it checks any responseMeta.)
 export type MetaCtxAt<S, A, Z, P, L, F, E, R, G> = S extends St
   ?
-      | (CExecAt<S, A, Z, P, L, F> &
-          SpreadContrib<ExecOutAt<S, E>> & { response: RespAt<S, R> })
+      | ExecSpread<
+          CExecAt<S, A, Z, P, L, F>,
+          SpreadContrib<ExecOutAt<S, E>>,
+          RespAt<S, R>
+        >
       | ([G] extends [never]
           ? HasETag<S> extends true
-            ? CExecAt<S, A, Z, P, L, F> & { response?: undefined }
+            ? Over<CExecAt<S, A, Z, P, L, F>, { response?: undefined }>
             : never
-          : CExecAt<S, A, Z, P, L, F> & { response?: undefined })
+          : Over<CExecAt<S, A, Z, P, L, F>, { response?: undefined }>)
   : never;
 export type CResult<S, T, N extends number, X = never> = ResultOf<
   Step<S, T, N, X>

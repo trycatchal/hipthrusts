@@ -267,6 +267,30 @@ hand-written config); see **Changed**.
   type inside the array (`type: [X]`) rather than beside
   `type: 'Array'` or `Schema.Types.Array`, and check that every schema
   or type you import there is defined where you use it.
+- **A stage that returns `inputs` or `ambient` is typed as replacing
+  `ctx.inputs` / `ctx.ambient`, as it does at runtime.** The lifecycle
+  spreads each stage's result over the context, so
+  `preAuthorize: (c) => … && { inputs: { requestedBy: c.ambient.user.id } }`
+  replaces the sanitizer's `ctx.inputs` for every later stage. The
+  types intersected it with the sanitizer's output instead, so a
+  loader's `c.inputs.org` still read as `string` while it was
+  `undefined` at runtime, and a Mongo-style filter
+  `{ org: c.inputs.org }` then matched every organization's documents.
+  1.4.0 accepts this too (its `HTPipe`, `finishPipe` and
+  `define*Handler` types all intersected). Now the stages after it see
+  the replacing value only (an inline stage, `ContextAt`, a
+  `define*Handler` stage and the adapter's checks), and a read of a key
+  it lacks is an error:
+  `loadResources reads ctx.inputs.org, but preAuthorize returns inputs
+  without org, and its inputs replaces sanitizeInputs's; return org in
+  preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it
+  under another key`. The same holds for a later stage's key over an
+  earlier one in a `define*Handler` config, and for `execute`'s result
+  keys, `response` and `defer` in a functional `responseMeta`'s
+  context, also when an `etag` may answer 304. **BREAKING** (types
+  only) for code that reads a replaced key; it was a soundness hole.
+  **Workaround for older versions:** don't return `inputs` or `ambient`
+  from a stage; return what it adds under a key of its own.
 
 ### Changed
 

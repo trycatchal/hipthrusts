@@ -135,7 +135,11 @@ sees what the earlier ones of its kind returned; `execute` runs both, with
 the same context, and keeps the right result. Across kinds the later stage
 wins too: a `loadResources` that returns a key a `preAuthorize` provided
 replaces it for every stage after it, so those stages must take the
-loader's type.
+loader's type. That includes the lifecycle's own keys: a `preAuthorize`
+that returns `inputs` or `ambient` replaces `ctx.inputs` / `ctx.ambient`
+(the merge is key by key, not deep), so return
+`{ inputs: { ...ctx.inputs, requestedBy } }`, or put what it adds under a
+key of its own.
 
 ### How many arguments
 
@@ -467,6 +471,7 @@ The sentences:
 | `finalAuthorize's context parameter is typed as an array, but the lifecycle passes finalAuthorize one context object: type it as an object type with the keys finalAuthorize reads` | a stage's context parameter typed `string[]` or a tuple. The lifecycle passes one context object |
 | `finalAuthorize may return string, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)` | an authorizer typed to return a string or a number (other than `''` and `0`, which deny as `false` does): only `true` and an object pass, so it would always deny with it. Return `{ role }` to pass with what it found |
 | `finalAuthorize reads ctx.user.admin, but loadResources, which runs after preAuthorize, returns user without admin, and its user replaces preAuthorize's; return admin in loadResources's user too, or return it under another key` | a stage reads a nested key an earlier stage provides, but a stage that runs between them returns the outer key without it: the context is merged key by key, not deeply, so its `user` replaces the earlier one |
+| `loadResources reads ctx.inputs.org, but preAuthorize returns inputs without org, and its inputs replaces sanitizeInputs's; return org in preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key` (also for `ambient` and `extractAmbient`) | a stage before the reader returns `inputs` (or `ambient`), which replaces the lifecycle's `ctx.inputs` at runtime |
 | `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead` | an `HTPipe` argument or `finishPipe` handler typed `Record<string, F>` (also with stages declared next to the index signature) |
 | `preAuthorize is typed never, so it is not a stage function` | a stage key whose value is typed `never` |
 | `preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage` | a stage key whose value's type isn't a function type: a non-function, a union with one, `unknown`, `Function` or a class (`undefined` means no stage) |
