@@ -2508,7 +2508,11 @@ type DepMsg<
                   ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
                   : ObjLacks<Path, Before> extends infer L
                     ? [L] extends [never]
-                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Path>}`
+                      ? ReplacedMsg<Stage, Path, Ctb> extends infer RM
+                        ? [RM] extends [never]
+                          ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Path>}`
+                          : RM
+                        : never
                       : L extends [
                             infer R extends LifecycleObjKey,
                             infer N extends string,
@@ -2527,6 +2531,65 @@ type DepMsg<
                     `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
       : never;
 
+// A read of ctx.K.Sub that an earlier stage's K has, but a later stage
+// (still before Stage) returns K without Sub, which replaces the earlier
+// K at run time (the context is merged key by key, not deeply).
+type ReplacedMsg<
+  Stage extends string,
+  Path extends string,
+  Ctb extends [unknown, unknown, unknown],
+> = Path extends `${infer K}.${infer Sub}`
+  ? Sub extends `${string}.${string}`
+    ? never
+    : Replaced<CtbBefore<Stage, Ctb>, K, Sub> extends infer R
+      ? [R] extends [never]
+        ? never
+        : R extends [infer Earlier extends string, infer Later extends string]
+          ? `${Stage} reads ctx.${Path}, but ${Later}, which runs after ${Earlier}, returns ${K} without ${Sub}, and its ${K} replaces ${Earlier}'s; return ${Sub} in ${Later}'s ${K} too, or return it under another key`
+          : never
+      : never
+  : never;
+type CtbBefore<
+  Stage extends string,
+  Ctb extends [unknown, unknown, unknown],
+> = Stage extends 'preAuthorize'
+  ? []
+  : Stage extends 'loadResources'
+    ? [[Ctb[0], 'preAuthorize']]
+    : Stage extends 'finalAuthorize'
+      ? [[Ctb[0], 'preAuthorize'], [Ctb[1], 'loadResources']]
+      : [
+          [Ctb[0], 'preAuthorize'],
+          [Ctb[1], 'loadResources'],
+          [Ctb[2], 'finalAuthorize'],
+        ];
+// [the earlier stage, the later one], or never
+type Replaced<L, K extends string, Sub extends string> = L extends [
+  ...infer Init,
+  [infer C, infer Name extends string],
+]
+  ? K extends KeysOfAny<C>
+    ? CtbHasSub<C, K, Sub> extends true
+      ? never
+      : [EarlierWith<Init, K, Sub>] extends [never]
+        ? never
+        : [EarlierWith<Init, K, Sub>, Name]
+    : Replaced<Init, K, Sub>
+  : never;
+type EarlierWith<L, K extends string, Sub extends string> = L extends [
+  ...infer Init,
+  [infer C, infer Name extends string],
+]
+  ? CtbHasSub<C, K, Sub> extends true
+    ? Name
+    : EarlierWith<Init, K, Sub>
+  : never;
+type CtbHasSub<C, K extends string, Sub extends string> =
+  K extends KeysOfAny<C>
+    ? Sub extends KeysOfAny<Exclude<ValAt<C, K>, null | undefined>>
+      ? true
+      : false
+    : false;
 // The stages before Stage whose result may lack the key it reads, named,
 // and what to do about it: an authorizer must deny when the key is missing
 // (`(ctx: { blocked?: boolean }) => !ctx.blocked` compiles but passes
