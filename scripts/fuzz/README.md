@@ -29,7 +29,9 @@ pnpm fuzz:smoke   # fixed seed, 400 cases, no shrinking; exit 1 on any unsound c
 - `--predict-refusals`: classify every case with one of five shapes as
   `refused-predicted:<shape>`, whatever the target's verdict: a stage that
   may be undefined, a union of functions, a union of fragments, a context
-  parameter typed as a union, a stage typed `any` (see `predict.mjs`). For
+  parameter typed as a union, a stage typed `any`, in an HTPipe call and
+  as the types see them (`flag ? Const : {}` is typed `{}`, so neither it
+  nor its stages are predicted; nor is `responseMeta`; see `predict.mjs`). For
   a campaign on a checkout that doesn't refuse them yet. findings.md counts
   them by shape, by verdict, and by the class they would otherwise have had.
 - Output: `findings.md`, `findings.json`, and `repros/NNN-*.ts` (the shrunk

@@ -327,8 +327,13 @@ export async function runCase(fnc, meta, { cap = 96, seed = 1 } = {}) {
     const runV = [];
     // (this run's order: the first sanitizer, with no extractInputs run
     // before it, gets the request's inputs, which the types don't check —
-    // documented: the sanitizer validates them)
-    const ran = { extractInputs: false, sanitizer: false };
+    // documented: the sanitizer validates them. Likewise the first
+    // extractAmbient gets the raw request, framework-typed by the author)
+    const ran = {
+      extractAmbient: false,
+      extractInputs: false,
+      sanitizer: false,
+    };
     const H = {
       v: (id, thunk) => {
         const xs = thunk();
@@ -351,12 +356,16 @@ export async function runCase(fnc, meta, { cap = 96, seed = 1 } = {}) {
           const seen = [];
           const kind = rm?.kind.split(':')[0];
           const requestInputs =
-            kind === 'sanitizeInputs' && !ran.sanitizer && !ran.extractInputs;
+            (kind === 'sanitizeInputs' &&
+              !ran.sanitizer &&
+              !ran.extractInputs) ||
+            (kind === 'extractAmbient' && !ran.extractAmbient);
           if (kind === 'sanitizeInputs') ran.sanitizer = true;
           if (kind === 'extractInputs') ran.extractInputs = true;
+          if (kind === 'extractAmbient') ran.extractAmbient = true;
           for (const p of rm?.params ?? []) {
             const out = [];
-            if (!(requestInputs && p.slot === 'u'))
+            if (!(requestInputs && (p.slot === 'u' || p.slot === 'raw')))
               check(
                 p.schema,
                 args[p.idx],

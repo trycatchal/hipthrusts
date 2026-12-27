@@ -145,18 +145,25 @@ function inhRaw(t, depth) {
           .join(', ')} }`;
       const first = base.map(([n, vs]) => [n, vs[0]]);
       const res = [render(first)];
-      base.forEach(([, vs], i) => {
-        for (const alt of vs.slice(1, 3)) {
+      // each key's alternatives (an absent optional key, then its
+      // undefined / null members, then two others), taken one per key in
+      // turn, so that the cap on inhabitants still varies every key
+      const NIL = new Set(['undefined', 'null']);
+      const alts = base.map(([, vs], i) => [
+        ...(t.p[i].o ? [null] : []),
+        ...vs.slice(1).filter((x) => NIL.has(x)),
+        ...vs
+          .slice(1)
+          .filter((x) => !NIL.has(x))
+          .slice(0, 2),
+      ]);
+      for (let r = 0; alts.some((a) => r < a.length); r++)
+        alts.forEach((a, i) => {
+          if (r >= a.length) return;
           const e = first.map((x) => [...x]);
-          e[i][1] = alt;
+          e[i][1] = a[r];
           res.push(render(e));
-        }
-        if (t.p[i].o) {
-          const e = first.map((x) => [...x]);
-          e[i][1] = null;
-          res.push(render(e));
-        }
-      });
+        });
       if (t.idx) {
         // a key only the index signature covers (never a key a reader
         // names: it may hold any key, so the oracle gives it one nobody
