@@ -14,7 +14,11 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { assertNotThenable } from './stage-results.js';
+import {
+  assertFragment,
+  assertNotThenable,
+  assertSpreadContribution,
+} from './stage-results.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
@@ -243,6 +247,7 @@ export function toExpressHandler(
   handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
   options: HipExpressHandlerOptions = {}
 ) {
+  assertFragment(handlingStrategy, "toExpressHandler's handler");
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.
@@ -253,6 +258,7 @@ export function toExpressHandler(
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
+        assertSpreadContribution(extracted, 'extractInputs');
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }

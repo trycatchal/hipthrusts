@@ -159,7 +159,8 @@ export function toFastifyHandler(
 ) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
     handlingStrategy,
-    fastifyBaselineExtractInputs
+    fastifyBaselineExtractInputs,
+    'toFastifyHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 

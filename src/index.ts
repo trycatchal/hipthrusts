@@ -21,7 +21,9 @@ import {
   SanitizeInputs,
 } from './lifecycle-functions.js';
 import {
+  assertFragment,
   assertNotThenable,
+  assertSpreadContribution,
   assertStoredValueNotPromise,
   projectedAuthorizationPassed,
   type StoredValueSource,
@@ -598,9 +600,17 @@ interface PastInlineLimitShape {
 }
 
 // Internal calls skip the overloads (resolving the inline-inference overloads with
-// `any` arguments is expensive: TS2590).
-const pipeAny = (...objs: any[]): any =>
-  (HTPipe as (...objs: any[]) => any)(...objs);
+// `any` arguments is expensive: TS2590) and the argument checks (the
+// arguments were checked at the entry point; a pipe composed so far holds
+// only stages and what they passed through).
+const pipeAny = (...objs: any[]): any => assemble(objs);
+
+// The run-time half of the per-argument check, at the entry point the
+// caller called (HTPipe or HTPipeWithInfer): see assertFragment.
+function checkedPipe(name: string, objs: any[]) {
+  objs.forEach((obj, i) => assertFragment(obj, `${name}'s argument ${i + 1}`));
+  return assemble(objs);
+}
 
 const ALL_STAGE_KEYS: AllStageKeys[] = [
   'extractAmbient',
@@ -1594,6 +1604,10 @@ export function HTPipe<Ts extends readonly AssemblyArg[]>(
   ...objs: { [I in keyof Ts]: ArgChecks<Ts, readonly AssemblyArg[]>[I] & Ts[I] }
 ): AssembledPipe<Ts, readonly AssemblyArg[]>;
 export function HTPipe(...objs: any[]) {
+  return checkedPipe('HTPipe', objs);
+}
+
+function assemble(objs: any[]): any {
   if (objs.length === 0) {
     return {};
   }
@@ -1611,14 +1625,18 @@ export function HTPipe(...objs: any[]) {
       ...((isHasExtractAmbient(left) && isHasExtractAmbient(right)
         ? {
             extractAmbient: (context: any) => {
-              const leftOut = left.extractAmbient(context) || {};
-              assertNotThenable(leftOut, 'extractAmbient');
+              const leftResult = left.extractAmbient(context);
+              assertNotThenable(leftResult, 'extractAmbient');
+              assertSpreadContribution(leftResult, 'extractAmbient');
+              const leftOut = leftResult || {};
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
               };
-              const rightOut = right.extractAmbient(rightIn) || {};
-              assertNotThenable(rightOut, 'extractAmbient');
+              const rightResult = right.extractAmbient(rightIn);
+              assertNotThenable(rightResult, 'extractAmbient');
+              assertSpreadContribution(rightResult, 'extractAmbient');
+              const rightOut = rightResult || {};
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1633,14 +1651,18 @@ export function HTPipe(...objs: any[]) {
       ...((isHasExtractInputs(left) && isHasExtractInputs(right)
         ? {
             extractInputs: (context: any) => {
-              const leftOut = left.extractInputs(context) || {};
-              assertNotThenable(leftOut, 'extractInputs');
+              const leftResult = left.extractInputs(context);
+              assertNotThenable(leftResult, 'extractInputs');
+              assertSpreadContribution(leftResult, 'extractInputs');
+              const leftOut = leftResult || {};
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
               };
-              const rightOut = right.extractInputs(rightIn) || {};
-              assertNotThenable(rightOut, 'extractInputs');
+              const rightResult = right.extractInputs(rightIn);
+              assertNotThenable(rightResult, 'extractInputs');
+              assertSpreadContribution(rightResult, 'extractInputs');
+              const rightOut = rightResult || {};
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1712,14 +1734,20 @@ export function HTPipe(...objs: any[]) {
       ...((isHasLoadResources(left) && isHasLoadResources(right)
         ? {
             loadResources: async (context: any) => {
-              const leftOut =
-                (await Promise.resolve(left.loadResources(context))) || {};
+              const leftResult = await Promise.resolve(
+                left.loadResources(context)
+              );
+              assertSpreadContribution(leftResult, 'loadResources');
+              const leftOut = leftResult || {};
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
               };
-              const rightOut =
-                (await Promise.resolve(right.loadResources(rightIn))) || {};
+              const rightResult = await Promise.resolve(
+                right.loadResources(rightIn)
+              );
+              assertSpreadContribution(rightResult, 'loadResources');
+              const rightOut = rightResult || {};
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1813,8 +1841,10 @@ export function HTPipe(...objs: any[]) {
 // HTPipe, typed to infer inline stages: each unannotated stage's context
 // is inferred from the arguments before it, as stagesAfter would type it
 // (up to 16 arguments; past that, it is a named empty type whose name says
-// to use stagesAfter). The same function as HTPipe at run time.
-export const HTPipeWithInfer = HTPipe as unknown as HTPipeWithInferFn;
+// to use stagesAfter). At run time it is HTPipe, with its own name in the
+// argument checks' errors.
+export const HTPipeWithInfer = ((...objs: any[]) =>
+  checkedPipe('HTPipeWithInfer', objs)) as unknown as HTPipeWithInferFn;
 
 export { UNSAFE_SLICES } from './types.js';
 // The pipe-state types that appear in HTPipe / finishPipe results and the

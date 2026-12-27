@@ -11,7 +11,11 @@ import type {
   HipAdapterGate,
   NotNever,
 } from './pipe-state.js';
-import { assertNotThenable } from './stage-results.js';
+import {
+  assertFragment,
+  assertNotThenable,
+  assertSpreadContribution,
+} from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
   FinallyInfo,
@@ -156,6 +160,7 @@ export function toTrpcProcedure(
   handlingStrategy: OptionalStagesShape & HasRequiredStages,
   options: TrpcProcedureOptions = {}
 ) {
+  assertFragment(handlingStrategy, "toTrpcProcedure's handler");
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = (handlingStrategy as any).extractInputs;
@@ -172,6 +177,7 @@ export function toTrpcProcedure(
           additions !== null &&
           typeof additions === 'object'
         ) {
+          assertSpreadContribution(additions, 'extractInputs');
           return { ...(canonical as object), ...(additions as object) };
         }
         // For non-object inputs, the handler's extractInputs fully owns the result.

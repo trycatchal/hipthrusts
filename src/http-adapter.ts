@@ -9,6 +9,8 @@ import {
   withDefaultImplementations,
 } from './core.js';
 import {
+  assertFragment,
+  assertSpreadContribution,
   assertNotThenable,
   markPromiseRejectionHandled,
 } from './stage-results.js';
@@ -646,10 +648,13 @@ type NotInferred<T> =
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.
 // Call once per handler (at factory/import time), not per request.
+// (adapter: the adapter's name, for the handler check's error)
 export function composeHttpHipthrustable<TRaw>(
   handlingStrategy: any,
-  baselineExtractInputs: (raw: TRaw) => HttpRawInputs
+  baselineExtractInputs: (raw: TRaw) => HttpRawInputs,
+  adapter = 'the adapter'
 ) {
+  assertFragment(handlingStrategy, `${adapter}'s handler`);
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = handlingStrategy.extractInputs;
@@ -659,6 +664,7 @@ export function composeHttpHipthrustable<TRaw>(
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
+        assertSpreadContribution(extracted, 'extractInputs');
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }

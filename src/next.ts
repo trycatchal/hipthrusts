@@ -176,7 +176,8 @@ export function toNextHandler(
 ) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
     handlingStrategy,
-    nextBaselineExtractInputs
+    nextBaselineExtractInputs,
+    'toNextHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 

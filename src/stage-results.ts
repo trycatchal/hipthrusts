@@ -405,8 +405,10 @@ function assertNotError(value: object, name: string): void {
 //   a Map or Set, a generator object (a `function*` stage), an effect-library
 //   Effect value (returned instead of run);
 // - an Error, returned instead of thrown.
-// They fail the request with a 500 instead. Other objects, class instances
-// included, still pass as before.
+// They fail the request with a 500 instead, as does any other object that
+// isn't plain (a class instance, a Date): its keys are spread into the
+// context, which keeps only an object's own keys, not its class's getters
+// and methods (see assertSpreadContribution).
 export function assertAuthorizationContribution(
   value: object,
   stage: 'preAuthorize' | 'finalAuthorize' | undefined
@@ -424,4 +426,198 @@ export function assertAuthorizationContribution(
     });
   }
   assertNotError(value, name);
+  if (!isPlainObject(value)) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: `hipthrusts: ${name} returned ${describeValue(value)}, not a plain object; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own keys (not a class's getters and methods), so return true, false, or a plain object of context keys, such as { key: value }`,
+    });
+  }
+}
+
+// An authorization stage's result that is neither a boolean, a denial
+// (null, undefined, '', 0, 0n, NaN) nor an object: a truthy string,
+// number, bigint or symbol, or a function. It used to deny, but no
+// authorizer means that (the types refuse it), so it fails the request
+// with a 500.
+export function assertAuthorizationResult(
+  value: unknown,
+  stage: 'preAuthorize' | 'finalAuthorize' | undefined
+): never {
+  const name = stage ?? 'an authorization stage';
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason: `hipthrusts: ${name} returned ${describeValue(value)}; an authorization stage returns true or a plain object of context keys to allow, and false (or another falsy value) to deny`,
+  });
+}
+
+// What a value is, for a sentence: "undefined", "a string", "an array",
+// "a Date", "an instance of Doc". Reads only the value's prototype chain,
+// its tag and its prototype's own `constructor` descriptor, so none of the
+// value's getters or methods runs (a Proxy's traps may); never throws.
+export function describeValue(value: unknown): string {
+  if (value === null) {
+    return 'null';
+  }
+  switch (typeof value) {
+    case 'undefined':
+      return 'undefined';
+    case 'function':
+      return 'a function';
+    case 'object':
+      break;
+    default:
+      return `a ${typeof value}`;
+  }
+  try {
+    if (Array.isArray(value)) {
+      return 'an array';
+    }
+    const tag = Object.prototype.toString.call(value).slice(8, -1);
+    if (tag !== 'Object') {
+      return /^[AEIOU]/.test(tag) ? `an ${tag}` : `a ${tag}`;
+    }
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto === null || proto === Object.prototype) {
+      return 'a plain object';
+    }
+    const ctor: unknown = Object.getOwnPropertyDescriptor(
+      proto as object,
+      'constructor'
+    )?.value;
+    const name =
+      typeof ctor === 'function'
+        ? Object.getOwnPropertyDescriptor(ctor, 'name')?.value
+        : undefined;
+    return typeof name === 'string' && name !== ''
+      ? `an instance of ${name}`
+      : 'an object whose prototype is not Object.prototype';
+  } catch {
+    return 'an object that could not be inspected';
+  }
+}
+
+// A plain object: one whose prototype is Object.prototype or null (an
+// object literal, Object.create(null), JSON.parse's output). Spreading
+// one keeps everything it holds; spreading a class instance, a Date, a Map
+// or an array keeps only its own enumerable keys, not its class's getters
+// and methods (or turns an array's items into "0", "1", … keys). An
+// object from another realm (a vm context, an iframe) has that realm's
+// Object.prototype, so it isn't plain here. A Proxy's getPrototypeOf trap
+// runs; one that throws means "not plain".
+export function isPlainObject(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  try {
+    const proto: unknown = Object.getPrototypeOf(value);
+    return proto === null || proto === Object.prototype;
+  } catch {
+    return false;
+  }
+}
+
+// The stages whose result the lifecycle (or a composed stage) spreads into
+// an object: a context, a chained extractor's input, the adapter's
+// canonical inputs.
+export type SpreadStageName =
+  | 'extractAmbient'
+  | 'extractInputs'
+  | 'sanitizeInputs'
+  | 'preAuthorize'
+  | 'loadResources'
+  | 'finalAuthorize';
+
+// A stage result that is spread must be a plain object, or falsy where the
+// lifecycle takes falsy as "nothing" (callers pass only those it does).
+// Anything else loses what it holds when spread: a class instance's
+// getters and methods, a Date's or Map's contents, an array's shape, a
+// string's characters turned into keys. So it fails the request with a
+// 500 instead of running the later stages without what the types say they
+// get.
+export function assertSpreadContribution(
+  value: unknown,
+  stage: SpreadStageName
+): void {
+  if (!value || isPlainObject(value)) {
+    return;
+  }
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason: `hipthrusts: ${stage} returned ${describeValue(value)}, not a plain object; the lifecycle spreads ${stage}'s result into ${SPREAD_INTO[stage]}, which keeps only an object's own keys (not a class's getters and methods), so return a plain object, such as { key: value }, or a falsy value for nothing`,
+  });
+}
+const SPREAD_INTO: Record<SpreadStageName, string> = {
+  extractAmbient: "the next extractAmbient's input and the merged ambient",
+  extractInputs: "the canonical inputs (or the next extractInputs's input)",
+  sanitizeInputs: 'the inputs',
+  preAuthorize: 'the context',
+  loadResources: 'the context',
+  finalAuthorize: 'the context',
+};
+
+// The keys a fragment (an HTPipe argument, or the handler an adapter gets)
+// may have: the stages, and responseMeta, which the HTTP adapters read.
+const FRAGMENT_STAGE_KEYS: readonly string[] = [
+  'extractAmbient',
+  'extractInputs',
+  'sanitizeInputs',
+  'preAuthorize',
+  'loadResources',
+  'finalAuthorize',
+  'etag',
+  'execute',
+  'redactResponse',
+];
+
+// The run-time half of HTPipe's per-argument check, for plain-JS callers
+// and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
+// "toExpressHandler's handler") must be an object whose own keys are
+// stages or responseMeta, with each stage a function (or undefined, which
+// is no stage, as the types take it) and responseMeta an object or a
+// function. Anything else would be dropped or ignored at run time, the
+// checks it was meant to add included, so it throws a TypeError when the
+// pipe is built.
+export function assertFragment(value: unknown, what: string): void {
+  if (value === null || value === undefined) {
+    throw new TypeError(
+      `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
+    );
+  }
+  if (Array.isArray(value)) {
+    throw new TypeError(
+      `hipthrusts: ${what} is an array, not a fragment (an object of stages); pass each fragment as its own argument`
+    );
+  }
+  if (typeof value === 'function') {
+    throw new TypeError(
+      `hipthrusts: ${what} is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }`
+    );
+  }
+  if (typeof value !== 'object') {
+    throw new TypeError(
+      `hipthrusts: ${what} is ${describeValue(value)}, not a fragment (an object of stages)`
+    );
+  }
+  for (const key of Object.keys(value)) {
+    const stage = (value as Record<string, unknown>)[key];
+    if (key === 'responseMeta') {
+      if (
+        stage !== undefined &&
+        (stage === null ||
+          (typeof stage !== 'object' && typeof stage !== 'function'))
+      ) {
+        throw new TypeError(
+          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
+        );
+      }
+      continue;
+    }
+    if (!FRAGMENT_STAGE_KEYS.includes(key)) {
+      throw new TypeError(
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: ${FRAGMENT_STAGE_KEYS.join(', ')}), or keep other data outside the stages: { note, handler }`
+      );
+    }
+    if (stage !== undefined && typeof stage !== 'function') {
+      throw new TypeError(
+        `hipthrusts: ${what}'s ${key} is ${describeValue(stage)}, not a function; a stage is a function (leave the key out, or set it to undefined, for no ${key} stage)`
+      );
+    }
+  }
 }

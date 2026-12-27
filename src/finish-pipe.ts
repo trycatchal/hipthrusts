@@ -22,6 +22,7 @@
 import { HTPipe } from './index.js';
 import { ResponseMeta } from './http-adapter.js';
 import { ReturnsPromiseLike } from './types.js';
+import { assertFragment } from './stage-results.js';
 import type {
   AnyState,
   Uninferred,
@@ -209,6 +210,8 @@ export function finishPipe<
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
 ): FinishResult<S2, T2, P2, L2, F2>;
 export function finishPipe(pipe: object, handler: object): unknown {
+  assertFragment(pipe, "finishPipe's pipe");
+  assertFragment(handler, "finishPipe's handler");
   return (HTPipe as (...objs: any[]) => any)(pipe, handler);
 }
 

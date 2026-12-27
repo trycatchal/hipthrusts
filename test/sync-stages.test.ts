@@ -934,16 +934,13 @@ describe('authorization results that are never a pass', () => {
     });
   }
 
-  it('an object of context keys, a class instance and a null-prototype object still pass', async () => {
-    class Session {
-      constructor(public userId: string) {}
-    }
+  it('an object of context keys and a null-prototype object still pass', async () => {
     const nullProto = Object.assign(Object.create(null), { tenant: 't1' });
     let seen: any;
     const result = await executeHipthrustable(
       withDefaultImplementations(
         config({
-          preAuthorize: () => new Session('u1'),
+          preAuthorize: () => ({ userId: 'u1' }),
           finalAuthorize: async () => nullProto,
           execute: (ctx: any) => {
             seen = ctx;
@@ -968,7 +965,8 @@ describe('authorizationPassed', () => {
     expect(authorizationPassed(null as any)).toBe(false);
     expect(authorizationPassed(undefined as any)).toBe(false);
     expect(authorizationPassed(0 as any)).toBe(false);
-    expect(authorizationPassed('yes' as any)).toBe(false);
+    expect(authorizationPassed('' as any)).toBe(false);
+    expect(authorizationPassed(0n as any)).toBe(false);
   });
 
   it('throws HipInternal for a Promise and marks its rejection handled', () => {

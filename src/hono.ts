@@ -166,7 +166,8 @@ export function toHonoHandler(
 ) {
   const fullHipthrustable = composeHttpHipthrustable<HonoRaw>(
     handlingStrategy,
-    honoBaselineExtractInputs
+    honoBaselineExtractInputs,
+    'toHonoHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 
