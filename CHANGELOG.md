@@ -1252,8 +1252,8 @@ hand-written config); see **Changed**.
   `response` (optional when an `etag` may answer `304`), as in a pipe;
   an annotated one is checked against that context. **BREAKING** (types
   only) for a `responseMeta` that reads a key the context lacks.
-- **A `define*Handler` config without the stage a context needs is
-  refused.** With no `loadResources`, tsc inferred the loader's result
+- **A `define*Handler` (or `defineTrpcProcedure`) config without the
+  stage a context needs is refused.** With no `loadResources`, tsc inferred the loader's result
   from a later stage's annotation, so `finalAuthorize: (c: { doc: Doc })
   => c.doc.ownerId === …` compiled with no loader (and `(c: { inputs: {
   org: number } })` re-typed the sanitizer's `org`), and failed at

@@ -8,6 +8,7 @@ import { defineExpressHandler, toExpressHandler } from '../src/express.js';
 import { defineFastifyHandler } from '../src/fastify.js';
 import { defineHonoHandler } from '../src/hono.js';
 import { defineNextHandler } from '../src/next.js';
+import { defineTrpcProcedure } from '../src/trpc.js';
 
 const San = {
   sanitizeInputs: (u: { query: { org?: string } }) => ({
@@ -51,6 +52,21 @@ describe('a define*Handler config missing the stage a key needs', () => {
       ...Rest,
       preAuthorize: (c) => ({ user: c.inputs.org }),
       finalAuthorize: (c: { user: number }) => c.user > 1,
+    });
+  });
+
+  it('is refused in a defineTrpcProcedure config too', () => {
+    // @ts-expect-error - … (the config has no loadResources)
+    defineTrpcProcedure({
+      ...Rest,
+      sanitizeInputs: (u: { org: string }) => u,
+      finalAuthorize: (c: { doc: string }) => c.doc !== '',
+    });
+    defineTrpcProcedure({
+      ...Rest,
+      sanitizeInputs: (u: { org: string }) => u,
+      loadResources: () => ({ doc: 'd' }),
+      finalAuthorize: (c: { doc: string }) => c.doc !== '',
     });
   });
 
