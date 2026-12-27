@@ -215,8 +215,52 @@ export type Need<C> =
     ? {}
     : unknown extends C
       ? {}
-      : DeNormalized<NeedOf<Exclude<C, null | undefined>>>;
+      : DeNormalized<Relaxed<NeedOf<Exclude<C, null | undefined>>, true>>;
 type NeedOf<C> = C extends object ? C : {};
+// A key read as required but typed with undefined (`doc: Doc | undefined`,
+// or zod's `.optional()` output `q?: string | undefined` read as `q:
+// string | undefined`) takes a value the stages may leave out: what it
+// reads then is undefined, which it allows. So it needs what the optional
+// key needs. (Top-level keys and the keys of ctx.inputs / ctx.ambient; the
+// type is kept as written when it has no such key.)
+type Relaxed<C, Deep extends boolean> = C extends unknown
+  ? [
+      ReqUndefKeys<C> | (Deep extends true ? NestedRelaxKeys<C> : never),
+    ] extends [never]
+    ? C
+    : {
+          [K in keyof C as K extends ReqUndefKeys<C> ? never : K]: RelaxedAt<
+            C,
+            K,
+            Deep
+          >;
+        } & {
+          [K in ReqUndefKeys<C>]?: RelaxedAt<C, K, Deep>;
+        } extends infer M
+      ? { [K in keyof M]: M[K] }
+      : never
+  : never;
+type RelaxedAt<C, K extends keyof C, Deep extends boolean> = Deep extends true
+  ? K extends LifecycleObjKey
+    ? Relaxed<C[K], false>
+    : C[K]
+  : C[K];
+type ReqUndefKeys<C> = keyof {
+  [K in keyof C as IsAny<C[K]> extends true
+    ? never
+    : {} extends Pick<C, K>
+      ? never
+      : undefined extends C[K]
+        ? K
+        : never]: 0;
+};
+type NestedRelaxKeys<C> = keyof {
+  [K in keyof C & LifecycleObjKey as [
+    ReqUndefKeys<Exclude<C[K], undefined>>,
+  ] extends [never]
+    ? never
+    : K]: 0;
+};
 // An inline stage typed with a union context (see Normalized) reads only
 // the keys each member really has: the optional undefined keys added to a
 // member for the others' keys require nothing.

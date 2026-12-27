@@ -1244,6 +1244,11 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **A stage that reads a key as `q: string | undefined` after one that
+  may leave it out (`q?: string`) is accepted.** It handles the missing
+  case, but tsc refuses an optional key where a required one is read, so
+  `HTPipe` refused it ("…provide it as undefined"). A required key typed
+  without `undefined` is still refused.
 - **A `define*Handler`'s functional `responseMeta` is typed with the
   final context.** It was typed `any`, so `responseMeta: (c) => ({
   headers: { 'x-org': c.inputs.org } })` after a `preAuthorize` that
