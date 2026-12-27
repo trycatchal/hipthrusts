@@ -40,7 +40,9 @@ toExpressHandler(HTPipe(San, { preAuthorize: bp }, Tail));
 // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 toExpressHandler(HTPipe(HTPipe(San, { preAuthorize: async () => true }), Tail));
 // past 16 args
-const E = {};
+// (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
+// typed {}, so the padding is a fragment with only a responseMeta object.)
+const E = { responseMeta: { status: 200 } };
 toExpressHandler(
   // main: an error too (TS2345)
   // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize

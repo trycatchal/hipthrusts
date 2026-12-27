@@ -127,7 +127,7 @@ function finished<T extends object>(frag: T) {
 // compiles (main: TS2345 Argument of type '{ preAuthorize: () => boolean; } & { finalAuthorize: () => bo…)
 toExpressHandler(withPre(Tail));
 // compiles (main: TS2345 Argument of type 'FinishedPipe<{ preAuthorize: () => boolean; } & NonStageKeys<Pi…)
-toExpressHandler(finished({}));
+toExpressHandler(finished({ loadResources: () => ({ doc: 1 }) }));
 toExpressHandler(
   // main: an error too (TS2345)
   // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it

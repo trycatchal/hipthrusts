@@ -1102,8 +1102,9 @@ describe('the *To helpers store a projected value, so collections still pass', (
     ] as const;
     for (const [stage, fragment] of fragments) {
       const error = await runCore(
-        // (each fragment on its own: HTPipe refuses a union-typed one)
-        HTPipe(fragment as object, config({ [stage]: undefined }))
+        // (each fragment on its own, cast as handlerWith's are: HTPipe
+        // refuses a union-typed one, and one typed object, as {})
+        HTPipe(fragment as any, config({ [stage]: undefined }))
       );
       expect(error).toBeInstanceOf(HipForbidden);
     }

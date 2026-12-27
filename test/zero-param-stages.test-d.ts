@@ -139,7 +139,7 @@ describe('zero-parameter stages in HTPipe', () => {
     const End = { redactResponse: (x: number) => x };
     HTPipe({ sanitizeInputs: () => ({}) }, { sanitizeInputs: () => ({}) }, End);
     HTPipe({ execute: () => 1 }, { execute: () => 2 }, End);
-    HTPipe({ redactResponse: () => 1 }, { redactResponse: () => 2 }, {});
+    HTPipe({ redactResponse: () => 1 }, { redactResponse: () => 2 }, End);
     toExpressHandler(
       HTPipe(
         { sanitizeInputs: () => ({}), preAuthorize: () => true },
@@ -156,7 +156,7 @@ describe('zero-parameter stages in HTPipe', () => {
     const End = { redactResponse: (x: number) => x };
     HTPipe(S, S, S, End);
     HTPipe(E, E, E, End);
-    HTPipe(R, R, R, {});
+    HTPipe(R, R, R, End);
     HTPipe(S, HTPipe(S, S), End);
     HTPipe(E, HTPipe(E, E), End);
   });

@@ -34,11 +34,12 @@ const REFUSALS = {
   'unchecked-handler':
     /hipthrusts: this handler can't be checked: a fragment's type is any, or a check depends on a type parameter/,
   // a stage that may be undefined (an optional key, Partial, `| undefined`,
-  // `flag ? f : undefined`), a fragment that may be undefined or null, and
-  // (merged in) an optional reader of a key under ctx.ambient / ctx.inputs
-  // that only a fragment typed {} would provide (c1aa475, round 15)
+  // `flag ? f : undefined`; also responseMeta's), a fragment that may be
+  // undefined or null, and one typed {}, as `flag ? fragment : {}` is
+  // (which replaced, in round 15, the note on an optional reader of a key
+  // only such a fragment would provide, merged in at c1aa475)
   'maybe-stage':
-    /hipthrusts: (?:\w+ may be undefined \(an optional key, Partial or \| undefined\); hipthrusts doesn't compose a stage that may be missing|argument \d+ may be (?:undefined|null)(?: \| (?:undefined|null))?; hipthrusts doesn't compose a fragment that may be missing|the handler's \w+ stage may be undefined \(a handler needs|\w+ reads ctx\.(?:ambient|inputs)\.\w+, but no stage that runs before \w+ provides it \(a fragment typed \{\} provides nothing)/,
+    /hipthrusts: (?:\w+ may be undefined \(an optional key, Partial or \| undefined\); hipthrusts doesn't compose a stage that may be missing|argument \d+ may be (?:undefined|null)(?: \| (?:undefined|null))?; hipthrusts doesn't compose a fragment that may be missing|argument \d+ is typed \{\}: a fragment typed \{\} provides nothing|the handler's \w+ stage may be undefined \(a handler needs)/,
   // a union-typed HTPipe argument or finishPipe pipe (flag ? a : b; merged
   // in: the union cap of c308103) (round 15)
   'union-fragment':
@@ -91,8 +92,8 @@ const SAMPLES = {
     "hipthrusts: preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing",
     "hipthrusts: argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing",
     "hipthrusts: argument 2 may be null | undefined; hipthrusts doesn't compose a fragment that may be missing",
+    'hipthrusts: argument 2 is typed {}: a fragment typed {} provides nothing',
     "hipthrusts: the handler's finalAuthorize stage may be undefined (a handler needs",
-    'hipthrusts: preAuthorize reads ctx.ambient.user, but no stage that runs before preAuthorize provides it (a fragment typed {} provides nothing',
   ],
   'union-fragment': [
     "hipthrusts: argument 2's type is a union of fragments (as from flag ? a : b)",

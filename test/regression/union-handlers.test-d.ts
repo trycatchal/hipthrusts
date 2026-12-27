@@ -72,7 +72,7 @@ toExpressHandler(flag ? hwGood : hwUnmet);
 // @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
 toExpressHandler(flag ? good : flag2 ? good : noPre);
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no sanitizeInputs stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - argument 1 is typed {}: a fragment typed {} provides nothing, and TypeScript types flag ? fragment : {} as {}, which hides the fragment's stages; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(flag ? (flag2 ? San : {}) : San, Pre, Tail));
 // union of a fragment with undefined inside a nested position
 toExpressHandler(HTPipe(San, flag ? Pre : (undefined as never), Tail));

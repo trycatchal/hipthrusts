@@ -20,8 +20,14 @@ toExpressHandler(p1);
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
 toExpressHandler(p2);
 // main: TS2322 Type '() => {}' is not assignable to type '(unsafeInputs: any) => never'.
-// @ts-expect-error - argument 3 is typed never, so it is not a fragment
-toExpressHandler(HTPipe({ sanitizeInputs: () => ({}) }, {}, neverFrag));
+toExpressHandler(
+  // @ts-expect-error - argument 3 is typed never, so it is not a fragment
+  HTPipe(
+    { sanitizeInputs: () => ({}) },
+    { preAuthorize: () => true },
+    neverFrag
+  )
+);
 // Contradictory intersection fragment (reduces to never)
 type A = { kind: 'a'; sanitizeInputs: () => {} };
 type B = { kind: 'b' };

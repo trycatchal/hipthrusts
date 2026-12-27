@@ -5,6 +5,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe, finishPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
+// (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
+// typed {}, so the padding is a fragment with only a responseMeta object.)
+const Pad = { responseMeta: { status: 200 } };
 declare const flag: boolean;
 type User = { id: string; role: 'admin' | 'member' };
 type Eq<A, B> =
@@ -94,17 +97,17 @@ toExpressHandler(
     Amb,
     San,
     { preAuthorize: (c) => ({ p: c.ambient.user }) },
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS2554 Expected 0-8 arguments, but got 16.)
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS7006 Parameter 'c' implicitly has an 'any' type.)
     { finalAuthorize: (c) => !!c.p },
     // compiles (main: TS7006 Parameter 'c' implicitly has an 'any' type.)

@@ -12,6 +12,9 @@ import type {
   HasResponseMeta,
 } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
+// (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
+// typed {}, so the padding is a fragment with only a responseMeta object.)
+const Pad = { responseMeta: { status: 200 } };
 type User = { id: string };
 declare const flag: boolean;
 const San = { sanitizeInputs: () => ({}) };
@@ -40,7 +43,7 @@ toExpressHandler(flag ? good : null);
 // @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
 toExpressHandler({ ...(flag ? good : HTPipe(San, Tail)) });
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - argument 1 is typed {}: a fragment typed {} provides nothing, and TypeScript types flag ? fragment : {} as {}, which hides the fragment's stages; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(San, HTPipe(flag ? Pre : {}, {}), Tail));
 toExpressHandler(
   // main: an error too (TS2345)
@@ -48,21 +51,21 @@ toExpressHandler(
   HTPipe(
     San,
     Pre,
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS2554 Expected 0-8 arguments, but got 17.)
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     flag ? Tail : { execute: () => 1 }
   )
 );

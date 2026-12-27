@@ -50,12 +50,13 @@ describe('HTPipe with one argument', () => {
     ).toBeFunction();
   });
 
-  // (HTPipe(x, {}) also records, in its state, that an argument is typed
-  // {}, which only the "no stage provides it" sentences read: TypeScript
-  // types `flag ? fragment : {}` as {})
-  it('has the same stages as HTPipe(x, {})', () => {
-    expectTypeOf(stages(HTPipe(F1))).toEqualTypeOf(stages(HTPipe(F1, {})));
-    expectTypeOf(stages(HTPipe(F2))).toEqualTypeOf(stages(HTPipe(F2, {})));
-    expectTypeOf(stages(HTPipe(Tail))).toEqualTypeOf(stages(HTPipe(Tail, {})));
+  // (HTPipe(x, {}) is refused: TypeScript types `flag ? fragment : {}` as
+  // {}, so an argument typed {} may be a fragment whose stages it hides)
+  it('has the same stages as HTPipe(HTPipe(x))', () => {
+    expectTypeOf(stages(HTPipe(F1))).toEqualTypeOf(stages(HTPipe(HTPipe(F1))));
+    expectTypeOf(stages(HTPipe(F2))).toEqualTypeOf(stages(HTPipe(HTPipe(F2))));
+    expectTypeOf(stages(HTPipe(Tail))).toEqualTypeOf(
+      stages(HTPipe(HTPipe(Tail)))
+    );
   });
 });

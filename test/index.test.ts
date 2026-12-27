@@ -147,6 +147,9 @@ describe('HipThrusTS', () => {
 
       describe('piped empty objects', () => {
         it('returns equal empty object', () => {
+          // (refused at the type level: an argument typed {} may be a
+          // fragment whose stages `flag ? fragment : {}` hides)
+          // @ts-expect-error - argument 1 is typed {}: a fragment typed {} provides nothing, and TypeScript types flag ? fragment : {} as {}, which hides the fragment's stages; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
           const pipedWithEmptyObjectsOnly = HTPipe({}, {});
 
           type assignableToCorrect = {} extends typeof pipedWithEmptyObjectsOnly

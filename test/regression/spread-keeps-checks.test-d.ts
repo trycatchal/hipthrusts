@@ -27,7 +27,7 @@ toExpressHandler(pa);
 toExpressHandler({ ...pa });
 // main: an error too (TS2345)
 // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
-toExpressHandler(HTPipe({ ...pa }, {}));
+toExpressHandler(HTPipe({ ...pa }));
 
 // (b) redactor's context need
 const pr = HTPipe(

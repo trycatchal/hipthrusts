@@ -5,6 +5,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
+// (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
+// typed {}, so the padding is a fragment with only a responseMeta object.)
+const Pad = { responseMeta: { status: 200 } };
 toExpressHandler(
   // compiles (main: TS2345 Argument of type 'Pick<{ sanitizeInputs: () => { q: string; }; preAuthorize: () => …)
   HTPipe({
@@ -35,20 +38,20 @@ toExpressHandler(
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
     },
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS2554 Expected 0-8 arguments, but got 15.)
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     {
       // compiles (main: TS7006 Parameter 'c' implicitly has an 'any' type.)
       finalAuthorize: (c) => !!c.principal.id && c.inputs.q === 's',
@@ -66,21 +69,21 @@ toExpressHandler(
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
     },
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS2554 Expected 0-8 arguments, but got 16.)
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     {
       // compiles (main: TS7006 Parameter 'c' implicitly has an 'any' type.)
       finalAuthorize: (c) => !!c.principal.id && c.inputs.q === 's',
@@ -99,22 +102,22 @@ toExpressHandler(
       sanitizeInputs: () => ({ q: 's' }),
       preAuthorize: () => ({ principal: { id: 'u' } }),
     },
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     // compiles (main: TS2554 Expected 0-8 arguments, but got 17.)
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
-    {},
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
+    Pad,
     {
       // main: TS7006 Parameter 'c' implicitly has an 'any' type.
       // @ts-expect-error - TS2339 Property 'principal' does not exist on type 'HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with…; TS2339 Property 'inputs' does not exist on type 'HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HT…

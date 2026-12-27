@@ -17,6 +17,7 @@ import type {
   HasDefer,
   HasRequiredStages,
   LoadResourcesDepsMet,
+  OptionalStagesShape,
   PreAuthorizeDepsMet,
   PromiseOrSync,
   RedactResponseDepsMet,
@@ -25,6 +26,7 @@ import type {
   ReturnsPromiseLike,
   UNSAFE_SLICES,
 } from './types.js';
+import type { HasResponseMeta } from './http-adapter.js';
 
 // ---- the state ------------------------------------------------------------
 // A positional interface, so hovers and errors print it as
@@ -607,11 +609,6 @@ type NonObjCtx<Stage extends string, P> =
         : [Extract<P, object>] extends [never]
           ? `${Stage}'s context parameter is not typed as an object, but the lifecycle always calls ${Stage} with the context object`
           : never;
-// `~empty` when the fragment's type has no keys: TypeScript types
-// `flag ? fragment : {}` as {} (the fragment's type is a subtype of {}, and
-// a conditional expression's type is reduced to the supertype), so it
-// provides nothing, which the "no stage provides it" sentences then say.
-type EmptyMark<T> = [keyof T] extends [never] ? '~empty' : never;
 // (Extra: a problem the caller found, reported after the fragment's own.
 // Keep: the state is joined after others (an HTPipe argument): a stage's
 // fields are read through GetM, as its checks are.)
@@ -642,8 +639,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
     | HasK<T, 'loadResources'>
     | HasK<T, 'finalAuthorize'>
     | HasK<T, 'execute'>
-    | HasK<T, 'redactResponse'>
-    | EmptyMark<T>;
+    | HasK<T, 'redactResponse'>;
   preAsync: ReturnsPromiseLike<Ret<GetM<T, 'preAuthorize'>>>;
   iRaw: P0<GetM<T, 'extractAmbient'>>;
   iEx: P0<GetM<T, 'extractInputs'>>;
@@ -1144,7 +1140,10 @@ type ArgRefused<T, N extends number, I> =
       ? never
       : string extends keyof T
         ? never // (an index signature: IndexFragMsg's)
-        : StagesRefused<T, keyof T & CalledKeys, I>;
+        : StagesRefused<T, keyof T & RefusedKeys, I>;
+// The keys the refusals look at: the stages, and a functional responseMeta
+// (the adapters call it with the final context, so it is a stage too).
+type RefusedKeys = CalledKeys | 'responseMeta';
 export type UnionFragmentMsg<N extends number> =
   `argument ${N}'s type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)`;
 // The first refused stage among the keys Ks of T, as a sentence.
@@ -1158,7 +1157,14 @@ type StagesRefused<T, Ks, I> = {
 // (A value typed unknown, null or undefined is not a stage function: the
 // fold's own sentences say so. An optional key is a stage that may be
 // undefined also where `?:` adds no undefined to its type.)
-type RefusedStageMsg<K extends string, T, V, I> =
+type RefusedStageMsg<K extends string, T, V, I> = K extends 'responseMeta'
+  ? [Exclude<V, null | undefined>] extends [Fn]
+    ? StageRefusedMsg<K, T, V, I>
+    : IsAny<V> extends true
+      ? StageRefusedMsg<K, T, V, I>
+      : never // (a ResponseMeta object, optional or not)
+  : StageRefusedMsg<K, T, V, I>;
+type StageRefusedMsg<K extends string, T, V, I> =
   IsAny<V> extends true
     ? `${K} is typed any, so hipthrusts can't check it; give it a function type`
     : unknown extends V
@@ -1199,7 +1205,9 @@ type MaybeFix<K extends string> = K extends 'preAuthorize' | 'finalAuthorize'
             ? 'branch inside it, (u) => (flag ? redact(u) : u), or choose between two whole pipes'
             : K extends 'etag'
               ? 'branch inside it, (c) => (flag ? tag(c) : undefined), or choose between two whole pipes'
-              : 'choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)';
+              : K extends 'responseMeta'
+                ? 'branch inside it, (c) => (flag ? meta(c) : {}), or choose between two whole pipes'
+                : 'choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)';
 // A context parameter that is optional (or `| undefined`) or a union type.
 // The lifecycle passes one context object, which the checks compare with
 // the parameter's type as a whole; a union parameter's members can't be
@@ -1219,14 +1227,26 @@ type RefusedCtx<K extends string, V, I> =
         : IsUnion<P> extends true
           ? // (a union of non-objects, such as boolean: CtxParamMsg's)
             [Exclude<P, null>] extends [object]
-            ? SameT<P, Offered<K, I>> extends true
-              ? never
-              : CtxRefusedMsg<K>
+            ? K extends 'responseMeta'
+              ? ResponseSplit<P> extends true
+                ? never
+                : CtxRefusedMsg<K>
+              : SameT<P, Offered<K, I>> extends true
+                ? never
+                : CtxRefusedMsg<K>
             : [Extract<P, null>] extends [never]
               ? never
               : CtxRefusedMsg<K>
           : never
     : never;
+// (A responseMeta's final context is a union when an etag may answer 304:
+// with `response` after execute, without it on a 304. A parameter whose
+// members all declare `response` is that split, which it narrows.)
+type ResponseSplit<P> = [
+  P extends unknown ? ('response' extends keyof P ? true : false) : never,
+] extends [true]
+  ? true
+  : false;
 type CtxParamOf<K extends string, V> = K extends
   | 'extractAmbient'
   | 'extractInputs'
@@ -1268,8 +1288,24 @@ export type CtxRefusedMsg<K extends string> =
 // fragment's. One of the stages a handler needs replaced by one that may
 // be undefined gets the missing-stage sentence (branching it to pass would
 // make the handler allow when it isn't set).
-type ReplacedRefused<T, S extends St> =
-  StagesRefused<T, ReplacedKeys<T, S>, never> extends infer M extends string
+type ReplacedRefused<T, S extends St> = KeysRefused<T, ReplacedKeys<T, S>>;
+// A hand-written config (not an HTPipe or finishPipe result) given to an
+// adapter: each of its stages is refused as HTPipe refuses a fragment's.
+// (An index-signature config is left to the per-stage checks.)
+type HandRefused<T> = string extends keyof T
+  ? never
+  : SameT<T, Defined> extends true
+    ? never
+    : SameT<T, Defined & HasResponseMeta> extends true
+      ? never
+      : KeysRefused<T, keyof T & RefusedKeys>;
+// What define*Handler (define*Procedure: without responseMeta) returns: its
+// stages were checked against each other when it was defined, and its type
+// no longer says what they read (each optional stage and responseMeta is
+// typed loosely, with any contexts).
+type Defined = OptionalStagesShape & HasRequiredStages;
+type KeysRefused<T, Ks> =
+  StagesRefused<T, Ks, never> extends infer M extends string
     ? [M] extends [never]
       ? never
       : M extends `${infer K extends RequiredStage} may be undefined (${string}`
@@ -1283,12 +1319,12 @@ type RequiredStage =
   | 'execute'
   | 'redactResponse';
 type ReplacedKeys<T, S extends St> = {
-  [K in keyof T & CalledKeys]-?: K extends keyof PipeResult<S>
+  [K in keyof T & RefusedKeys]-?: K extends keyof PipeResult<S>
     ? SameT<T[K], PipeResult<S>[K]> extends true
       ? never
       : K
     : K;
-}[keyof T & CalledKeys];
+}[keyof T & RefusedKeys];
 
 // ---- arguments that aren't fragments -------------------------------------
 // The lifecycle runs only the stages of a fragment (an object whose stage
@@ -1312,11 +1348,32 @@ type FragMaybeMsg<
   N extends number,
   W extends string,
 > = `argument ${N} may be ${W}; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`;
-type NotFragOf<T, N extends number> = [T] extends [Callable]
-  ? `argument ${N} is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }`
-  : [T] extends [object]
-    ? UnknownKeyMsg<T>
-    : `argument ${N} is ${TName<T>}, not a fragment (an object of stages)`;
+type NotFragOf<T, N extends number> = '~uninferred' extends keyof T
+  ? never
+  : [T] extends [Callable]
+    ? `argument ${N} is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }`
+    : [T] extends [object]
+      ? [keyof T] extends [never]
+        ? IsUnion<T> extends true
+          ? UnknownKeyMsg<T> // (members with no key in common: ArgRefused's)
+          : EmptyFragMsg<N>
+        : UnknownKeyMsg<T>
+      : `argument ${N} is ${TName<T>}, not a fragment (an object of stages)`;
+// The overloads' default for an argument's type, which tsc uses while it
+// checks a call with its context-sensitive arguments (an inline stage with
+// an unannotated parameter) left out: it stands for an argument whose type
+// isn't inferred yet, so nothing about it is reported (a default of {}
+// would read as an empty fragment, refused below).
+export interface Uninferred {
+  readonly '~uninferred'?: never;
+}
+// A fragment whose type has no keys ({}, object) has no stages to compose:
+// as written it does nothing, and it is what TypeScript makes of
+// `flag ? Frag : {}` when Frag is a const (subtype reduction keeps the
+// supertype, {}), whose stages the lifecycle still runs when the flag is
+// on, unseen by the checks.
+type EmptyFragMsg<N extends number> =
+  `argument ${N} is typed {}: a fragment typed {} provides nothing, and TypeScript types flag ? fragment : {} as {}, which hides the fragment's stages; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`;
 // The keys a fragment or pipe result may have besides its stages: what the
 // adapters read (responseMeta), and the type-only marks of an HTPipe or
 // finishPipe result (a spread of one keeps them).
@@ -1328,7 +1385,8 @@ type FragKey =
   | 'hipthrusts_unchecked'
   | '__hipFinishPipeError'
   | '__hipTrailingDepNotMet'
-  | '~finishPipeNotInferred';
+  | '~finishPipeNotInferred'
+  | '~uninferred';
 // (Index-signature and template-literal pattern keys are left to
 // IndexFragMsg; symbol keys hold nothing the lifecycle reads.)
 type UnknownKeys<T> = keyof {
@@ -1971,14 +2029,14 @@ type DepMsg<
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
           : `~part ${Stage}: ${Str<K>}` extends Has
             ? `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, `the ${Stage} before it`>}`
-            : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Str<K>>, EmptyNote<Has>>}`
+            : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>>}`
         : K extends NestedUnmet<Need, Before>
           ? Str<
               OneOf<NestedAbsent<Need[K], At<Before, K>>>
             > extends infer NK extends string
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Str<K>, NK>, EmptyNote<Has>>}`
+              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>, NK>}`
             : never
           : (
                 {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
@@ -2003,7 +2061,7 @@ type DepMsg<
                   ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
                   : ObjLacks<Path, Before> extends infer L
                     ? [L] extends [never]
-                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Path>, EmptyNote<Has>>}`
+                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Path>}`
                       : L extends [
                             infer R extends LifecycleObjKey,
                             infer N extends string,
@@ -2142,11 +2200,6 @@ type SomeHas<
           : false
       : false
     : never;
-type Notes<A extends string, B extends string> = A extends '' ? B : A;
-// (see EmptyMark)
-type EmptyNote<Has> = '~empty' extends Has
-  ? ' (a fragment typed {} provides nothing, and TypeScript types `flag ? fragment : {}` as {}: make the stage itself conditional instead)'
-  : '';
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign), ";
 
@@ -2299,8 +2352,32 @@ type StateMessageOne<S extends St, All> = FirstStr<
       Ctb<S>,
       All
     >,
+    RespMetaMsg<S, All>,
   ]
 >;
+// A functional responseMeta (the last one: right wins) reads the final
+// context: what execute got, execute's result's keys (they are spread into
+// it), and `response`, the redacted response. When an etag may answer 304,
+// execute and redactResponse don't run, so those keys may be missing: a
+// reader must declare them optional.
+type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
+  ? [GetM<S['meta'], 'responseMeta'>] extends [never]
+    ? never
+    : DepMsg<
+        'responseMeta',
+        Need<P0<GetM<S['meta'], 'responseMeta'>>>,
+        FinalCtx<S>,
+        S['has'],
+        Ctb<S>,
+        All
+      >
+  : never;
+type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
+  ? BeforeExec<S> & Partial<ExecKeys<S>> & { response?: PipeRedacted<S> }
+  : Over<BeforeExec<S>, ExecKeys<S>> & { response: PipeRedacted<S> };
+type ExecKeys<S extends St> = [PipeExec<S>] extends [never]
+  ? {}
+  : SpreadContrib<Awaited<PipeExec<S>>>;
 
 // finishPipe's return when a pre-built trailing stage declares a context
 // requirement the computed context doesn't satisfy.
@@ -2348,7 +2425,7 @@ type MemberMsgUnmarked<T, All> =
             ? StateMessage<StateOf<T>, All>
             : M
           : never
-        : never;
+        : HandRefused<T>;
 type PipeStates<T> = T extends HipPipeState<any> ? StateOf<T> : never;
 // A union-typed handler (`flag ? a : b`) passes only if every member does.
 // (Distributes over an inferred copy of TConf: distributing over TConf

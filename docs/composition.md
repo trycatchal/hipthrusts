@@ -236,7 +236,12 @@ functional `responseMeta` receives the **final context** — everything
 response). With an [`etag` stage](./lifecycle.md#conditional-get-the-etag-stage)
 in play a `304` is possible, and that branch has no `response`, so the
 type makes it optional — narrow with `if (ctx.response)`. That holds for
-an `etag` in the handler or in the pipe. (A conditional expression
+an `etag` in the handler or in the pipe. A `responseMeta` with its own
+context type, in a fragment or a `finishPipe` handler, is checked against
+that final context like any other stage (`responseMeta reads
+ctx.nothing, but no stage that runs before responseMeta provides it`),
+and with an `etag` it must declare `response` (and `execute`'s output
+keys) optional. (A conditional expression
 `finishPipe(flag ? withETag : Pipe, …)` is typed by TypeScript as `Pipe`'s
 type alone, since `withETag`'s type is a subtype of it, so its etag isn't
 seen: choose between two whole handlers, `flag ? finishPipe(withETag, …)
@@ -346,7 +351,7 @@ below for where it is checked.
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
-| an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
+| an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
 | an array spread | at the call (TS2556; after 17 or more separate arguments, a sentence) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
@@ -423,9 +428,8 @@ reach the nested rule with code 1.4.0 accepted:
   with `(c: { ambient: { reqId: string; user?: User } }) =>
   c.ambient.user?.role === 'admin'`: TypeScript types `flag ? UserExt :
   {}` as `{}` (the extractor's type is a subtype of `{}`), so the types
-  don't see the extractor at all, and the sentence ends `(a fragment typed
-  {} provides nothing, and TypeScript types `flag ? fragment : {}` as {}:
-  make the stage itself conditional instead)`. Spread (`{ ...(flag ?
+  don't see the extractor at all, and the argument typed `{}` is refused
+  (see "Refused shapes"). Spread (`{ ...(flag ?
   UserExt : {}) }`) or typed `{ extractAmbient?: … }`, the extractor may be
   undefined, and a union that keeps both members (`flag ? UserExt :
   GuestExt`) is a union-typed argument: both are refused (see "Refused
@@ -488,7 +492,17 @@ arrangement, and each has a plain way to write it:
   pass on, so choose between two whole pipes. An argument that may be
   `undefined` or `null` (`flag ? Fin : undefined`) gets `argument 3 may be
   undefined; hipthrusts doesn't compose a fragment that may be missing:
-  …`.
+  …`. A functional `responseMeta` is a stage here too (the adapters call
+  it with the final context): `branch inside it, (c) => (flag ? meta(c) :
+  {})`; an object `responseMeta`, optional or not, isn't.
+- **An argument typed `{}`** (or `object`). TypeScript types `flag ?
+  fragment : {}` as `{}` when the fragment isn't an object literal (its
+  type is a subtype of `{}`), which hides the fragment's stages. `argument
+  2 is typed {}: a fragment typed {} provides nothing, and TypeScript types
+  flag ? fragment : {} as {}, which hides the fragment's stages; hipthrusts
+  doesn't compose a fragment that may be missing: make its stages
+  conditional instead, or choose between two whole pipes`. An empty
+  fragment does nothing: leave it out.
 - **A stage typed as a union of functions** (`{ finalAuthorize: flag ? f
   : g }`). `finalAuthorize's type is a union of functions (as from flag ?
   f : g); write one function that branches: (c) => (flag ? f(c) : g(c))`
@@ -669,16 +683,21 @@ A few patterns to know:
   stage in an `HTPipe`; a hand-written config tolerates them. Either way
   you lose the type of the value — prefer real types.
 
+A hand-written config (a plain object given to an adapter or a core
+entry point, not an `HTPipe` or `finishPipe` result) gets the same stage
+refusals, `responseMeta` included; a `define*Handler` result, whose
+stages were checked when it was defined, doesn't.
+
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
 
-- **A hand-written config given to an adapter** (a plain object, not an
-  `HTPipe` or `finishPipe` result) is checked by the `*DepsMet` types,
-  which don't refuse the shapes above: a stage typed as a union of
-  functions, or one whose context parameter is optional or a union type,
-  compiles there, checked as 1.x checks it (a required stage that may be
-  undefined is an error there too). Build the handler with `HTPipe` or
-  `finishPipe` for the full checks.
+- **A hand-written config given to an adapter** is checked by the
+  `*DepsMet` types, as 1.x checks it, apart from the refusals above: a
+  functional `responseMeta`'s context isn't checked there (in an `HTPipe`
+  or `finishPipe` result it is, against the final context: what execute
+  got, execute's result's keys and `response`, which are optional when an
+  `etag` may answer 304). Build the handler with `HTPipe` or `finishPipe`
+  for the full checks.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose

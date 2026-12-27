@@ -6,7 +6,9 @@ import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 const San = { sanitizeInputs: () => ({ a: 1 }) };
-const E = {};
+// (Padding: an argument typed {} is refused, as `flag ? fragment : {}` is
+// typed {}, so the padding is a fragment with only a responseMeta object.)
+const E = { responseMeta: { status: 200 } };
 const Rest = {
   preAuthorize: () => true,
   finalAuthorize: () => true,

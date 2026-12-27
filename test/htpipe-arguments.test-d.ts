@@ -336,13 +336,13 @@ describe('an HTPipe result changed after the fact', () => {
     // @ts-expect-error - preAuthorize must be synchronous
     toExpressHandler({ ...pa });
     // @ts-expect-error - preAuthorize must be synchronous
-    toExpressHandler(HTPipe({ ...pa }, {}));
+    toExpressHandler(HTPipe({ ...pa }));
     // @ts-expect-error - nothing provides ctx.principal to redactResponse
     toExpressHandler({ ...pr });
     // (ps is rejected at its HTPipe call, so no spread can lose that.)
     void ps;
     expectTypeOf(toExpressHandler({ ...good })).toBeFunction();
-    expectTypeOf(toExpressHandler(HTPipe({ ...good }, {}))).toBeFunction();
+    expectTypeOf(toExpressHandler(HTPipe({ ...good }))).toBeFunction();
   });
 
   it('a spread override is checked as the stages it now has', () => {
@@ -357,7 +357,7 @@ describe('an HTPipe result changed after the fact', () => {
         responseMeta: { status: 201 },
       })
     ).toBeFunction();
-    const withMeta = HTPipe({ ...good, responseMeta: { status: 201 } }, {});
+    const withMeta = HTPipe({ ...good, responseMeta: { status: 201 } });
     expectTypeOf(withMeta.responseMeta).toEqualTypeOf<{ status: number }>();
   });
 

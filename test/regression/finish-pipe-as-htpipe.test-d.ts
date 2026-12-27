@@ -206,6 +206,8 @@ describe('finishPipe as HTPipe', () => {
     }
     // (before this change: TS2589 and TS2590 at the adapter)
     // main: an error (TS2345, TS2590)
-    expectTypeOf(toExpressHandler(build({}))).toBeFunction();
+    expectTypeOf(
+      toExpressHandler(build({ loadResources: () => ({ doc: 1 }) }))
+    ).toBeFunction();
   });
 });

@@ -24,6 +24,7 @@ import { ResponseMeta } from './http-adapter.js';
 import { ReturnsPromiseLike } from './types.js';
 import type {
   AnyState,
+  Uninferred,
   CallErr,
   CallThis,
   CExecAt,
@@ -202,7 +203,7 @@ type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
 // HTPipe's 2-argument overload, with the trailing handler's template.
 // prettier-ignore
 export function finishPipe<
-  T1 = {}, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
+  T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
   S1 = Init,
   CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
   CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,

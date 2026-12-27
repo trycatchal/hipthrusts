@@ -53,8 +53,9 @@ match what the lifecycle does at runtime, but each can stop code that
 compiled in 1.4.0 from compiling, and a few shapes whose checks kept
 failing open are refused with the way to write them instead (a stage
 that may be undefined, a stage typed as a union of functions or as `any`,
-a union-typed fragment, a context parameter that is optional or a union
-type); see **Changed**.
+a union-typed fragment or one typed `{}`, a context parameter that is
+optional or a union type; `responseMeta` included, in a pipe or a
+hand-written config); see **Changed**.
 
 ### Security
 
@@ -675,12 +676,10 @@ type); see **Changed**.
         UserExt : {}, …)` with `(c: { ambient: { reqId: string; user?:
         User } }) => c.ambient.user?.role === 'admin'`. TypeScript types
         `flag ? UserExt : {}` as `{}`, so the extractor isn't in the
-        types, and the sentence ends `(a fragment typed {} provides
-        nothing, and TypeScript types `flag ? fragment : {}` as {}: make
-        the stage itself conditional instead)`; spread or typed `{
+        types, and an argument typed `{}` is refused; spread or typed `{
         extractAmbient?: … }`, it is a stage that may be undefined, and a
         union-typed fragment that keeps both members is a union-typed
-        argument, both refused (see **BREAKING** below). Make
+        argument, all refused (see **BREAKING** below). Make
         the extractor definite and its result conditional: `{
         extractAmbient: (raw) => ({ user: flag ? raw.req.user : undefined
         }) }`. (With a deny check, `flag ? BlockExt : {}` and
@@ -847,6 +846,16 @@ type); see **Changed**.
       hipthrusts doesn't compose a fragment that may be missing: make its
       stages conditional instead, or choose between two whole pipes`
       (1.4.0 rejected it with raw text);
+    - **an argument typed `{}`** (or `object`): TypeScript types `flag ?
+      fragment : {}` as `{}` when the fragment isn't an object literal,
+      which hides its stages. `argument 2 is typed {}: a fragment typed {}
+      provides nothing, and TypeScript types flag ? fragment : {} as {},
+      which hides the fragment's stages; hipthrusts doesn't compose a
+      fragment that may be missing: make its stages conditional instead,
+      or choose between two whole pipes`. An empty fragment does nothing:
+      leave it out. (This replaces the note `(a fragment typed {}
+      provides nothing, …)` that a "no stage provides it" sentence ended
+      with after such an argument.);
     - **a stage typed as a union of functions** (`{ finalAuthorize: flag
       ? f : g }`): `finalAuthorize's type is a union of functions (as from
       flag ? f : g); write one function that branches: (c) => (flag ? f(c)
@@ -879,6 +888,18 @@ type); see **Changed**.
       a function type`. (A whole fragment typed `any` is still accepted
       by `HTPipe` and rejected where the pipe is run, as above.)
 
+    A functional `responseMeta` is refused in these shapes too (may be
+    undefined: `branch inside it, (c) => (flag ? meta(c) : {})`; a union
+    of functions; typed `any`; an optional or union context parameter,
+    except a union whose members all declare `response`, which is how a
+    reader narrows the `etag` 304 case). An object `responseMeta`,
+    optional or not, isn't a stage. And its context is now checked in an
+    `HTPipe` or `finishPipe` result against the final context it gets
+    (what `execute` got, `execute`'s output keys and `response`, optional
+    when an `etag` may answer 304): `responseMeta reads ctx.doc, but no
+    stage that runs before responseMeta provides it`. 1.4.0 checked
+    neither.
+
     Union-typed *data* is unaffected: a stage that returns a union, a
     sanitizer whose output is a union, an `execute` result typed as a
     union. Two kinds of union are read as one type and not refused:
@@ -886,8 +907,11 @@ type); see **Changed**.
     a subtype of the other, and the checks read a union whose members are
     assignable to each other (two functions, one of which reads an
     optional key the other doesn't declare) as one type. A hand-written
-    config (not an `HTPipe` result) given to an adapter is checked as
-    before, so none of these is refused there.
+    config (not an `HTPipe` result) given to an adapter or a core entry
+    point gets the same stage refusals, at the adapter, `responseMeta`
+    included (1.4.0 accepted them there too); a `define*Handler` result,
+    checked when it was defined, doesn't. A hand-written config's
+    `responseMeta` context still isn't checked.
   - **Fixed along the way** (they rejected valid compositions): a stage
     with no context parameter (`{ preAuthorize: () => true }`) piped
     before another of its kind no longer collapses the merged context to

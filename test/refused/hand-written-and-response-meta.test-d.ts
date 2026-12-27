@@ -1,0 +1,64 @@
+// REFUSED CASES: hand-written configs and responseMeta (round 15).
+// Valid, safe code that HTPipe's refusals reject, kept in the form it had
+// while it was supported (no @ts-expect-error for the refusals), so that
+// support can be revived. Reviving support should make the marked lines
+// compile; pnpm check:refused then says to remove their markers.
+// Each rejected line ends with `// refused: <id>` (see README.md for the
+// refusals, their sentences and the rewrites).
+//
+// A hand-written config (an object given to an adapter or core entry
+// point, not an HTPipe or finishPipe result) gets HTPipe's stage
+// refusals: a stage that may be undefined, typed any, typed as a union of
+// functions, or with an optional or union context parameter. And so does
+// a functional responseMeta, in a fragment or a config: the adapters call
+// it with the final context. (An object responseMeta, optional or not, is
+// not a stage; define*Handler's results, already checked, are left alone.)
+
+import { HTPipe, finishPipe } from '../../src/index.js';
+import { toExpressHandler } from '../../src/express.js';
+declare const flag: boolean;
+type Ctx = { inputs: { id: string } };
+const Required = {
+  sanitizeInputs: (u: unknown) => ({ id: String(u) }),
+  preAuthorize: () => true,
+  finalAuthorize: () => true,
+  execute: () => ({ ok: true }),
+  redactResponse: (u: { ok: boolean }) => u,
+};
+declare const maybeLoad: (() => { doc: number }) | undefined;
+declare const anyStage: any;
+declare const checkA: (c: Ctx) => boolean;
+declare const checkB: (c: Ctx) => { role: string };
+// hand-written configs
+// prettier-ignore
+toExpressHandler({ ...Required, loadResources: maybeLoad }); // refused: maybe-stage
+// prettier-ignore
+toExpressHandler({ ...Required, etag: flag ? () => 'v1' : undefined }); // refused: maybe-stage
+// prettier-ignore
+toExpressHandler({ ...Required, loadResources: anyStage }); // refused: any-stage
+// prettier-ignore
+toExpressHandler({ ...Required, finalAuthorize: flag ? checkA : checkB }); // refused: union-fn
+// prettier-ignore
+toExpressHandler({ ...Required, finalAuthorize: (c?: Ctx) => !!c }); // refused: ctx-union
+// prettier-ignore
+toExpressHandler({
+  ...Required,
+  finalAuthorize: (c: Ctx | { inputs: { id: number } }) => !!c.inputs, // refused: ctx-union
+});
+// responseMeta, in a fragment and in a config
+declare const meta: (c: { response: { ok: boolean } }) => { status: number };
+declare const metaB: (c: Ctx) => { status: number };
+// prettier-ignore
+toExpressHandler(HTPipe(Required, { responseMeta: flag ? meta : undefined })); // refused: maybe-stage
+// prettier-ignore
+toExpressHandler({ ...Required, responseMeta: flag ? meta : undefined }); // refused: maybe-stage
+// prettier-ignore
+toExpressHandler(HTPipe(Required, { responseMeta: anyStage })); // refused: any-stage
+// prettier-ignore
+toExpressHandler(
+  HTPipe(Required, { responseMeta: (c?: { response: { ok: boolean } }) => ({ status: c ? 200 : 500 }) }) // refused: ctx-union
+);
+// prettier-ignore
+toExpressHandler(
+  finishPipe(HTPipe(Required), { responseMeta: flag ? meta : metaB }) // refused: union-fn
+);

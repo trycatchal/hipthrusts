@@ -100,7 +100,7 @@ toExpressHandler(
 );
 // as finishPipe's pipe
 // @ts-expect-error - finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?
-toExpressHandler(finishPipe(HTPipe(Full, AdminCheck), {}));
+toExpressHandler(finishPipe(HTPipe(Full, AdminCheck), Redact));
 
 // a stage function instead of a fragment (main: an error too, TS2769)
 // @ts-expect-error - argument 2 is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }
@@ -122,14 +122,14 @@ declare const maybeCheck: typeof AdminOnly | undefined;
 // @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(Full, maybeCheck));
 
-// still compile: responseMeta and etag fragments, an empty one, a pipe
-// result (its type-only marks are not keys the check looks at), a generic
-// wrapper, and the rewrite of a conditional check
+// still compile: responseMeta and etag fragments, a pipe result (its
+// type-only marks are not keys the check looks at), a generic wrapper, and
+// the rewrite of a conditional check (an empty fragment, HTPipe(Full, {}),
+// is refused: see test/refused/empty-fragment.test-d.ts)
 toExpressHandler(HTPipe(Full, { responseMeta: { status: 201 } }));
 toExpressHandler(
   HTPipe(Base, LoadDoc, RequireOwner, { etag: () => 'v1' }, Exec, Redact)
 );
-toExpressHandler(HTPipe(Full, {}));
 toExpressHandler(HTPipe(HTPipe(Base, LoadDoc), RequireOwner, Exec, Redact));
 toExpressHandler({ ...Full, responseMeta: { status: 201 } });
 function withBase<T extends object>(frag: T) {
