@@ -103,7 +103,7 @@ describe('each rewrite compiles and types the stages after it', () => {
     const inferred = HTPipeWithInfer(
       San,
       { preAuthorize: (c) => (flag ? check(c) : true) },
-      { finalAuthorize: (c) => ('principal' in c ? true : false) },
+      { finalAuthorize: (c) => c.principal !== undefined },
       Exec
     );
     toExpressHandler(inferred);
@@ -138,7 +138,7 @@ describe('each rewrite compiles and types the stages after it', () => {
       San,
       Pre,
       { loadResources: (c) => (flag ? load(c) : undefined) },
-      { finalAuthorize: (c) => ('doc' in c ? c.doc.owner === 'x' : false) },
+      { finalAuthorize: (c) => c.doc?.owner === 'x' },
       Exec
     );
     toExpressHandler(inferred);

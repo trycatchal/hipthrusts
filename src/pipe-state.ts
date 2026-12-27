@@ -214,8 +214,19 @@ export type Need<C> =
     ? {}
     : unknown extends C
       ? {}
-      : NeedOf<Exclude<C, null | undefined>>;
+      : DeNormalized<NeedOf<Exclude<C, null | undefined>>>;
 type NeedOf<C> = C extends object ? C : {};
+// An inline stage typed with a union context (see Normalized) reads only
+// the keys each member really has: the optional undefined keys added to a
+// member for the others' keys require nothing.
+type DeNormalized<C> =
+  IsUnion<C> extends true
+    ? C extends unknown
+      ? { [K in keyof C as OptUndefined<C, K> extends true ? never : K]: C[K] }
+      : never
+    : C;
+type OptUndefined<C, K extends keyof C> =
+  {} extends Pick<C, K> ? ([C[K]] extends [undefined] ? true : false) : false;
 // never / boolean-only / non-object → {} (one never would annihilate a
 // context intersection)
 export type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
@@ -866,10 +877,15 @@ type PairProblem<S extends St, G extends St> = FirstStr<
       ? SameKindMsg<'finalAuthorize', G['iFinal'], S['final']>
       : never,
     Both<S, G, 'sanitizeInputs'> extends true
-      ? ChainMsg<'sanitizeInputs', 'unsafeInputs', G['iUnsafe'], S['san']>
+      ? ChainMsg<
+          'sanitizeInputs',
+          'unsafeInputs',
+          G['iUnsafe'],
+          SanIn<S['san']>
+        >
       : never,
     Both<S, G, 'redactResponse'> extends true
-      ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
+      ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], SanIn<S['resp']>>
       : never,
     // (the checks below apply only to extractor chains: most joins skip
     // them)
@@ -1400,7 +1416,9 @@ type RefusedCtx<K extends string, V, I> =
                 : CtxRefusedMsg<K>
               : SameT<P, Offered<K, I>> extends true
                 ? never
-                : CtxRefusedMsg<K>
+                : SameT<P, OfferedRaw<K, I>> extends true
+                  ? never
+                  : CtxRefusedMsg<K>
           : never
     : never;
 // (A responseMeta's final context is a union when an etag may answer 304:
@@ -1444,6 +1462,23 @@ type Offered<K extends string, I> = I extends [
       : K extends 'finalAuthorize'
         ? CFinalAt<S, A, Z, P, L>
         : CExecAt<S, A, Z, P, L, F>
+  : never;
+// (finishPipe's handler: the union as it is)
+type OfferedRaw<K extends string, I> = I extends [
+  infer S,
+  infer A,
+  infer Z,
+  infer P,
+  infer L,
+  infer F,
+]
+  ? K extends 'preAuthorize'
+    ? CPreAtRaw<S, A, Z>
+    : K extends 'loadResources'
+      ? CLoadAtRaw<S, A, Z, P>
+      : K extends 'finalAuthorize'
+        ? CFinalAtRaw<S, A, Z, P, L>
+        : CExecAtRaw<S, A, Z, P, L, F>
   : never;
 export type CtxRefusedMsg<K extends string> =
   `${K}'s context parameter is optional or a union type; the lifecycle always passes ${K} one context object: type it as one object type, with the keys that may be missing optional`;
@@ -2828,8 +2863,8 @@ type NotAStage = {} | null | undefined;
 // tsc's message would otherwise start with this alias's name rather than
 // the sentence.
 // prettier-ignore
-export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> =
-  CallErr<S, T, N, [A, Z, P, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>;
+export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC, CX> =
+  CallErr<S, T, N, [A, Z, P, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC, CX>;
 // The keys of an argument that are neither a stage nor responseMeta, as
 // optional keys of any type: so that tsc's excess-property check (TS2561,
 // which names the whole template type) doesn't reject a misspelt stage
@@ -2840,13 +2875,32 @@ export type UnknownKeysOf<T> =
   UnknownKeys<T> extends infer K extends PropertyKey
     ? { [P in K]?: unknown }
     : never;
-// (An extractor's or sanitizer's parameter is the raw request's or the
-// canonical inputs' shape, which no type here knows: unannotated, it is
-// unknown, so reading it is an error until it is annotated, not any.)
-export interface Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> {
-  extractAmbient?: Slot<unknown, A>;
-  extractInputs?: Slot<unknown, unknown>;
-  sanitizeInputs?: Slot<unknown, Z>;
+// (The first extractor's or sanitizer's parameter is the raw request's or
+// the canonical inputs' shape, which no type here knows: unannotated, it
+// is unknown, so reading it is an error until it is annotated, not any.
+// A later one's is the stage before it's output: CX, see ChainIns.)
+export interface Tpl<
+  A,
+  Z,
+  P,
+  L,
+  F,
+  E,
+  R,
+  G,
+  CP,
+  CL,
+  CF,
+  CE,
+  CR,
+  CU,
+  CT,
+  FC,
+  CX,
+> {
+  extractAmbient?: Slot<ChainIn<CX, 0>, A>;
+  extractInputs?: Slot<ChainIn<CX, 1>, unknown>;
+  sanitizeInputs?: Slot<ChainIn<CX, 2>, Z>;
   preAuthorize?: Slot<CP, P>;
   loadResources?: Slot<CL, L>;
   finalAuthorize?: Slot<CF, F>;
@@ -2860,6 +2914,41 @@ export interface Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> {
   // against the whole pipe's final context, and what it returns.)
   responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
 }
+// What an unannotated extractAmbient, extractInputs and sanitizeInputs get
+// after state S, as [raw, canonical, unsafeInputs]: unknown for the first
+// of its kind (the adapter's shape), and for a later one what the one
+// before it returned as the lifecycle passes it on: a sanitizer gets the
+// previous output (a falsy one as {}), an extractor the previous
+// extractor's output spread over the raw request, typed as that output
+// alone (so that reading a key of the raw request still needs an
+// annotation). (A union output gives each member the keys of the others
+// as optional undefined, as for an inline context: see Normalized.)
+export type ChainIns<S> = S extends St
+  ? [
+      ChainOut<In<'extractAmbient', S['has']>, SpreadContrib<S['ambient']>>,
+      ChainOut<In<'extractInputs', S['has']>, SpreadContrib<S['ex']>>,
+      ChainOut<In<'sanitizeInputs', S['has']>, SanIn<S['san']>>,
+    ]
+  : [unknown, unknown, unknown];
+type ChainIn<CX, I extends 0 | 1 | 2> = CX extends readonly [
+  unknown,
+  unknown,
+  unknown,
+]
+  ? CX[I]
+  : unknown;
+type ChainOut<Has, Out> = Has extends true
+  ? IsAny<Out> extends true
+    ? unknown
+    : Normalized<Simplify<Out>>
+  : unknown;
+// What a chained sanitizer or redactor gets from the one before it: its
+// output, a falsy one as {} (the lifecycle passes `out || {}`).
+type Falsy = false | 0 | 0n | '' | null | undefined;
+type SanIn<T> =
+  IsAny<T> extends true
+    ? any
+    : Exclude<T, Falsy> | ([Extract<T, Falsy>] extends [never] ? never : {});
 // (a redactor slot whose return type R is inferred: finishPipe's)
 export type RedactSlot<CU, CR, R> =
   | ((unsafe: CU, context: CR) => R)
@@ -2925,15 +3014,39 @@ type StepRaw<S, T, N extends number, X> = S extends St
 // it, TS2684.)
 export type Step<S, T, N extends number, X = never> =
   IsUnion<T> extends true ? StepRaw<S, T, N, X> : StepRaw<S, T, N, X>;
-export type CPreAt<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
-export type CLoadAt<S, A, Z, P> = S extends St ? AvLoadAt<S, A, Z, P> : never;
-export type CFinalAt<S, A, Z, P, L> = S extends St
+// (Each Normalized, see there; the Raw ones, as the union is, are
+// finishPipe's, which types its handler as 1.4.0 did.)
+export type CPreAt<S, A, Z> = Normalized<CPreAtRaw<S, A, Z>>;
+export type CLoadAt<S, A, Z, P> = Normalized<CLoadAtRaw<S, A, Z, P>>;
+export type CFinalAt<S, A, Z, P, L> = Normalized<CFinalAtRaw<S, A, Z, P, L>>;
+export type CExecAt<S, A, Z, P, L, F> = Normalized<
+  CExecAtRaw<S, A, Z, P, L, F>
+>;
+export type CUnsafeAt<S, E> = Normalized<CUnsafeAtRaw<S, E>>;
+export type CPreAtRaw<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
+export type CLoadAtRaw<S, A, Z, P> = S extends St
+  ? AvLoadAt<S, A, Z, P>
+  : never;
+export type CFinalAtRaw<S, A, Z, P, L> = S extends St
   ? AvFinalAt<S, A, Z, P, L>
   : never;
-export type CExecAt<S, A, Z, P, L, F> = S extends St
+export type CExecAtRaw<S, A, Z, P, L, F> = S extends St
   ? AvExecAt<S, A, Z, P, L, F>
   : never;
-export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
+export type CUnsafeAtRaw<S, E> = S extends St ? UnsafeAt<S, E> : never;
+// A context (or input) that is a union, such as after a loader that may
+// return nothing ({ inputs } | { inputs; doc }), with each member given
+// the keys only other members have as optional undefined, as TypeScript
+// types the object literals of a conditional: so that an inline stage can
+// read c.doc?.owner (on the plain union, a member without doc makes it
+// TS2339) and still narrow on a discriminant or with c.doc !== undefined.
+// ('doc' in c then narrows nothing, as on TypeScript's own union of object
+// literals.) (Not a union: as it is.)
+type Normalized<U, All = U> = U extends unknown
+  ? [Exclude<KeysOfAny<All>, keyof U>] extends [never]
+    ? U
+    : Simplify<U & { [K in Exclude<KeysOfAny<All>, keyof U>]?: undefined }>
+  : never;
 // ---- the final context ------------------------------------------------------
 // What execute returned: the stages' own execute (E), else the pipe's.
 type ExecOutAt<S extends St, E> = [E] extends [never]

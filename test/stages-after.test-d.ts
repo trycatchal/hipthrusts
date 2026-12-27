@@ -203,7 +203,7 @@ describe('stagesAfter / ContextAt / UnsafeAt', () => {
 
 describe('an unannotated extractor or sanitizer', () => {
   it("is unknown, not any: the raw request's shape is the adapter's", () => {
-    stagesAfter(Base, {
+    stagesAfter(HTPipe(San), {
       // @ts-expect-error - 'raw' is of type 'unknown'
       extractAmbient: (raw) => ({ user: raw.user }),
     });
@@ -222,6 +222,60 @@ describe('an unannotated extractor or sanitizer', () => {
       },
       { execute: () => ({ ok: true }) }
     );
+  });
+  it("after one of its kind, gets that one's output", () => {
+    // (the lifecycle passes the one before's output on: spread over the
+    // raw request, for an extractor; as it is, or {} if falsy, for a
+    // sanitizer)
+    stagesAfter(Base, {
+      extractAmbient: (raw) => {
+        expectTypeOf(raw).toEqualTypeOf<{ user: User | null }>();
+        return { signedIn: raw.user !== null };
+      },
+    });
+    const Ids = HTPipe({
+      extractInputs: (raw: { params: { id: string } }) => ({
+        id: raw.params.id,
+      }),
+    });
+    HTPipeWithInfer(Ids, {
+      extractInputs: (prev) => {
+        expectTypeOf(prev).toEqualTypeOf<{ id: string }>();
+        return { idUpper: prev.id.toUpperCase() };
+      },
+    });
+    const both = HTPipeWithInfer(
+      Base,
+      { sanitizeInputs: (u) => ({ id: u.id, n: u.id.length }) },
+      { sanitizeInputs: (u) => ({ id: u.id, short: u.n < 3 }) },
+      {
+        finalAuthorize: () => true,
+        execute: (c) => {
+          expectTypeOf(c.inputs).toEqualTypeOf<{
+            id: string;
+            short: boolean;
+          }>();
+          return { ownerId: c.inputs.id };
+        },
+      },
+      Redact
+    );
+    toExpressHandler(both);
+    stagesAfter(Base, {
+      // @ts-expect-error - Property 'nope' does not exist on type '{ id: string; }'
+      sanitizeInputs: (u) => ({ id: u.nope }),
+    });
+    // (a falsy output is passed on as {})
+    const MaybeQ = HTPipe({
+      sanitizeInputs: (u: { query: { q?: string } }) =>
+        u.query.q ? { q: u.query.q } : null,
+    });
+    HTPipeWithInfer(MaybeQ, {
+      sanitizeInputs: (u) => {
+        expectTypeOf(u).toEqualTypeOf<{ q: string } | { q?: undefined }>();
+        return { q: u.q ?? '' };
+      },
+    });
   });
   it('is typed by its annotation', () => {
     HTPipeWithInfer(

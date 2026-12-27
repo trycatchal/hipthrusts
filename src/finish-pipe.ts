@@ -27,13 +27,14 @@ import type {
   Uninferred,
   UnknownKeysOf,
   CallErr,
+  ChainIns,
   CallThis,
-  CExecAt,
-  CFinalAt,
-  CLoadAt,
-  CPreAt,
+  CExecAtRaw,
+  CFinalAtRaw,
+  CLoadAtRaw,
+  CPreAtRaw,
   CResult,
-  CUnsafeAt,
+  CUnsafeAtRaw,
   HandlerRefused,
   HipError,
   HipFinishPipeError,
@@ -193,17 +194,17 @@ type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
 export function finishPipe<
   T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
   S1 = Init,
-  CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
-  CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
+  CP1 = CPreAtRaw<S1, A1, Z1>, CL1 = CLoadAtRaw<S1, A1, Z1, P1>, CF1 = CFinalAtRaw<S1, A1, Z1, P1, L1>,
+  CE1 = CExecAtRaw<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAtRaw<S1, E1>, CT1 = CE1,
   FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
   T2 = NotInferred, P2 = never, L2 = never, F2 = never, G2 = never, E2 = never, R2 = never,
   S2 = Step<S1, T1, 1, [A1, Z1, P1, L1, F1]>,
-  CP2 = CPreAt<S2, never, never>, CL2 = CLoadAt<S2, never, never, P2>, CF2 = CFinalAt<S2, never, never, P2, L2>,
-  CT2 = CExecAt<S2, never, never, P2, L2, F2>, CE2 = CExecAt<S2, never, never, P2, L2, F2>,
-  CR2 = CExecAt<S2, never, never, P2, L2, F2>, CU2 = CUnsafeAt<S2, E2>,
+  CP2 = CPreAtRaw<S2, never, never>, CL2 = CLoadAtRaw<S2, never, never, P2>, CF2 = CFinalAtRaw<S2, never, never, P2, L2>,
+  CT2 = CExecAtRaw<S2, never, never, P2, L2, F2>, CE2 = CExecAtRaw<S2, never, never, P2, L2, F2>,
+  CR2 = CExecAtRaw<S2, never, never, P2, L2, F2>, CU2 = CUnsafeAtRaw<S2, E2>,
 >(
   this: CallThis<S2, T2, 2, [never, never, P2, L2, F2], [T1, T2]>,
-  pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+  pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1, ChainIns<S1>>,
   handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> & UnknownKeysOf<T2> &
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
 ): FinishResult<S2, T2, P2, L2, F2>;
@@ -215,7 +216,7 @@ export function finishPipe(pipe: object, handler: object): unknown {
 // The full accumulated context a pipe provides (through finalAuthorize), as
 // HTPipe types the next stage's: for anyone computing pipe context types by
 // hand.
-export type PipeContext<TPipe> = CExecAt<
+export type PipeContext<TPipe> = CExecAtRaw<
   SOf<TPipe>,
   never,
   never,
@@ -267,20 +268,22 @@ export interface FinishPipeHandler<
   TReqRedact = unknown,
   /* eslint-enable @typescript-eslint/no-unused-vars */
 > {
-  preAuthorize?: (context: CPreAt<SOf<TPipe>, never, never>) => TPre;
-  loadResources?: (context: CLoadAt<SOf<TPipe>, never, never, TPre>) => TLoad;
+  preAuthorize?: (context: CPreAtRaw<SOf<TPipe>, never, never>) => TPre;
+  loadResources?: (
+    context: CLoadAtRaw<SOf<TPipe>, never, never, TPre>
+  ) => TLoad;
   finalAuthorize?: (
-    context: CFinalAt<SOf<TPipe>, never, never, TPre, TLoad>
+    context: CFinalAtRaw<SOf<TPipe>, never, never, TPre, TLoad>
   ) => TFinal;
   etag?: (
-    context: CExecAt<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
   ) => TETag;
   execute?: (
-    context: CExecAt<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
   ) => TExec;
   redactResponse?: (
-    unsafe: CUnsafeAt<SOf<TPipe>, TExec>,
-    context: CExecAt<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+    unsafe: CUnsafeAtRaw<SOf<TPipe>, TExec>,
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
   ) => TResp;
   responseMeta?: FinishPipeResponseMeta<
     TPipe,

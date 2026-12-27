@@ -18,6 +18,7 @@ import type {
   AfterFrontThis,
   BrokenPipe,
   CallErr,
+  ChainIns,
   CExecAt,
   CFinalAt,
   CLoadAt,
@@ -74,11 +75,11 @@ export function stagesAfter<
   S = After<P>,
   CP = CPreAt<S, A, Z>, CL = CLoadAt<S, A, Z, Pr>, CF = CFinalAt<S, A, Z, Pr, L>,
   CE = CExecAt<S, A, Z, Pr, L, F>, CR = CE, CU = CUnsafeAt<S, E>, CT = CE,
-  FC = MetaCtxAt<S, A, Z, Pr, L, F, E, R, G>,
+  FC = MetaCtxAt<S, A, Z, Pr, L, F, E, R, G>, CX = ChainIns<S>,
 >(
   this: AfterFrontThis<P>,
   pipe: P & AfterFront<P>,
-  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>
+  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC, CX>
 ): StagesOut<T>;
 export function stagesAfter(pipe: unknown, stages: unknown): unknown {
   void pipe;

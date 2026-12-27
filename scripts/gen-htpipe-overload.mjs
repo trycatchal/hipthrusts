@@ -54,10 +54,10 @@ for (let n = 1; n <= N; n++) {
       `  ${S} = ${k === 1 ? 'Init' : `Step<S${k - 1}, T${k - 1}, ${k - 1}, ${X(k - 1)}>`},`,
       `  CP${k} = CPreAt<${S}, A${k}, Z${k}>, CL${k} = CLoadAt<${S}, A${k}, Z${k}, P${k}>, CF${k} = CFinalAt<${S}, A${k}, Z${k}, P${k}, L${k}>,`,
       `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},
-  FC${k} = MetaCtxAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, R${k}, G${k}>,`
+  FC${k} = MetaCtxAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, R${k}, G${k}>, CX${k} = ChainIns<${S}>,`
     );
     ps.push(
-      `  obj${k}: ${stagesArg(`S${k}`, `T${k}`, `${k}`, ...['A', 'Z', 'P', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC'].map((x) => `${x}${k}`))}`
+      `  obj${k}: ${stagesArg(`S${k}`, `T${k}`, `${k}`, ...['A', 'Z', 'P', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC', 'CX'].map((x) => `${x}${k}`))}`
     );
   }
   overloads.push(`<
@@ -119,7 +119,7 @@ fs.writeFileSync(
   afterFile,
   afterSrc.replace(
     stagesLine,
-    `  stages: ${stagesArg('S', 'T', '2', 'A', 'Z', 'Pr', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC')}`
+    `  stages: ${stagesArg('S', 'T', '2', 'A', 'Z', 'Pr', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC', 'CX')}`
   )
 );
 console.log(

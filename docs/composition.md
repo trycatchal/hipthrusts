@@ -332,11 +332,22 @@ declare what it may leave out optional where it is read (`(c: { doc?: Doc
 (subtype reduction keeps the wider type), and the `doc` it may return is
 lost to the stages after it.
 
-An unannotated extractor or sanitizer gets `unknown`, not `any`: the raw
-request's and the canonical inputs' shapes are the adapter's, so annotate
-it, or use the per-adapter `defineXHandler` helpers, which give
+After a stage that may leave a key out (a loader returning `{ doc }` or
+`undefined`), the next inline stage's context is a union, and each member
+without the key has it as optional `undefined`, as TypeScript types the
+object literals of `flag ? { doc } : {}`: read it with `c.doc?.owner` or
+`c.doc !== undefined && …`, or narrow on a discriminant. (`'doc' in c`
+narrows nothing on such a union, as on TypeScript's own.)
+
+The first unannotated extractor or sanitizer gets `unknown`, not `any`:
+the raw request's and the canonical inputs' shapes are the adapter's, so
+annotate it, or use the per-adapter `defineXHandler` helpers, which give
 contextual typing to a single *whole* config object (and are the only way
-to get a typed adapter-raw parameter in `extractAmbient`).
+to get a typed adapter-raw parameter in `extractAmbient`). One after
+another of its kind gets what that one returns, as the lifecycle passes
+it on: a sanitizer the previous sanitizer's output (`{}` if it is falsy),
+an extractor the previous extractor's output, which the lifecycle spreads
+over the raw request (to read a raw key too, annotate the parameter).
 
 ### finishPipe (deprecated)
 
@@ -603,8 +614,8 @@ arrangement, and each has a plain way to write it:
   lifecycle passes one context object, and the checks can't tell which
   member a stage that narrows expects. Write `(c: { principal?: User;
   doc?: Doc }) => …`. An inline stage is fine: its parameter is typed with
-  the context `HTPipe` gives it (a union after a loader typed `{ doc } |
-  {}`, which the stage narrows with `'doc' in c`).
+  the context the pipe before it gives (a union after a loader typed `{
+  doc } | {}`, which the stage reads with `c.doc?.…`).
 - **A stage typed `any`**. `finalAuthorize is typed any, so hipthrusts
   can't check it; give it a function type`. (A whole fragment typed `any`
   is accepted by `HTPipe`, and rejected where the pipe is run: see
@@ -754,8 +765,8 @@ A few patterns to know:
   !ctx.doc.locked`, or for a flag `(ctx: { blocked?: boolean }) =>
   ctx.blocked === false`, not `!ctx.doc?.locked` or `!ctx.blocked`, which
   compile but pass every request a result without the key reaches. An
-  inline stage gets the union context and narrows it (`'doc' in ctx &&
-  …`). An authorization stage's falsy result denies, so `(): { scope } |
+  inline stage gets the union context and narrows it (`ctx.doc !==
+  undefined && …`). An authorization stage's falsy result denies, so `(): { scope } |
   undefined` (or `token && { scope }`) from `preAuthorize` or
   `finalAuthorize` still provides `scope`; its `{}` or `true` (both pass)
   does not. A member that returns `doc` with another type is an error
