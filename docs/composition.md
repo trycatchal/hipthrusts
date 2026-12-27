@@ -764,8 +764,12 @@ index signature, and a `define*Handler` result, whose stages were
 checked when it was defined, keep the per-stage checks.
 
 A stage returning an object with a key the lifecycle reserves (`defer`)
-is rejected the same way, as `HipReservedContextKey<"loadResources",
-"defer">`.
+is rejected with a sentence too: `loadResources contributes ctx.defer, but
+that key is reserved by the lifecycle; rename it`, in an `HTPipe` result
+and a hand-written config alike. (Only a config the per-stage checks
+cover, one typed with an index signature, still gets the marker
+`HipReservedContextKey<"loadResources", "defer">`; a `define*Handler`
+helper reports it when the handler is defined.)
 
 A few patterns to know:
 

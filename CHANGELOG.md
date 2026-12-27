@@ -1062,8 +1062,7 @@ hand-written config); see **Changed**.
     config (not an `HTPipe` result) given to an adapter or a core entry
     point gets the same stage refusals, at the adapter, `responseMeta`
     included (1.4.0 accepted them there too); a `define*Handler` result,
-    checked when it was defined, doesn't. A hand-written config's
-    `responseMeta` context still isn't checked.
+    checked when it was defined, doesn't.
   - **Fixed along the way** (they rejected valid compositions): a stage
     with no context parameter (`{ preAuthorize: () => true }`) piped
     before another of its kind no longer collapses the merged context to
