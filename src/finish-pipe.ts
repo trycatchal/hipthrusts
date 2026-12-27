@@ -185,6 +185,17 @@ type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
       : HipFinishPipeError<FailedCallMsg>;
 
 // HTPipe's 2-argument overload, with the trailing handler's template.
+// (finishPipe was the inferring 2-argument form before HTPipeWithInfer and
+// stagesAfter; it is kept, deprecated, so code written for it compiles as
+// it did, with its own sentences: "this finishPipe call …".)
+/**
+ * Composes a pipe with a trailing handler whose stages' contexts are
+ * inferred from the pipe; the same function as `HTPipe` at run time.
+ *
+ * @deprecated Use `HTPipeWithInfer(pipe, handler)`, which types the
+ * handler's stages the same way, or `HTPipe(pipe, stagesAfter(pipe,
+ * handler))`.
+ */
 // prettier-ignore
 export function finishPipe<
   T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
