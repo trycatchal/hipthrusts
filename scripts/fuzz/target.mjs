@@ -16,10 +16,15 @@ export function loadTarget(dir, { runtime = 'auto', scratch } = {}) {
       `${root}: no node_modules (run pnpm install --frozen-lockfile there)`
     );
   // The API: extendPipe (the split: HTPipe checks only, extendPipe infers),
-  // finishPipe with the pipe-state types (the rebuild), or finishPipe with
-  // the 1.x types (main).
+  // HTPipeWithInfer (HTPipe checks only, HTPipeWithInfer infers, and
+  // stagesAfter types stages after a pipe), finishPipe with the pipe-state
+  // types (the rebuild), or finishPipe with the 1.x types (main).
   const has = (f) => fs.existsSync(path.join(src, f));
-  const api = has('extend-pipe.ts') ? 'extend' : 'finish';
+  const api = has('extend-pipe.ts')
+    ? 'extend'
+    : has('stages-after.ts')
+      ? 'infer'
+      : 'finish';
   const types = has('pipe-state.ts') ? 'pipe-state' : 'legacy';
   const req = createRequire(path.join(root, 'package.json'));
   const tsPath = req.resolve('typescript');

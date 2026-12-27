@@ -6,13 +6,23 @@
 //     its parameters are checked against their declared (or pinned) types,
 //     and the adapter gets the oracle's onError.
 // The API a target has decides how a trailing handler is written:
-// finishPipe(pipe, handler), or extendPipe(pipe, stages) on the split.
+// finishPipe(pipe, handler), extendPipe(pipe, stages) on the split, or
+// HTPipeWithInfer(pipe, handler), where HTPipeWithInfer also writes every
+// pipe (HTPipe there doesn't type inline stages).
 import * as T from './types.mjs';
 
 const AUTH = new Set(['preAuthorize', 'finalAuthorize']);
 
+const trailOf = (api) =>
+  api === 'extend'
+    ? 'extendPipe'
+    : api === 'infer'
+      ? 'HTPipeWithInfer'
+      : 'finishPipe';
+const pipeOf = (api) => (api === 'infer' ? 'HTPipeWithInfer' : 'HTPipe');
+
 export function imports(api, hip) {
-  const trail = api === 'extend' ? 'extendPipe' : 'finishPipe';
+  const trail = trailOf(api);
   return `import {
   HTPipe,
   ${trail},
@@ -181,7 +191,7 @@ export class Renderer {
     let code;
     if (f.f === 'helper') code = this.parts(f.stage.helperFrag);
     else if (f.f === 'nest')
-      code = `HTPipe(${f.frags.map((x) => this.frag(x, constDecls)).join(', ')})`;
+      code = `${pipeOf(this.api)}(${f.frags.map((x) => this.frag(x, constDecls)).join(', ')})`;
     else {
       code = this.objFrag(f.stages);
       if (f.asConst) {
@@ -207,9 +217,9 @@ export class Renderer {
     let pipe;
     if (c.handwritten) pipe = this.objFrag(c.frags[0].stages);
     else {
-      pipe = `HTPipe(${c.frags.map((f) => this.frag(f, consts)).join(', ')})`;
+      pipe = `${pipeOf(this.api)}(${c.frags.map((f) => this.frag(f, consts)).join(', ')})`;
       if (c.trailing) {
-        const trail = this.api === 'extend' ? 'extendPipe' : 'finishPipe';
+        const trail = trailOf(this.api);
         pipe = `${trail}(${pipe}, ${this.objFrag(c.trailing)})`;
       }
       if (c.override) pipe = `{ ...${pipe}, ${this.stageEntry(c.override)} }`;
