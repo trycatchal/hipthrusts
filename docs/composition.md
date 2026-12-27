@@ -563,8 +563,11 @@ So is one whose output is a union of objects, such as a
 zod `discriminatedUnion`: each member's keys are provided, a reader typed
 with the union or narrowing by the discriminant compiles, and a key only
 some members have is provided to a reader that declares it optional.
-An inline stage that `HTPipeWithInfer` or `stagesAfter` types from such
-a result reads any key through the index signature as present, as
+An inline stage that `HTPipeWithInfer` or `stagesAfter` types sees only
+the sanitizer output's declared keys in `ctx.inputs` (a key only its
+index signature covers is a TS2339 there: annotate the stage, reading the
+key optional). A chained sanitizer, or a stage reading `ctx.ambient`
+typed with an index signature, reads any key through it as present, as
 TypeScript types `record[key]` unless `noUncheckedIndexedAccess` is on:
 turn that option on, or annotate the stage with the keys it reads.) An
 authorization stage's result provides its keys only when it is an

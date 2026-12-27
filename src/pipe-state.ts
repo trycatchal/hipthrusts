@@ -472,10 +472,11 @@ type SlicesKept<L, R> =
         ? Omit<Omit<KnownKeys<L>, typeof UNSAFE_SLICES>, keyof KnownKeys<R>>
         : {}
       : never;
-// What downstream stages see as ctx.inputs: the sanitizer's output without
-// the slices it hands a chained sanitizer. (An index signature is kept: a
-// key only it covers is read as the ambient's is, optional, as it may be
-// missing.)
+// What the checks compare an annotated stage's ctx.inputs with: the
+// sanitizer's output without the slices it hands a chained sanitizer. (An
+// index signature is kept: a key only it covers is provided to a reader
+// that declares it optional, as for the ambient. An inline stage's view is
+// InputsInline.)
 type InputsOf<San> = IsAny<San> extends true ? any : InputsEach<Awaited<San>>;
 // (Per member: a union output, such as a discriminated union, keeps each
 // member's keys, where Omit of the whole union would keep only the keys
@@ -484,6 +485,16 @@ type InputsOf<San> = IsAny<San> extends true ? any : InputsEach<Awaited<San>>;
 type InputsEach<S> = S extends object
   ? { [K in keyof S as K extends typeof UNSAFE_SLICES ? never : K]: S[K] }
   : S;
+// ctx.inputs as an inline stage is typed: the declared keys only. With the
+// index signature, TypeScript would type any key's read as present, though
+// the sanitizer may not have returned it (an annotated stage that reads one
+// optional is checked against the index signature instead: InputsOf).
+type InputsInline<San> =
+  IsAny<San> extends true ? {} : InputsInlineEach<Awaited<San>>;
+type InputsInlineEach<S> = S extends object
+  ? Expand<Omit<KnownKeys<S>, typeof UNSAFE_SLICES>>
+  : S;
+type Expand<T> = { [K in keyof T]: T[K] } & {};
 type NonStageKeys<T> = Omit<
   KnownKeys<T>,
   AllStageKeys | '~hipState' | '~stagesAfter'
@@ -2060,7 +2071,7 @@ export type CtxBase<S extends St> = S extends unknown
       ? { ambient: S['ambient'] }
       : {}) &
       (In<'sanitizeInputs', S['has']> extends true
-        ? { inputs: IsAny<S['san']> extends true ? {} : InputsOf<S['san']> }
+        ? { inputs: InputsInline<S['san']> }
         : {}) &
       HasDefer
   : never;

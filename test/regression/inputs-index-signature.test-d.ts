@@ -8,7 +8,7 @@
 // still refused, with the index-signature sentences.
 
 import { describe, expectTypeOf, it } from 'vitest';
-import { HTPipe } from '../../src/index.js';
+import { HTPipe, HTPipeWithInfer, stagesAfter } from '../../src/index.js';
 import type { HipAdapterGate } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 
@@ -99,5 +99,25 @@ describe("a key only a sanitizer output's index signature covers", () => {
     expectTypeOf<
       Msg<typeof P>
     >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.inputs.page as number, but the stages before finalAuthorize provide ctx.inputs with an index signature, so page may be there as string; declare page in sanitizeInputs's result type">();
+  });
+  it('is not read as present by an inline stage', () => {
+    // (TypeScript types record[key] as present, but the sanitizer may not
+    // have returned it: an inline stage sees the declared keys only, as
+    // 1.4.0's finishPipe did)
+    const Front = HTPipe(Query, Pre);
+    HTPipeWithInfer(Front, {
+      // @ts-expect-error - Property 'page' does not exist on type '{}'
+      finalAuthorize: (c) => c.inputs.page.length > 0,
+    });
+    stagesAfter(Front, {
+      // @ts-expect-error - Property 'page' does not exist on type '{}'
+      finalAuthorize: (c) => c.inputs.page.length > 0,
+    });
+    HTPipeWithInfer(Front, {
+      finalAuthorize: (c) => {
+        expectTypeOf(c.inputs).toEqualTypeOf<{}>();
+        return true;
+      },
+    });
   });
 });
