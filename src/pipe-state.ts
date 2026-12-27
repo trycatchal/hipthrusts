@@ -747,7 +747,7 @@ type ChainMsg<Stage extends string, Root extends string, Need, Got> =
       ? never
       : IsAny<Got> extends true
         ? never
-        : [Got] extends [Need]
+        : [Got] extends [ChainNeed<Need, Got>]
           ? never
           : [PlainObj<Need>, PlainObj<Got>] extends [true, true]
             ? Explain<Need, Got, Root> extends infer E
@@ -761,7 +761,12 @@ type ChainMsg<Stage extends string, Root extends string, Need, Got> =
                       infer N,
                       infer P,
                     ]
-                  ? `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
+                  ? AsBoth<
+                      `${Stage} reads ${Path}`,
+                      N,
+                      `the ${Stage} before it returns`,
+                      P
+                    >
                   : E extends [
                         'index',
                         infer Path extends string,
@@ -770,7 +775,29 @@ type ChainMsg<Stage extends string, Root extends string, Need, Got> =
                     ? `${Stage} reads ${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
                     : never
               : never
-            : `${Stage} takes ${Root} as ${TName<Need>}, but the ${Stage} before it returns ${TName<Unfit<Got, Need>>}`;
+            : TakesBoth<
+                `${Stage} takes ${Root}`,
+                Need,
+                `the ${Stage} before it returns`,
+                Unfit<Got, Need>
+              >;
+// A chained stage's declared input, as its predecessor's output is compared
+// with it: an input whose keys are all optional (`(u: { dryRun?: boolean })
+// => …`, which handles a result without them) is a weak type, which tsc
+// refuses from a member of a union output that has none of its keys
+// ({ kind: 'bank'; iban }), though that member is exactly a result without
+// them; so it is compared as `& object` (not weak) when some member of the
+// output has one of its keys (as a context's are: see NoWeak). (An input
+// none of whose keys any member has is still refused: nothing provides
+// them.)
+type ChainNeed<Need, Got> =
+  PlainObj<Need> extends false
+    ? Need
+    : IsWeak<Need> extends true
+      ? WeakObj<Need, Got>
+      : [WeakKeys<Need>] extends [never]
+        ? Need
+        : NoWeak<Need, Got>;
 // The members of P not assignable to N (all of P if none is: P may be one
 // that the caller found not assignable as a whole only through a key).
 type Unfit<P, N> = [Exclude<P, N>] extends [never] ? P : Exclude<P, N>;
@@ -809,7 +836,12 @@ type SameKindMsg<Stage extends string, Need, Av> =
           ? E extends ['missing', infer Path extends string]
             ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
             : E extends ['type', infer Path extends string, infer N, infer P]
-              ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the ${Stage} before it provides it as ${TName<P>}`
+              ? AsBoth<
+                  `${Stage} reads ctx.${Path}`,
+                  N,
+                  `the ${Stage} before it provides`,
+                  P
+                >
               : E extends [
                     'index',
                     infer Path extends string,
@@ -884,7 +916,12 @@ type ExtractChainMsg<Stage extends string, Root extends string, Need, Av> = [
         ? E extends ['missing', infer Path extends string]
           ? `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
           : E extends ['type', infer Path extends string, infer N, infer P]
-            ? `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
+            ? AsBoth<
+                `${Stage} reads ${Path}`,
+                N,
+                `the ${Stage} before it returns`,
+                P
+              >
             : E extends [
                   'index',
                   infer Path extends string,
@@ -1872,6 +1909,24 @@ export type HipError<M extends string> = M extends unknown
 
 export type Str<K> = K extends string | number ? `${K}` : 'symbol';
 
+// "X reads K as N, but Y provides it as P", for a read whose type isn't
+// assignable from what is provided; when the two short names are the same
+// (two object types, say), naming them would say nothing, so the sentence
+// says the types don't fit instead.
+type AsBoth<Reads extends string, N, Gives extends string, P> =
+  SameName<N, P> extends true
+    ? `${Reads}, but ${Gives} it with a type that isn't assignable to the one read there`
+    : `${Reads} as ${TName<N>}, but ${Gives} it as ${TName<P>}`;
+type TakesBoth<Takes extends string, N, Gives extends string, P> =
+  SameName<N, P> extends true
+    ? `${Takes}, but ${Gives} a value whose type isn't assignable to the one it takes`
+    : `${Takes} as ${TName<N>}, but ${Gives} ${TName<P>}`;
+type SameName<N, P> = [TName<N>] extends [TName<P>]
+  ? [TName<P>] extends [TName<N>]
+    ? true
+    : false
+  : false;
+
 // A short human name for a type, for messages (template literals can't
 // print object types).
 type TName<T> =
@@ -2156,13 +2211,62 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
           ? ['missing', Path]
           : [PlainObj<N>, PlainObj<P>] extends [true, true]
             ? [BadKeys<N, P>] extends [never]
-              ? ['type', Path, N, P]
+              ? ExplainOpt<N, P, Path, D>
               : OneOf<BadKeys<N, P>> extends infer K extends keyof N
                 ? IndexOnly<P, K> extends true
                   ? ['index', Path, Str<K>]
                   : Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
                 : ['type', Path, N, P]
             : ['type', Path, N, P];
+// When no required key explains it: a key N declares optional that some
+// member of P has with another type (compared without undefined, which
+// the optional key allows), else a key N declares as any, required, that
+// some member of P lacks.
+type ExplainOpt<N, P, Path extends string, D extends 0[]> = [
+  OptBadKeys<N, P>,
+] extends [never]
+  ? [AnyLackKeys<N, P>] extends [never]
+    ? // (a type whose keys are all optional, none of which P has: tsc's
+      // weak-type check refuses it, as the checks refuse an optional key
+      // nothing provides)
+      [keyof N & KeysOfAny<P>] extends [never]
+      ? [keyof KnownKeys<N>] extends [never]
+        ? ['type', Path, N, P]
+        : ['missing', `${Path}.${Str<OneOf<keyof KnownKeys<N>>>}`]
+      : ['type', Path, N, P]
+    : ['missing', `${Path}.${Str<OneOf<AnyLackKeys<N, P>>>}`]
+  : OneOf<OptBadKeys<N, P>> extends infer K extends keyof N
+    ? Explain<
+        Exclude<N[K], undefined>,
+        Exclude<At<P, K>, undefined>,
+        `${Path}.${Str<K>}`,
+        [...D, 0]
+      >
+    : ['type', Path, N, P];
+type OptBadKeys<N, P> = keyof {
+  [K in keyof N as IsAny<N[K]> extends true
+    ? never
+    : {} extends Pick<N, K>
+      ? [Exclude<At<P, K>, undefined>] extends [never]
+        ? never
+        : IndexOnly<P, K> extends true
+          ? never
+          : [Exclude<At<P, K>, undefined>] extends [Exclude<N[K], undefined>]
+            ? never
+            : K
+      : never]: 0;
+};
+type AnyLackKeys<N, P> = keyof {
+  [K in keyof N as IsAny<N[K]> extends true
+    ? {} extends Pick<N, K>
+      ? never
+      : LackIn<P, K> extends true
+        ? K
+        : K extends KeysOfAny<P>
+          ? never
+          : K
+    : never]: 0;
+};
 
 // (Ctb: what preAuthorize, loadResources and finalAuthorize contribute, to
 // name the stage whose result may lack a key.)
@@ -2206,8 +2310,18 @@ type DepMsg<
                   infer P,
                 ]
               ? ComposedMark<Stage, K> extends Has
-                ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
-                : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
+                ? AsBoth<
+                    `${Stage} was composed with ctx.${Path}`,
+                    N,
+                    `${Changed}the stages before ${Stage} provide`,
+                    P
+                  >
+                : AsBoth<
+                    `${Stage} reads ctx.${Path}`,
+                    N,
+                    `the stages before ${Stage} provide`,
+                    P
+                  >
               : Explain<Need[K], At<Before, K>, Str<K>> extends [
                     'missing',
                     infer Path extends string,
@@ -2370,7 +2484,7 @@ type RedInMsg<S extends St> =
           ? never
           : IsAny<S['out']> extends true
             ? never
-            : [S['out']] extends [S['iRedIn']]
+            : [S['out']] extends [ChainNeed<S['iRedIn'], S['out']>]
               ? never
               : // (every member of an execute result typed as a union must
                 // fit: the lifecycle passes whichever one execute returned)
@@ -2387,7 +2501,12 @@ type RedInMsg<S extends St> =
                           infer N,
                           infer P,
                         ]
-                      ? `redactResponse reads ${Path} as ${TName<N>}, but execute returns it as ${TName<P>}`
+                      ? AsBoth<
+                          `redactResponse reads ${Path}`,
+                          N,
+                          'execute returns',
+                          P
+                        >
                       : E extends [
                             'index',
                             infer Path extends string,
@@ -2396,7 +2515,12 @@ type RedInMsg<S extends St> =
                         ? `redactResponse reads ${Path}.${Key}, but execute returns a type with an index signature, which may not have it; declare ${Key} in execute's result`
                         : never
                   : never
-                : `redactResponse takes unsafe as ${TName<S['iRedIn']>}, but execute returns ${TName<Unfit<S['out'], S['iRedIn']>>}`;
+                : TakesBoth<
+                    'redactResponse takes unsafe',
+                    S['iRedIn'],
+                    'execute returns',
+                    Unfit<S['out'], S['iRedIn']>
+                  >;
 
 type FirstMissing<
   Has extends string,
