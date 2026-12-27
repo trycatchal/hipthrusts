@@ -785,7 +785,8 @@ hand-written config); see **Changed**.
       stage reading a key of an index-signature value in its context
       (`… reads ctx.inputs.tags.kind, but the stages before preAuthorize
       provide ctx.inputs.tags as a type with an index signature, which
-      may not have it; declare kind in its type`), which it rejected with
+      may not have it; declare kind in the type that provides
+      ctx.inputs.tags`), which it rejected with
       raw text, now gets this sentence. Declare the key (`{ out: string } & Record<string,
       string>`), or read the value as an index signature
       (`(u: Record<string, string>) => u.out ?? ''`);
@@ -1323,7 +1324,8 @@ hand-written config); see **Changed**.
   declares it optional with a type the values fit (`inputs: { page?:
   string }`), as in `ctx.ambient`; one that declares it required gets `…
   provide ctx.inputs as a type with an index signature, which may not have
-  it; declare page in its type`. (1.4.0's `HTPipe` accepted these; its
+  it; declare page in sanitizeInputs's result type`. (1.4.0's `HTPipe`
+  accepted these; its
   `finishPipe` rejected a trailing reader with raw text.)
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:

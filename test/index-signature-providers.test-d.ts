@@ -37,7 +37,7 @@ const RoleReader = {
 };
 
 type IndexUserMsg =
-  'hipthrusts: finalAuthorize reads ctx.ambient.user as an object, but the stages before finalAuthorize provide ctx.ambient with an index signature, so user may be there as boolean; declare user in its type';
+  "hipthrusts: finalAuthorize reads ctx.ambient.user as an object, but the stages before finalAuthorize provide ctx.ambient with an index signature, so user may be there as boolean; declare user in extractAmbient's result type";
 type DeclaredUserMsg =
   'hipthrusts: finalAuthorize reads ctx.ambient.user as an object, but the stages before finalAuthorize provide it as boolean';
 
@@ -68,7 +68,7 @@ describe('an optional key covered only by an index signature', () => {
     );
     expectTypeOf<
       Msg<typeof required>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.ambient.beta, but the stages before finalAuthorize provide ctx.ambient as a type with an index signature, which may not have it; declare beta in its type'>();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.ambient.beta, but the stages before finalAuthorize provide ctx.ambient as a type with an index signature, which may not have it; declare beta in extractAmbient's result type">();
   });
 });
 

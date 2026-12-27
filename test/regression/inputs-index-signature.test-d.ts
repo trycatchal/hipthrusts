@@ -84,7 +84,7 @@ describe("a key only a sanitizer output's index signature covers", () => {
     );
     expectTypeOf<
       Msg<typeof P>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.inputs.page, but the stages before finalAuthorize provide ctx.inputs as a type with an index signature, which may not have it; declare page in its type'>();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.inputs.page, but the stages before finalAuthorize provide ctx.inputs as a type with an index signature, which may not have it; declare page in sanitizeInputs's result type">();
   });
   it("is refused to a reader of a type the signature's values don't fit", () => {
     const P = HTPipe(
@@ -98,6 +98,6 @@ describe("a key only a sanitizer output's index signature covers", () => {
     );
     expectTypeOf<
       Msg<typeof P>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.inputs.page as number, but the stages before finalAuthorize provide ctx.inputs with an index signature, so page may be there as string; declare page in its type'>();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.inputs.page as number, but the stages before finalAuthorize provide ctx.inputs with an index signature, so page may be there as string; declare page in sanitizeInputs's result type">();
   });
 });

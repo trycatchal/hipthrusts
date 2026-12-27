@@ -53,7 +53,7 @@ toExpressHandler(HTPipe({ sanitizeInputs: () => ({}) }, PreAuthorize(() => true)
 // a nested index signature in the context, read for a key
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.inputs.tags.kind, but the stages before preAuthorize provide ctx.inputs.tags as a type with an index signature, which may not have it; declare kind in its type
+// @ts-expect-error - preAuthorize reads ctx.inputs.tags.kind, but the stages before preAuthorize provide ctx.inputs.tags as a type with an index signature, which may not have it; declare kind in the type that provides ctx.inputs.tags
 toExpressHandler(HTPipe({ sanitizeInputs: (u: { query: Record<string, string> }) => ({ tags: u.query }) }, PreAuthorize((c: { inputs: { tags: { kind: string } } }) => c.inputs.tags.kind !== 'x'), FinalAuthorize(() => true), { execute: () => ({ ok: true }), redactResponse: (u: { ok: boolean }) => u }));
 
 // compiles: the key declared in the result, or the index signature read

@@ -1094,7 +1094,9 @@ const samePartSentence = (k, shape, opt) =>
 const extPartSentence = (k, shape, opt, and) =>
   k === 'extractAmbient'
     ? shape.startsWith('lone-')
-      ? `preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ${shape === 'lone-union' ? (and ? '' : 'an object | undefined') : and ? "''" : 'undefined'}`
+      ? shape === 'lone-union'
+        ? `preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ${and ? '' : 'an object | undefined'}`
+        : `preAuthorize reads ctx.ambient as an object, but extractAmbient may return ${and ? "''" : 'undefined'}, which the lifecycle passes on as ctx.ambient; return an object in every case`
       : maybeish(shape)
         ? 'preAuthorize reads ctx.ambient.part, but no stage that runs before preAuthorize provides it'
         : opt

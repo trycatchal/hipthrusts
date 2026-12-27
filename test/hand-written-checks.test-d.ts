@@ -40,6 +40,7 @@ describe('a hand-written config', () => {
     >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.principal, but loadResources may return a result without it; declare it optional in finalAuthorize's context (principal?: …) and make finalAuthorize deny when it is missing">();
   });
   it('refuses reading the inputs of a sanitizer that may return a falsy value', () => {
+    // (the sentence said "the stages before finalAuthorize provide it as 0")
     const cfg = {
       ...Rest,
       sanitizeInputs: (u: unknown) => n && { dryRun: { locked: true } },
@@ -48,7 +49,7 @@ describe('a hand-written config', () => {
     };
     expectTypeOf<
       Msg<typeof cfg>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.inputs as an object, but the stages before finalAuthorize provide it as 0'>();
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.inputs as an object, but sanitizeInputs may return 0, which the lifecycle passes on as ctx.inputs; return an object in every case'>();
   });
   it("checks a functional responseMeta's context", () => {
     const user = {
@@ -133,5 +134,18 @@ describe('a define*Handler config', () => {
       );
     }
     expectTypeOf(loader).toBeFunction();
+  });
+});
+
+describe('an extractAmbient that may return undefined', () => {
+  it('names it, as it is ctx.ambient', () => {
+    const cfg = {
+      ...Rest,
+      extractAmbient: () => (n ? { u: 1 } : undefined),
+      preAuthorize: (c: { ambient: { u?: number } }) => !!c.ambient.u,
+    };
+    expectTypeOf<
+      Msg<typeof cfg>
+    >().toEqualTypeOf<'hipthrusts: preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case'>();
   });
 });

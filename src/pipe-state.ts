@@ -2279,8 +2279,15 @@ type IndexWrongMsg<Stage extends string, K extends string, N, P> =
         Exclude<Exclude<N, undefined>[NK], undefined>
       >}, but the stages before ${Stage} provide ctx.${K} with an index signature, so ${Str<NK>} may be there as ${TName<
         IndexValAt<P, NK>
-      >}; declare ${Str<NK>} in its type`
+      >}; declare ${Str<NK>} in ${DeclareIn<K>}`
     : never;
+// Where to declare a key of ctx.Path that an index signature covers: the
+// result type of the stage that provides ctx.Path.
+type DeclareIn<Path extends string> = Path extends 'ambient'
+  ? "extractAmbient's result type"
+  : Path extends 'inputs'
+    ? "sanitizeInputs's result type"
+    : `the type that provides ctx.${Path}`;
 // (the values of the members of P that have key K only through an index
 // signature)
 type IndexValAt<P, K> = P extends unknown
@@ -2546,12 +2553,21 @@ type DepMsg<
                     `${Changed}the stages before ${Stage} provide`,
                     P
                   >
-                : AsBoth<
-                    `${Stage} reads ctx.${Path}`,
-                    N,
-                    `the stages before ${Stage} provide`,
-                    P
-                  >
+                : Path extends LifecycleObjKey
+                  ? [Extract<P, object>] extends [never]
+                    ? `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Path extends 'ambient' ? 'extractAmbient' : 'sanitizeInputs'} may return ${TName<P>}, which the lifecycle passes on as ctx.${Path}; return an object in every case`
+                    : AsBoth<
+                        `${Stage} reads ctx.${Path}`,
+                        N,
+                        `the stages before ${Stage} provide`,
+                        P
+                      >
+                  : AsBoth<
+                      `${Stage} reads ctx.${Path}`,
+                      N,
+                      `the stages before ${Stage} provide`,
+                      P
+                    >
               : ExplainTop<Need[K], At<Before, K>, Str<K>> extends [
                     'missing',
                     infer Path extends string,
@@ -2577,7 +2593,7 @@ type DepMsg<
                       infer Path extends string,
                       infer Key extends string,
                     ]
-                  ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in its type`
+                  ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in ${DeclareIn<Path>}`
                   : // not expected (Explain names every flagged key); never let a
                     // flagged key pass silently
                     `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`

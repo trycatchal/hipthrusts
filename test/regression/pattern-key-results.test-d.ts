@@ -175,11 +175,11 @@ const sanFlag = (key: `s_${string}`) =>
   );
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient.x_blocked, but the stages before preAuthorize provide ctx.ambient as a type with an index signature, which may not have it; declare x_blocked in its type
+// @ts-expect-error - preAuthorize reads ctx.ambient.x_blocked, but the stages before preAuthorize provide ctx.ambient as a type with an index signature, which may not have it; declare x_blocked in extractAmbient's result type
 toExpressHandler(HTPipe(ambFlag('x_other'), San, PreAuthorize((c: { ambient: { x_blocked: boolean } }) => !c.ambient.x_blocked), FinalAuthorize(() => true), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.inputs.s_admin, but the stages before preAuthorize provide ctx.inputs as a type with an index signature, which may not have it; declare s_admin in its type
+// @ts-expect-error - preAuthorize reads ctx.inputs.s_admin, but the stages before preAuthorize provide ctx.inputs as a type with an index signature, which may not have it; declare s_admin in sanitizeInputs's result type
 toExpressHandler(HTPipe(ReqId, sanFlag('s_other'), PreAuthorize((c: { inputs: { s_admin: boolean } }) => c.inputs.s_admin), FinalAuthorize(() => true), Ok));
 
 describe('pattern-key-results', () => {

@@ -572,13 +572,13 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/lone-arrow/ext-part
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe({ extractAmbient: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/lone-overload/ext-part
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/meta-assign/ext-part
@@ -674,7 +674,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/lone-fn/ext-part-and
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as ''
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return '', which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => '' | { part: boolean }) }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/lone-union/ext-part-and
@@ -776,13 +776,13 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/lone-arrow/ext-part-first
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe({ extractAmbient: (raw: unknown) => v<{ part: boolean } | undefined>() }, ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/lone-overload/ext-part-first
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe(v<{ extractAmbient: { (raw: unknown): { part: boolean } | undefined; (raw: unknown, more?: 1): { part: boolean } | undefined } }>(), ReadsPartAmb, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/meta-assign/ext-part-first
@@ -864,7 +864,7 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractAmbient/lone-fn/ext-part-opt
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but the stages before preAuthorize provide it as undefined
+// @ts-expect-error - preAuthorize reads ctx.ambient as an object, but extractAmbient may return undefined, which the lifecycle passes on as ctx.ambient; return an object in every case
 { toExpressHandler(HTPipe(v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); }
 
 // express/extractAmbient/lone-union/ext-part-opt
