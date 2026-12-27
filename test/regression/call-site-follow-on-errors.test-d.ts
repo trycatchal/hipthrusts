@@ -17,7 +17,7 @@ const u4 = f ? m('a4') : m('b4');
 const u5 = f ? m('a5') : m('b5');
 // 16 states + inline stages: no errors expected
 // main: compiles
-// @ts-expect-error - this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 HTPipe(San, u1, u2, u3, u4, {
   preAuthorize: () => true,
   finalAuthorize: () => true,
@@ -46,7 +46,7 @@ HTPipe(San, nev, {
 HTPipe(nev, { preAuthorize: (ctx) => true });
 // cap + valid inline stages
 // main: compiles
-// @ts-expect-error - this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 HTPipe(San, u1, u2, u3, u4, u5, {
   preAuthorize: () => true,
   finalAuthorize: () => true,

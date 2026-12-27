@@ -23,23 +23,24 @@ for (let n = 1; n <= N; n++) {
   const ps = [];
   for (let k = 1; k <= n; k++) {
     const S = `S${k}`;
+    const X = (j) => `[A${j}, Z${j}, P${j}, L${j}, F${j}]`;
     tp.push(
       `  T${k} = {}, A${k} = never, Z${k} = never, P${k} = never, L${k} = never, F${k} = never, E${k} = never,`,
-      `  ${S} = ${k === 1 ? 'Init' : `Step<S${k - 1}, T${k - 1}, ${k - 1}>`},`,
+      `  ${S} = ${k === 1 ? 'Init' : `Step<S${k - 1}, T${k - 1}, ${k - 1}, ${X(k - 1)}>`},`,
       `  CP${k} = CPreAt<${S}, A${k}, Z${k}>, CL${k} = CLoadAt<${S}, A${k}, Z${k}, P${k}>, CF${k} = CFinalAt<${S}, A${k}, Z${k}, P${k}, L${k}>,`,
       `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},`
     );
     ps.push(
-      `  obj${k}: CallErr<S${k}, T${k}, ${k}> & T${k} & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
+      `  obj${k}: CallErr<S${k}, T${k}, ${k}, ${X(k)}> & T${k} & Tpl<A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, CP${k}, CL${k}, CF${k}, CE${k}, CR${k}, CU${k}, CT${k}>`
     );
   }
   overloads.push(`// prettier-ignore
 export function HTPipe<
 ${tp.join('\n')}
 >(
-  this: CallThis<S${n}, T${n}, ${n}>,
+  this: CallThis<S${n}, T${n}, ${n}, [A${n}, Z${n}, P${n}, L${n}, F${n}], [${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}]>,
 ${ps.join(',\n')}
-): CResult<S${n}, T${n}, ${n}>;`);
+): CResult<S${n}, T${n}, ${n}, [A${n}, Z${n}, P${n}, L${n}, F${n}]>;`);
 }
 // Past the inline limit (N + 1 arguments or more): pre-typed fragments still
 // fold exactly, but an inline, unannotated stage's `ctx` is a named, empty

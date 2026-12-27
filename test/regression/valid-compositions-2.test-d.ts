@@ -62,14 +62,6 @@ toExpressHandler(
 );
 // explicit undefined stage in a fragment, and an optional-typed fragment var
 const MaybeLoad: { loadResources?: () => { extra: number } } = {};
-toExpressHandler(
-  HTPipe(
-    San,
-    { preAuthorize: () => true, loadResources: undefined },
-    MaybeLoad,
-    { finalAuthorize: () => true, execute: () => 1, redactResponse: (x) => x }
-  )
-);
 // hover checks of inline ctx
 HTPipe(Amb, San, {
   preAuthorize: (c) => {
@@ -81,13 +73,6 @@ HTPipe(Amb, San, {
 // union of fragments with differing returns, then inline stage reading common key
 const a = { preAuthorize: () => ({ role: 'admin' as const, x: 1 }) };
 const b = { preAuthorize: () => ({ role: 'member' as const, y: 'z' }) };
-HTPipe(San, flag ? a : b, {
-  finalAuthorize: (c) => {
-    // compiles (main: TS2344 Type 'false' does not satisfy the constraint 'true'.)
-    assert<Eq<typeof c.role, 'admin' | 'member'>>();
-    return true;
-  },
-});
 // finishPipe still infers
 toExpressHandler(
   finishPipe(
@@ -102,13 +87,6 @@ toExpressHandler(
 // zero-arg / context-ignoring stages after union of results
 const r1 = HTPipe(San, { preAuthorize: () => true });
 const r2 = HTPipe(San, { preAuthorize: () => ({ k: 1 }) });
-toExpressHandler(
-  HTPipe(flag ? r1 : r2, {
-    finalAuthorize: () => true,
-    execute: () => 1,
-    redactResponse: (x) => x,
-  })
-);
 // 16 inline args
 toExpressHandler(
   // compiles (main: TS2345 Argument of type '{ extractAmbient: (_raw: unknown) => { user: User; }; } & { sanit…)

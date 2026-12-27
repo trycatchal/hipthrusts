@@ -39,8 +39,9 @@ describe('composed stage types', () => {
     const NotBanned = {
       finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
     };
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const pipe = HTPipe(San, GivesPrin, anon, NotBanned, Rest);
-    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the deny check read 'anon'.role (undefined), so it let a banned
@@ -105,11 +106,12 @@ describe('composed stage types', () => {
       Header,
       San,
       GivesPrin,
+      // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
       { preAuthorize: flag ? actAs : undefined },
       NotBanned,
       Rest
     );
-    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const handler = withDefaultImplementations(pipe);
     // without the header the banned principal is denied; with it, the
     // deny check reads 'anon'.role (undefined)
@@ -131,9 +133,10 @@ describe('composed stage types', () => {
         return c.principal?.role !== 'banned';
       },
     };
+    // @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const pipe = HTPipe(San, Pre, maybeFinal, Fin, Rest);
     const withMeta = { ...pipe, responseMeta: { status: 201 } };
-    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    // @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const handler = withDefaultImplementations(withMeta);
     const result = await executeHipthrustable(handler, {});
     // the "not banned" check ran with no principal at all, and passed
@@ -166,12 +169,13 @@ describe('composed stage types', () => {
     });
     // every document is locked
     const loadLock = async () => ({ locked: true as boolean });
+    // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
     const pipe = finishPipe(front, {
       loadResources: flag ? loadLock : undefined,
       finalAuthorize: (c) => !c.locked,
       ...Rest,
     });
-    // @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)
+    // @ts-expect-error - this finishPipe call has a type error (reported at the call), so its handler can't be checked here
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the "not locked" check read no lock at all, and passed
@@ -241,8 +245,9 @@ describe('composed stage types', () => {
       withLoader
         ? { loadResources: loadLock, finalAuthorize: NotLocked, ...Rest }
         : { finalAuthorize: NotLocked, ...Rest };
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     const finished = finishPipe(front, pick(false));
-    // @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     const handler = withDefaultImplementations(finished);
     const result = await executeHipthrustable(handler, {});
     // nothing loaded `locked`, so the lock check read undefined and let
@@ -271,13 +276,14 @@ describe('composed stage types', () => {
     const pipe = HTPipe(
       San,
       Pre,
+      // @ts-expect-error - finalAuthorize's context parameter is optional or a union type; the lifecycle always passes finalAuthorize one context object: type it as one object type, with the keys that may be missing optional
       {
         finalAuthorize: (c?: { principal: User }) =>
           c?.principal?.role !== 'banned',
       },
       Rest
     );
-    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    // @ts-expect-error - finalAuthorize's context parameter is optional or a union type; the lifecycle always passes finalAuthorize one context object: type it as one object type, with the keys that may be missing optional
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // the context is passed (without principal), so the deny check read

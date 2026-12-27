@@ -83,21 +83,6 @@ const a = HTPipe(San, {
 const b = HTPipe(San, {
   preAuthorize: () => ({ principal: { id: 'b' }, y: 'z' }),
 });
-toExpressHandler(
-  finishPipe(flag ? a : b, {
-    finalAuthorize: (c) => !!c.principal.id,
-    execute: (c) => c.principal.id,
-    redactResponse: (x) => x,
-  })
-);
-// union in HTPipe inline: should pass
-toExpressHandler(
-  HTPipe(flag ? a : b, {
-    finalAuthorize: (c) => !!c.principal.id,
-    execute: (c) => c.principal.id,
-    redactResponse: (x) => x,
-  })
-);
 // core with union
 // main: an error too (TS2345)
 // @ts-expect-error - TS2345 Argument of type '({ finalAuthorize: (context?: {} | undefined) => PromiseOrSync<boolean>; execute: (co…

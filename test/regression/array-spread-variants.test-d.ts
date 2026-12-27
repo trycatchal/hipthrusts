@@ -40,7 +40,7 @@ toExpressHandler(HTPipe(...vt));
 // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
 toExpressHandler(HTPipe(...vt2));
 // main: an error too (TS2345)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2345 Argument of type '{ preAuthorize: () => Promise<boolean>; } | undefined' is not assignable to parameter…
+// @ts-expect-error - argument 4 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(...opt));
 toExpressHandler(
   // main: TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.

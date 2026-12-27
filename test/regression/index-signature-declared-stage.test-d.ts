@@ -71,11 +71,11 @@ toExpressHandler(finishPipe(HTPipe(San, Pre), v<Record<string, AnyFn> & { finalA
 // trailing handler.
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, v<{ [k: `${string}Authorize`]: (c: unknown) => boolean }>(), Fin, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(finishPipe(HTPipe(San, Pre), v<{ [k: `${string}Authorize`]: AnyFn } & { finalAuthorize: () => boolean; execute: () => { ok: boolean }; redactResponse: (u: { ok: boolean }) => { ok: boolean } }>()));
 
 // compiles: a template-literal index no stage key fits, or a number index
@@ -83,11 +83,6 @@ toExpressHandler(finishPipe(HTPipe(San, Pre), v<{ [k: `${string}Authorize`]: Any
 toExpressHandler(HTPipe(San, Pre, v<{ [k: `data-${string}`]: string }>(), Fin, Exec, Red));
 // prettier-ignore
 toExpressHandler(HTPipe(San, Pre, v<{ [k: number]: string }>(), Fin, Exec, Red));
-// compiles: the rewrite the sentence asks for (the keys declared)
-// prettier-ignore
-toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: () => boolean }>(), Fin, Exec, Red));
-// prettier-ignore
-toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize?: (c: { inputs: { id: string } }) => boolean }>(), Fin, Exec, Red));
 // prettier-ignore
 toExpressHandler(finishPipe(HTPipe(San, Pre), v<{ finalAuthorize: () => boolean; execute: () => { ok: boolean }; redactResponse: (u: { ok: boolean }) => { ok: boolean } }>()));
 // compiles: an index signature nested inside a stage's context, or in a

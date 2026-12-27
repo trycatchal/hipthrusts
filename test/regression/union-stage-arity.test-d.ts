@@ -18,10 +18,10 @@ type Check =
   | ((c: unknown, role: string) => boolean);
 declare const check: Check;
 // main: an error too (TS2322)
-// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 const inline = HTPipe(San, { preAuthorize: check }, Tail);
 // main: an error too (TS2345)
-// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(inline);
 type Exec =
   | (() => { x: number })
@@ -29,22 +29,22 @@ type Exec =
 declare const exec: Exec;
 const good = HTPipe(San, { preAuthorize: () => true }, Tail);
 // main: an error too (TS2322)
-// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
+// @ts-expect-error - execute's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 HTPipe(San, { preAuthorize: () => true }, { ...Tail, execute: exec });
 // main: an error too (TS2322)
-// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler({ ...good, preAuthorize: check });
 type Red =
   | ((u: { x: number }) => { x: number })
   | ((u: { x: number }, c: unknown, k: string) => { x: number });
 declare const red: Red;
 // main: an error too (TS2322)
-// @ts-expect-error - a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two
+// @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
 HTPipe(San, { preAuthorize: () => true }, { ...Tail, redactResponse: red });
 // (finishPipe's trailing handler: HTPipe's sentence, at the handler;
 // main: tsc's own message, at the stage)
 // main: an error too (TS2322)
-// @ts-expect-error - a member of finalAuthorize's union type requires more than one argument, but the lifecycle calls finalAuthorize with one
+// @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 finishPipe(HTPipe(San, { preAuthorize: () => true }), {
   ...Tail,
   finalAuthorize: check,
@@ -55,8 +55,6 @@ type Loose =
   | ((c: unknown, k?: string) => boolean)
   | ((...all: unknown[]) => boolean);
 declare const loose: Loose;
-toExpressHandler(HTPipe(San, { preAuthorize: loose }, Tail));
-toExpressHandler({ ...good, preAuthorize: loose });
 
 describe('union-stage-arity', () => {
   it('type-checks as recorded', () => {

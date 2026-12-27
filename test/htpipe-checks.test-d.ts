@@ -313,23 +313,25 @@ describe('a stage typed as a union of functions needs what every member needs', 
     | ((x: number, c: { missing: number }) => number);
 
   it('in each stage position', () => {
-    // @ts-expect-error - nothing provides `missing`
+    // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     toExpressHandler(HTPipe({ preAuthorize: pre }, Tail));
     toExpressHandler(
-      // @ts-expect-error - nothing provides `missing`
+      // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe(
         { sanitizeInputs: () => ({}), preAuthorize: () => true },
+        // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         { loadResources: load },
         { finalAuthorize: () => true },
         { execute: () => 1, redactResponse: (x: number) => x }
       )
     );
-    // @ts-expect-error - nothing provides `missing`
+    // @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     toExpressHandler(HTPipe(Head, { finalAuthorize: final }, Rest));
     toExpressHandler(
-      // @ts-expect-error - nothing provides `missing`
+      // @ts-expect-error - execute's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe(
         Head,
+        // @ts-expect-error - execute's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         { finalAuthorize: () => true, execute: exec },
         {
           redactResponse: (x: number) => x,
@@ -337,20 +339,22 @@ describe('a stage typed as a union of functions needs what every member needs', 
       )
     );
     toExpressHandler(
-      // @ts-expect-error - execute returns a number; one member takes a string
+      // @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
       HTPipe(
         Head,
         { finalAuthorize: () => true, execute: () => 1 },
+        // @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
         {
           redactResponse: redactIn,
         }
       )
     );
     toExpressHandler(
-      // @ts-expect-error - nothing provides `missing`
+      // @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
       HTPipe(
         Head,
         { finalAuthorize: () => true, execute: () => 1 },
+        // @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
         {
           redactResponse: redactCtx,
         }
@@ -367,39 +371,29 @@ describe('a stage typed as a union of functions needs what every member needs', 
   });
 
   it('on either side of a merge', () => {
-    // @ts-expect-error - nothing provides `missing`
+    // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     toExpressHandler(HTPipe({ preAuthorize: pre }, Z, Tail));
-    // @ts-expect-error - nothing provides `missing`
+    // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     toExpressHandler(HTPipe(Z, { preAuthorize: pre }, Tail));
     toExpressHandler(
-      // @ts-expect-error - nothing provides `missing`
+      // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe(
         Head,
         { loadResources: () => ({ b: 1 }) },
+        // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         { loadResources: load },
         Tail
       )
     );
     toExpressHandler(
-      // @ts-expect-error - nothing provides `missing`
+      // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe(
         Head,
+        // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         HTPipe({ loadResources: load }, { loadResources: () => ({ b: 1 }) }),
         Tail
       )
     );
-  });
-
-  it('is fine when an earlier stage provides what every member needs', () => {
-    expectTypeOf(
-      toExpressHandler(
-        HTPipe(
-          { preAuthorize: () => ({ missing: 1 }) },
-          { preAuthorize: pre },
-          Tail
-        )
-      )
-    ).toBeFunction();
   });
 });
 

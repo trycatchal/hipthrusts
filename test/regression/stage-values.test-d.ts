@@ -36,7 +36,6 @@ declare const fnT: Function;
 toExpressHandler(HTPipe(San, { preAuthorize: fnT }, Fin));
 // any-typed stage
 declare const anyS: any;
-toExpressHandler(HTPipe(San, { preAuthorize: anyS }, Fin));
 // function | object union
 declare const fo: (() => boolean) | { no: 1 };
 // main: an error too (TS2322, TS2345)
@@ -99,7 +98,7 @@ toExpressHandler(HTPipe(San, { preAuthorize: () => true }, Fin, { etag: 5 }));
 // a stage that is an object with a call signature AND is a union with undefined
 declare const maybe: (() => boolean) | undefined;
 // main: an error too (TS2345)
-// @ts-expect-error - the handler's preAuthorize stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, { preAuthorize: maybe }, Fin));
 // a stage returning a non-boolean primitive
 toExpressHandler(HTPipe(San, { preAuthorize: () => 'yes' }, Fin));

@@ -14,20 +14,23 @@ const noPrincipal = HTPipe(San, { preAuthorize: () => true });
 const noPre = HTPipe(San);
 declare const flag: boolean;
 toExpressHandler(
+  // @ts-expect-error - this finishPipe call has a type error (reported at the call), so its handler can't be checked here
   finishPipe(flag ? withPrincipal : noPrincipal, {
     // main: an error too (TS2339)
-    // @ts-expect-error - TS2339 Property 'principal' does not exist on type '{ inputs: {}; defer: Defer; principal: User; } | { inputs: {}; defer: Defer; }'.
+    // @ts-expect-error - TS7006 Parameter 'c' implicitly has an 'any' type.
     finalAuthorize: (c) => !!c.principal.id,
     execute: () => 1,
+    // @ts-expect-error - TS7006 Parameter 'x' implicitly has an 'any' type.
     redactResponse: (x) => x,
   })
 );
 toExpressHandler(
   // main: an error too (TS2345)
-  // @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+  // @ts-expect-error - this finishPipe call has a type error (reported at the call), so its handler can't be checked here
   finishPipe(flag ? withPrincipal : noPre, {
     finalAuthorize: () => true,
     execute: () => 1,
+    // @ts-expect-error - TS7006 Parameter 'x' implicitly has an 'any' type.
     redactResponse: (x) => x,
   })
 );

@@ -14,7 +14,7 @@ const Tail = {
 };
 declare const maybeAuth: { preAuthorize: () => boolean } | undefined;
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse); TS2345 Argument of type '{ preAuthorize: () => boolean; } | undefined' is not assignable to parameter of type …
+// @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(San, maybeAuth, Tail));
 // main: an error too (TS2345)
 // @ts-expect-error - TS2345 Argument of type 'undefined' is not assignable to parameter of type 'never'.

@@ -179,19 +179,10 @@ const PayPre = PreAuthorize((c: { inputs: { id: string } }) =>
 );
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, ModePre, FinalAuthorize((c: Mode) => c.mode === 'staff' ? c.staffId !== '' : c.token !== ''), Ok));
-// main: compiles
-// prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, ModePre, { finalAuthorize: (c) => c.mode === 'staff' ? c.staffId !== '' : c.token !== '' }, Ok));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, ModePre, FinalAuthorize((c: { mode: string; staffId?: string }) => c.staffId !== undefined), Ok));
-// main: compiles
-// prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, PayPre, FinalAuthorize((c: Pay) => c.kind === 'card' ? c.last4 !== '' : c.iban !== ''), Ok));
-// main: compiles
-// prettier-ignore
-toExpressHandler(finishPipe(HTPipe(ReqId, San, ModePre), { finalAuthorize: (c: Mode) => c.mode === 'staff', ...Ok }));
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.staffId, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (staffId?: …) and make finalAuthorize deny when it is missing
@@ -209,16 +200,10 @@ const FoundLoad = LoadResources(
 );
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, FoundLoad, FinalAuthorize((c: Found) => c.found ? c.doc.ownerId !== '' : c.reason === ''), Ok));
-// main: compiles
-// prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, FoundLoad, { finalAuthorize: (c) => c.found ? c.doc.ownerId !== '' : c.reason === '' }, Ok));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, FoundLoad, FinalAuthorize((c: { found: boolean; doc?: { ownerId: string } }) => c.doc?.ownerId === 'o'), Ok));
-// main: compiles
-// prettier-ignore
-toExpressHandler(finishPipe(HTPipe(ReqId, San, Allow, FoundLoad), { finalAuthorize: (c: Found) => c.found, ...Ok }));
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
@@ -233,16 +218,10 @@ const TierFinal = FinalAuthorize(
 const Red = RedactResponse((u: { ok: boolean }) => u);
 // main: compiles
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, San, Allow, TierFinal, Execute((c: Tier) => ({ ok: c.tier === 'pro' ? c.quota > 0 : c.ads })), Red));
-// main: compiles
-// prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, TierFinal, { execute: (c) => ({ ok: c.tier === 'pro' ? c.quota > 0 : c.ads }) }, Red));
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, San, Allow, TierFinal, Execute((c: { tier: string; quota?: number }) => ({ ok: (c.quota ?? 0) > 0 })), Red));
-// main: compiles
-// prettier-ignore
-toExpressHandler(finishPipe(HTPipe(ReqId, San, Allow, TierFinal), { execute: (c: Tier) => ({ ok: c.tier === 'pro' }), redactResponse: (u: { ok: boolean }) => u }));
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.quota, but finalAuthorize may return a result without it; declare it optional in execute's context (quota?: …) and handle the missing case

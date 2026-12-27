@@ -105,13 +105,17 @@ describe('an async preAuthorize fails with a 500 on every authoring path', () =>
     [
       'HTPipe of two preAuthorize fragments (async left)',
       (stage) =>
-        HTPipe({ preAuthorize: stage }, config({ preAuthorize: () => true })),
+        HTPipe(
+          // (typed as a sync stage: HTPipe refuses a stage typed any)
+          { preAuthorize: stage as () => boolean },
+          config({ preAuthorize: () => true })
+        ),
     ],
     [
       'HTPipe of two preAuthorize fragments (async right)',
       (stage) =>
         HTPipe(config({ preAuthorize: () => ({ a: 1 }) }), {
-          preAuthorize: stage,
+          preAuthorize: stage as () => boolean,
         }),
     ],
     [
@@ -1098,7 +1102,8 @@ describe('the *To helpers store a projected value, so collections still pass', (
     ] as const;
     for (const [stage, fragment] of fragments) {
       const error = await runCore(
-        HTPipe(fragment, config({ [stage]: undefined }))
+        // (each fragment on its own: HTPipe refuses a union-typed one)
+        HTPipe(fragment as object, config({ [stage]: undefined }))
       );
       expect(error).toBeInstanceOf(HipForbidden);
     }

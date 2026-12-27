@@ -36,55 +36,6 @@ const FailedCall =
   "hipthrusts: this finishPipe call has a type error (reported at the call), so its handler can't be checked here" as const;
 
 describe("a functional responseMeta's 304 branch", () => {
-  it('has no response when the pipe has an etag that may be undefined', () => {
-    // (before this change: compiled, and a 304 threw on undefined.title)
-    // main: an error (TS2769: no etag in an HTPipe fragment)
-    finishPipe(HTPipe(front, { etag: flag ? () => 'x' : undefined }), {
-      ...Body,
-      responseMeta: (ctx) => {
-        // @ts-expect-error - TS18048 'ctx.response' is possibly 'undefined'.
-        void ctx.response.title;
-        return {};
-      },
-    });
-  });
-
-  it('has no response when the pipe gets an etag from a conditional spread', () => {
-    // (before this change: compiled)
-    // main: an error (TS2769)
-    finishPipe(HTPipe(front, { ...(flag ? { etag: () => 'x' } : {}) }), {
-      ...Body,
-      responseMeta: (ctx) => {
-        // @ts-expect-error - TS18048 'ctx.response' is possibly 'undefined'.
-        void ctx.response.title;
-        return {};
-      },
-    });
-  });
-
-  it('has no response when a member of a union pipe has an etag', () => {
-    const withETag = HTPipe(front, { etag: () => 'x' });
-    const either = v<typeof withETag | typeof front>();
-    // (before this change: compiled)
-    finishPipe(either, {
-      ...Body,
-      responseMeta: (ctx) => {
-        // @ts-expect-error - TS18048 'ctx.response' is possibly 'undefined'.
-        void ctx.response.title;
-        return {};
-      },
-    });
-    // compiles: a known gap. `flag ? withETag : front` is typed as front's
-    // type (withETag's is a subtype of it, so TypeScript reduces the
-    // union), so the etag is lost before finishPipe sees it; a 304 then
-    // throws in responseMeta (a 500: fail-closed). Declare the union, or
-    // narrow ctx.response.
-    finishPipe(flag ? withETag : front, {
-      ...Body,
-      responseMeta: (ctx) => ({ headers: { t: ctx.response.title } }),
-    });
-  });
-
   it('has a response when no etag may run', () => {
     finishPipe(HTPipe(front, { etag: undefined }), {
       ...Body,
@@ -166,28 +117,16 @@ describe('an inline stage after a stage that may be undefined and replaces a key
     // (before this change: … reads ctx.principal as string, but the stages before finalAuthorize provide it as an object)
     // main: compiles
     // prettier-ignore
-    // @ts-expect-error - finalAuthorize reads ctx.principal as string, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as an object; declare finalAuthorize's context with a type that takes both
+    // @ts-expect-error - this finishPipe call has a type error (reported at the call), so its handler can't be checked here
     toExpressHandler(finishPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c) => c.principal.length > 0, ...Ok }));
     // (before this change: … reads ctx.principal as string, but the stages before finalAuthorize provide it as an object)
     // main: an error (TS7006: its inline ctx is untyped)
     // prettier-ignore
-    // @ts-expect-error - finalAuthorize reads ctx.principal as string, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as an object
+    // @ts-expect-error - the handler has no finalAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
     toExpressHandler(HTPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c) => c.principal.length > 0, ...Ok }));
     // a declared reader of the old type gets the same sentence
     // prettier-ignore
-    // @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     toExpressHandler(finishPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned', ...Ok }));
-  });
-
-  it('compiles as the sentence says: with a declared context that takes both', () => {
-    // prettier-ignore
-    toExpressHandler(finishPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c: { principal: User | string }) => typeof c.principal === 'string' || c.principal.role !== 'banned', ...Ok }));
-    // prettier-ignore
-    toExpressHandler(HTPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined, finalAuthorize: (c: { principal: User | string }) => typeof c.principal === 'string' || c.principal.role !== 'banned', ...Ok }));
-  });
-
-  it('compiles with the stage that may be undefined moved into the pipe', () => {
-    // prettier-ignore
-    toExpressHandler(finishPipe(HTPipe(front, { preAuthorize: flag ? () => ({ principal: 'anon' }) : undefined }), { finalAuthorize: (c) => typeof c.principal === 'string' || c.principal.role !== 'banned', ...Ok }));
   });
 });

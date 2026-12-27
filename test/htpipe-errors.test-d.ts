@@ -146,6 +146,8 @@ describe('a context key no earlier stage provides', () => {
   });
 });
 
+// (a stage that may be undefined is refused, so the note naming one that
+// could have provided a key is never reached)
 describe('a possibly undefined stage that could have provided the key', () => {
   const maybeLoads = (() => ({ principal: { id: 'u' } })) as
     | (() => { principal: User })
@@ -160,6 +162,7 @@ describe('a possibly undefined stage that could have provided the key', () => {
     const pipe = HTPipe(
       Sanitize,
       Pre,
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
       { loadResources: maybeLoads },
       Reads,
       Exec,
@@ -167,12 +170,13 @@ describe('a possibly undefined stage that could have provided the key', () => {
     );
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it (loadResources may be undefined, so it isn't counted as a stage)">();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
   });
   it("is not named when it couldn't have provided it", () => {
     const pipe = HTPipe(
       Sanitize,
       Pre,
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
       { loadResources: maybeOther },
       Reads,
       Exec,
@@ -180,7 +184,7 @@ describe('a possibly undefined stage that could have provided the key', () => {
     );
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it'>();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
   });
 });
 
@@ -387,17 +391,17 @@ describe('a stage the lifecycle calls with arguments it does not declare', () =>
       | ((c: unknown, role: string) => boolean);
     const check = (() => true) as Check;
     const args = [Sanitize, { preAuthorize: check }, Tail] as const;
-    // @ts-expect-error - rejected at the HTPipe call
+    // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     HTPipe(...args);
     expectTypeOf<
       CallMsg<typeof args>
-    >().toEqualTypeOf<"hipthrusts: a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one">();
+    >().toEqualTypeOf<"hipthrusts: preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))">();
     // a spread override is checked the same way at the adapter
     const good = HTPipe(Sanitize, Pre, Tail);
     const spread = { ...good, preAuthorize: check };
     expectTypeOf<
       Msg<typeof spread>
-    >().toEqualTypeOf<"hipthrusts: a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one">();
+    >().toEqualTypeOf<"hipthrusts: preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))">();
     type Red =
       | ((x: number) => number)
       | ((x: number, c: unknown, k: string) => number);
@@ -408,24 +412,11 @@ describe('a stage the lifecycle calls with arguments it does not declare', () =>
       Exec,
       { redactResponse: ((x: number) => x) as Red },
     ] as const;
-    // @ts-expect-error - rejected at the HTPipe call
+    // @ts-expect-error - redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))
     HTPipe(...red);
     expectTypeOf<
       CallMsg<typeof red>
-    >().toEqualTypeOf<"hipthrusts: a member of redactResponse's union type requires more than two arguments, but the lifecycle calls redactResponse with two">();
-  });
-
-  it('a union whose members take optional or rest parameters is fine', () => {
-    type Loose =
-      | ((c: unknown) => boolean)
-      | ((c: unknown, k?: string) => boolean)
-      | ((...all: unknown[]) => boolean);
-    const pipe = HTPipe(
-      Sanitize,
-      { preAuthorize: (() => true) as Loose },
-      Tail
-    );
-    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
+    >().toEqualTypeOf<"hipthrusts: redactResponse's type is a union of functions (as from flag ? f : g); write one function that branches: (u, c) => (flag ? f(u, c) : g(u, c))">();
   });
 
   it('optional and rest parameters are fine', () => {
@@ -514,18 +505,20 @@ describe('a stage that is not a function', () => {
     expectTypeOf<CallMsg<typeof cls>>().toEqualTypeOf<CallMsg<typeof args>>();
   });
 
-  it('a stage typed as a function or undefined may be absent', () => {
+  it('a stage typed as a function or undefined is refused', () => {
     const maybe = (() => true) as (() => true) | undefined;
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const pipe = HTPipe(Sanitize, { preAuthorize: maybe }, Tail);
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<"hipthrusts: the handler's preAuthorize stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)">();
+    >().toEqualTypeOf<"hipthrusts: preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes">();
     const maybeLoad = (() => ({ user: { id: 'u' } })) as
       | (() => { user: User })
       | undefined;
     const reads = HTPipe(
       Sanitize,
       Pre,
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
       { loadResources: maybeLoad },
       {
         ...Final,
@@ -535,7 +528,7 @@ describe('a stage that is not a function', () => {
     );
     expectTypeOf<
       Msg<typeof reads>
-    >().toEqualTypeOf<"hipthrusts: execute reads ctx.user, but no stage that runs before execute provides it (loadResources may be undefined, so it isn't counted as a stage)">();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
   });
 
   it('an undefined stage is no stage, as before', () => {
@@ -645,12 +638,12 @@ describe('arguments that are not fragments', () => {
     HTPipe(Sanitize, chain, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
-  it('more than 8 combinations of union-typed fragments', () => {
-    // @ts-expect-error - rejected at the HTPipe call
+  it('union-typed fragments (once more than 8 combinations)', () => {
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     const pipe = HTPipe(Sanitize, u1, u2, u3, u4, Tail);
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<'hipthrusts: this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type'>();
+    >().toEqualTypeOf<"hipthrusts: argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)">();
   });
 
   it('an array spread', () => {

@@ -10,30 +10,10 @@ type User = { id: string };
 const San = { sanitizeInputs: () => ({}) };
 const asAdmin = { preAuthorize: () => ({ role: 'admin' as const }) };
 const asUser = { preAuthorize: () => ({ role: 'user' as const }) };
-// a union fragment, then an inline stage
-const h = HTPipe(San, flag ? asAdmin : asUser, {
-  finalAuthorize: (c) => c.role === 'admin',
-  execute: () => 1,
-  redactResponse: (x) => x,
-});
-toExpressHandler(h);
 // two loaders
 const loadA = { loadResources: () => ({ doc: { id: 'a' } as User }) };
 const loadB = { loadResources: () => ({ doc: { id: 'b' } as User, extra: 1 }) };
 const loadC = { loadResources: () => ({ other: 1 }) };
-HTPipe(San, { preAuthorize: () => true }, flag ? loadA : loadC, {
-  finalAuthorize: (c) => true,
-  execute: (c) => 1,
-  redactResponse: (x) => x,
-});
-// finishPipe equivalent
-toExpressHandler(
-  finishPipe(HTPipe(San, flag ? asAdmin : asUser), {
-    finalAuthorize: (c) => c.role === 'admin',
-    execute: () => 1,
-    redactResponse: (x) => x,
-  })
-);
 
 describe('union-then-inline-2', () => {
   it('type-checks as recorded', () => {

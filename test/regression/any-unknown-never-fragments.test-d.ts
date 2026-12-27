@@ -32,9 +32,6 @@ toExpressHandler(HTPipe(San, unkFrag, Tail));
 // main: TS2345 Argument of type '{ extractAmbient: never; } & { extractInputs: never; } & { saniti…; TS2345 Argument of type '{ sanitizeInputs: () => {}; }' is not assignable to parameter of …
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
 toExpressHandler(HTPipe(San, neverFrag, Tail));
-// stage typed any
-// compiles, as on main: a stage typed any is accepted
-toExpressHandler(HTPipe(San, { preAuthorize: anyFrag as any }, Tail));
 // all adapters reject async preAuthorize pipe
 const bad = HTPipe(San, { preAuthorize: async () => true }, Tail);
 // main: an error too (TS2345)

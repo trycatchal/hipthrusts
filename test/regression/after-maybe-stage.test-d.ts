@@ -22,26 +22,26 @@ const Red = { redactResponse: (u: { ok: boolean }) => ({ ok: u.ok }) };
 declare const mSan: { sanitizeInputs?: (u: { id: string }) => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.role, but the sanitizeInputs before it may be undefined, so sanitizeInputs gets its output or the output before it, and one of them has no such key
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(San, mSan, { sanitizeInputs: (u: { id: string; role: string }) => u }, Pre, Fin, Exec, Red));
 declare const mExec: { execute?: () => { secret: string } };
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.ok, but not every execute result has it
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, mExec, Red));
 declare const mRed: { redactResponse?: (u: { ok: boolean }) => { nope: 1 } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
+// @ts-expect-error - redactResponse may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (u) => (flag ? redact(u) : u), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, mRed, { redactResponse: (u: { ok: boolean }) => u }));
 // (with nothing of its kind before it)
 declare const mSanFirst: { sanitizeInputs?: () => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.id as string, but the sanitizeInputs before it may be undefined, so sanitizeInputs gets its output or the output before it, and one of them has it as number
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(mSanFirst, { sanitizeInputs: (u: { id: string }) => u }, Pre, Fin, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - redactResponse reads unsafe.ok, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
+// @ts-expect-error - redactResponse may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (u) => (flag ? redact(u) : u), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(mRed, { redactResponse: (u: { ok: boolean }) => u })));
 
 // (a redactor that takes a key the one that may be undefined drops)
@@ -50,24 +50,13 @@ const ExecDoc = { execute: (): Doc => ({ title: 't', ownerId: 'u1' }) };
 const RedDoc = { redactResponse: (u: Doc) => ({ title: u.title }) };
 declare const mTitleOnly: { redactResponse?: (u: Doc) => { title: string } };
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.ownerId, but the redactResponse before it may be undefined, so redactResponse gets its output or the output before it, and one of them has no such key
+// @ts-expect-error - redactResponse may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (u) => (flag ? redact(u) : u), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, Fin, mTitleOnly, ExecDoc, RedDoc));
-// (finishPipe's trailing redactor is typed to take either)
-const front = HTPipe(San, Pre, Fin, mTitleOnly);
-const viaFinish = finishPipe(front, {
-  execute: (): Doc => ({ title: 't', ownerId: 'u1' }),
-  redactResponse: (u) => ({ title: u.title }),
-});
-toExpressHandler(viaFinish);
-// main: compiles
-// prettier-ignore
-// @ts-expect-error - TS2339 Property 'ownerId' does not exist on type 'Doc | { title: string; }'.
-toExpressHandler(finishPipe(front, { execute: ExecDoc.execute, redactResponse: (u) => ({ id: u.ownerId }) }));
 
 // a reader of ctx after one that may be undefined
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.inputs.id as string, but sanitizeInputs may be undefined, so finalAuthorize gets ctx.inputs from sanitizeInputs or from the stages before it, and one of them has it as number; declare finalAuthorize's context with a type that takes both
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(San, mSan, Pre, { finalAuthorize: (c: { inputs: { id: string } }) => c.inputs.id !== 'x' }, Exec, Red));
 const GivesPrin = { preAuthorize: () => ({ principal: v<User>() }) };
 declare const mPrin: { preAuthorize?: () => { principal: string } };
@@ -75,7 +64,7 @@ const ReadsRole = {
   finalAuthorize: (c: { principal: User }) => c.principal.role !== 'banned',
 };
 // main: compiles
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but preAuthorize may be undefined, so finalAuthorize gets ctx.principal from preAuthorize or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesPrin, mPrin, ReadsRole, Exec, Red));
 // (as when it is definite)
 // main: an error too (TS2345)
@@ -85,7 +74,7 @@ toExpressHandler(HTPipe(San, GivesPrin, { preAuthorize: () => ({ principal: 'ano
 // a reserved key
 declare const mPreDefer: { preAuthorize?: () => { defer: string } };
 // main: compiles
-// @ts-expect-error - preAuthorize contributes ctx.defer, but that key is reserved by the lifecycle; rename it
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, mPreDefer, Fin, Exec, Red));
 // main: an error too (TS2345)
 // prettier-ignore
@@ -98,7 +87,7 @@ const tagByUser = {
 };
 // main: an error too (TS2559: it has no etag in an HTPipe fragment)
 // prettier-ignore
-// @ts-expect-error - etag reads ctx.principal, but no stage that runs before etag provides it
+// @ts-expect-error - etag may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? tag(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, tagByUser, v<{ etag?: () => string }>()));
 // main: an error too (TS2559)
 // @ts-expect-error - etag reads ctx.principal, but no stage that runs before etag provides it
@@ -109,7 +98,7 @@ declare const maybeFinal: {
   finalAuthorize?: (c: { principal?: User }) => boolean;
 };
 // main: compiles
-// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, maybeFinal, Fin, Exec, Red));
 
 // a union-typed return: a key some members return with another type
@@ -120,7 +109,7 @@ const GivesLoad = { loadResources: () => ({ principal: v<User>() }) };
 toExpressHandler(HTPipe(San, Pre, GivesLoad, v<{ loadResources: () => { principal: string } | { doc: 1 } }>(), ReadsRole, Exec, Red));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but the stages before finalAuthorize provide it as string
+// @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(HTPipe(San, Pre, GivesLoad, v<{ loadResources: (() => { principal: string }) | (() => { doc: 1 }) }>(), ReadsRole, Exec, Red));
 // an execute result typed as a union: every member must fit redactResponse
 // main: compiles
@@ -136,15 +125,8 @@ toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: () => { ok: boolean } | null
 declare const mSanOk: {
   sanitizeInputs?: (u: { id: string }) => { id: string; role: string };
 };
-// prettier-ignore
-toExpressHandler(HTPipe(San, mSanOk, { sanitizeInputs: (u: { id: string; role: string }) => u }, Pre, Fin, Exec, Red));
 declare const mPrinOk: { preAuthorize?: () => { principal: User } };
-toExpressHandler(HTPipe(San, GivesPrin, mPrinOk, ReadsRole, Exec, Red));
 declare const mExecOk: { execute?: () => { ok: boolean; extra: 1 } };
-toExpressHandler(HTPipe(San, Pre, Fin, Exec, mExecOk, Red));
-// (main: an error, TS2559: it has no etag in an HTPipe fragment)
-// prettier-ignore
-toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { etag: () => 'v1' }, v<{ etag?: () => string }>()));
 // conditional loads: a key some members don't return isn't provided to a
 // stage that declares it non-optional (its `{}` member leaves it undefined)
 // (before this change: compiled)
@@ -175,8 +157,6 @@ toExpressHandler(
     redactResponse: (u) => u,
   })
 );
-// prettier-ignore
-toExpressHandler(HTPipe(San, Pre, { loadResources: loadMaybe }, { finalAuthorize: (c: { item: null } | Found) => !c.item || c.item.ok }, Exec, Red));
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - finalAuthorize reads ctx.item as an object, but the stages before finalAuthorize provide it as null

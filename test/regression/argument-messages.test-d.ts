@@ -12,7 +12,7 @@ const Tail = {
 };
 declare const maybeUndef: { preAuthorize: () => boolean } | undefined;
 // main: an error too (TS2345)
-// @ts-expect-error - TS2345 Argument of type '{ preAuthorize: () => boolean; } | undefined' is not assignable to parameter of type …
+// @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 HTPipe(San, maybeUndef, Tail);
 // main: an error too (TS2322)
 // @ts-expect-error - TS2322 Type 'number' is not assignable to type 'number & (Slot<{ inputs: {}; defer: Defer; }, never> | undefin…

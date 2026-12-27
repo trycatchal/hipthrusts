@@ -17,6 +17,7 @@ const RedNeedsY = { redactResponse: (u: { y: number }) => u };
 const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };
 // union-typed second argument: both members break the sanitizer chain
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const brokenA = HTPipe(SanA, flag ? SanNeedsS : SanNeedsT, Pre, Fin, Red1);
 // main: compiles
 // @ts-expect-error - redactResponse reads unsafe.y, but the redactResponse before it returns no such key
@@ -31,20 +32,20 @@ const nbB = HTPipe(SanA, Pre, Fin, Red1, RedNeedsY);
 type TA = typeof brokenA;
 type TB = typeof brokenB;
 // main: compiles
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.t, but the sanitizeInputs before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(brokenA);
 // main: compiles
 // @ts-expect-error - redactResponse reads unsafe.y, but the redactResponse before it returns no such key
 toExpressHandler(brokenB);
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.y, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const both = HTPipe(brokenA, brokenB);
 const t: [typeof both] extends [never] ? 'NEVER' : 'not never' = 'not never';
 // main: an error too (TS2345)
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.t, but the sanitizeInputs before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(both);
 // main: compiles
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.t, but the sanitizeInputs before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(Object.assign({}, brokenA, brokenB));
 // main: compiles
 // @ts-expect-error - sanitizeInputs reads unsafeInputs.s, but the sanitizeInputs before it returns no such key

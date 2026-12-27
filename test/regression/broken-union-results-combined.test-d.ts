@@ -17,28 +17,31 @@ const RedNeedsY = { redactResponse: (u: { y: number }) => u };
 const RedNeedsZ = { redactResponse: (u: { z: number }) => u };
 const Pre = { preAuthorize: () => true };
 const Fin = { finalAuthorize: () => true };
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const brokenA = HTPipe(SanA, flag ? SanNeedsS : SanNeedsT, Pre, Fin, Red1);
+// @ts-expect-error - argument 5's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const brokenB = HTPipe(SanA, Pre, Fin, Red1, flag ? RedNeedsY : RedNeedsZ);
 // main: compiles
-// @ts-expect-error - sanitizeInputs reads unsafeInputs.t, but the sanitizeInputs before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(brokenA);
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 5's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(brokenB);
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(Object.assign({}, brokenA, brokenB));
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const both = HTPipe(brokenA, brokenB);
 // main: an error too (TS2345)
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(both);
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 5's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler({ ...brokenA, ...brokenB });
 type M<T> = T extends { hipthrusts_broken_pipe: infer X } ? X : 'NOMARK';
 type Both = typeof both;
 // main: an error too (TS2322)
-// @ts-expect-error - redactResponse reads unsafe.y, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 5's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const x1: M<Both> = 'show';
 // main: an error too (TS2322)
 // @ts-expect-error - TS2322 Type '"show"' is not assignable to type '"NOTNEVER"'.

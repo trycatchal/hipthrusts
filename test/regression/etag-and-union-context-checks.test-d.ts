@@ -54,20 +54,19 @@ toExpressHandler(
 );
 toExpressHandler(HTPipe(good, { etag: () => null }));
 declare const anyEtag: any;
-toExpressHandler({ ...good, etag: anyEtag });
 
 // a union-typed stage with a member whose context parameter isn't an object
 declare const either: {
   preAuthorize: ((n: number) => boolean) | ((c: { inputs: {} }) => boolean);
 };
 // main: compiles
-// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(HTPipe(San, either, Pre, Fin, Rest));
 declare const eitherNever: {
   execute: ((n: never) => { ok: boolean }) | ((c: {}) => { ok: boolean });
 };
 // main: an error too (TS2345)
-// @ts-expect-error - a member of execute's union type takes a context parameter typed never, but the lifecycle always calls execute with the context object
+// @ts-expect-error - execute's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(HTPipe(San, Pre, Fin, Rest, eitherNever));
 
 describe('etag-and-union-context-checks', () => {

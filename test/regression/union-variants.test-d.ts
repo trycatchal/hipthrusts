@@ -44,7 +44,7 @@ toExpressHandler({ ...(flag ? good : HTPipe(San, Tail)) });
 toExpressHandler(HTPipe(San, HTPipe(flag ? Pre : {}, {}), Tail));
 toExpressHandler(
   // main: an error too (TS2345)
-  // @ts-expect-error - the handler has no finalAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+  // @ts-expect-error - argument 17's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
   HTPipe(
     San,
     Pre,
@@ -79,11 +79,12 @@ wrap(flag ? good : unmetFinish);
 // a stage typed as union of async/sync inside union member
 toExpressHandler(
   // main: an error too (TS2345)
-  // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+  // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
   flag
     ? good
     : HTPipe(
         San,
+        // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         {
           preAuthorize: (() => true) as
             | (() => boolean)

@@ -20,13 +20,13 @@ declare const optNeeds: {
 declare const optNeverUndef: { execute?: undefined };
 // A stage that may be undefined runs whenever it is set, so it is checked.
 // main: compiles
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, optAsync, Tail));
 // main: compiles
-// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, Tail, optNeeds));
 // main: an error too (TS2345)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler({ ...HTPipe(San, Pre, Tail), ...optAsync });
 
 describe('optional-stage-fragments', () => {

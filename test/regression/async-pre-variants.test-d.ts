@@ -14,7 +14,7 @@ const Tail = {
 // union of functions, one async
 declare const u: (() => boolean) | (() => Promise<boolean>);
 // main: an error too (TS2345)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(HTPipe(San, { preAuthorize: u }, Tail));
 // overloaded: last overload sync
 declare const ov: { (): Promise<boolean>; (c: {}): boolean };

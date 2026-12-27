@@ -32,6 +32,7 @@ import type {
   CPreAt,
   CResult,
   CUnsafeAt,
+  HandlerRefused,
   HipError,
   HipFinishPipeError,
   HipTrailingDepNotMet,
@@ -149,9 +150,16 @@ type TrailingProblem<P, L, F> =
         ? ShadowMsg<'finalAuthorize', Awaited<F>>
         : ShadowMsg<'loadResources', Awaited<L>>
       : ShadowMsg<'preAuthorize', Awaited<P>>;
-type HandlerErr<S2, T2, P, L, F> = [TrailingProblem<P, L, F>] extends [never]
-  ? CallErr<S2, T2, 2>
-  : HipError<TrailingProblem<P, L, F>>;
+// (A handler HTPipe refuses gets the refusal instead: its trailing problems
+// come from the shape refused, such as a member of a union of functions.)
+type Trailing<S2, T2, P, L, F> = [
+  HandlerRefused<S2, T2, [never, never, P, L, F]>,
+] extends [never]
+  ? TrailingProblem<P, L, F>
+  : never;
+type HandlerErr<S2, T2, P, L, F> = [Trailing<S2, T2, P, L, F>] extends [never]
+  ? CallErr<S2, T2, 2, [never, never, P, L, F]>
+  : HipError<Trailing<S2, T2, P, L, F>>;
 
 // The handler's type parameter's default. It has no inference only when the
 // call failed (tsc then types the call again without its context-sensitive
@@ -182,13 +190,13 @@ type BadMeta<T> = T extends unknown
 // reported at the call. (A handler typed any gets HTPipe's result, which
 // the adapter reports as unchecked: `any` also matches NotInferred.)
 type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
-  ? CResult<S2, T2, 2>
+  ? CResult<S2, T2, 2, [never, never, P, L, F]>
   : [T2] extends [NotInferred]
     ? HipFinishPipeError<FailedCallMsg>
     : [BadMeta<T2>] extends [never]
-      ? [TrailingProblem<P, L, F>] extends [never]
-        ? CResult<S2, T2, 2>
-        : HipFinishPipeError<TrailingProblem<P, L, F>>
+      ? [Trailing<S2, T2, P, L, F>] extends [never]
+        ? CResult<S2, T2, 2, [never, never, P, L, F]>
+        : HipFinishPipeError<Trailing<S2, T2, P, L, F>>
       : HipFinishPipeError<FailedCallMsg>;
 
 // HTPipe's 2-argument overload, with the trailing handler's template.
@@ -199,12 +207,12 @@ export function finishPipe<
   CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
   CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
   T2 = NotInferred, P2 = never, L2 = never, F2 = never, G2 = never, E2 = never, R2 = never,
-  S2 = Step<S1, T1, 1>,
+  S2 = Step<S1, T1, 1, [A1, Z1, P1, L1, F1]>,
   CP2 = CPreAt<S2, never, never>, CL2 = CLoadAt<S2, never, never, P2>, CF2 = CFinalAt<S2, never, never, P2, L2>,
   CT2 = CExecAt<S2, never, never, P2, L2, F2>, CE2 = CExecAt<S2, never, never, P2, L2, F2>,
   CR2 = CExecAt<S2, never, never, P2, L2, F2>, CU2 = CUnsafeAt<S2, E2>,
 >(
-  this: CallThis<S2, T2, 2>,
+  this: CallThis<S2, T2, 2, [never, never, P2, L2, F2], [T1, T2]>,
   pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
   handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> &
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>

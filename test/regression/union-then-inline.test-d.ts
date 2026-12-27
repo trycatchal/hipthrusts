@@ -17,18 +17,8 @@ const d = HTPipe(San, {
   preAuthorize: () => ({ principal: { id: 'c' } }),
   finalAuthorize: () => ({ z: 1 }),
 });
-HTPipe(flag ? a : b, { finalAuthorize: (ctx) => !!ctx.principal.id });
 HTPipe(flag ? a : c, { finalAuthorize: (ctx) => !!ctx.principal.id });
-HTPipe(flag ? c : d, { execute: (ctx) => ctx.principal.id });
-HTPipe(
-  flag ? a : b,
-  { execute: () => 1 },
-  { execute: (ctx) => ctx.principal.id }
-);
 const ab = flag ? a : b;
-HTPipe(ab, {
-  finalAuthorize: (ctx: { principal: { id: string } }) => !!ctx.principal.id,
-});
 
 describe('union-then-inline', () => {
   it('type-checks as recorded', () => {

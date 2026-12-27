@@ -2,7 +2,7 @@
 // maybe-provider.test-d.ts): an optional reader of a key that only a
 // conditionally included extractor provides allows when the extractor ran
 // and gave an admin, and denies otherwise, so it is deny-safe.
-// The lines the refusal rejects end with `// refused: maybe-provider`;
+// The lines the refusal rejects end with `// refused: maybe-stage`;
 // reviving support should make them compile, and these tests keep passing.
 import { describe, expect, it } from 'vitest';
 import { HTPipe } from '../../src/index.js';
@@ -31,7 +31,7 @@ const AdminOpt = {
 describe('refused: maybe-provider (runtime)', () => {
   it('a conditionally included extractor, read optional', async () => {
     // prettier-ignore
-    const handler = (flag: boolean) => withDefaultImplementations(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOpt, Fin, Rest)); // refused: maybe-provider
+    const handler = (flag: boolean) => withDefaultImplementations(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOpt, Fin, Rest)); // refused: maybe-stage
     const run = (flag: boolean, user?: User) =>
       executeHipthrustable(handler(flag), { user });
     const admin = { id: 'u1', role: 'admin' };

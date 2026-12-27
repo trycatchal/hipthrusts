@@ -47,7 +47,7 @@ declare const maybeFlag: {
   extractAmbient?: (raw: { isAdmin: boolean }) => { admin: boolean };
 };
 // main: compiles
-// @ts-expect-error - extractAmbient reads raw.isAdmin as boolean, but the extractAmbient before it returns it as string
+// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(FromHeader, maybeFlag, San, Pre, Fin, Exec, Red));
 
 // compiles: the types agree, or the later one reads other keys

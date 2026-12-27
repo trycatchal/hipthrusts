@@ -78,10 +78,11 @@ toExpressHandler(
 declare const load: () => R;
 toExpressHandler(
   // main: compiles
-  // @ts-expect-error - loadResources reads ctx.id, but no stage that runs before loadResources provides it
+  // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
   HTPipe(
     s,
     p,
+    // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
     { loadResources: load as (() => R) | ((c: { id: string }) => R) },
     Tail
   )

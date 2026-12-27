@@ -14,11 +14,11 @@ const Tail = {
   redactResponse: (x: number) => x,
 };
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(HTPipe({ sanitizeInputs: () => ({}) }, maybeAuth, Tail));
 toExpressHandler(
   // main: an error too (TS2345)
-  // @ts-expect-error - the handler has no finalAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+  // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
   HTPipe({ sanitizeInputs: () => ({}), preAuthorize: () => true }, maybeFinal, {
     execute: () => 1,
     redactResponse: (x: number) => x,
@@ -28,7 +28,7 @@ const flag = Math.random() > 0.5;
 // realistic: a conditional fragment
 const auth = flag ? { preAuthorize: () => true as const } : {};
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(HTPipe({ sanitizeInputs: () => ({}) }, auth, Tail));
 
 describe('union-fragment-members', () => {

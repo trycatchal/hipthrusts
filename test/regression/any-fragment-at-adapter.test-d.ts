@@ -91,8 +91,6 @@ toExpressHandler(HTPipe(San, typed, Tail));
 toExpressHandler(pipe as any);
 // (a handler typed any, as a whole, is not a fragment: accepted, as on main)
 toExpressHandler(anyFrag);
-// a stage typed any is a typed fragment: accepted, as on main
-toExpressHandler(HTPipe(San, { preAuthorize: anyFrag as any }, Tail));
 
 describe('any-fragment-at-adapter', () => {
   it('type-checks as recorded', () => {

@@ -79,11 +79,12 @@ toExpressHandler(HTPipe(San, Pre, Fin, { execute: rx }, Red));
 // still reads ctx.principal, which nothing provides)
 toExpressHandler(
   // main: compiles
-  // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+  // @ts-expect-error - execute's context parameter is optional or a union type; the lifecycle always passes execute one context object: type it as one object type, with the keys that may be missing optional
   HTPipe(
     San,
     Pre,
     Fin,
+    // @ts-expect-error - execute's context parameter is optional or a union type; the lifecycle always passes execute one context object: type it as one object type, with the keys that may be missing optional
     { execute: (c?: { principal: User }) => c!.principal.id.length },
     Red
   )
@@ -138,17 +139,6 @@ toExpressHandler(
 // main: TS2345 Argument of type '{ sanitizeInputs: () => {}; } & { preAuthorize: () => boolean; } …; TS2322 Type '(c: never) => number' is not assignable to type '(context: any) => any'.
 // @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
 toExpressHandler(HTPipe(San, Pre, Fin, { execute: (c: never) => 1 }, Red));
-// B15: union of ctx needs (stage takes {a}|{b})
-// compiles: a known gap, as on main: the context matches neither member of the declared union
-toExpressHandler(
-  HTPipe(
-    San,
-    Pre,
-    Fin,
-    { execute: (c: { principal: User } | { doc: Doc }) => 1 },
-    Red
-  )
-);
 
 describe('context-deps-variants', () => {
   it('type-checks as recorded', () => {

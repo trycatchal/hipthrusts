@@ -19,14 +19,16 @@ const RedNeedsY = { redactResponse: (u: { y: number }) => u };
 const RedNeedsZ = { redactResponse: (u: { z: number }) => u };
 // each has a chain mismatch in a union-typed argument (reported only at the adapter)
 // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { a: number; }; }' is not assignable to p…)
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const brokenA = HTPipe(San, flag ? SanNeedsS : SanNeedsT, Rest);
 // compiles (main: TS2345 Argument of type '{ preAuthorize: () => boolean; finalAuthorize: () => boolean; exe…)
+// @ts-expect-error - argument 3's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 const brokenB = HTPipe(San, Rest, flag ? RedNeedsY : RedNeedsZ);
 // main: TS2769 No overload matches this call.
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(HTPipe(brokenA, brokenB));
 // main: compiles
-// @ts-expect-error - redactResponse reads unsafe.z, but the redactResponse before it returns no such key
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(Object.assign({}, brokenA, brokenB));
 
 describe('broken-results-combined-min', () => {

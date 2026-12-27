@@ -1,12 +1,14 @@
 # Refused cases
 
-A *refusal* is a check that turns down code that isn't wrong: either the
+A _refusal_ is a check that turns down code that isn't wrong: either the
 types can't verify it (a stage's context typed with an index signature, a
-fragment typed with one, a handler with a fragment typed `any`, a call
-with too many union combinations), or it is deny-safe code that a rule
-rejects for consistency, because the same form fails open elsewhere (an
-optional reader of a key only a conditionally included extractor
-provides). Each refusal has a sentence that names the rewrite.
+fragment typed with one, a handler with a fragment typed `any`), or its
+checks took a lot of machinery and kept failing open (a stage that may be
+undefined, a stage typed as a union of functions, a union-typed fragment,
+a context parameter that is optional or a union type, a stage typed
+`any`), or it is deny-safe code that a rule rejects for consistency,
+because the same form fails open elsewhere. Each refusal has a sentence
+that names the rewrite.
 
 This folder keeps the valid code each refusal rejects, written as it was
 when it was supported, so the cases aren't lost if support is ever revived:
@@ -14,7 +16,13 @@ when it was supported, so the cases aren't lost if support is ever revived:
 - `<topic>.test-d.ts`: the cases, with no `@ts-expect-error`. A header says
   which refusal rejects them, since which commit, and the rewrite its
   sentence suggests. Each line the refusal rejects ends with
-  `// refused: <id>`.
+  `// refused: <id>`. A line where the refusal causes other errors (once a
+  call fails, its inline stages' parameters are implicitly `any`, and so
+  on) ends with `// refused: <id> +follow-on`: its errors may also be
+  those follow-on errors (TS7006, TS7031, TS2339, TS2578, a failed type
+  assertion in the stage, finishPipe's "this finishPipe call has a type
+  error" sentence), provided the refusal's own sentence is reported in the
+  same statement.
 - `<topic>.runtime.test.ts`: what those cases do at runtime (they allow and
   deny as written). vitest runs them as usual.
 - `stage-shape-matrix-refused.test-d.ts`: the stage-shape matrix's cases a
@@ -23,15 +31,18 @@ when it was supported, so the cases aren't lost if support is ever revived:
 
 The refusals, with the id the markers use:
 
-| id | rejects | since |
-| --- | --- | --- |
-| `index-ctx` | a stage's context parameter typed with an index signature whose values aren't `any` | 84e9a73 (values that can't be undefined), b9df2b4 (the rest) |
-| `index-frag` | an `HTPipe` argument or `finishPipe` handler typed with an index signature | 84e9a73 |
-| `unchecked-handler` | an adapter, factory or core entry point given a handler with a fragment typed `any` | 0a763bf |
-| `maybe-provider` | an optional reader of a key under `ctx.ambient` / `ctx.inputs` that only an extractor that may be undefined, or a fragment typed `{}` (`flag ? UserExt : {}`), provides | c1aa475 |
-| `union-cap` | an `HTPipe` call with 9 to 16 combinations of union-typed fragments (1.x compiles one union-typed argument with that many members) | c308103 (the cap lowered from 16 to 8) |
-| `index-result` | a `preAuthorize` / `loadResources` / `finalAuthorize` result typed with a template-literal pattern key, read by the key it holds (1.x rejected them too) | round 13 |
-| `non-stage-key` | a fragment, or a pipe result spread at an adapter, with a key that is neither a stage nor `responseMeta` (a note; misspelt stage keys are refused with it, since they fail open) | round 15 |
+| id                  | rejects                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | since                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `index-ctx`         | a stage's context parameter typed with an index signature whose values aren't `any`                                                                                                                                                                                                                                                                                                                                                                                                        | 84e9a73 (values that can't be undefined), b9df2b4 (the rest) |
+| `index-frag`        | an `HTPipe` argument or `finishPipe` handler typed with an index signature                                                                                                                                                                                                                                                                                                                                                                                                                 | 84e9a73                                                      |
+| `unchecked-handler` | an adapter, factory or core entry point given a handler with a fragment typed `any`                                                                                                                                                                                                                                                                                                                                                                                                        | 0a763bf                                                      |
+| `maybe-stage`       | a stage that may be undefined (an optional key, `Partial`, `\| undefined`, `flag ? f : undefined`), an `HTPipe` argument that may be undefined or null, a handler whose required stage may be undefined at the adapter; and (merged in from `maybe-provider`, c1aa475) an optional reader of a key under `ctx.ambient` / `ctx.inputs` that only a fragment typed `{}` (`flag ? UserExt : {}`) would provide. Rewrite: make the stage itself conditional, `(c) => (flag ? check(c) : true)` | round 15                                                     |
+| `union-fn`          | a stage typed as a union of functions (`flag ? f : g`). Rewrite: one function that branches inside, `(c) => (flag ? f(c) : g(c))`                                                                                                                                                                                                                                                                                                                                                          | round 15                                                     |
+| `union-fragment`    | an `HTPipe` argument or `finishPipe` handler typed as a union (`flag ? a : b`, also of two pipe results); merged in from `union-cap` (c308103). Rewrite: conditional stages, or `flag ? HTPipe(…, a) : HTPipe(…, b)`                                                                                                                                                                                                                                                                       | round 15                                                     |
+| `ctx-union`         | a stage's context parameter that is optional (`c?: …`, `\| undefined`) or a union of object types (one the stage was not offered as is: an inline stage after union data, typed from it, is fine). Rewrite: one object type, with the keys that may be missing optional                                                                                                                                                                                                                    | round 15                                                     |
+| `any-stage`         | a stage typed `any` (a whole fragment typed `any` is `unchecked-handler`'s). Rewrite: give the stage a function type                                                                                                                                                                                                                                                                                                                                                                       | round 15                                                     |
+| `index-result`      | a `preAuthorize` / `loadResources` / `finalAuthorize` result typed with a template-literal pattern key, read by the key it holds (1.x rejected them too)                                                                                                                                                                                                                                                                                                                                   | round 13                                                     |
+| `non-stage-key`     | a fragment, or a pipe result spread at an adapter, with a key that is neither a stage nor `responseMeta` (a note; misspelt stage keys are refused with it, since they fail open)                                                                                                                                                                                                                                                                                                           | round 15                                                     |
 
 `tsconfig.test.json` and vitest's typecheck leave this folder out, since
 its files don't compile. `pnpm check:refused` (`scripts/check-refused.mjs`,

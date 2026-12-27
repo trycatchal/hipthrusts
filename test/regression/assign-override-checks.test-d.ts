@@ -119,8 +119,6 @@ toExpressHandler(Object.assign({}, good, { preAuthorize: v<{ (c: unknown): boole
 toExpressHandler({ ...good, preAuthorize: v<{ (c: unknown): boolean; (c: unknown, more: 1): boolean }>() });
 // prettier-ignore
 toExpressHandler(Object.assign({}, good, { execute: v<((c: unknown) => { ok: boolean }) & { tag: 'x' }>() }));
-// a stage value typed any is accepted, as elsewhere
-toExpressHandler(Object.assign({}, good, { preAuthorize: v<any>() }));
 
 describe('assign-override-checks', () => {
   it('type-checks as recorded', () => {

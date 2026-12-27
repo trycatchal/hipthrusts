@@ -22,7 +22,7 @@
 // result conditional, `{ extractAmbient: (raw) => ({ user: flag ?
 // raw.req.user : undefined }) }`.
 //
-// Each line the refusal rejects ends with `// refused: maybe-provider`.
+// Each line the refusal rejects ends with `// refused: maybe-stage`.
 // pnpm check:refused checks that each fails with that sentence and that
 // nothing else fails. Reviving support (counting such a fragment's keys as
 // provided for an optional nested reader) should make the marked lines
@@ -64,18 +64,18 @@ const AdminOptWeak = PreAuthorize(
 // From nested-optional-keys (c1aa475's two maybe-extractor rows, written
 // as compiling, as 1.x compiled them)
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, maybeUser, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-provider
+toExpressHandler(HTPipe(ReqId, maybeUser, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-stage
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, maybeUser, San, AdminOptWeak, FinalAuthorize(() => true), Ok)); // refused: maybe-provider
+toExpressHandler(HTPipe(ReqId, maybeUser, San, AdminOptWeak, FinalAuthorize(() => true), Ok)); // refused: maybe-stage
 // From the round-13 review (its e40 case): a conditionally included
 // extractor, the conditional typed {}, with and without a sibling key
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-provider
+toExpressHandler(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-stage
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOptWeak, FinalAuthorize(() => true), Ok)); // refused: maybe-provider
+toExpressHandler(HTPipe(ReqId, flag ? UserExt : {}, San, AdminOptWeak, FinalAuthorize(() => true), Ok)); // refused: maybe-stage
 // spread, which types the extractor as optional
 // prettier-ignore
-toExpressHandler(HTPipe(ReqId, { ...(flag ? UserExt : {}) }, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-provider
+toExpressHandler(HTPipe(ReqId, { ...(flag ? UserExt : {}) }, San, AdminOpt, FinalAuthorize(() => true), Ok)); // refused: maybe-stage
 
 describe('refused: maybe-provider', () => {
   it('type-checks as recorded', () => {

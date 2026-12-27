@@ -8,6 +8,17 @@
 //   index-ctx: a context parameter typed with an index signature whose
 //     values aren't any (refused since b9df2b4; these read no key); the
 //     rewrite is to declare the keys the stage reads, or take `object`
+//   maybe-stage: a stage that may be undefined (an optional key, Partial,
+//     | undefined, flag ? f : undefined), and an optional reader of a key
+//     under ctx.ambient that only such an extractor provides; the rewrite
+//     is to make the stage itself conditional, (c) => (flag ? f(c) : …)
+//   union-fn: a stage typed as a union of functions (flag ? f : g); the
+//     rewrite is one function that branches inside
+//   union-fragment: a handler typed as a union (flag ? a : b); the rewrite
+//     is conditional stages, or a choice between two whole pipes
+//   ctx-union: a context parameter that is optional or a union type (here
+//     a reader of a union output, typed as that union); the rewrite is one
+//     object type, with the keys that may be missing optional
 // pnpm check:refused checks that each marked line fails with that refusal's
 // sentence, and nothing else fails. Reviving support should make the
 // marked lines compile (then remove the markers, or move the cases back
@@ -198,6 +209,22 @@ const mkHono = makeHonoHandlerFactory({});
 const mkFastify = makeFastifyHandlerFactory({});
 const mkNext = makeNextHandlerFactory({});
 
+// express/extractAmbient/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string }) | undefined }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => { tenant: string }) }>>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { tenant: string })>() : undefined }, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
 // express/extractAmbient/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: index-frag
@@ -206,21 +233,53 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/extractAmbient/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>()), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/extractAmbient/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/extractAmbient/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string }) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { tenant: string } | {}) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { tenant: string } | {}) | ((raw: unknown) => { tenant: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
+// express/extractAmbient/union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
 // express/extractAmbient/or-undef/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/extractAmbient/optional/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/extractAmbient/partial/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, v<Partial<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/extractAmbient/cond-undef/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/cond-alt/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, { extractAmbient: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : v<((raw: unknown) => { tenant: string })>() }, ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
 
 // express/extractAmbient/index-req/ext-part-opt (ext-part-opt)
 // prettier-ignore
@@ -228,23 +287,35 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/extractAmbient/nested-optional/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, HTPipe(v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/extractAmbient/meta-spread+maybe/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-provider
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/extractAmbient/meta-assign+maybe/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-provider
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/extractAmbient/meta-spread+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
+
+// express/extractAmbient/meta-assign+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/extractAmbient/maybe+union-fn/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/extractAmbient/maybe+ret-union/ext-part-opt (ext-part-opt)
 // prettier-ignore
-{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-provider
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractAmbient/union-fn+ret-union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Amb, v<{ extractAmbient: ((raw: unknown) => { part: boolean } | undefined | {}) | ((raw: unknown) => { tenant: string }) }>(), ReadsPartAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
 
 // express/extractAmbient/index-req/out-union (out-union)
 // prettier-ignore
@@ -254,6 +325,22 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(Amb, v<Record<string, AnyFn> & { extractAmbient: ((raw: unknown) => UOut) }>(), ReadsUAmbOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/extractInputs/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string }) | undefined }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<Partial<{ extractInputs: ((raw: unknown) => { q: string }) }>>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => { q: string })>() : undefined }, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
 // express/extractInputs/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: index-frag
@@ -261,6 +348,54 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractInputs/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/extractInputs/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs?: ((raw: unknown) => { q: string }) }>()), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/extractInputs/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/extractInputs/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string }) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { q: string } | {}) }>(), San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { q: string } | {}) | ((raw: unknown) => { q: string }) }>(), San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
+// express/extractInputs/union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
+// express/extractInputs/or-undef/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | undefined }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/optional/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/partial/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<Partial<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/cond-undef/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : undefined }, ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/cond-alt/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, { extractInputs: flag ? v<((raw: unknown) => { part: boolean } | undefined)>() : v<((raw: unknown) => { q: string })>() }, ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
 
 // express/extractInputs/index-opt/ext-part-opt (ext-part-opt)
 // prettier-ignore
@@ -270,6 +405,42 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/extractInputs/nested-optional/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, HTPipe(v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>()), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/lone-union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
+// express/extractInputs/meta-spread+maybe/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/extractInputs/meta-assign+maybe/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/extractInputs/meta-spread+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
+
+// express/extractInputs/meta-assign+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
+
+// express/extractInputs/maybe+union-fn/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/maybe+ret-union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs?: ((raw: unknown) => { part: boolean } | undefined | {}) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/extractInputs/union-fn+ret-union/ext-part-opt (ext-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(Inp, v<{ extractInputs: ((raw: unknown) => { part: boolean } | undefined | {}) | ((raw: unknown) => { q: string }) }>(), ReadsPartInpOpt, San, Pre, Fin, Exec, Red)); } // refused: union-fn
+
 // express/extractInputs/index-req/out-union (out-union)
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => UOut) }>(), ReadsUInp, San, Pre, Fin, Exec, Red)); } // refused: index-frag
@@ -277,6 +448,22 @@ const mkNext = makeNextHandlerFactory({});
 // express/extractInputs/index-req/out-union-opt (out-union-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(Inp, v<Record<string, AnyFn> & { extractInputs: ((raw: unknown) => UOut) }>(), ReadsUInpOpt, San, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/sanitizeInputs/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string }) | undefined }>(), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<Partial<{ sanitizeInputs: ((u: { id: string }) => { id: string }) }>>(), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, { sanitizeInputs: flag ? v<((u: { id: string }) => { id: string })>() : undefined }, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/sanitizeInputs/index-opt/control
 // prettier-ignore
@@ -286,6 +473,42 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/sanitizeInputs/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, HTPipe(v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>()), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/sanitizeInputs/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/sanitizeInputs/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string }) | ((u: { id: string }) => { id: string }) }>(), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string } | { id: string }) }>(), Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/or-undef/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs: ((u: { id: string }) => { id: string; [k: string]: unknown }) | undefined }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/optional/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/partial/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<Partial<{ sanitizeInputs: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/cond-undef/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, { sanitizeInputs: flag ? v<((u: { id: string }) => { id: string; [k: string]: unknown })>() : undefined }, ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
 // express/sanitizeInputs/index-opt/out-loose (out-loose)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: index-frag
@@ -293,6 +516,26 @@ const mkNext = makeNextHandlerFactory({});
 // express/sanitizeInputs/index-req/out-loose (out-loose)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: index-frag
+
+// express/sanitizeInputs/nested-optional/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, HTPipe(v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>()), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/meta-spread+maybe/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/sanitizeInputs/meta-assign+maybe/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) }>(), ReadsId, Pre, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/sanitizeInputs/maybe+union-fn/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown }) | ((u: { id: string }) => { id: string }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/sanitizeInputs/maybe+ret-union/out-loose (out-loose)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ sanitizeInputs?: ((u: { id: string }) => { id: string; [k: string]: unknown } | { id: string }) }>(), ReadsId, Pre, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/sanitizeInputs/index-req/out-union (out-union)
 // prettier-ignore
@@ -302,6 +545,22 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, v<Record<string, AnyFn> & { sanitizeInputs: ((u: { id: string }) => UOut) }>(), ReadsUInOpt, Pre, Fin, Exec, Red)); } // refused: index-frag
 
+// express/preAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => boolean)>() : undefined }, Fin, Exec, Red)); } // refused: maybe-stage
+
 // express/preAuthorize/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-frag
@@ -309,6 +568,30 @@ const mkNext = makeNextHandlerFactory({});
 // express/preAuthorize/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-frag
+
+// express/preAuthorize/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>()), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/preAuthorize/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/preAuthorize/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/preAuthorize/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/preAuthorize/index-req/dep-part-str (dep-part-str)
 // prettier-ignore
@@ -332,27 +615,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/preAuthorize/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined }, Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined }, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, Fin, Exec, Red)); } // refused: union-fn
 
 // express/preAuthorize/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -396,7 +679,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>()), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>()), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -420,7 +703,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/lone-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/preAuthorize/lone-overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -436,19 +719,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/preAuthorize/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/preAuthorize/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/preAuthorize/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/preAuthorize/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -460,31 +743,127 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/preAuthorize/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/preAuthorize/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), Fin, Exec, Red)); } // refused: index-ctx
 
+// express/preAuthorize/union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPreOpt, Fin, Exec, Red)); } // refused: union-fn
+
+// express/preAuthorize/cond-alt/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, ReadsPartPreOpt, Fin, Exec, Red)); } // refused: union-fn
+
 // express/preAuthorize/index-req/dep-same-part-opt (dep-same-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartPreOpt, Fin, Exec, Red)); } // refused: index-frag
+
+// express/preAuthorize/lone-union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPreOpt, Fin, Exec, Red)); } // refused: union-fn
+
+// express/preAuthorize/meta-spread+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPreOpt, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
+
+// express/preAuthorize/meta-assign+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPreOpt, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
+
+// express/preAuthorize/union-fn+ret-union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartPreOpt, Fin, Exec, Red)); } // refused: union-fn
+
+// express/preAuthorize/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { preAuthorize: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
 
 // express/preAuthorize/index-req/out-union (out-union)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: index-frag
 
+// express/preAuthorize/repipe/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/nested/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/generic/out-union (out-union)
+// prettier-ignore
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, ReadsUFin, Fin, Exec, Red); } toExpressHandler(mk(v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>())); } // refused: ctx-union
+
+// express/preAuthorize/class-field/out-union (out-union)
+// prettier-ignore
+{ class C { preAuthorize = v<((c: { inputs: { id: string } }) => UOut)>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/class-method/out-union (out-union)
+// prettier-ignore
+{ class C { preAuthorize(c: { inputs: { id: string } }): UOut { return v<UOut>(); } } toExpressHandler(HTPipe(San, Pre, new C(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/lone-fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/lone-arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, { preAuthorize: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/lone-overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, v<{ preAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/preAuthorize/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// express/preAuthorize/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
 // express/preAuthorize/index-req/out-union-opt (out-union-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFinOpt, Fin, Exec, Red)); } // refused: index-frag
+
+// express/loadResources/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() : undefined }, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/index-opt/control
 // prettier-ignore
@@ -493,6 +872,30 @@ const mkNext = makeNextHandlerFactory({});
 // express/loadResources/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-frag
+
+// express/loadResources/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>()), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/loadResources/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/loadResources/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } } | {}) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express/loadResources/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/loadResources/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -504,27 +907,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/loadResources/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<Partial<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : undefined }, Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : undefined }, Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, Fin, Exec, Red)); } // refused: union-fn
 
 // express/loadResources/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -568,7 +971,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>()), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>()), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -592,19 +995,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/loadResources/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/loadResources/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/loadResources/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/loadResources/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -616,31 +1019,111 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), Fin, Exec, Red)); } // refused: maybe-stage
 
 // express/loadResources/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: union-fn
 
 // express/loadResources/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), Fin, Exec, Red)); } // refused: index-ctx
 
+// express/loadResources/union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartLoadOpt, Fin, Exec, Red)); } // refused: union-fn
+
+// express/loadResources/cond-alt/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() }, ReadsPartLoadOpt, Fin, Exec, Red)); } // refused: union-fn
+
 // express/loadResources/index-req/dep-same-part-opt (dep-same-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartLoadOpt, Fin, Exec, Red)); } // refused: index-frag
+
+// express/loadResources/meta-spread+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartLoadOpt, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
+
+// express/loadResources/meta-assign+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartLoadOpt, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
+
+// express/loadResources/union-fn+ret-union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ReadsPartLoadOpt, Fin, Exec, Red)); } // refused: union-fn
+
+// express/loadResources/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { loadResources: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
 
 // express/loadResources/index-req/out-union (out-union)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red)); } // refused: index-frag
 
+// express/loadResources/repipe/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/nested/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, HTPipe(v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/generic/out-union (out-union)
+// prettier-ignore
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, frag, ReadsUFin, Fin, Exec, Red); } toExpressHandler(mk(v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>())); } // refused: ctx-union
+
+// express/loadResources/class-field/out-union (out-union)
+// prettier-ignore
+{ class C { loadResources = v<((c: { inputs: { id: string } }) => UOut)>(); } toExpressHandler(HTPipe(San, Pre, new C(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/class-method/out-union (out-union)
+// prettier-ignore
+{ class C { loadResources(c: { inputs: { id: string } }): UOut { return v<UOut>(); } } toExpressHandler(HTPipe(San, Pre, new C(), ReadsUFin, Fin, Exec, Red)); } // refused: ctx-union
+
+// express/loadResources/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// express/loadResources/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFin, Fin, Exec, Red), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
 // express/loadResources/index-req/out-union-opt (out-union-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, v<Record<string, AnyFn> & { loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUFinOpt, Fin, Exec, Red)); } // refused: index-frag
+
+// express/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>>(), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => boolean)>() : undefined }, Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/index-opt/control
 // prettier-ignore
@@ -649,6 +1132,30 @@ const mkNext = makeNextHandlerFactory({});
 // express/finalAuthorize/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: index-frag
+
+// express/finalAuthorize/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>()), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/finalAuthorize/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/finalAuthorize/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean | {}) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/finalAuthorize/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: union-fn
 
 // express/finalAuthorize/index-req/dep-part-str (dep-part-str)
 // prettier-ignore
@@ -672,27 +1179,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: union-fn
 
 // express/finalAuthorize/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined }, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined }, Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, Exec, Red)); } // refused: union-fn
 
 // express/finalAuthorize/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -736,7 +1243,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>()), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>()), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -760,7 +1267,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/lone-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: union-fn
 
 // express/finalAuthorize/lone-overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -776,19 +1283,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/finalAuthorize/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/finalAuthorize/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/finalAuthorize/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/finalAuthorize/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -800,31 +1307,127 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/finalAuthorize/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: union-fn
 
 // express/finalAuthorize/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) }>(), Exec, Red)); } // refused: index-ctx
 
+// express/finalAuthorize/union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFinOpt, Exec, Red)); } // refused: union-fn
+
+// express/finalAuthorize/cond-alt/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => { part: boolean } | true)>() : v<((c: { inputs: { id: string } }) => boolean)>() }, ReadsPartFinOpt, Exec, Red)); } // refused: union-fn
+
 // express/finalAuthorize/index-req/dep-same-part-opt (dep-same-part-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) }>(), ReadsPartFinOpt, Exec, Red)); } // refused: index-frag
+
+// express/finalAuthorize/lone-union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFinOpt, Exec, Red)); } // refused: union-fn
+
+// express/finalAuthorize/meta-spread+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFinOpt, Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
+
+// express/finalAuthorize/meta-assign+union-fn/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFinOpt, Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
+
+// express/finalAuthorize/union-fn+ret-union/dep-same-part-opt (dep-same-part-opt)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => { part: boolean } | true | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ReadsPartFinOpt, Exec, Red)); } // refused: union-fn
+
+// express/finalAuthorize/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, { finalAuthorize: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ReadsUExec, Exec, Red)); } // refused: ctx-union
 
 // express/finalAuthorize/index-req/out-union (out-union)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red)); } // refused: index-frag
 
+// express/finalAuthorize/repipe/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/nested/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>()), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/generic/out-union (out-union)
+// prettier-ignore
+{ function mk<T extends object>(frag: T) { return HTPipe(San, Pre, Fin, frag, ReadsUExec, Exec, Red); } toExpressHandler(mk(v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>())); } // refused: ctx-union
+
+// express/finalAuthorize/class-field/out-union (out-union)
+// prettier-ignore
+{ class C { finalAuthorize = v<((c: { inputs: { id: string } }) => UOut)>(); } toExpressHandler(HTPipe(San, Pre, Fin, new C(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/class-method/out-union (out-union)
+// prettier-ignore
+{ class C { finalAuthorize(c: { inputs: { id: string } }): UOut { return v<UOut>(); } } toExpressHandler(HTPipe(San, Pre, Fin, new C(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/lone-fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/lone-arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, { finalAuthorize: (c: { inputs: { id: string } }) => v<UOut>() }, ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/lone-overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, v<{ finalAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ReadsUExec, Exec, Red)); } // refused: ctx-union
+
+// express/finalAuthorize/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// express/finalAuthorize/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExec, Exec, Red), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
 // express/finalAuthorize/index-req/out-union-opt (out-union-opt)
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsUExecOpt, Exec, Red)); } // refused: index-frag
+
+// express/etag/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: { inputs: { id: string } }) => string) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/etag/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/etag/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ etag: ((c: { inputs: { id: string } }) => string) }>>(), Exec, Red)); } // refused: maybe-stage
+
+// express/etag/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, { etag: flag ? v<((c: { inputs: { id: string } }) => string)>() : undefined }, Exec, Red)); } // refused: maybe-stage
 
 // express/etag/index-opt/control
 // prettier-ignore
@@ -833,6 +1436,22 @@ const mkNext = makeNextHandlerFactory({});
 // express/etag/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, v<Record<string, AnyFn> & { etag: ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: index-frag
+
+// express/etag/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ etag?: ((c: { inputs: { id: string } }) => string) }>()), Exec, Red)); } // refused: maybe-stage
+
+// express/etag/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/etag/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/etag/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: { inputs: { id: string } }) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/etag/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -844,27 +1463,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/etag/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: union-fn
 
 // express/etag/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | undefined }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | undefined }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/etag/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red)); } // refused: maybe-stage
 
 // express/etag/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ etag: ((c: Record<string, unknown>) => string) }>>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<Partial<{ etag: ((c: Record<string, unknown>) => string) }>>(), Exec, Red)); } // refused: maybe-stage
 
 // express/etag/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, { etag: flag ? v<((c: Record<string, unknown>) => string)>() : undefined }, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, { etag: flag ? v<((c: Record<string, unknown>) => string)>() : undefined }, Exec, Red)); } // refused: maybe-stage
 
 // express/etag/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, { etag: flag ? v<((c: Record<string, unknown>) => string)>() : v<((c: { inputs: { id: string } }) => string)>() }, Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, { etag: flag ? v<((c: Record<string, unknown>) => string)>() : v<((c: { inputs: { id: string } }) => string)>() }, Exec, Red)); } // refused: union-fn
 
 // express/etag/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -908,7 +1527,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/etag/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ etag?: ((c: Record<string, unknown>) => string) }>()), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, HTPipe(v<{ etag?: ((c: Record<string, unknown>) => string) }>()), Exec, Red)); } // refused: maybe-stage
 
 // express/etag/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -932,23 +1551,39 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/etag/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/etag/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/etag/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/etag/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/etag/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ etag?: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express/execute/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// express/execute/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// express/execute/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Partial<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>>(), Red)); } // refused: maybe-stage
+
+// express/execute/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: { inputs: { id: string } }) => { ok: boolean })>() : undefined }, Red)); } // refused: maybe-stage
 
 // express/execute/index-opt/control
 // prettier-ignore
@@ -957,6 +1592,26 @@ const mkNext = makeNextHandlerFactory({});
 // express/execute/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Record<string, AnyFn> & { execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: index-frag
+
+// express/execute/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>()), Red)); } // refused: maybe-stage
+
+// express/execute/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/execute/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/execute/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// express/execute/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), Red)); } // refused: maybe-stage
 
 // express/execute/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -968,27 +1623,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: union-fn
 
 // express/execute/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | undefined }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
 
 // express/execute/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
 
 // express/execute/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Partial<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Partial<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>>(), Red)); } // refused: maybe-stage
 
 // express/execute/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : undefined }, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : undefined }, Red)); } // refused: maybe-stage
 
 // express/execute/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>() }, Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>() }, Red)); } // refused: union-fn
 
 // express/execute/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1032,7 +1687,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>()), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, HTPipe(v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>()), Red)); } // refused: maybe-stage
 
 // express/execute/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1056,7 +1711,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/lone-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: union-fn
 
 // express/execute/lone-overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1072,19 +1727,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/execute/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/execute/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/execute/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/execute/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1096,15 +1751,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
 
 // express/execute/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), Red)); } // refused: maybe-stage
 
 // express/execute/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: union-fn
 
 // express/execute/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1118,6 +1773,22 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<Record<string, AnyFn> & { execute: ((c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt, Red)); } // refused: index-frag
 
+// express/redactResponse/or-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>())); } // refused: maybe-stage
+
+// express/redactResponse/optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: maybe-stage
+
+// express/redactResponse/partial/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Partial<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>>())); } // refused: maybe-stage
+
+// express/redactResponse/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() : undefined })); } // refused: maybe-stage
+
 // express/redactResponse/index-opt/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-frag
@@ -1125,6 +1796,26 @@ const mkNext = makeNextHandlerFactory({});
 // express/redactResponse/index-req/control
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-frag
+
+// express/redactResponse/nested-optional/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()))); } // refused: maybe-stage
+
+// express/redactResponse/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// express/redactResponse/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// express/redactResponse/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: maybe-stage
+
+// express/redactResponse/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>())); } // refused: maybe-stage
 
 // express/redactResponse/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1136,27 +1827,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: union-fn
 
 // express/redactResponse/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | undefined }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | undefined }>())); } // refused: maybe-stage
 
 // express/redactResponse/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>())); } // refused: maybe-stage
 
 // express/redactResponse/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Partial<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Partial<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>>())); } // refused: maybe-stage
 
 // express/redactResponse/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : undefined })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : undefined })); } // refused: maybe-stage
 
 // express/redactResponse/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); } // refused: union-fn
 
 // express/redactResponse/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1200,7 +1891,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/nested-optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()))); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, HTPipe(v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()))); } // refused: maybe-stage
 
 // express/redactResponse/generic/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1224,7 +1915,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/lone-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: union-fn
 
 // express/redactResponse/lone-overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1240,19 +1931,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // express/redactResponse/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // express/redactResponse/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // express/redactResponse/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // express/redactResponse/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1264,15 +1955,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: maybe-stage
 
 // express/redactResponse/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>())); } // refused: maybe-stage
 
 // express/redactResponse/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: index-ctx
+{ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); } // refused: union-fn
 
 // express/redactResponse/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1286,6 +1977,46 @@ const mkNext = makeNextHandlerFactory({});
 // prettier-ignore
 { toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, v<Record<string, AnyFn> & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => UOut) }>(), ReadsURedOpt)); } // refused: index-frag
 
+// trailing/preAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: { inputs: { id: string } }) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/preAuthorize/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/preAuthorize/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/preAuthorize/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
+
+// trailing/preAuthorize/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
 // trailing/preAuthorize/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
 { toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
@@ -1296,27 +2027,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/preAuthorize/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/preAuthorize/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/preAuthorize/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1336,19 +2067,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/preAuthorize/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/preAuthorize/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/preAuthorize/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/preAuthorize/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/preAuthorize/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1360,15 +2091,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/preAuthorize/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/preAuthorize/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/preAuthorize/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1380,11 +2111,79 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/preAuthorize/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { preAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Fin, ...Exec, ...Red }))); } // refused: union-fragment
 
 // trailing/preAuthorize/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ preAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// trailing/preAuthorize/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/preAuthorize/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/preAuthorize/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/preAuthorize/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/preAuthorize/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// trailing/preAuthorize/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ preAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
+// trailing/preAuthorize/prop/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { preAuthorize: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/loadResources/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: { inputs: { id: string } }) => { doc: { n: number } })>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/loadResources/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/loadResources/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/loadResources/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
+
+// trailing/loadResources/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
 
 // trailing/loadResources/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1396,27 +2195,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/loadResources/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/loadResources/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | undefined }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<Partial<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : undefined, ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: flag ? v<((c: Record<string, unknown>) => { doc: { n: number } })>() : v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/loadResources/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1436,19 +2235,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/loadResources/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/loadResources/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/loadResources/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/loadResources/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/loadResources/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1460,15 +2259,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/loadResources/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources?: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) }>(), ...Fin, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/loadResources/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } } | {}) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/loadResources/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1480,11 +2279,79 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/loadResources/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { loadResources: v<((c: { inputs: { id: string } }) => { doc: { n: number } })>(), ...Fin, ...Exec, ...Red }))); } // refused: union-fragment
 
 // trailing/loadResources/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), (flag ? { ...v<{ loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>(), ...Fin, ...Exec, ...Red } : { ...Fin, ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// trailing/loadResources/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/loadResources/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/loadResources/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/loadResources/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/loadResources/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// trailing/loadResources/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre), { ...v<{ loadResources: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUFin, ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
+// trailing/loadResources/prop/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre), { loadResources: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUFin, ...Exec, ...Red })); } // refused: ctx-union
+
+// trailing/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: { inputs: { id: string } }) => boolean)>() : undefined, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/finalAuthorize/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean | {}) }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/finalAuthorize/union-fn+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: union-fn
+
+// trailing/finalAuthorize/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
 
 // trailing/finalAuthorize/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1496,27 +2363,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/finalAuthorize/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/finalAuthorize/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | undefined }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : undefined, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: flag ? v<((c: Record<string, unknown>) => boolean)>() : v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/finalAuthorize/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1536,19 +2403,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/finalAuthorize/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/finalAuthorize/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/finalAuthorize/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/finalAuthorize/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1560,15 +2427,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/finalAuthorize/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize?: ((c: Record<string, unknown>) => boolean | {}) }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/finalAuthorize/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean | {}) | ((c: { inputs: { id: string } }) => boolean) }>(), ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/finalAuthorize/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1580,11 +2447,71 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/finalAuthorize/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red } : { finalAuthorize: v<((c: { inputs: { id: string } }) => boolean)>(), ...Exec, ...Red }))); } // refused: union-fragment
 
 // trailing/finalAuthorize/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ finalAuthorize: ((c: Record<string, unknown>) => boolean) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// trailing/finalAuthorize/fn/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExec, ...Red })); } // refused: ctx-union
+
+// trailing/finalAuthorize/arrow/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: (c: { inputs: { id: string } }) => v<UOut>(), ...ReadsUExec, ...Red })); } // refused: ctx-union
+
+// trailing/finalAuthorize/overload/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: { (c: { inputs: { id: string } }): UOut; (c: { inputs: { id: string } }, more?: 1): UOut } }>(), ...ReadsUExec, ...Red })); } // refused: ctx-union
+
+// trailing/finalAuthorize/intersection/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) & { tag: 'x' } }>(), ...ReadsUExec, ...Red })); } // refused: ctx-union
+
+// trailing/finalAuthorize/meta-spread/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExec, ...Red }), responseMeta: { status: 201 } }); } // refused: ctx-union
+
+// trailing/finalAuthorize/meta-assign/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ finalAuthorize: ((c: { inputs: { id: string } }) => UOut) }>(), ...ReadsUExec, ...Red }), { responseMeta: { status: 201 } })); } // refused: ctx-union
+
+// trailing/finalAuthorize/prop/out-union (out-union)
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { finalAuthorize: v<((c: { inputs: { id: string } }) => UOut)>(), ...ReadsUExec, ...Red })); } // refused: ctx-union
+
+// trailing/etag/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: { inputs: { id: string } }) => string) | undefined }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/etag/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/etag/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: ((c: { inputs: { id: string } }) => string) }>>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/etag/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: { inputs: { id: string } }) => string)>() : undefined, ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/etag/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/etag/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/etag/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: { inputs: { id: string } }) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: maybe-stage
+
+// trailing/etag/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
 
 // trailing/etag/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1596,27 +2523,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/etag/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/etag/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | undefined }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | undefined }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/etag/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/etag/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: ((c: Record<string, unknown>) => string) }>>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<Partial<{ etag: ((c: Record<string, unknown>) => string) }>>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/etag/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, unknown>) => string)>() : undefined, ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, unknown>) => string)>() : undefined, ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/etag/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, unknown>) => string)>() : v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { etag: flag ? v<((c: Record<string, unknown>) => string)>() : v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red })); } // refused: union-fn
 
 // trailing/etag/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1636,23 +2563,23 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/etag/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/etag/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/etag/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/etag/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/etag/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), { ...v<{ etag?: ((c: Record<string, unknown>) => string) | ((c: { inputs: { id: string } }) => string) }>(), ...Exec, ...Red })); } // refused: maybe-stage
 
 // trailing/etag/prop/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1660,11 +2587,47 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/etag/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red } : { etag: v<((c: { inputs: { id: string } }) => string)>(), ...Exec, ...Red }))); } // refused: union-fragment
 
 // trailing/etag/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin), (flag ? { ...v<{ etag: ((c: Record<string, unknown>) => string) }>(), ...Exec, ...Red } : { ...Exec, ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// trailing/execute/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), ...Red })); } // refused: maybe-stage
+
+// trailing/execute/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
+
+// trailing/execute/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>>(), ...Red })); } // refused: maybe-stage
+
+// trailing/execute/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: { inputs: { id: string } }) => { ok: boolean })>() : undefined, ...Red })); } // refused: maybe-stage
+
+// trailing/execute/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/execute/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/execute/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
+
+// trailing/execute/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
+
+// trailing/execute/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
 
 // trailing/execute/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1676,27 +2639,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/execute/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: union-fn
 
 // trailing/execute/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | undefined }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | undefined }>(), ...Red })); } // refused: maybe-stage
 
 // trailing/execute/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
 
 // trailing/execute/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<Partial<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>>(), ...Red })); } // refused: maybe-stage
 
 // trailing/execute/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : undefined, ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : undefined, ...Red })); } // refused: maybe-stage
 
 // trailing/execute/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { execute: flag ? v<((c: Record<string, unknown>) => { ok: boolean })>() : v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red })); } // refused: union-fn
 
 // trailing/execute/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1716,19 +2679,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/execute/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/execute/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/execute/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/execute/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/execute/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1740,15 +2703,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/execute/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
 
 // trailing/execute/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute?: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>(), ...Red })); } // refused: maybe-stage
 
 // trailing/execute/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), ...Red })); } // refused: union-fn
 
 // trailing/execute/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1760,11 +2723,47 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/execute/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red } : { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>(), ...Red }))); } // refused: union-fragment
 
 // trailing/execute/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec), (flag ? { ...v<{ execute: ((c: Record<string, unknown>) => { ok: boolean }) }>(), ...Red } : { ...Red, responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// trailing/redactResponse/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>() })); } // refused: maybe-stage
+
+// trailing/redactResponse/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: maybe-stage
+
+// trailing/redactResponse/partial/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>>() })); } // refused: maybe-stage
+
+// trailing/redactResponse/cond-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() : undefined })); } // refused: maybe-stage
+
+// trailing/redactResponse/meta-spread+maybe/control
+// prettier-ignore
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); } // refused: maybe-stage
+
+// trailing/redactResponse/meta-assign+maybe/control
+// prettier-ignore
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
+
+// trailing/redactResponse/maybe+union-fn/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: maybe-stage
+
+// trailing/redactResponse/maybe+ret-union/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean } | { ok: boolean }) }>() })); } // refused: maybe-stage
+
+// trailing/redactResponse/handler-union-maybe/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); } // refused: union-fragment
 
 // trailing/redactResponse/fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1776,27 +2775,27 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/redactResponse/union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: union-fn
 
 // trailing/redactResponse/or-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | undefined }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | undefined }>() })); } // refused: maybe-stage
 
 // trailing/redactResponse/optional/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() })); } // refused: maybe-stage
 
 // trailing/redactResponse/partial/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<Partial<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>>() })); } // refused: maybe-stage
 
 // trailing/redactResponse/cond-undef/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : undefined })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : undefined })); } // refused: maybe-stage
 
 // trailing/redactResponse/cond-alt/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { redactResponse: flag ? v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() : v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); } // refused: union-fn
 
 // trailing/redactResponse/overload/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1816,19 +2815,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/redactResponse/meta-spread+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); } // refused: maybe-stage
 
 // trailing/redactResponse/meta-assign+maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); } // refused: maybe-stage
 
 // trailing/redactResponse/meta-spread+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); } // refused: index-ctx
+{ toExpressHandler({ ...finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), responseMeta: { status: 201 } }); } // refused: union-fn
 
 // trailing/redactResponse/meta-assign+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); } // refused: index-ctx
+{ toExpressHandler(Object.assign({}, finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() }), { responseMeta: { status: 201 } })); } // refused: union-fn
 
 // trailing/redactResponse/meta-spread+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1840,15 +2839,15 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/redactResponse/maybe+union-fn/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: maybe-stage
 
 // trailing/redactResponse/maybe+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse?: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) }>() })); } // refused: maybe-stage
 
 // trailing/redactResponse/union-fn+ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean } | { ok: boolean }) | ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>() })); } // refused: union-fn
 
 // trailing/redactResponse/ret-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1860,11 +2859,355 @@ const mkNext = makeNextHandlerFactory({});
 
 // trailing/redactResponse/handler-union/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() } : { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); } // refused: union-fragment
 
 // trailing/redactResponse/handler-union-maybe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); } // refused: index-ctx
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, Exec, Red), (flag ? { ...v<{ redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>() } : { responseMeta: { status: 200 } }))); } // refused: union-fragment
+
+// hono/preAuthorize/or-undef/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono/preAuthorize/optional/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono/loadResources/or-undef/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono/loadResources/optional/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// hono/finalAuthorize/optional/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// hono/execute/or-undef/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// hono/execute/optional/control
+// prettier-ignore
+{ toHonoHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// fastify/preAuthorize/or-undef/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify/preAuthorize/optional/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify/loadResources/or-undef/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify/loadResources/optional/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// fastify/finalAuthorize/optional/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// fastify/execute/or-undef/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// fastify/execute/optional/control
+// prettier-ignore
+{ toFastifyHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// next/preAuthorize/or-undef/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next/preAuthorize/optional/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next/loadResources/or-undef/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next/loadResources/optional/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// next/finalAuthorize/optional/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// next/execute/or-undef/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// next/execute/optional/control
+// prettier-ignore
+{ toNextHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// trpc/preAuthorize/or-undef/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// trpc/preAuthorize/optional/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// trpc/loadResources/or-undef/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// trpc/loadResources/optional/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// trpc/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// trpc/finalAuthorize/optional/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// trpc/execute/or-undef/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// trpc/execute/optional/control
+// prettier-ignore
+{ toTrpcProcedure(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// express-factory/preAuthorize/or-undef/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express-factory/preAuthorize/optional/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express-factory/loadResources/or-undef/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express-factory/loadResources/optional/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// express-factory/finalAuthorize/or-undef/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// express-factory/finalAuthorize/optional/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// express-factory/execute/or-undef/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// express-factory/execute/optional/control
+// prettier-ignore
+{ mkExpress(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// hono-factory/preAuthorize/or-undef/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/preAuthorize/optional/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/loadResources/or-undef/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/loadResources/optional/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/finalAuthorize/or-undef/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/finalAuthorize/optional/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// hono-factory/execute/or-undef/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// hono-factory/execute/optional/control
+// prettier-ignore
+{ mkHono(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// fastify-factory/preAuthorize/or-undef/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/preAuthorize/optional/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/loadResources/or-undef/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/loadResources/optional/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/finalAuthorize/or-undef/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/finalAuthorize/optional/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// fastify-factory/execute/or-undef/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// fastify-factory/execute/optional/control
+// prettier-ignore
+{ mkFastify(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// next-factory/preAuthorize/or-undef/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next-factory/preAuthorize/optional/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next-factory/loadResources/or-undef/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next-factory/loadResources/optional/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// next-factory/finalAuthorize/or-undef/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// next-factory/finalAuthorize/optional/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// next-factory/execute/or-undef/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// next-factory/execute/optional/control
+// prettier-ignore
+{ mkNext(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/preAuthorize/or-undef/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/preAuthorize/optional/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/loadResources/or-undef/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/loadResources/optional/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/finalAuthorize/or-undef/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/finalAuthorize/optional/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/execute/or-undef/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); } // refused: maybe-stage
+
+// withDefaultImplementations/execute/optional/control
+// prettier-ignore
+{ withDefaultImplementations(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); } // refused: maybe-stage
+
+// executeHipthrustable/preAuthorize/or-undef/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/preAuthorize/optional/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/loadResources/or-undef/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/loadResources/optional/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/finalAuthorize/or-undef/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/finalAuthorize/optional/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/execute/or-undef/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red), {}); } // refused: maybe-stage
+
+// executeHipthrustable/execute/optional/control
+// prettier-ignore
+{ void executeHipthrustable(HTPipe(Full, San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), {}); } // refused: maybe-stage
+
+// finishPipe/preAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
+
+// finishPipe/preAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
+
+// finishPipe/loadResources/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
+
+// finishPipe/loadResources/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
+
+// finishPipe/finalAuthorize/or-undef/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>()), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
+
+// finishPipe/finalAuthorize/optional/control
+// prettier-ignore
+{ toExpressHandler(finishPipe(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>()), { execute: () => ({ ok: true }), redactResponse: (u) => u })); } // refused: maybe-stage
 
 describe('stage-shape-matrix-refused', () => {
   it('type-checks as recorded', () => {

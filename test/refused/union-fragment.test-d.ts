@@ -14,7 +14,7 @@
 // rewrite it suggests: give some of those fragments a single type (a
 // fragment whose stage returns a union, rather than a union of fragments).
 //
-// Each line the refusal rejects ends with `// refused: union-cap`.
+// Each line the refusal rejects ends with `// refused: union-fragment`.
 // pnpm check:refused checks that each fails with that sentence and that
 // nothing else fails. Reviving support (raising the cap) should make the
 // marked lines compile.
@@ -51,12 +51,12 @@ declare const u4:
   | { preAuthorize: () => { b4: 1 } };
 
 // From htpipe-arguments before c308103 ("16 combinations pass")
-toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail)); // refused: union-cap
+toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail)); // refused: union-fragment
 // ("counts the members of one union-typed argument too")
-toExpressHandler(HTPipe(San, sixteen, Tail)); // refused: union-cap
+toExpressHandler(HTPipe(San, sixteen, Tail)); // refused: union-fragment
 // and the smallest count past the cap, both ways
-toExpressHandler(HTPipe(San, nine, Tail)); // refused: union-cap
-toExpressHandler(HTPipe(San, u1, u2, u3, { ...u4 }, Tail)); // refused: union-cap
+toExpressHandler(HTPipe(San, nine, Tail)); // refused: union-fragment
+toExpressHandler(HTPipe(San, u1, u2, u3, { ...u4 }, Tail)); // refused: union-fragment
 
 describe('refused: union-cap', () => {
   it('type-checks as recorded', () => {

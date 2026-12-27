@@ -75,15 +75,15 @@ toExpressHandler(finishPipe(front, { loadResources: v<() => { principal: string 
 // change these compiled, and valid unions were rejected with tsc's own error)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.locked, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(finishPipe(front, flag ? { loadResources: loadLock, finalAuthorize: (c: { locked: boolean }) => !c.locked, ...Ok } : { finalAuthorize: (c: { locked: boolean }) => !c.locked, ...Ok }));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.isAdmin, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(finishPipe(front, flag ? { preAuthorize: isAdmin, finalAuthorize: (c: { isAdmin: boolean }) => c.isAdmin, ...Ok } : { finalAuthorize: (c: { isAdmin: boolean }) => c.isAdmin, ...Ok }));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - the handler has no finalAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
+// @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
 toExpressHandler(finishPipe(front, flag ? { finalAuthorize: (c: { principal: User }) => c.principal.role === 'admin', ...Ok } : { ...Ok }));
 // (valid unions)
 const hasLoader = {
@@ -95,14 +95,7 @@ const adminOnly = {
   finalAuthorize: (c: { principal: User }) => c.principal.role === 'admin',
   ...Ok,
 };
-// main: compiles
-toExpressHandler(finishPipe(front, flag ? hasLoader : adminOnly));
-// main: compiles
-// prettier-ignore
-toExpressHandler(finishPipe(front, flag ? { loadResources: loadLock, finalAuthorize: (c: { locked: boolean }) => !c.locked, ...Ok } : { finalAuthorize: (c: { principal: User }) => c.principal.role === 'admin', ...Ok }));
 declare const either: typeof adminOnly | typeof hasLoader;
-// main: compiles
-toExpressHandler(finishPipe(front, either));
 
 // A conditional load (a union return) doesn't provide the key to a stage
 // that declares it non-optional (see conditional-load-readers.test-d.ts)

@@ -10,9 +10,6 @@ const Pre = { preAuthorize: () => true };
 const loadA = { loadResources: () => ({ doc: 1 }) };
 const loadB = { loadResources: () => ({ other: 'x' }) };
 const loadC = { loadResources: () => ({ doc: 1, other: 'x' }) };
-HTPipe(San, Pre, flag ? loadA : loadB, {
-  finalAuthorize: (c) => c.inputs.q === 's',
-});
 HTPipe(San, Pre, flag ? loadA : loadC, {
   finalAuthorize: (c) => c.inputs.q === 's',
 });

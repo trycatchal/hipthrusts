@@ -28,9 +28,9 @@ describe('a stage that may be undefined', () => {
         return role !== 'banned';
       },
     };
-    // @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const pipe = HTPipe(San, optTwo, Pre, Fin, Rest);
-    // @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+    // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     // it ran, without the role its deny check reads, so the check passed
@@ -46,8 +46,9 @@ describe('a stage that may be undefined', () => {
         return c.principal?.banned !== true;
       },
     };
+    // @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const pipe = HTPipe(San, Pre, optNeeds, Fin, Rest);
-    // @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+    // @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
     const handler = withDefaultImplementations(pipe);
     const result = await executeHipthrustable(handler, {});
     expect(seen).toEqual([undefined]);

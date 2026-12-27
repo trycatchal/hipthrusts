@@ -176,16 +176,17 @@ describe('zero-parameter stages in HTPipe', () => {
       | (() => boolean)
       | ((c: { ambient: { u: string } }) => boolean);
     toExpressHandler(
-      // @ts-expect-error - nothing provides `ambient` (no extractAmbient)
+      // @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe({ preAuthorize: pre }, { preAuthorize: () => true }, Tail)
     );
     const load = (() => ({ a: 1 })) as
       | (() => { a: number })
       | ((c: { missing: number }) => { a: number });
     toExpressHandler(
-      // @ts-expect-error - HipDepNotMet<'loadResources', 'missing'>
+      // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
       HTPipe(
         Head,
+        // @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
         { loadResources: load },
         { loadResources: () => ({ b: 1 }) },
         { finalAuthorize: () => true },

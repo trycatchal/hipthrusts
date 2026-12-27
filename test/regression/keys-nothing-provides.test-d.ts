@@ -67,7 +67,7 @@ HTPipe(
 // tuple with an undefined member
 declare const tu: [typeof San, typeof Pre | undefined, typeof Tail];
 // main: an error too (TS2345)
-// @ts-expect-error - TS2345 Argument of type '{ preAuthorize: () => boolean; } | undefined' is not assignable to parameter of type …
+// @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 HTPipe(...tu);
 
 describe('keys-nothing-provides', () => {

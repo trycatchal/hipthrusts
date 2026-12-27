@@ -72,7 +72,7 @@ toExpressHandler(finishPipe(front, { loadResources: v<L<{ blocked: boolean } | n
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.blocked, but loadResources may return a result without it
+// @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(finishPipe(front, { loadResources: v<L<{ blocked: boolean }> | (() => Promise<{}>)>(), ...NotBlocked, ...Ok }));
 // a preAuthorize typed { suspended } | {}
 // (before this change: compiled)
@@ -102,7 +102,7 @@ toExpressHandler(finishPipe(front, { finalAuthorize: v<() => Promise<{ k: boolea
 // (before this change: compiled)
 // main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.k, but preAuthorize may return a result without it
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(finishPipe(front, { preAuthorize: v<(() => { k: boolean }) | (() => {})>(), finalAuthorize: (c: { k: boolean }) => !c.k, ...Ok }));
 
 // --- HTPipe: the same, in one fragment, across fragments, and from the

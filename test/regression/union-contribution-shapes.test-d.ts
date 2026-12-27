@@ -33,7 +33,6 @@ const B = flag
       preAuthorize: (c: { ambient: { user: User | null } }) =>
         c.ambient.user ? { principal: c.ambient.user, memberId: 'y' } : false,
     };
-HTPipe(Ambient, San, B, { finalAuthorize: (c) => !!c.principal });
 // C: literal-discriminated
 const C = flag
   ? {
@@ -48,7 +47,6 @@ const C = flag
           ? { principal: c.ambient.user, role: 'member' as const }
           : false,
     };
-HTPipe(Ambient, San, C, { finalAuthorize: (c) => c.role === 'admin' });
 // D: two different loaders
 const D = flag
   ? {
@@ -62,9 +60,6 @@ const D = flag
         archived: false,
       }),
     };
-HTPipe(Ambient, San, { preAuthorize: () => true }, D, {
-  finalAuthorize: (c) => !!c.post,
-});
 
 describe('union-contribution-shapes', () => {
   it('type-checks as recorded', () => {

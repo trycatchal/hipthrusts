@@ -52,7 +52,7 @@ toExpressHandler({ ...good, preAuthorize: v8 });
 // @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler({ ...good, preAuthorize: v9 });
 // main: TS2322 Type '(() => boolean) | null' is not assignable to type '(context: any) => any'.
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - the handler's preAuthorize stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)
 toExpressHandler({ ...good, preAuthorize: v10 });
 // main: TS2322 Type 'symbol' is not assignable to type '(context: any) => any'.
 // @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage

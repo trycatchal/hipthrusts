@@ -1244,7 +1244,241 @@ const reported = (c) =>
 const isControl = (c) =>
   (c.defect === 'control' || !!DEFECTS[c.defect].valid?.(c.kind)) &&
   reported(c) === null;
-const expected = (c) => (knownOf(c) ? null : reported(c));
+// ---- what HTPipe refuses ---------------------------------------------------
+// HTPipe refuses some stage shapes and defects outright, with a
+// sentence saying what to write instead (see test/refused/README.md). A
+// refused case that would otherwise compile (a control, or a valid variant)
+// is written to test/refused/stage-shape-matrix-refused.test-d.ts, as when
+// it was supported, its line marked `// refused: <id>`; every refused case
+// expects the refusal's sentence. To revive a refusal, delete its entry
+// here: its cases then keep the expectations above (EXPECT, KNOWN).
+const SPLIT_SHAPE_REFUSALS = [
+  [
+    'union-fragment',
+    // (the trailing handler typed as a union: finishPipe's or HTPipe's
+    // second argument; a control's handler-union collapses, both members
+    // being the control's handler, but handler-union-maybe's other member
+    // lacks the stage)
+    (c) =>
+      (c.shape === 'handler-union' && c.defect !== 'control') ||
+      c.shape === 'handler-union-maybe',
+    () => "argument 2's type is a union of fragments (as from flag ? a : b)",
+  ],
+  [
+    'maybe-stage',
+    (c) => maybeish(c.shape) && !indexShape(c.shape),
+    (c) =>
+      `${c.kind} may be undefined (an optional key, Partial or | undefined)`,
+  ],
+  [
+    'union-fn',
+    // (a control's union collapses: both members are the control's
+    // function, unless the shape also changes the return; a union with a
+    // value that isn't a function is reported as not a function type)
+    (c) =>
+      unionish(c.shape) &&
+      c.defect !== 'nonfn' &&
+      (c.defect !== 'control' ||
+        (c.shape === 'union-fn+ret-union' && MERGED.includes(c.kind))),
+    (c) => `${c.kind}'s type is a union of functions (as from flag ? f : g)`,
+  ],
+];
+const SPLIT_DEFECT_REFUSALS = {
+  'any-value': [
+    'any-stage',
+    (k) => `${k} is typed any, so hipthrusts can't check it`,
+  ],
+  // (not ctx-union, c: string | number: a context parameter that can't be
+  // an object is reported as that, EXPECT's sentence)
+  'dep-opt': [
+    'ctx-union',
+    (k) => `${k}'s context parameter is optional or a union type`,
+  ],
+  'dep-undef': [
+    'ctx-union',
+    (k) => `${k}'s context parameter is optional or a union type`,
+  ],
+  // (the reader after X takes X's union output as its context: after a
+  // preAuthorize, loadResources or finalAuthorize; the other readers take
+  // it as a key of the context or as their input)
+  'out-union': [
+    'ctx-union',
+    () => "'s context parameter is optional or a union type",
+    (k) => ['Fin', 'Exec'].includes(KINDS[k].union),
+  ],
+  // (X itself is typed as a union of functions, one returning {})
+  'dep-part-fn': [
+    'union-fn',
+    (k) => `${k}'s type is a union of functions (as from flag ? f : g)`,
+  ],
+  'dep-union': [
+    'ctx-union',
+    (k) => `${k}'s context parameter is optional or a union type`,
+  ],
+};
+// the refusal a sentence is (for a refused control's marker)
+const REFUSAL_OF_SENTENCE = [
+  ['maybe-stage', /may be undefined \(an optional key/],
+  ['union-fragment', /'s type is a union of fragments/],
+  ['union-fn', /'s type is a union of functions/],
+  ['any-stage', /is typed any, so hipthrusts can't check it/],
+  ['ctx-union', /context parameter is optional or a union type/],
+];
+// (an index refusal reported first: index-frag or index-ctx)
+const refusalId = (c) =>
+  (/ index signature/.test(expected(c) ?? '')
+    ? (indexRefusalOf(c) ?? 'index-frag')
+    : null) ??
+  REFUSAL_OF_SENTENCE.find(([, re]) => re.test(expected(c) ?? ''))?.[0] ??
+  splitRefusal(c).id;
+// the split's refusal of case c: { id, sentence }, or null
+const splitRefusal = (c) => {
+  for (const [id, applies, sentence] of SPLIT_SHAPE_REFUSALS)
+    if (applies(c)) return { id, sentence: sentence(c) };
+  const d = SPLIT_DEFECT_REFUSALS[c.defect];
+  // (a fragment typed with an index signature is refused first, as that)
+  if (d && !indexShape(c.shape) && (d[2]?.(c.kind) ?? true) && hasCtxDefect(c))
+    return { id: d[0], sentence: d[1](c.kind) };
+  return null;
+};
+// (the context-parameter defects only refuse a stage that has one)
+const hasCtxDefect = (c) => !!build(c.kind, c.defect, c.shape, c.entry);
+// a refused case that would compile were the refusal revived
+const isRefusedControl = (c) =>
+  isControl(c) && splitRefusal(c) !== null && expected(c) !== null;
+const expected = (c) =>
+  c.id in SPLIT_EXPECT
+    ? SPLIT_EXPECT[c.id]
+    : (splitRefusal(c)?.sentence ?? (knownOf(c) ? null : reported(c)));
+// The cases whose sentence here the rules above don't give (mostly a
+// shape whose union TypeScript reduces, so the stage's own check reports
+// first, or a refusal that pre-empts EXPECT's sentence): the first
+// sentence these types report, recorded by --check-against --update-split
+// (as MAIN_ACCEPTS records 1.x's verdicts). null: compiles here, allowed
+// only for a case KNOWN lists.
+// BEGIN SPLIT_EXPECT
+// prettier-ignore
+const SPLIT_EXPECT = {
+  "express/etag/cond-alt/ctx-never": "etag's context parameter is typed never, but the lifecycle always calls etag with the context object",
+  "express/etag/cond-alt/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "express/etag/cond-alt/dep-union": null,
+  "express/etag/meta-assign+union-fn/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "express/etag/meta-spread+union-fn/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "express/etag/union/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "express/execute/cond-alt/ctx-never": "execute's context parameter is typed never, but the lifecycle always calls execute with the context object",
+  "express/execute/cond-alt/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/execute/cond-alt/dep-union": null,
+  "express/execute/lone-union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/execute/meta-assign+union-fn/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/execute/meta-spread+union-fn/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/execute/union-fn+ret-union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/execute/union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "express/extractAmbient/cond-alt/arity": "extractAmbient requires more than one argument, but the lifecycle calls it with one",
+  "express/extractAmbient/cond-alt/chain": "extractAmbient reads raw.tenant as number, but the extractAmbient before it returns it as string",
+  "express/extractInputs/cond-alt/arity": "extractInputs requires more than one argument, but the lifecycle calls it with one",
+  "express/extractInputs/cond-alt/chain": "extractInputs reads canonical.q as number, but the extractInputs before it returns it as string",
+  "express/finalAuthorize/cond-alt/ctx-never": "finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object",
+  "express/finalAuthorize/cond-alt/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "express/finalAuthorize/cond-alt/dep-part": "redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case",
+  "express/finalAuthorize/cond-alt/dep-union": null,
+  "express/finalAuthorize/lone-union/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "express/finalAuthorize/meta-assign+union-fn/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "express/finalAuthorize/meta-spread+union-fn/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "express/finalAuthorize/union/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "express/loadResources/cond-alt/ctx-never": "loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object",
+  "express/loadResources/cond-alt/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "express/loadResources/cond-alt/dep-part": "etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case",
+  "express/loadResources/cond-alt/dep-union": null,
+  "express/loadResources/meta-assign+union-fn/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "express/loadResources/meta-spread+union-fn/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "express/loadResources/union/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "express/preAuthorize/cond-alt/ctx-never": "preAuthorize's context parameter is typed never, but the lifecycle always calls preAuthorize with the context object",
+  "express/preAuthorize/cond-alt/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "express/preAuthorize/cond-alt/dep-part": "finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing",
+  "express/preAuthorize/cond-alt/dep-union": null,
+  "express/preAuthorize/lone-union/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "express/preAuthorize/meta-assign+union-fn/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "express/preAuthorize/meta-spread+union-fn/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "express/preAuthorize/union/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "express/redactResponse/cond-alt/ctx-never": "redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object",
+  "express/redactResponse/cond-alt/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/redactResponse/cond-alt/dep-union": null,
+  "express/redactResponse/lone-union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/redactResponse/meta-assign+union-fn/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/redactResponse/meta-spread+union-fn/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/redactResponse/union-fn+ret-union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/redactResponse/union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "express/sanitizeInputs/cond-alt/arity": "sanitizeInputs requires more than one argument, but the lifecycle calls it with one",
+  "express/sanitizeInputs/cond-alt/out-loose": null,
+  "express/sanitizeInputs/lone-union/out-loose": null,
+  "express/sanitizeInputs/meta-assign+union-fn/out-loose": null,
+  "express/sanitizeInputs/meta-spread+union-fn/out-loose": null,
+  "express/sanitizeInputs/union-fn+ret-union/out-loose": null,
+  "express/sanitizeInputs/union/out-loose": null,
+  "trailing/etag/cond-alt/ctx-never": "etag's context parameter is typed never, but the lifecycle always calls etag with the context object",
+  "trailing/etag/cond-alt/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "trailing/etag/cond-alt/dep-union": null,
+  "trailing/etag/handler-union/ctx-never": "etag's context parameter is typed never, but the lifecycle always calls etag with the context object",
+  "trailing/etag/handler-union/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "trailing/etag/handler-union/dep-union": null,
+  "trailing/etag/meta-assign+union-fn/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "trailing/etag/meta-spread+union-fn/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "trailing/etag/union/dep-optkey-nested": "etag reads ctx.inputs.principal, but no stage that runs before etag provides it",
+  "trailing/execute/cond-alt/ctx-never": "execute's context parameter is typed never, but the lifecycle always calls execute with the context object",
+  "trailing/execute/cond-alt/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/execute/cond-alt/dep-union": null,
+  "trailing/execute/handler-union/ctx-never": "execute's context parameter is typed never, but the lifecycle always calls execute with the context object",
+  "trailing/execute/handler-union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/execute/handler-union/dep-union": null,
+  "trailing/execute/meta-assign+union-fn/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/execute/meta-spread+union-fn/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/execute/union-fn+ret-union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/execute/union/dep-optkey-nested": "execute reads ctx.inputs.principal, but no stage that runs before execute provides it",
+  "trailing/finalAuthorize/cond-alt/ctx-never": "finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object",
+  "trailing/finalAuthorize/cond-alt/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "trailing/finalAuthorize/cond-alt/dep-part": "redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case",
+  "trailing/finalAuthorize/cond-alt/dep-union": null,
+  "trailing/finalAuthorize/handler-union/ctx-never": "finalAuthorize's context parameter is typed never, but the lifecycle always calls finalAuthorize with the context object",
+  "trailing/finalAuthorize/handler-union/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "trailing/finalAuthorize/handler-union/dep-part": "redactResponse reads ctx.part, but finalAuthorize may return a result without it; declare it optional in redactResponse's context (part?: …) and handle the missing case",
+  "trailing/finalAuthorize/handler-union/dep-union": null,
+  "trailing/finalAuthorize/meta-assign+union-fn/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "trailing/finalAuthorize/meta-spread+union-fn/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "trailing/finalAuthorize/union/dep-optkey-nested": "finalAuthorize reads ctx.inputs.principal, but no stage that runs before finalAuthorize provides it",
+  "trailing/loadResources/cond-alt/ctx-never": "loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object",
+  "trailing/loadResources/cond-alt/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "trailing/loadResources/cond-alt/dep-part": "etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case",
+  "trailing/loadResources/cond-alt/dep-union": null,
+  "trailing/loadResources/handler-union/ctx-never": "loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object",
+  "trailing/loadResources/handler-union/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "trailing/loadResources/handler-union/dep-part": "etag reads ctx.part, but loadResources may return a result without it; declare it optional in etag's context (part?: …) and handle the missing case",
+  "trailing/loadResources/handler-union/dep-union": null,
+  "trailing/loadResources/meta-assign+union-fn/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "trailing/loadResources/meta-spread+union-fn/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "trailing/loadResources/union/dep-optkey-nested": "loadResources reads ctx.inputs.principal, but no stage that runs before loadResources provides it",
+  "trailing/preAuthorize/cond-alt/ctx-never": "preAuthorize's context parameter is typed never, but the lifecycle always calls preAuthorize with the context object",
+  "trailing/preAuthorize/cond-alt/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "trailing/preAuthorize/cond-alt/dep-part": "finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing",
+  "trailing/preAuthorize/cond-alt/dep-union": null,
+  "trailing/preAuthorize/handler-union/ctx-never": "preAuthorize's context parameter is typed never, but the lifecycle always calls preAuthorize with the context object",
+  "trailing/preAuthorize/handler-union/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "trailing/preAuthorize/handler-union/dep-part": "finalAuthorize reads ctx.part, but preAuthorize may return a result without it; declare it optional in finalAuthorize's context (part?: …) and make finalAuthorize deny when it is missing",
+  "trailing/preAuthorize/handler-union/dep-union": null,
+  "trailing/preAuthorize/meta-assign+union-fn/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "trailing/preAuthorize/meta-spread+union-fn/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "trailing/preAuthorize/union/dep-optkey-nested": "preAuthorize reads ctx.inputs.principal, but no stage that runs before preAuthorize provides it",
+  "trailing/redactResponse/cond-alt/ctx-never": "redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object",
+  "trailing/redactResponse/cond-alt/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "trailing/redactResponse/cond-alt/dep-union": null,
+  "trailing/redactResponse/handler-union/ctx-never": "redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object",
+  "trailing/redactResponse/handler-union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "trailing/redactResponse/handler-union/dep-union": null,
+  "trailing/redactResponse/meta-assign+union-fn/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "trailing/redactResponse/meta-spread+union-fn/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "trailing/redactResponse/union-fn+ret-union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+  "trailing/redactResponse/union/dep-optkey-nested": "redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it",
+};
+// END SPLIT_EXPECT
 // ---- refusals -------------------------------------------------------------
 // Valid code a refusal rejects: a case that compiled before the refusal, and
 // would compile again if it were lifted. Each is also written, without its
@@ -1256,11 +1490,12 @@ const expected = (c) => (knownOf(c) ? null : reported(c));
 //     shapes, 84e9a73): its controls and valid variants
 //   index-ctx: a context parameter typed with an index signature (b9df2b4):
 //     dep-index-unknown, which reads no key (its DEFECTS entry's revive)
-//   maybe-provider: an optional reader of a key under ctx.ambient that only
-//     an extractor that may be undefined provides (c1aa475): ext-part-opt
+//   maybe-stage (was maybe-provider): an optional reader of a key under
+//     ctx.ambient that only an extractor that may be undefined provides
+//     (c1aa475): ext-part-opt
 //     on the maybe shapes (deny-safe, refused for consistency; the lone-*
 //     shapes read ctx.ambient itself, which may be undefined)
-const refusalOf = (c) => {
+const indexRefusalOf = (c) => {
   if (knownOf(c)) return null;
   const d = DEFECTS[c.defect];
   if (indexShape(c.shape)) {
@@ -1277,8 +1512,21 @@ const refusalOf = (c) => {
     maybeish(c.shape) &&
     !c.shape.startsWith('lone-')
   )
-    return 'maybe-provider';
+    return 'maybe-stage';
   return d?.revive && d.revive(c.kind, c.shape) === null ? 'index-ctx' : null;
+};
+//   and HTPipe's refusals of stage shapes (SPLIT_SHAPE_REFUSALS,
+//   SPLIT_DEFECT_REFUSALS above): a refused control, marked with its
+//   refusal's id
+// (a case the index refusals reject that another refusal rejects first is
+// marked with that refusal; one whose sentence is neither is left out)
+const refusalOf = (c) => {
+  if (isRefusedControl(c)) return refusalId(c);
+  const r = indexRefusalOf(c);
+  if (!r) return null;
+  const e = expected(c) ?? '';
+  if (/ index signature/.test(e)) return r;
+  return REFUSAL_OF_SENTENCE.find(([, re]) => re.test(e))?.[0] ?? null;
 };
 // whether a case's error text is what EXPECT says
 const matches = (want, text) => text.includes(want);
@@ -1289,67 +1537,20 @@ const matches = (want, text) => text.includes(want);
 // rejects is allowed only because it is listed.
 const KNOWN = [
   {
-    // (1.x rejects these only by accident: its piped type drops a
-    // preAuthorize or finalAuthorize typed any and then reports the stage
-    // missing; and it has no etag in an HTPipe fragment at all.)
+    // (1.x accepts these too.)
     reason:
-      'a stage value typed any is accepted, as any is at an inference boundary; only a whole fragment typed any is rejected',
-    ids: [
-      'express/preAuthorize/fn/any-value',
-      'express/preAuthorize/arrow/any-value',
-      'express/finalAuthorize/fn/any-value',
-      'express/finalAuthorize/arrow/any-value',
-      'express/etag/fn/any-value',
-      'express/etag/arrow/any-value',
-      ...['preAuthorize', 'finalAuthorize'].flatMap((k) =>
-        ['fn', 'arrow', 'prop'].map((sh) => `trailing/${k}/${sh}/any-value`)
-      ),
-    ],
-  },
-  {
-    // (1.x rejects these because it counts a stage that may be undefined
-    // as one that runs, so it reads the contribution as definite.)
-    reason:
-      'a stage that may be undefined, alone in a nested HTPipe (or after stages there that lack the key), whose contribution shadows a key an earlier stage of the outer call provides: the nested result keeps no record of that contribution, so the outer call sees only the earlier one (docs/composition.md)',
-    ids: [
-      'express/extractAmbient/nested-optional/out-type',
-      'express/preAuthorize/nested-optional/shadow',
-      'express/loadResources/nested-optional/shadow',
-      'express/finalAuthorize/nested-optional/shadow',
-      'express/loadResources/nested-optional/shadow-kind',
-      'express/finalAuthorize/nested-optional/shadow-kind',
-    ],
-  },
-  {
-    // (1.x rejects the nested-optional ones only because it counts a stage
-    // that may be undefined as one that runs.)
-    reason:
-      "an extractInputs that may be undefined, composed with another whose result may be falsy, read by the first sanitizer as always having a key: a sanitizer's input is checked only against extractInputs stages that always run; with one that may be undefined it is the request's inputs, unchecked as with no extractInputs (the sanitizer validates them)",
-    ids: ['ext-part', 'ext-part-and', 'ext-part-first'].flatMap((d) =>
-      [
-        'or-undef',
-        'optional',
-        'partial',
-        'cond-undef',
-        'nested-optional',
-        'meta-spread+maybe',
-        'meta-assign+maybe',
-        'maybe+union-fn',
-        'maybe+ret-union',
-      ].map((sh) => `express/extractInputs/${sh}/${d}`)
-    ),
-  },
-  {
-    reason:
-      'a context parameter typed as a union of objects is read as needing only the keys every member of its type needs (1.x accepts these too; docs/composition.md)',
+      "a context parameter typed as a union, in a union TypeScript reduces to its other member (flag ? f : g, where f's context is A | B and g's is B, is typed as g; so is a union of two handlers that differ only so): the types never see the union, and g's context is what the lifecycle passes",
     ids: [],
-    defects: ['dep-union'],
+    test: (c) =>
+      c.defect === 'dep-union' &&
+      (c.shape === 'cond-alt' || c.shape === 'handler-union'),
   },
 ];
 const knownOf = (c) =>
   KNOWN.find(
     (g) =>
       g.ids.includes(c.id) ||
+      g.test?.(c) ||
       (g.defects?.includes(c.defect) && reported(c) === null)
   );
 
@@ -1748,7 +1949,7 @@ function testFile(n, what, cases) {
 
 import { describe, expectTypeOf, it } from 'vitest';
 ${imports}${PREAMBLE}`;
-  for (const c of cases) {
+  for (const c of cases.filter((c) => !isRefusedControl(c))) {
     const msg = expected(c);
     const known = knownOf(c);
     out += `\n// ${c.id}\n`;
@@ -1787,6 +1988,17 @@ function refusedFile(cases) {
 //   index-ctx: a context parameter typed with an index signature whose
 //     values aren't any (refused since b9df2b4; these read no key); the
 //     rewrite is to declare the keys the stage reads, or take \`object\`
+//   maybe-stage: a stage that may be undefined (an optional key, Partial,
+//     | undefined, flag ? f : undefined), and an optional reader of a key
+//     under ctx.ambient that only such an extractor provides; the rewrite
+//     is to make the stage itself conditional, (c) => (flag ? f(c) : …)
+//   union-fn: a stage typed as a union of functions (flag ? f : g); the
+//     rewrite is one function that branches inside
+//   union-fragment: a handler typed as a union (flag ? a : b); the rewrite
+//     is conditional stages, or a choice between two whole pipes
+//   ctx-union: a context parameter that is optional or a union type (here
+//     a reader of a union output, typed as that union); the rewrite is one
+//     object type, with the keys that may be missing optional
 // pnpm check:refused checks that each marked line fails with that refusal's
 // sentence, and nothing else fails. Reviving support should make the
 // marked lines compile (then remove the markers, or move the cases back
@@ -2032,6 +2244,14 @@ async function check(mainSrc, update, only) {
         `${record[key] ? record[key] + ' ' : ''}${c.shape}/${c.defect}`;
     }
     const want = expected(c);
+    if (isRefusedControl(c)) {
+      // (refused: its refusal's sentence, or it was revived)
+      if (!b || !matches(want, br[c.id].text))
+        wrong.push(
+          `${c.id}: expected the refusal ${JSON.stringify(want)}, got ${b ? JSON.stringify(br[c.id].text.slice(0, 400)) : 'no error (revived? delete the refusal)'}`
+        );
+      continue;
+    }
     if (isControl(c)) {
       if (b) ctrl.push(`${c.id}: ${br[c.id].text.split('\n')[0]}`);
       continue;
@@ -2071,6 +2291,47 @@ async function check(mainSrc, update, only) {
     rejectedHere: cases.filter((c) => br[c.id].rejected).length,
   };
   console.log(`\n${JSON.stringify(counts)}`);
+  if (argv.includes('--update-split')) {
+    const rec = {};
+    for (const c of cases) {
+      if (isControl(c) && !splitRefusal(c)) continue;
+      const b = br[c.id];
+      const want = c.id in SPLIT_EXPECT ? undefined : expected(c);
+      const fits =
+        want === undefined
+          ? false
+          : want === null
+            ? !b.rejected
+            : b.rejected && matches(want, b.text);
+      if (fits && !(c.id in SPLIT_EXPECT)) continue;
+      if (!b.rejected) {
+        // (a refused control whose union TypeScript reduces compiles: null)
+        if (!knownOf(c) && !isControl(c)) continue; // (reported as 3 or 4 above)
+        rec[c.id] = null;
+        continue;
+      }
+      const m = /hipthrusts: ((?:[^"\\]|\\.)*?)"/.exec(b.text);
+      rec[c.id] = m
+        ? JSON.parse(`"${m[1]}"`).replace(/\.\.\.$/, '')
+        : b.text
+            .split('\n')[0]
+            .replace(/^TS\d+ /, '')
+            .slice(0, 120);
+    }
+    const text = fs.readFileSync(self, 'utf8');
+    const body = Object.entries(rec)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`)
+      .join('\n');
+    fs.writeFileSync(
+      self,
+      text.replace(
+        /(\/\/ BEGIN SPLIT_EXPECT\n)[\s\S]*(\/\/ END SPLIT_EXPECT)/,
+        `$1// prettier-ignore\nconst SPLIT_EXPECT = {\n${body}\n};\n$2`
+      )
+    );
+    console.log(`SPLIT_EXPECT rewritten: ${Object.keys(rec).length} cases`);
+  }
   if (update) {
     const text = fs.readFileSync(self, 'utf8');
     const body = Object.entries(record)

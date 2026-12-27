@@ -253,124 +253,100 @@ const mkNext = makeNextHandlerFactory({});
 // @ts-expect-error - execute's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 { toHonoHandler(HTPipe(San, Pre, Fin, Exec, { execute: v<number>() }, Red)); }
 
-// fastify/preAuthorize/or-undef/control
-// prettier-ignore
-{ toFastifyHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Fin, Exec, Red)); }
-
 // fastify/preAuthorize/or-undef/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, v<{ preAuthorize: ((c: number) => boolean) | undefined }>(), Fin, Exec, Red)); }
 
 // fastify/preAuthorize/or-undef/async
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) | undefined }>(), Fin, Exec, Red)); }
-
-// fastify/loadResources/or-undef/control
-// prettier-ignore
-{ toFastifyHandler(HTPipe(San, Pre, v<{ loadResources: ((c: { inputs: { id: string } }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); }
 
 // fastify/loadResources/or-undef/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, v<{ loadResources: ((c: number) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); }
 
 // fastify/loadResources/or-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, v<{ loadResources: number | undefined }>(), Fin, Exec, Red)); }
 
 // fastify/finalAuthorize/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: unknown, extra: string) => boolean) | undefined }>(), Exec, Red)); }
 
 // fastify/finalAuthorize/or-undef/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal: User }) => boolean) | undefined }>(), Exec, Red)); }
-
-// fastify/execute/or-undef/control
-// prettier-ignore
-{ toFastifyHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { inputs: { id: string } }) => { ok: boolean }) | undefined }>(), Red)); }
 
 // fastify/execute/or-undef/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: number) => { ok: boolean }) | undefined }>(), Red)); }
 
 // fastify/execute/or-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { toFastifyHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute: number | undefined }>(), Red)); }
-
-// next/preAuthorize/optional/control
-// prettier-ignore
-{ toNextHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // next/preAuthorize/optional/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize's context parameter is not typed as an object, but the lifecycle always calls preAuthorize with the context object
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, v<{ preAuthorize?: ((c: number) => boolean) }>(), Fin, Exec, Red)); }
 
 // next/preAuthorize/optional/async
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, v<{ preAuthorize?: (() => Promise<boolean>) }>(), Fin, Exec, Red)); }
-
-// next/loadResources/optional/control
-// prettier-ignore
-{ toNextHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); }
 
 // next/loadResources/optional/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, v<{ loadResources?: ((c: number) => { doc: { n: number } }) }>(), Fin, Exec, Red)); }
 
 // next/loadResources/optional/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, v<{ loadResources?: number }>(), Fin, Exec, Red)); }
 
 // next/finalAuthorize/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: unknown, extra: string) => boolean) }>(), Exec, Red)); }
 
 // next/finalAuthorize/optional/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { principal: User }) => boolean) }>(), Exec, Red)); }
-
-// next/execute/optional/control
-// prettier-ignore
-{ toNextHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
 
 // next/execute/optional/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: number) => { ok: boolean }) }>(), Red)); }
 
 // next/execute/optional/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { toNextHandler(HTPipe(San, Pre, Fin, Exec, v<{ execute?: number }>(), Red)); }
 
 // trpc/preAuthorize/union/control
@@ -380,13 +356,13 @@ const mkNext = makeNextHandlerFactory({});
 // trpc/preAuthorize/union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of preAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls preAuthorize with the context object
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, v<{ preAuthorize: ((c: number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // trpc/preAuthorize/union/async
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, v<{ preAuthorize: (() => Promise<boolean>) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red)); }
 
 // trpc/loadResources/union/control
@@ -396,7 +372,7 @@ const mkNext = makeNextHandlerFactory({});
 // trpc/loadResources/union/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - a member of loadResources's union type takes a context parameter not typed as an object, but the lifecycle always calls loadResources with the context object
+// @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, v<{ loadResources: ((c: number) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); }
 
 // trpc/loadResources/union/nonfn
@@ -408,13 +384,13 @@ const mkNext = makeNextHandlerFactory({});
 // trpc/finalAuthorize/union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of finalAuthorize's union type requires more than one argument, but the lifecycle calls finalAuthorize with one
+// @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: unknown, extra: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
 // trpc/finalAuthorize/union/dep
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal, but no stage that runs before finalAuthorize provides it
+// @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { principal: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
 // trpc/execute/union/control
@@ -424,7 +400,7 @@ const mkNext = makeNextHandlerFactory({});
 // trpc/execute/union/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - a member of execute's union type takes a context parameter not typed as an object, but the lifecycle always calls execute with the context object
+// @ts-expect-error - execute's type is a union of functions (as from flag ? f : g)
 { toTrpcProcedure(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: number) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red)); }
 
 // trpc/execute/union/nonfn
@@ -612,129 +588,121 @@ const mkNext = makeNextHandlerFactory({});
 // next-factory/preAuthorize/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, v<{ preAuthorize: ((c: unknown, extra: string) => boolean) | undefined }>(), Fin, Exec, Red)); }
 
 // next-factory/preAuthorize/or-undef/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean) | undefined }>(), Fin, Exec, Red)); }
 
 // next-factory/preAuthorize/or-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, v<{ preAuthorize: number | undefined }>(), Fin, Exec, Red)); }
 
 // next-factory/loadResources/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); }
 
 // next-factory/loadResources/or-undef/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, v<{ loadResources: ((c: { principal: User }) => { doc: { n: number } }) | undefined }>(), Fin, Exec, Red)); }
-
-// next-factory/finalAuthorize/or-undef/control
-// prettier-ignore
-{ mkNext(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: { inputs: { id: string } }) => boolean) | undefined }>(), Exec, Red)); }
 
 // next-factory/finalAuthorize/or-undef/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, Fin, v<{ finalAuthorize: ((c: number) => boolean) | undefined }>(), Exec, Red)); }
 
 // next-factory/finalAuthorize/or-undef/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, Fin, v<{ finalAuthorize: number | undefined }>(), Exec, Red)); }
 
 // next-factory/execute/or-undef/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) | undefined }>(), Red)); }
 
 // next-factory/execute/or-undef/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { mkNext(HTPipe(San, Pre, Fin, Exec, v<{ execute: ((c: { principal: User }) => { ok: boolean }) | undefined }>(), Red)); }
 
 // withDefaultImplementations/preAuthorize/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, v<{ preAuthorize?: ((c: unknown, extra: string) => boolean) }>(), Fin, Exec, Red)); }
 
 // withDefaultImplementations/preAuthorize/optional/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, v<{ preAuthorize?: ((c: { principal: User }) => boolean) }>(), Fin, Exec, Red)); }
 
 // withDefaultImplementations/preAuthorize/optional/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, v<{ preAuthorize?: number }>(), Fin, Exec, Red)); }
 
 // withDefaultImplementations/loadResources/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, v<{ loadResources?: ((c: unknown, extra: string) => { doc: { n: number } }) }>(), Fin, Exec, Red)); }
 
 // withDefaultImplementations/loadResources/optional/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, v<{ loadResources?: ((c: { principal: User }) => { doc: { n: number } }) }>(), Fin, Exec, Red)); }
-
-// withDefaultImplementations/finalAuthorize/optional/control
-// prettier-ignore
-{ withDefaultImplementations(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red)); }
 
 // withDefaultImplementations/finalAuthorize/optional/ctx-number
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize's context parameter is not typed as an object, but the lifecycle always calls finalAuthorize with the context object
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: ((c: number) => boolean) }>(), Exec, Red)); }
 
 // withDefaultImplementations/finalAuthorize/optional/nonfn
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+// @ts-expect-error - finalAuthorize may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, Fin, v<{ finalAuthorize?: number }>(), Exec, Red)); }
 
 // withDefaultImplementations/execute/optional/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: unknown, extra: string) => { ok: boolean }) }>(), Red)); }
 
 // withDefaultImplementations/execute/optional/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+// @ts-expect-error - execute may be undefined (an optional key, Partial or | undefined)
 { withDefaultImplementations(HTPipe(San, Pre, Fin, Exec, v<{ execute?: ((c: { principal: User }) => { ok: boolean }) }>(), Red)); }
 
 // executeHipthrustable/preAuthorize/union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of preAuthorize's union type requires more than one argument, but the lifecycle calls preAuthorize with one
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, v<{ preAuthorize: ((c: unknown, extra: string) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), {}); }
 
 // executeHipthrustable/preAuthorize/union/dep
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - preAuthorize reads ctx.principal, but no stage that runs before preAuthorize provides it
+// @ts-expect-error - preAuthorize's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, v<{ preAuthorize: ((c: { principal: User }) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Fin, Exec, Red), {}); }
 
 // executeHipthrustable/preAuthorize/union/nonfn
@@ -746,13 +714,13 @@ const mkNext = makeNextHandlerFactory({});
 // executeHipthrustable/loadResources/union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of loadResources's union type requires more than one argument, but the lifecycle calls loadResources with one
+// @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, v<{ loadResources: ((c: unknown, extra: string) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), {}); }
 
 // executeHipthrustable/loadResources/union/dep
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources reads ctx.principal, but no stage that runs before loadResources provides it
+// @ts-expect-error - loadResources's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, v<{ loadResources: ((c: { principal: User }) => { doc: { n: number } }) | ((c: { inputs: { id: string } }) => { doc: { n: number } }) }>(), Fin, Exec, Red), {}); }
 
 // executeHipthrustable/finalAuthorize/union/control
@@ -762,7 +730,7 @@ const mkNext = makeNextHandlerFactory({});
 // executeHipthrustable/finalAuthorize/union/ctx-number
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of finalAuthorize's union type takes a context parameter not typed as an object, but the lifecycle always calls finalAuthorize with the context object
+// @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, Fin, v<{ finalAuthorize: ((c: number) => boolean) | ((c: { inputs: { id: string } }) => boolean) }>(), Exec, Red), {}); }
 
 // executeHipthrustable/finalAuthorize/union/nonfn
@@ -774,13 +742,13 @@ const mkNext = makeNextHandlerFactory({});
 // executeHipthrustable/execute/union/arity
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - a member of execute's union type requires more than one argument, but the lifecycle calls execute with one
+// @ts-expect-error - execute's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, Fin, Exec, v<{ execute: ((c: unknown, extra: string) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), {}); }
 
 // executeHipthrustable/execute/union/dep
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
+// @ts-expect-error - execute's type is a union of functions (as from flag ? f : g)
 { void executeHipthrustable(HTPipe(Full, San, Pre, Fin, Exec, v<{ execute: ((c: { principal: User }) => { ok: boolean }) | ((c: { inputs: { id: string } }) => { ok: boolean }) }>(), Red), {}); }
 
 // finishPipe/preAuthorize/nested/arity

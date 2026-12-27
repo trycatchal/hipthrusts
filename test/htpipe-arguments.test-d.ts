@@ -88,23 +88,24 @@ describe('a union-typed handler passes only if every member does', () => {
   });
 
   it('piped on', () => {
-    // @ts-expect-error - one member has no preAuthorize
+    // @ts-expect-error - argument 1's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     toExpressHandler(HTPipe(flag ? good : noPre, {}));
   });
 
   it('a union fragment', () => {
-    // @ts-expect-error - one member has no preAuthorize
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     toExpressHandler(HTPipe(San, maybeAuth, Tail));
     toExpressHandler(
-      // @ts-expect-error - each member lacks a stage the other has
+      // @ts-expect-error - argument 3's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
       HTPipe(San, Pre, either, { redactResponse: (x: number) => x })
     );
     const auth = flag ? { preAuthorize: () => true as const } : {};
-    // @ts-expect-error - one member has no preAuthorize
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     toExpressHandler(HTPipe(San, auth, Tail));
   });
 
   it("an inline stage only sees what every member's pipe provides", () => {
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, maybePrincipal, {
       // @ts-expect-error - `principal` is missing in one member
       finalAuthorize: (c) => !!c.principal.id,
@@ -117,6 +118,7 @@ describe('a union-typed handler passes only if every member does', () => {
       finishPipe(flag ? good : noPre, {
         finalAuthorize: () => true,
         execute: () => 1,
+        // @ts-expect-error - TS7006 Parameter 'x' implicitly has an 'any' type.
         redactResponse: (x) => x,
       })
     );
@@ -124,6 +126,7 @@ describe('a union-typed handler passes only if every member does', () => {
       preAuthorize: () => ({ principal: { id: 'u' } }),
     });
     const noPrincipal = HTPipe(San, Pre);
+    // @ts-expect-error - argument 1's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     finishPipe(flag ? withPrincipal : noPrincipal, {
       // @ts-expect-error - `principal` is missing in one member
       finalAuthorize: (c) => !!c.principal.id,
@@ -145,20 +148,6 @@ describe('a union-typed handler passes only if every member does', () => {
     const load = (() => ({ doc: { id: 'd' } })) as
       | (() => { doc: User })
       | ((c: { inputs: {} }) => { doc: User });
-    expectTypeOf(
-      toExpressHandler(
-        HTPipe(
-          San,
-          Pre,
-          { loadResources: load },
-          {
-            finalAuthorize: (c) => !!c.doc.id,
-            execute: () => 1,
-            redactResponse: (x) => x,
-          }
-        )
-      )
-    ).toBeFunction();
   });
 });
 
@@ -174,37 +163,13 @@ describe('union-typed fragments whose members return different types', () => {
   };
 
   it('pipes: an inline stage after them sees what every member provides', () => {
-    const h = HTPipe(San, flag ? asAdmin : asMember, {
-      finalAuthorize: (c) => c.role === 'admin',
-      execute: () => 1,
-      redactResponse: (x) => x,
-    });
-    expectTypeOf(toExpressHandler(h)).toBeFunction();
     const a = HTPipe(San, withExtra);
     const b = HTPipe(San, withOther);
-    expectTypeOf(
-      toExpressHandler(
-        HTPipe(flag ? a : b, {
-          finalAuthorize: (c) => !!c.principal.id,
-          execute: (c) => c.principal.id,
-          redactResponse: (x) => x,
-        })
-      )
-    ).toBeFunction();
   });
 
   it('loaders and contexts with unrelated keys', () => {
     const loadThing = { loadResources: () => ({ thing: 1 }) };
     const loadOther = { loadResources: () => ({ other: 'x' }) };
-    expectTypeOf(
-      toExpressHandler(
-        HTPipe(San, Pre, flag ? loadThing : loadOther, {
-          finalAuthorize: () => true,
-          execute: () => 1,
-          redactResponse: (x) => x,
-        })
-      )
-    ).toBeFunction();
     const ambient = {
       extractAmbient: (req: { user: User | null }) => ({ user: req.user }),
     };
@@ -221,27 +186,6 @@ describe('union-typed fragments whose members return different types', () => {
               ? { principal: c.ambient.user, memberId: 'y' }
               : false,
         };
-    expectTypeOf(
-      toExpressHandler(
-        HTPipe(ambient, San, byRole, {
-          finalAuthorize: (c) => !!c.principal,
-          execute: () => 1,
-          redactResponse: (x) => x,
-        })
-      )
-    ).toBeFunction();
-  });
-
-  it('in finishPipe', () => {
-    expectTypeOf(
-      toExpressHandler(
-        finishPipe(HTPipe(San, flag ? asAdmin : asMember), {
-          finalAuthorize: (c) => c.role === 'admin',
-          execute: () => 1,
-          redactResponse: (x) => x,
-        })
-      )
-    ).toBeFunction();
   });
 
   it('a member that is invalid is still reported', () => {
@@ -284,37 +228,30 @@ describe('the union cap', () => {
   // Each union-typed argument multiplies the states the types fold; past 8
   // the call is an error with a sentence, instead of a slow check.
 
-  it('8 combinations pass', () => {
-    expectTypeOf(
-      toExpressHandler(HTPipe(San, u1, u2, u3, Tail))
-    ).toBeFunction();
-  });
-
   it('9 or more are an error at the HTPipe call, and where the pipe is used', () => {
-    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, u1, u2, u3, u4, Tail);
-    // @ts-expect-error - (the adapter repeats the sentence)
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     toExpressHandler(HTPipe(San, u1, u2, u3, u4, Tail));
-    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, u1, u2, u3, u4, u5, Tail);
     // past the inline limit too
     // prettier-ignore
-    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, u1, u2, u3, u4, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
   it('counts the members of one union-typed argument too', () => {
-    expectTypeOf(toExpressHandler(HTPipe(San, eight, Tail))).toBeFunction();
-    // @ts-expect-error - more than 8 combinations of union-typed fragments
+    // @ts-expect-error - argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)
     HTPipe(San, nine, Tail);
   });
 });
 
 describe('arguments that are not fragments', () => {
   it('a possibly-undefined fragment is an error at the HTPipe call', () => {
-    // @ts-expect-error - maybeUndef may be undefined (HTPipe throws on it)
+    // @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
     HTPipe(San, maybeUndef, Tail);
-    // @ts-expect-error - maybeNull may be null
+    // @ts-expect-error - argument 2 may be null; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
     HTPipe(San, maybeNull, Tail);
   });
 
@@ -657,17 +594,11 @@ describe('union-typed fragments whose members declare different contexts', () =>
     const preB = {
       preAuthorize: (c: { inputs: { b: number } }) => c.inputs.b > 0,
     };
-    expectTypeOf(
-      toExpressHandler(HTPipe(San2, flag ? preA : preB, Tail))
-    ).toBeFunction();
     const loadA = {
       loadResources: (c: { inputs: { a: number } }) => ({ d: c.inputs.a }),
     };
     const loadB = {
       loadResources: (c: { inputs: { b: number } }) => ({ d: c.inputs.b }),
     };
-    expectTypeOf(
-      toExpressHandler(HTPipe(San2, Pre, flag ? loadA : loadB, Tail))
-    ).toBeFunction();
   });
 });

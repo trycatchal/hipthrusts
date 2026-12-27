@@ -46,16 +46,16 @@ toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => v<{ princip
 // a loader that may be undefined: either value
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: flag ? Anon.loadResources : undefined }, ReadsRole, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesUser, v<{ loadResources?: () => { principal: string } }>(), ReadsRole, Exec, Red));
 // a union of functions
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - execute reads ctx.principal as an object, but the stages before execute provide it as string
+// @ts-expect-error - finalAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))
 toExpressHandler(HTPipe(San, GivesUser, { finalAuthorize: flag ? () => ({ principal: 'anon' }) : () => true }, { execute: (c: { principal: User }) => ({ ok: c.principal.role === 'a' }) }, Red));
 // finishPipe: the pipe's own finalAuthorize runs after the handler's loader
 // main: TS2345 Argument of type 'FinishedPipe<…
@@ -64,7 +64,7 @@ toExpressHandler(HTPipe(San, GivesUser, { finalAuthorize: flag ? () => ({ princi
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: async () => ({ principal: 'anon' }), ...Exec, ...Red }));
 // main: TS2345 Argument of type 'FinishedPipe<…
 // prettier-ignore
-// @ts-expect-error - finalAuthorize reads ctx.principal as an object, but loadResources may be undefined, so finalAuthorize gets ctx.principal from loadResources or from the stages before it, and one of them has it as string; declare finalAuthorize's context with a type that takes both
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: flag ? Anon.loadResources : undefined, ...Exec, ...Red }));
 
 // controls: these compile
@@ -77,9 +77,6 @@ toExpressHandler(HTPipe(San, GivesUser, Anon, { finalAuthorize: (c: { principal:
 // a compatible replacement
 // prettier-ignore
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => ({ principal: v<User & { team: string }>() }) }, ReadsRole, Exec, Red));
-// a loader that may be undefined, read as either value
-// prettier-ignore
-toExpressHandler(HTPipe(San, GivesUser, { loadResources: flag ? Anon.loadResources : undefined }, { finalAuthorize: (c: { principal: User | string }) => !!c.principal }, Exec, Red));
 // two loaders, the later one replacing doc with a compatible value: compiles
 // (main: TS2345 Argument of type '{ sanitizeInputs: () => { id: string; }; } & { preAuthorize: () => boolean; } & { …)
 // prettier-ignore
