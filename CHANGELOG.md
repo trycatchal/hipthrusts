@@ -1324,9 +1324,11 @@ hand-written config); see **Changed**.
   declares it optional with a type the values fit (`inputs: { page?:
   string }`), as in `ctx.ambient`; one that declares it required gets `…
   provide ctx.inputs as a type with an index signature, which may not have
-  it; declare page in sanitizeInputs's result type`. (1.4.0's `HTPipe`
-  accepted these; its
-  `finishPipe` rejected a trailing reader with raw text.)
+  it; declare page in sanitizeInputs's result type`. An inline stage that
+  `HTPipeWithInfer` or `stagesAfter` types sees the declared keys only
+  (any other is a TS2339: annotate the stage to read one). (1.4.0's
+  `HTPipe` accepted these; its `finishPipe` rejected a trailing reader
+  with raw text.)
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported
