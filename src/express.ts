@@ -38,6 +38,7 @@ import {
   PromiseOrSync,
   PromiseResolveOrSync,
   PreAuthorizeOutIsSync,
+  StageOutsUnshadowed,
 } from './types.js';
 
 // Canonical input shape produced by the express adapter baseline extractInputs.
@@ -143,7 +144,9 @@ export const defineExpressHandler = <
   > &
     // preAuthorize is synchronous: a Promise-returning one is a compile
     // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
+    PreAuthorizeOutIsSync<TPreAuthOut> &
+    // and no stage may return the lifecycle's reserved defer
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.

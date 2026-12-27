@@ -347,6 +347,12 @@ hand-written config); see **Changed**.
   `boolean | object` (e.g. a `const check: (ctx) => boolean | object =
   async …`), isn't checked at compile time: the Promise is erased from
   the type. The runtime `500` still catches it.
+- **A `define*Handler` stage that returns the reserved key `defer` is a
+  compile error** (`HipReservedContextKey<"loadResources", "defer">`),
+  as it is in an `HTPipe` result and a hand-written config. The helpers
+  erase the config's type, so the adapter couldn't check it later, and
+  the lifecycle fails every request to such a handler with a `500`.
+  1.4.0 accepts it.
 - **Every sync stage that returns a Promise fails the request with a
   `500` at runtime**: `extractAmbient`, `extractInputs`,
   `sanitizeInputs`, `preAuthorize` and `redactResponse`. Only

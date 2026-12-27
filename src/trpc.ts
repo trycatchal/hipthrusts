@@ -17,6 +17,7 @@ import {
   OptionalStagesShape,
   PromiseOrSync,
   PreAuthorizeOutIsSync,
+  StageOutsUnshadowed,
 } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
@@ -110,7 +111,9 @@ export const defineTrpcProcedure = <
   > &
     // preAuthorize is synchronous: a Promise-returning one is a compile
     // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
+    PreAuthorizeOutIsSync<TPreAuthOut> &
+    // and no stage may return the lifecycle's reserved defer
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut>
 ): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only

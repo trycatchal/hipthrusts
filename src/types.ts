@@ -504,6 +504,20 @@ type StageUnshadowed<T, K extends AllStageKeys> = [
       HipReservedContextKey<K, ShadowedReservedKeys<StageReturnOf<T, K>>>
     >;
 
+// The same check on the stage returns a define*Handler helper infers
+// (TPreAuthOut, TLoadResourcesOut, TFinalAuthOut).
+export type StageOutsUnshadowed<TPre, TLoad, TFinal> = OutUnshadowed<
+  'preAuthorize',
+  TPre
+> &
+  OutUnshadowed<'loadResources', PromiseResolveOrSync<TLoad>> &
+  OutUnshadowed<'finalAuthorize', PromiseResolveOrSync<TFinal>>;
+type OutUnshadowed<K extends AllStageKeys, TReturn> = [
+  ShadowedReservedKeys<TReturn>,
+] extends [never]
+  ? {}
+  : Record<K, HipReservedContextKey<K, ShadowedReservedKeys<TReturn>>>;
+
 // No context-contributing stage may return a reserved key.
 export type ReservedKeysUnshadowed<T> = StageUnshadowed<T, 'preAuthorize'> &
   StageUnshadowed<T, 'loadResources'> &

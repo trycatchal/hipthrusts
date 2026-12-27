@@ -110,3 +110,20 @@ describe('a hand-written config', () => {
     toExpressHandler(defineExpressHandler(Rest));
   });
 });
+
+describe('a define*Handler config', () => {
+  it("refuses a stage that returns the lifecycle's reserved defer", () => {
+    // (it compiled, and failed every request with a 500)
+    defineExpressHandler({
+      ...Rest,
+      // @ts-expect-error - Type '() => { defer: number; }' is not assignable to type 'HipReservedContextKey<"loadResources", "defer">'
+      loadResources: () => ({ defer: 1 }),
+    });
+    defineExpressHandler({
+      ...Rest,
+      // @ts-expect-error - … HipReservedContextKey<"finalAuthorize", "defer">
+      finalAuthorize: () => ({ defer: 'x' }),
+    });
+    defineExpressHandler({ ...Rest, loadResources: () => ({ deferred: 1 }) });
+  });
+});

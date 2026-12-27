@@ -30,6 +30,7 @@ import {
   HasRequiredStages,
   OptionalStagesShape,
   PreAuthorizeOutIsSync,
+  StageOutsUnshadowed,
 } from './types.js';
 
 // App Router route context: params arrive as a Promise.
@@ -96,7 +97,9 @@ export const defineNextHandler = <
   > &
     // preAuthorize is synchronous: a Promise-returning one is a compile
     // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
+    PreAuthorizeOutIsSync<TPreAuthOut> &
+    // and no stage may return the lifecycle's reserved defer
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut>
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toNextHandler<
