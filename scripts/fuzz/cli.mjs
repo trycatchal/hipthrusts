@@ -465,7 +465,7 @@ function phantomProbeCase(c, ph) {
 // too (the types count a provider that never provides the key: a
 // definite hole, fail-open if the required read passes an authorizer)?
 // Else the types only think some stage may provide it.
-async function probePhantoms(engine, rs) {
+export async function probePhantoms(engine, rs) {
   const todo = [];
   for (const r of rs) {
     if (r.k.sub !== 'phantom-key' || r.phantom) continue;

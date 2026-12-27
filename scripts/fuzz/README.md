@@ -58,3 +58,24 @@ What the oracle can't see:
 - Problems no stage observes.
 - The first sanitizer's input when no `extractInputs` ran. That is the
   request, which the types don't check, as documented.
+
+## The ratchet
+
+```sh
+pnpm fuzz:ratchet --target <checkout>            # compare with the baseline
+pnpm fuzz:ratchet --target <checkout> --record   # write the baseline
+```
+
+A fixed set of ids (`SEEDS` × `COUNT` in `ratchet.mjs`: seeds 4242, 777,
+31337 and 2026, 2500 ids each), each classified as a campaign classifies
+it, with the target's own verdicts (no `--predict-refusals`) and no
+shrinking. `ratchet-baseline.json` records each id's class and each
+finding's root-cause group (its pre-shrink group: the class, the check
+that made it, the kind of stage that got the bad value, and the case's
+provider / reader / slot features). The run fails if an id is now
+unsound or accepted-fault and was neither (or is now the worse of the
+two, or a fail-open), or a finding is in a group the baseline doesn't
+have, unless every id in that group came from a worse class (an unsound
+case that now fails with a 500 forms a new accepted-fault group). It
+prints the ids that improved and the other changes. It takes about 7
+minutes.

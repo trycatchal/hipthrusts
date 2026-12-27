@@ -41,6 +41,10 @@ export const REFUSALS = [
   ],
   ['union-cap', /more than 8 combinations of union-typed fragments/],
   ['too-deep', /^TS2589 /m],
+  // (an adapter given a hand-written config or a `{ ...pipe, stage }`
+  // spread, on a target whose adapters take only pipes and define*Handler
+  // results)
+  ['plain-config', /hipthrusts: pass a pipe to /],
   // (not a hipthrusts sentence: tsc can't infer a *FromTo projector's
   // context from TContextIn[TWhereToLook], so an annotated parameter is
   // refused, on every target)
