@@ -121,3 +121,23 @@ describe('a sanitizer or redactor after one that may return a falsy value', () =
     ).not.toBeNever();
   });
 });
+
+describe('a union with a non-object member', () => {
+  it('keeps the member as it is', () => {
+    // (execute's Thing | null: the null isn't given Thing's keys, which
+    // made it never, and the redactor's parameter Thing alone)
+    const p = HTPipeWithInfer(
+      Base,
+      { loadResources: (c) => ({ doc: getDoc(c.inputs.id) ?? null }) },
+      {
+        finalAuthorize: () => true,
+        execute: (c) => c.doc,
+        redactResponse: (u) => {
+          expectTypeOf(u).toEqualTypeOf<Doc | null>();
+          return u ? { owner: u.owner } : null;
+        },
+      }
+    );
+    toExpressHandler(p);
+  });
+});

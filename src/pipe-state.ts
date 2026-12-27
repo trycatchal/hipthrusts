@@ -3164,10 +3164,24 @@ export type CUnsafeAtRaw<S, E> = S extends St ? UnsafeAt<S, E> : never;
 // TS2339) and still narrow on a discriminant or with c.doc !== undefined.
 // ('doc' in c then narrows nothing, as on TypeScript's own union of object
 // literals.) (Not a union: as it is.)
-type Normalized<U, All = U> = U extends unknown
-  ? [Exclude<KeysOfAny<All>, keyof U>] extends [never]
+// (Only plain-object members, and their keys: a null, array or function
+// member stays as it is.)
+type Normalized<U, All = U> =
+  IsAny<U> extends true
     ? U
-    : Simplify<U & { [K in Exclude<KeysOfAny<All>, keyof U>]?: undefined }>
+    : U extends unknown
+      ? PlainObj<U> extends true
+        ? [Exclude<ObjKeysOfAny<All>, keyof U>] extends [never]
+          ? U
+          : Simplify<
+              U & { [K in Exclude<ObjKeysOfAny<All>, keyof U>]?: undefined }
+            >
+        : U
+      : never;
+type ObjKeysOfAny<B> = B extends unknown
+  ? PlainObj<B> extends true
+    ? keyof B
+    : never
   : never;
 // ---- the final context ------------------------------------------------------
 // What execute returned: the stages' own execute (E), else the pipe's.
