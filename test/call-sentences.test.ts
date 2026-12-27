@@ -31,6 +31,11 @@ const SNIPPETS = {
   nonFnHTPipe: `HTPipe(Base, { finalAuthorize: true });`,
   arrayCtx: `HTPipe(Base, { finalAuthorize: (c: string[]) => c.length > 0 });`,
   authString: `HTPipe(Base, { finalAuthorize: () => 'yes' });`,
+  authArray: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => c.user.id !== '' && [c.user.id] });`,
+  authMap: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => new Map([[c.user.id, 1]]) });`,
+  authSet: `HTPipe(Base, { finalAuthorize: async () => new Set(['a']) });`,
+  authError: `HTPipe(Base, { finalAuthorize: () => new Error('no') });`,
+  preArray: `HTPipe({ sanitizeInputs: () => ({}) }, { preAuthorize: () => ['a'] as const });`,
   inferAuthAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c) => c.user.id }, { execute: () => 1, redactResponse: (u: number) => u }));`,
   handLiteral: `import { toExpressHandler } from '../../src/express.js';
@@ -152,6 +157,26 @@ describe("a stage the lifecycle would call with what it can't take", () => {
       ],
       codes: [],
     });
+  });
+});
+
+describe('an authorizer result the lifecycle answers with a 500', () => {
+  // (an array, Map, Set or Error compiled as an object, and every request
+  // it passed failed with a 500)
+  const sentence = (stage: string, what: string) =>
+    `${stage} may return ${what}, which the lifecycle refuses from an authorizer (the request fails with a 500); return true, false or a plain object (to pass with what it found, return it in an object: { found })`;
+  it('is refused, named', () => {
+    for (const [name, stage, what] of [
+      ['authArray', 'finalAuthorize', 'an array'],
+      ['authMap', 'finalAuthorize', 'a Map'],
+      ['authSet', 'finalAuthorize', 'a Set'],
+      ['authError', 'finalAuthorize', 'an Error'],
+      ['preArray', 'preAuthorize', 'an array'],
+    ] as const)
+      expect(report(name), name).toEqual({
+        sentences: [sentence(stage, what)],
+        codes: [],
+      });
   });
 });
 

@@ -190,6 +190,12 @@ request with a `500`:
   instead of run;
 - an `Error`, returned instead of thrown. Throw it to deny.
 
+A stage whose return type includes one of these (an array, `Map`, `Set`,
+`Error`, or another iterable or thenable object) is a compile error where
+the types can see it: `finalAuthorize may return an array, which the
+lifecycle refuses from an authorizer (the request fails with a 500);
+return true, false or a plain object (…)`.
+
 Any other object still passes and contributes its keys, including a
 null-prototype object. A class instance passes too, but the context gets
 only its own enumerable properties (the lifecycle spreads the result,

@@ -743,8 +743,28 @@ type AuthRet<Stage extends string, F> = [F] extends [never]
       : unknown extends Awaited<Ret<F>>
         ? never
         : [BadAuth<Awaited<Ret<F>>>] extends [never]
-          ? never
+          ? [RefusedAuthObj<Awaited<Ret<F>>>] extends [never]
+            ? never
+            : `${Stage} may return ${RefusedAuthName<RefusedAuthObj<Awaited<Ret<F>>>>}, which the lifecycle refuses from an authorizer (the request fails with a 500); return true, false or a plain object (to pass with what it found, return it in an object: { found })`
           : `${Stage} may return ${TName<BadAuth<Awaited<Ret<F>>>>}, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)`;
+// The objects authorizationPassed throws on (see core.ts): an iterable
+// (array, Map, Set, generator), an Error, a thenable. (Of its objects: a
+// string is an Iterable to TypeScript too.)
+type RefusedAuthObj<R> = Extract<
+  Extract<R, object>,
+  Iterable<unknown> | Error | PromiseLike<unknown>
+>;
+type RefusedAuthName<R> = [Extract<R, readonly unknown[]>] extends [never]
+  ? [Extract<R, ReadonlyMap<unknown, unknown>>] extends [never]
+    ? [Extract<R, ReadonlySet<unknown>>] extends [never]
+      ? [Extract<R, Error>] extends [never]
+        ? [Extract<R, PromiseLike<unknown>>] extends [never]
+          ? 'an iterable'
+          : 'a thenable'
+        : 'an Error'
+      : 'a Set'
+    : 'a Map'
+  : 'an array';
 type BadAuth<R> = Exclude<
   R,
   object | boolean | null | undefined | void | '' | 0 | 0n

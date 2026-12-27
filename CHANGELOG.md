@@ -1257,6 +1257,14 @@ hand-written config); see **Changed**.
   trailing handler), and a loader's reads as `{}`, so `c.inputs.id && {
   doc }` provides `doc` to a reader that declares it optional (1.4.0
   rejected that).
+- **An authorizer typed as returning an array, `Map`, `Set`, `Error` or
+  another iterable or thenable object is a compile error.** The lifecycle
+  fails every request such a result passes with a `500`, but the types
+  took it as an object, so `c.user.roles.length > 0 && c.user.roles`
+  compiled. Now: `finalAuthorize may return an array, which the
+  lifecycle refuses from an authorizer (the request fails with a 500);
+  return true, false or a plain object (to pass with what it found,
+  return it in an object: { found })`. (1.4.0 accepts these.)
 - **The authorizer helpers take the falsy denials an inline authorizer
   does.** `FinalAuthorize((c: { doc: Doc | null }) => c.doc && { doc:
   c.doc })` and `PreAuthorize((c) => c.ambient.token && { token })` were
