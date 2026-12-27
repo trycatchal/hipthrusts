@@ -169,7 +169,7 @@ describe('composed stage types', () => {
     });
     // every document is locked
     const loadLock = async () => ({ locked: true as boolean });
-    // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+    // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
     const pipe = finishPipe(front, {
       loadResources: flag ? loadLock : undefined,
       finalAuthorize: (c) => !c.locked,

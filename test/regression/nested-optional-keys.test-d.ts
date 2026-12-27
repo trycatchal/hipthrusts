@@ -79,11 +79,11 @@ toExpressHandler(HTPipe(ReqId, San, PreAuthorize((c: { ambient?: { reqId: string
 // top level: see maybe-stage-checks)
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes
+// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, declaring its result with the keys optional, as TypeScript types flag ? x : {} as {}: (raw): { user?: … } => (flag ? extract(raw) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(ReqId, maybeUser, San, PreAuthorize((c: { ambient: { reqId: string; user?: User } }) => c.ambient.user?.role === 'admin'), FinalAuthorize(() => true), Ok));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes
+// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, declaring its result with the keys optional, as TypeScript types flag ? x : {} as {}: (raw): { user?: … } => (flag ? extract(raw) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(ReqId, maybeUser, San, PreAuthorize((c: { ambient: { user?: User } }) => c.ambient.user?.role === 'admin'), FinalAuthorize(() => true), Ok));
 // an inline reader is typed with what the stages provide (TypeScript's own
 // error)

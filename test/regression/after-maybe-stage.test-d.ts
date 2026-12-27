@@ -22,7 +22,7 @@ const Red = { redactResponse: (u: { ok: boolean }) => ({ ok: u.ok }) };
 declare const mSan: { sanitizeInputs?: (u: { id: string }) => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (u: In): Out | In => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(San, mSan, { sanitizeInputs: (u: { id: string; role: string }) => u }, Pre, Fin, Exec, Red));
 declare const mExec: { execute?: () => { secret: string } };
 // main: compiles
@@ -37,7 +37,7 @@ toExpressHandler(HTPipe(San, Pre, Fin, Exec, Red, mRed, { redactResponse: (u: { 
 declare const mSanFirst: { sanitizeInputs?: () => { id: number } };
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (u: In): Out | In => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(mSanFirst, { sanitizeInputs: (u: { id: string }) => u }, Pre, Fin, Exec, Red));
 // main: compiles
 // prettier-ignore
@@ -56,7 +56,7 @@ toExpressHandler(HTPipe(San, Pre, Fin, mTitleOnly, ExecDoc, RedDoc));
 // a reader of ctx after one that may be undefined
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (u: In): Out | In => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(San, mSan, Pre, { finalAuthorize: (c: { inputs: { id: string } }) => c.inputs.id !== 'x' }, Exec, Red));
 const GivesPrin = { preAuthorize: () => ({ principal: v<User>() }) };
 declare const mPrin: { preAuthorize?: () => { principal: string } };

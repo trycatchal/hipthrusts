@@ -324,10 +324,13 @@ every `RedactResponseWithZod` — silently turned every trailing stage's
 undefined`, a spread `{ finalAuthorize?: … }`) is refused (see "Refused
 shapes"): `loadResources may be undefined (an optional key, Partial or |
 undefined); hipthrusts doesn't compose a stage that may be missing:
-branch inside it, (c) => (flag ? load(c) : {}), or choose between two
-whole pipes`. Write `loadResources: (c) => (flag ? loadDoc(c) : {})`, and
+branch inside it, (c) => (flag ? load(c) : undefined), or choose between
+two whole pipes`. Write `loadResources: (c) => (flag ? loadDoc(c) :
+undefined)` (a loader's `undefined` adds nothing to the context), and
 declare what it may leave out optional where it is read (`(c: { doc?: Doc
-}) => …`).
+}) => …`). Not `flag ? loadDoc(c) : {}`: TypeScript types that `{}`
+(subtype reduction keeps the wider type), and the `doc` it may return is
+lost to the stages after it.
 
 An unannotated extractor or sanitizer gets `unknown`, not `any`: the raw
 request's and the canonical inputs' shapes are the adapter's, so annotate
@@ -552,11 +555,16 @@ arrangement, and each has a plain way to write it:
   Partial or | undefined); hipthrusts doesn't compose a stage that may be
   missing: branch inside it, (c) => (flag ? check(c) : true), or choose
   between two whole pipes`. Make the stage definite and branch inside it,
-  doing nothing when the flag is off: `true` for an authorizer, `{}` for
-  `loadResources` and `extractAmbient`, `raw` for `extractInputs`, the
-  input for `redactResponse` (and for a `sanitizeInputs` after another
-  one), `undefined` for `etag`. A first `sanitizeInputs` has nothing to
-  pass on, so choose between two whole pipes. An argument that may be
+  doing nothing when the flag is off: `true` for an authorizer,
+  `undefined` for `loadResources` and `etag`, `{}` for `extractAmbient`,
+  `raw` for `extractInputs`, the input for `redactResponse` (and for a
+  `sanitizeInputs` after another one). TypeScript types `flag ? x : {}`
+  as `{}`, and `flag ? x : y` as `y` when `x` is a subtype of `y`, which
+  drops the keys only `x` has; so for an extractor, and a sanitizer,
+  declare the result type: `(raw): { user?: User } => (flag ? extract(raw)
+  : {})`, `(u: In): Out | In => (flag ? sanitize(u) : u)`. The sentence
+  gives each kind's rewrite. A first `sanitizeInputs` has nothing to pass
+  on, so choose between two whole pipes. An argument that may be
   `undefined` or `null` (`flag ? Fin : undefined`) gets `argument 3 may be
   undefined; hipthrusts doesn't compose a fragment that may be missing:
   …`. A functional `responseMeta` is a stage here too (the adapters call

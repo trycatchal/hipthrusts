@@ -1311,17 +1311,22 @@ type BranchFix<K extends string> = K extends 'redactResponse'
 export type MaybeMsg<K extends string> =
   `${K} may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: ${MaybeFix<K>}`;
 // The rewrite that keeps what the stage does when it is set, and does
-// nothing when it isn't (per kind: what "nothing" is for it).
+// nothing when it isn't (per kind: what "nothing" is for it). Each compiles
+// as written and types the stages after it (see maybe-stage-rewrites
+// test): TypeScript types `flag ? x : {}` as {} and `flag ? x : y`, where x
+// is a subtype of y, as y, so where the two branches are objects the
+// rewrite declares the stage's result type. (A loader's undefined adds
+// nothing, as its {} would.)
 type MaybeFix<K extends string> = K extends 'preAuthorize' | 'finalAuthorize'
   ? 'branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes'
   : K extends 'loadResources'
-    ? 'branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes'
+    ? 'branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes'
     : K extends 'extractAmbient'
-      ? 'branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes'
+      ? 'branch inside it, declaring its result with the keys optional, as TypeScript types flag ? x : {} as {}: (raw): { user?: … } => (flag ? extract(raw) : {}), or choose between two whole pipes'
       : K extends 'extractInputs'
-        ? 'branch inside it, (raw) => (flag ? extract(raw) : raw), or choose between two whole pipes'
+        ? 'branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (raw: Raw): Extracted | Raw => (flag ? extract(raw) : raw), or choose between two whole pipes'
         : K extends 'sanitizeInputs'
-          ? 'choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)'
+          ? 'choose between two whole pipes, or, after another sanitizer, branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (u: In): Out | In => (flag ? sanitize(u) : u)'
           : K extends 'redactResponse'
             ? 'branch inside it, (u) => (flag ? redact(u) : u), or choose between two whole pipes'
             : K extends 'etag'

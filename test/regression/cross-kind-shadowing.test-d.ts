@@ -46,11 +46,11 @@ toExpressHandler(HTPipe(San, GivesUser, { loadResources: async () => v<{ princip
 // a loader that may be undefined: either value
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesUser, { loadResources: flag ? Anon.loadResources : undefined }, ReadsRole, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesUser, v<{ loadResources?: () => { principal: string } }>(), ReadsRole, Exec, Red));
 // a union of functions
 // main: compiles
@@ -64,7 +64,7 @@ toExpressHandler(HTPipe(San, GivesUser, { finalAuthorize: flag ? () => ({ princi
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: async () => ({ principal: 'anon' }), ...Exec, ...Red }));
 // main: TS2345 Argument of type 'FinishedPipe<…
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(finishPipe(HTPipe(San, GivesUser, ReadsRole), { loadResources: flag ? Anon.loadResources : undefined, ...Exec, ...Red }));
 
 // controls: these compile

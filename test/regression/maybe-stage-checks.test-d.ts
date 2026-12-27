@@ -39,7 +39,7 @@ declare const optLoad: {
   loadResources?: (c: unknown, db: string) => { doc: number };
 };
 // main: an error too (TS2345)
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, optLoad, Fin, Rest));
 const partialTwo: Partial<{ preAuthorize: Two }> = {};
 // main: an error too (TS2345)
@@ -99,14 +99,14 @@ toExpressHandler(HTPipe(San, optAsync, Pre, Fin, Rest));
 // its context parameter
 declare const optCtx: { loadResources?: (n: number) => {} };
 // main: compiles
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, optCtx, Fin, Rest));
 // a chained stage's input
 declare const optSan: {
   sanitizeInputs?: (u: { b: string }) => { b: string };
 };
 // main: compiles
-// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, (u) => (flag ? sanitize(u) : u)
+// @ts-expect-error - sanitizeInputs may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: choose between two whole pipes, or, after another sanitizer, branch inside it, declaring its result type, as TypeScript may type flag ? x : y as the wider of the two: (u: In): Out | In => (flag ? sanitize(u) : u)
 toExpressHandler(HTPipe(San, optSan, Pre, Fin, Rest));
 declare const optRed: { redactResponse?: (u: { nope: string }) => {} };
 // main: compiles
@@ -131,7 +131,7 @@ const ReadsPrincipal = {
   finalAuthorize: (c: { principal: User }) => c.principal.role === 'admin',
 };
 // main: an error too (TS2345)
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, optGives, ReadsPrincipal, Rest));
 
 // controls: the same shapes, valid

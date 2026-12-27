@@ -57,22 +57,22 @@ toExpressHandler(HTPipe(San, GivesUser, { preAuthorize: flag ? asGuest : undefin
 // a loader and an extractor
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, GivesDoc, v<{ loadResources?: () => Promise<{ doc: null } | { other: 1 }> }>(), ReadsDoc, Exec, Red));
 const loadShared = async (): Promise<
   { doc: { sharedWith: string[] } } | {}
 > => ({});
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, GivesUser, GivesDoc, { loadResources: flag ? loadShared : undefined }, ReadsDoc, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, GivesDoc, v<{ loadResources?: (() => Promise<{ doc: null }>) | (() => Promise<{ other: 1 }>) }>(), ReadsDoc, Exec, Red));
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes
+// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, declaring its result with the keys optional, as TypeScript types flag ? x : {} as {}: (raw): { user?: … } => (flag ? extract(raw) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(v<{ extractAmbient: () => { isAdmin: boolean } }>(), v<{ extractAmbient?: () => { isAdmin: string } | {} }>(), San, { preAuthorize: (c: { ambient: { isAdmin: boolean } }) => c.ambient.isAdmin }, Fin, Exec, Red));
 // finalAuthorize, read by execute
 // main: compiles
@@ -96,17 +96,17 @@ toExpressHandler(HTPipe(San, v<{ preAuthorize: () => { principal: string } | { o
 toExpressHandler(HTPipe(v<{ extractAmbient: () => { isAdmin: string } | {} }>(), v<{ extractAmbient: (raw: { isAdmin: boolean }) => { ok: boolean } }>(), San, Pre, Fin, Exec, Red));
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (raw) => (flag ? extract(raw) : {}), or choose between two whole pipes
+// @ts-expect-error - extractAmbient may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, declaring its result with the keys optional, as TypeScript types flag ? x : {} as {}: (raw): { user?: … } => (flag ? extract(raw) : {}), or choose between two whole pipes
 toExpressHandler(HTPipe(v<{ extractAmbient: () => { isAdmin: boolean } }>(), v<{ extractAmbient?: () => { isAdmin: string } | {} }>(), v<{ extractAmbient: (raw: { isAdmin: boolean }) => { ok: boolean } }>(), San, Pre, Fin, Exec, Red));
 
 // a key only some members provide gets the "may be undefined" note
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: () => { doc: Doc } | {} }>(), ReadsDoc, Exec, Red));
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+// @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
 toExpressHandler(HTPipe(San, Pre, v<{ loadResources?: (() => { doc: Doc }) | (() => { other: 1 }) }>(), ReadsDoc, Exec, Red));
 
 // main: an error too (1.x rejects this valid pipe)

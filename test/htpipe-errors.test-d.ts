@@ -162,7 +162,7 @@ describe('a possibly undefined stage that could have provided the key', () => {
     const pipe = HTPipe(
       Sanitize,
       Pre,
-      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
       { loadResources: maybeLoads },
       Reads,
       Exec,
@@ -170,13 +170,13 @@ describe('a possibly undefined stage that could have provided the key', () => {
     );
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes">();
   });
   it("is not named when it couldn't have provided it", () => {
     const pipe = HTPipe(
       Sanitize,
       Pre,
-      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
       { loadResources: maybeOther },
       Reads,
       Exec,
@@ -184,7 +184,7 @@ describe('a possibly undefined stage that could have provided the key', () => {
     );
     expectTypeOf<
       Msg<typeof pipe>
-    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes">();
   });
 });
 
@@ -518,7 +518,7 @@ describe('a stage that is not a function', () => {
     const reads = HTPipe(
       Sanitize,
       Pre,
-      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes
+      // @ts-expect-error - loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes
       { loadResources: maybeLoad },
       {
         ...Final,
@@ -528,7 +528,7 @@ describe('a stage that is not a function', () => {
     );
     expectTypeOf<
       Msg<typeof reads>
-    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or choose between two whole pipes">();
+    >().toEqualTypeOf<"hipthrusts: loadResources may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? load(c) : undefined), or choose between two whole pipes">();
   });
 
   it('an undefined stage is no stage, as before', () => {
