@@ -35,6 +35,7 @@ import {
   PromiseResolveOrSync,
   UNSAFE_SLICES,
   SyncAuthorizeResult,
+  AuthorizeDenial,
 } from './types.js';
 import type {
   ArgChecks,
@@ -370,7 +371,10 @@ export function PreAuthorizeTo<
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? ({
           [whereToStore]: preAuthorizeResult,
-        } as StoredAt<TWhereToStore, Exclude<TContextOut, false>>)
+        } as StoredAt<
+          TWhereToStore,
+          Exclude<TContextOut, false | AuthorizeDenial>
+        >)
       : false;
   });
 }
@@ -390,7 +394,7 @@ export function PreAuthorizeFromTo<
     return projectedAuthorizationPassed(preAuthorizeResult, 'preAuthorize')
       ? ({ [whereToStore]: preAuthorizeResult } as StoredAt<
           TWhereToStore,
-          Exclude<TContextOut, false>
+          Exclude<TContextOut, false | AuthorizeDenial>
         >)
       : false;
   });
@@ -439,7 +443,7 @@ export function LoadResourcesFromTo<
 export function FinalAuthorizeFrom<
   TWhereToLook extends string,
   TContextIn extends { [key in TWhereToLook]: TContextIn[TWhereToLook] },
-  TContextOut extends PromiseResolveOrSync<object | boolean>,
+  TContextOut extends PromiseResolveOrSync<object | boolean | AuthorizeDenial>,
 >(
   whereToLook: TWhereToLook,
   projector: (htCtx: TContextIn[TWhereToLook]) => TContextOut
@@ -450,14 +454,14 @@ export function FinalAuthorizeFrom<
 export function FinalAuthorizeTo<
   TWhereToStore extends string,
   TContextIn extends object,
-  TContextOut extends PromiseResolveOrSync<object | boolean>,
+  TContextOut extends PromiseResolveOrSync<object | boolean | AuthorizeDenial>,
 >(projector: (htCtx: TContextIn) => TContextOut, whereToStore: TWhereToStore) {
   return FinalAuthorize(async (htCtx: TContextIn) => {
     const finalAuthorizeResult = await Promise.resolve(projector(htCtx));
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? ({ [whereToStore]: finalAuthorizeResult } as StoredAt<
           TWhereToStore,
-          Exclude<Awaited<TContextOut>, false>
+          Exclude<Awaited<TContextOut>, false | AuthorizeDenial>
         >)
       : false;
   });
@@ -467,7 +471,7 @@ export function FinalAuthorizeFromTo<
   TWhereToLook extends string,
   TWhereToStore extends string,
   TContextIn extends { [key in TWhereToLook]: TContextIn[TWhereToLook] },
-  TContextOut extends PromiseResolveOrSync<object | boolean>,
+  TContextOut extends PromiseResolveOrSync<object | boolean | AuthorizeDenial>,
 >(
   whereToLook: TWhereToLook,
   projector: (htCtx: TContextIn[TWhereToLook]) => TContextOut,
@@ -480,7 +484,7 @@ export function FinalAuthorizeFromTo<
     return projectedAuthorizationPassed(finalAuthorizeResult, 'finalAuthorize')
       ? ({ [whereToStore]: finalAuthorizeResult } as StoredAt<
           TWhereToStore,
-          Exclude<Awaited<TContextOut>, false>
+          Exclude<Awaited<TContextOut>, false | AuthorizeDenial>
         >)
       : false;
   });

@@ -1257,6 +1257,15 @@ hand-written config); see **Changed**.
   trailing handler), and a loader's reads as `{}`, so `c.inputs.id && {
   doc }` provides `doc` to a reader that declares it optional (1.4.0
   rejected that).
+- **The authorizer helpers take the falsy denials an inline authorizer
+  does.** `FinalAuthorize((c: { doc: Doc | null }) => c.doc && { doc:
+  c.doc })` and `PreAuthorize((c) => c.ambient.token && { token })` were
+  raw TS2345 errors against `boolean | object` / `SyncAuthorizeResult`.
+  `PreAuthorize`, `FinalAuthorize` and their `From` / `To` / `FromTo`
+  variants now also take `null`, `undefined`, `''`, `0` and `0n` (the new
+  `AuthorizeDenial`, from `hipthrusts/types`), which deny as `false` does;
+  a `*To` helper stores only a passing result. `SyncAuthorizeResult`
+  includes them too (still no Promise). (1.4.0 rejected these.)
 - **`HTPipe`: an optional reader of a key that a stage of its own kind
   provides only sometimes.** `HTPipe(OptionalAuth, { preAuthorize: (c: {
   principal?: User }) => !!c.principal && … })`, where `OptionalAuth`

@@ -291,10 +291,18 @@ export type PreAuthorizeOutIsSync<TOut> =
 export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
   PreAuthorizeOutIsSync<ReturnType<T['preAuthorize']>>;
 
-// What a synchronous authorization stage may return: a boolean or an object
-// that is not a Promise. A constraint, not a conditional type, so it keeps
-// inference intact (PreAuthorize(...) and friends).
-export type SyncAuthorizeResult = boolean | (object & { then?: undefined });
+// The falsy values an authorization stage may return besides false, which
+// deny as false does (the `token && { scope }` idiom). NaN, the other falsy
+// number, has no type of its own.
+export type AuthorizeDenial = null | undefined | '' | 0 | 0n;
+
+// What a synchronous authorization stage may return: a boolean, a denial, or
+// an object that is not a Promise. A constraint, not a conditional type, so
+// it keeps inference intact (PreAuthorize(...) and friends).
+export type SyncAuthorizeResult =
+  | boolean
+  | AuthorizeDenial
+  | (object & { then?: undefined });
 
 // (Only extractAmbient and sanitizeInputs run before preAuthorize, so a
 // top-level key other than ambient, inputs and defer is one no stage
