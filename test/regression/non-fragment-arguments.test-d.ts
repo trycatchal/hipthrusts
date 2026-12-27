@@ -79,7 +79,7 @@ toExpressHandler(HTPipe(Full, { execut: (c: { doc: Doc }) => c.doc.ownerId }));
 // @ts-expect-error - extractAmbiant is not a stage or responseMeta, so it would be ignored; did you mean extractAmbient?
 toExpressHandler(HTPipe({ extractAmbiant: () => ({}) }, Full));
 // main: compiles
-// @ts-expect-error - note is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)
+// @ts-expect-error - note is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }
 toExpressHandler(HTPipe(Full, { ...AdminOnly, note: 'admins only' }));
 // a spread of a pipe result with a misspelt key, at the adapter (main:
 // compiles, and the check never runs)

@@ -102,7 +102,7 @@ function report(name: Name) {
 
 describe('a misspelt stage key in an inferring call', () => {
   const list =
-    'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)';
+    'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }';
   it('gets the sentence when it is the only, unannotated stage', () => {
     // (it was TS2561, naming `Uninferred & Tpl<…>`)
     expect(report('typoInferOnly')).toEqual({

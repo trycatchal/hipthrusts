@@ -593,7 +593,14 @@ hand-written config); see **Changed**.
     a key nothing provides, a key read as `any` that nothing provides,
     and a `preAuthorize` reading a top-level key other than `ambient`,
     `inputs` or `defer`, which no stage before it can provide (always
-    `undefined`, so `!c.blocked` passed everyone). A stage's optional
+    `undefined`, so `!c.blocked` passed everyone), and a key that is
+    neither a stage nor `responseMeta`, such as a route table's
+    `description` or `path` kept next to the stages: the lifecycle ignores
+    it, as it would a misspelt stage, so it is refused with the same
+    sentence (`description is not a stage or responseMeta, so it would be
+    ignored; check its spelling (the stages: …), or keep other data
+    outside the stages: { note, handler }`); keep such data beside the
+    handler (`{ path, handler }`) and pass the handler. A stage's optional
     context key, which 1.4.0 rejected with raw text, compiles where
     `HTPipe` accepts it. (A config typed with an index signature, and a
     `define*Handler` result, keep the per-stage checks.)
@@ -638,7 +645,8 @@ hand-written config); see **Changed**.
     `responseMeta` (`finalAuthorise is not a stage or responseMeta, so it
     would be ignored; did you mean finalAuthorize?`; with no stage key
     close to it, `… ignored; check its spelling (the stages:
-    extractAmbient, …)`); and the shapes **BREAKING** below refuses. On
+    extractAmbient, …), or keep other data outside the stages: { note,
+    handler }`); and the shapes **BREAKING** below refuses. On
     the `HTPipe` name (TS2684, `The 'this' context of type 'void' is not
     assignable to method's 'this' of type '{ hipthrusts_error: … }'`): an
     argument typed `never`, a union-typed argument (also at the

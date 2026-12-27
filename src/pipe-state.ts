@@ -1723,7 +1723,7 @@ type UnknownKeyMsg<T> = [UnknownKeys<T>] extends [never]
     ? `${K} is not a stage or responseMeta, so it would be ignored; ${[
         Closest<K>,
       ] extends [never]
-        ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)'
+        ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
         : `did you mean ${Closest<K>}?`}`
     : never;
 // The stage key (or responseMeta) a misspelt key K was most likely meant

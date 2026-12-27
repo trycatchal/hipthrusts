@@ -86,6 +86,16 @@ describe('a hand-written config', () => {
       Msg<typeof cfg>
     >().toEqualTypeOf<'hipthrusts: execute reads ctx.user, but no stage that runs before execute provides it'>();
   });
+  it('refuses a key that is not a stage, and says where data goes', () => {
+    // (1.4.0 ignored it; a misspelt stage is refused the same way, as the
+    // check it was meant to add would be skipped)
+    const cfg = { ...Rest, description: 'get thing' };
+    expectTypeOf<
+      Msg<typeof cfg>
+    >().toEqualTypeOf<'hipthrusts: description is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'>();
+    const route = { description: 'get thing', handler: Rest };
+    toExpressHandler(route.handler);
+  });
   it('compiles when HTPipe(config) does', () => {
     toExpressHandler(Rest);
     toExpressHandler({
