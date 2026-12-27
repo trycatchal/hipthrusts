@@ -20,9 +20,11 @@ export const RequireThingOwner = HTPipe(
   LoadResources(async (ctx: { inputs: { params: { id: string } } }) => ({
     thing: await ThingModel.findById(ctx.inputs.params.id).exec(),
   })),
-  FinalAuthorize((ctx: { thing: any; ambient: { user: { id: string } } }) =>
-    ctx.thing && ctx.thing.ownerId === ctx.ambient.user.id
-      ? { isOwner: true as const }
+  // (contributing the found thing again: the stages after it get a Thing,
+  // not the loader's Thing | null)
+  FinalAuthorize((ctx: { thing: Thing | null; ambient: { user: { id: string } } }) =>
+    ctx.thing !== null && ctx.thing.ownerId === ctx.ambient.user.id
+      ? { thing: ctx.thing, isOwner: true as const }
       : false,
   ),
 );
@@ -176,7 +178,8 @@ thingRouter.get('/', toExpressHandler({
   preAuthorize:    () => true,
   finalAuthorize:  () => true,
   execute:         () => ThingModel.find({}, { _id: 1, name: 1 }).lean(),
-  redactResponse:  (rows) => rows.map((r) => ({ id: r._id, name: r.name })),
+  redactResponse:  (rows: { _id: string; name: string }[]) =>
+    rows.map((r) => ({ id: r._id, name: r.name })),
 }));
 
 // GET /things/:id — owner-only read
