@@ -27,7 +27,12 @@ import {
   PromiseOrSync,
   PromiseResolveOrSync,
 } from './types.js';
-import type { DefineCtx, DefineMetaCtx } from './pipe-state.js';
+import type {
+  DefineCtx,
+  DefineMetaCtx,
+  SpreadContrib,
+  Str,
+} from './pipe-state.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
 export interface HttpRawInputs {
@@ -628,6 +633,63 @@ type DefinePendingOptional<
       ? true
       : false
     : false;
+
+// The checks a define*Handler helper makes once the stages' returns are
+// inferred (TKeys: the config's keys; TMeta: its responseMeta; A: the
+// context before loadResources, the final context and the returns).
+export type DefineChecks<
+  TKeys extends PropertyKey,
+  TMeta,
+  A extends [unknown, unknown, DefineReturns],
+> = { responseMeta?: TMeta } & { [K in TKeys]?: unknown } & DefineStagesPresent<
+    TKeys,
+    NoInfer<A[0]>,
+    NoInfer<A[2][4]>,
+    NoInfer<A[2][5]>
+  > &
+  DefineMetaChecked<TKeys, TMeta, NoInfer<A[1]>, NoInfer<A[2]>>;
+// A define*Handler config with no loadResources (or extractAmbient) whose
+// annotated stage reads a key, or a key's type, only that stage could
+// provide: tsc infers that stage's return from the annotation, so the read
+// compiled, and failed at runtime. So without the stage, what was inferred
+// for it must hold of the context before it (TBefore; at runtime, ambient
+// is {}). (TKeys: the config's keys; TLoad / TAmb: the inferred returns,
+// unknown / never when nothing reads them.)
+export type DefineStagesPresent<TKeys, TBefore, TLoad, TAmb> =
+  ('loadResources' extends TKeys
+    ? {}
+    : unknown extends TLoad
+      ? {}
+      : [TBefore] extends [SpreadContrib<Awaited<TLoad>>]
+        ? {}
+        : {
+            loadResources: HipMissingStage<`hipthrusts: a stage reads ctx.${Str<
+              NotHeld<TBefore, SpreadContrib<Awaited<TLoad>>>
+            >}, but no stage provides it with that type (the config has no loadResources)`>;
+          }) &
+    ('extractAmbient' extends TKeys
+      ? {}
+      : [TAmb] extends [never]
+        ? {}
+        : [{}] extends [TAmb]
+          ? {}
+          : {
+              extractAmbient: HipMissingStage<'hipthrusts: a stage reads ctx.ambient, but the config has no extractAmbient, so it is {}'>;
+            });
+// (the keys of C that B lacks, or has with a type not assignable to C's)
+type NotHeld<B, C> = C extends unknown
+  ? {
+      [K in keyof C]: K extends keyof B
+        ? [B[K]] extends [C[K]]
+          ? never
+          : K
+        : K;
+    }[keyof C]
+  : never;
+// (the type a missing stage is required as: its sentence says why)
+export interface HipMissingStage<M extends string> {
+  __hipMissingStage: M;
+}
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

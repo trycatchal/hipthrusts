@@ -1,5 +1,10 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
-import type { DefineMetaCtx, HipAdapterGate, NotNever } from './pipe-state.js';
+import type {
+  DefineCtx,
+  DefineMetaCtx,
+  HipAdapterGate,
+  NotNever,
+} from './pipe-state.js';
 import type { ETagResult } from './types.js';
 import { executeHipthrustable } from './core.js';
 import {
@@ -19,7 +24,7 @@ import {
   httpLifecycleOptions,
   HttpAdapterOptions,
   HttpHandlerConfig,
-  type DefineMetaChecked,
+  type DefineChecks,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -99,21 +104,27 @@ export const defineFastifyHandler = <
     // error here, since the erased result can't be checked by the adapter.
     PreAuthorizeOutIsSync<TPreAuthOut> &
     // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> & {
-      responseMeta?: TMeta;
-    } & { [K in TKeys]?: unknown } & DefineMetaChecked<
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> &
+    // and, once the stages' returns are inferred, an annotated
+    // responseMeta and the stages a context needs are checked
+    DefineChecks<
       TKeys,
       TMeta,
-      NoInfer<TMetaCtx>,
-      [
-        TPreAuthOut,
-        TFinalAuthOut,
-        TUnsafeResponse,
-        TResponse,
-        TLoadResourcesOut,
-        TAmbient,
-        TETagOut,
-      ]
+      NoInfer<
+        [
+          DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>,
+          TMetaCtx,
+          [
+            TPreAuthOut,
+            TFinalAuthOut,
+            TUnsafeResponse,
+            TResponse,
+            TLoadResourcesOut,
+            TAmbient,
+            TETagOut,
+          ],
+        ]
+      >
     >
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 

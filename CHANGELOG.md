@@ -1252,6 +1252,16 @@ hand-written config); see **Changed**.
   `response` (optional when an `etag` may answer `304`), as in a pipe;
   an annotated one is checked against that context. **BREAKING** (types
   only) for a `responseMeta` that reads a key the context lacks.
+- **A `define*Handler` config without the stage a context needs is
+  refused.** With no `loadResources`, tsc inferred the loader's result
+  from a later stage's annotation, so `finalAuthorize: (c: { doc: Doc })
+  => c.doc.ownerId === …` compiled with no loader (and `(c: { inputs: {
+  org: number } })` re-typed the sanitizer's `org`), and failed at
+  runtime; the same held for `ctx.ambient` with no `extractAmbient`. Now:
+  `hipthrusts: a stage reads ctx.doc, but no stage provides it with that
+  type (the config has no loadResources)`, and `hipthrusts: a stage reads
+  ctx.ambient, but the config has no extractAmbient, so it is {}`.
+  **BREAKING** (types only) for such a config; 1.4.0 accepts it.
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters'
   hooks) the context `finalAuthorize` left, so a `loadResources` that
