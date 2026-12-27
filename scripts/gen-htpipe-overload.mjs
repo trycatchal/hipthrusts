@@ -50,13 +50,14 @@ for (let n = 1; n <= N; n++) {
     const S = `S${k}`;
     const X = (j) => `[A${j}, Z${j}, P${j}, L${j}, F${j}]`;
     tp.push(
-      `  T${k} = Uninferred, A${k} = never, Z${k} = never, P${k} = never, L${k} = never, F${k} = never, E${k} = never,`,
+      `  T${k} = Uninferred, A${k} = never, Z${k} = never, P${k} = never, L${k} = never, F${k} = never, E${k} = never, R${k} = never, G${k} = never,`,
       `  ${S} = ${k === 1 ? 'Init' : `Step<S${k - 1}, T${k - 1}, ${k - 1}, ${X(k - 1)}>`},`,
       `  CP${k} = CPreAt<${S}, A${k}, Z${k}>, CL${k} = CLoadAt<${S}, A${k}, Z${k}, P${k}>, CF${k} = CFinalAt<${S}, A${k}, Z${k}, P${k}, L${k}>,`,
-      `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},`
+      `  CE${k} = CExecAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}>, CR${k} = CE${k}, CU${k} = CUnsafeAt<${S}, E${k}>, CT${k} = CE${k},
+  FC${k} = MetaCtxAt<${S}, A${k}, Z${k}, P${k}, L${k}, F${k}, E${k}, R${k}, G${k}>,`
     );
     ps.push(
-      `  obj${k}: ${stagesArg(`S${k}`, `T${k}`, `${k}`, ...['A', 'Z', 'P', 'L', 'F', 'E', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT'].map((x) => `${x}${k}`))}`
+      `  obj${k}: ${stagesArg(`S${k}`, `T${k}`, `${k}`, ...['A', 'Z', 'P', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC'].map((x) => `${x}${k}`))}`
     );
   }
   overloads.push(`<
@@ -118,7 +119,7 @@ fs.writeFileSync(
   afterFile,
   afterSrc.replace(
     stagesLine,
-    `  stages: ${stagesArg('S', 'T', '2', 'A', 'Z', 'Pr', 'L', 'F', 'E', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT')}`
+    `  stages: ${stagesArg('S', 'T', '2', 'A', 'Z', 'Pr', 'L', 'F', 'E', 'R', 'G', 'CP', 'CL', 'CF', 'CE', 'CR', 'CU', 'CT', 'FC')}`
   )
 );
 console.log(

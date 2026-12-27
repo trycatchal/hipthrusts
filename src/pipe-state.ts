@@ -26,7 +26,7 @@ import type {
   ReturnsPromiseLike,
   UNSAFE_SLICES,
 } from './types.js';
-import type { HasResponseMeta } from './http-adapter.js';
+import type { HasResponseMeta, ResponseMeta } from './http-adapter.js';
 
 // ---- the state ------------------------------------------------------------
 // A positional interface, so hovers and errors print it as
@@ -2565,31 +2565,35 @@ export type Slot<C, R> =
   | Callable;
 // The parameter type of an inline stages object after state S, as argument
 // N: HTPipe's check of it against S (CallErr) and the template its stages
-// are typed by (Tpl). A, Z, P, L, F, E: the per-stage return type
-// parameters (so a stage sees what the object's earlier stages contribute);
-// CP, CL, CF, CE, CR, CU, CT: the per-stage context type parameters, each
-// defaulting to the context at that point (so an unannotated stage sees it,
-// and a stage annotated `(ctx: any) =>` infers any into its own only).
+// are typed by (Tpl). A, Z, P, L, F, E, R, G: the per-stage return type
+// parameters (so a stage sees what the object's earlier stages contribute,
+// and a functional responseMeta what they all do); CP, CL, CF, CE, CR, CU,
+// CT, FC: the per-stage context type parameters, each defaulting to the
+// context at that point (so an unannotated stage sees it, and a stage
+// annotated `(ctx: any) =>` infers any into its own only).
 // stagesAfter's stages and each HTPipeWithInfer argument have this type:
 // scripts/gen-htpipe-overload.mjs writes this body out at each of them, as
 // tsc's message would otherwise start with this alias's name rather than
 // the sentence.
 // prettier-ignore
-export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> =
-  CallErr<S, T, N, [A, Z, P, L, F]> & T & Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT>;
+export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> =
+  CallErr<S, T, N, [A, Z, P, L, F]> & T & Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>;
 // (An extractor's or sanitizer's parameter is the raw request's or the
 // canonical inputs' shape, which no type here knows: unannotated, it is
 // unknown, so reading it is an error until it is annotated, not any.)
-export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
+export interface Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> {
   extractAmbient?: Slot<unknown, A>;
   extractInputs?: Slot<unknown, unknown>;
   sanitizeInputs?: Slot<unknown, Z>;
   preAuthorize?: Slot<CP, P>;
   loadResources?: Slot<CL, L>;
   finalAuthorize?: Slot<CF, F>;
-  etag?: Slot<CT, unknown>;
+  etag?: Slot<CT, G>;
   execute?: Slot<CE, E>;
-  redactResponse?: ((unsafe: CU, context: CR) => unknown) | Callable;
+  redactResponse?: RedactSlot<CU, CR, R>;
+  // (NoInfer: an annotated responseMeta's context is checked against the
+  // final context, and infers nothing into the stages' returns)
+  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta);
 }
 // (a redactor slot whose return type R is inferred: finishPipe's)
 export type RedactSlot<CU, CR, R> =
@@ -2664,6 +2668,47 @@ export type CExecAt<S, A, Z, P, L, F> = S extends St
   ? AvExecAt<S, A, Z, P, L, F>
   : never;
 export type CUnsafeAt<S, E> = S extends St ? UnsafeAt<S, E> : never;
+// ---- the final context ------------------------------------------------------
+// What execute returned: the stages' own execute (E), else the pipe's.
+type ExecOutAt<S extends St, E> = [E] extends [never]
+  ? PipeExec<S>
+  : Awaited<E>;
+// What the response is: the stages' own redactor output (R) when they have
+// one (HTPipe chains the pipe's redactor into it), else the pipe's.
+type RespAt<S extends St, R> = [R] extends [never]
+  ? [PipeRedacted<S>] extends [never]
+    ? unknown
+    : PipeRedacted<S>
+  : R;
+// (an etag that may be undefined, or one in some members of a union
+// pipe's meta, may run too)
+type HasETag<S extends St> = true extends MetaETag<S['meta']> ? true : false;
+type MetaETag<M> = M extends unknown
+  ? 'etag' extends keyof M
+    ? [Exclude<M['etag' & keyof M], null | undefined>] extends [never]
+      ? false
+      : true
+    : false
+  : never;
+// The final context the adapters hand to a functional responseMeta (and to
+// afterResponse), for stages written after state S (A … G: their returns):
+// everything execute saw, execute's output keys, and `response`. When an
+// etag stage exists (G: the stages' own etag returns), a 304 is possible:
+// execute and redactResponse were skipped, so that branch has no execute
+// keys and no `response`; narrow with `if (ctx.response)` (or `'response'
+// in ctx`). (A responseMeta written before the pipe's last stages gets the
+// context as of where it is written; the adapter checks what it reads
+// against the whole pipe's final context, as it checks any responseMeta.)
+export type MetaCtxAt<S, A, Z, P, L, F, E, R, G> = S extends St
+  ?
+      | (CExecAt<S, A, Z, P, L, F> &
+          SpreadContrib<ExecOutAt<S, E>> & { response: RespAt<S, R> })
+      | ([G] extends [never]
+          ? HasETag<S> extends true
+            ? CExecAt<S, A, Z, P, L, F> & { response?: undefined }
+            : never
+          : CExecAt<S, A, Z, P, L, F> & { response?: undefined })
+  : never;
 export type CResult<S, T, N extends number, X = never> = ResultOf<
   Step<S, T, N, X>
 >;

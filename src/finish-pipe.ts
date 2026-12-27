@@ -39,15 +39,12 @@ import type {
   HipFinishPipeError,
   HipTrailingDepNotMet,
   Init,
-  PipeExec,
-  PipeRedacted,
+  MetaCtxAt,
   PreAuthorizeAsyncMsg,
   RedactSlot,
   ResultOf,
   ShadowMsg,
   Slot,
-  SpreadContrib,
-  St,
   StateOf,
   Step,
   Tpl,
@@ -74,43 +71,18 @@ import type {
 type SOf<TPipe> = 0 extends 1 & TPipe ? AnyState : StateOf<TPipe>;
 
 // ---- the final context ------------------------------------------------------
-// What execute returned: the handler's execute (E), else the pipe's.
-type ExecOutAt<S extends St, E> = [E] extends [never]
-  ? PipeExec<S>
-  : Awaited<E>;
-// What the response is: the handler's redactor output (R) when it has one
-// (HTPipe chains the pipe's redactor into it), else the pipe's.
-type RespAt<S extends St, R> = [R] extends [never]
-  ? [PipeRedacted<S>] extends [never]
-    ? unknown
-    : PipeRedacted<S>
-  : R;
-// (an etag that may be undefined, or one in some members of a union
-// pipe's meta, may run too)
-type HasETag<S extends St> = true extends MetaETag<S['meta']> ? true : false;
-type MetaETag<M> = M extends unknown
-  ? 'etag' extends keyof M
-    ? [Exclude<M['etag' & keyof M], null | undefined>] extends [never]
-      ? false
-      : true
-    : false
-  : never;
-// The final context the adapters hand to a functional responseMeta (and to
-// afterResponse): everything execute saw, execute's output keys, and
-// `response`. When an etag stage exists (G: the handler's etag returns), a
-// 304 is possible: execute and redactResponse were skipped, so that branch
-// has no execute keys and no `response`; narrow with `if (ctx.response)`
-// (or `'response' in ctx`).
-type FinishedAt<S, P, L, F, E, R, G> = S extends St
-  ?
-      | (CExecAt<S, never, never, P, L, F> &
-          SpreadContrib<ExecOutAt<S, E>> & { response: RespAt<S, R> })
-      | ([G] extends [never]
-          ? HasETag<S> extends true
-            ? CExecAt<S, never, never, P, L, F> & { response?: undefined }
-            : never
-          : CExecAt<S, never, never, P, L, F> & { response?: undefined })
-  : never;
+// (MetaCtxAt: what a functional responseMeta gets; see pipe-state.ts)
+type FinishedAt<S, P, L, F, E, R, G> = MetaCtxAt<
+  S,
+  never,
+  never,
+  P,
+  L,
+  F,
+  E,
+  R,
+  G
+>;
 
 // ---- the trailing handler's template ----------------------------------------
 // HTPipe's template (Tpl) for the stages a trailing handler may declare, with
@@ -215,10 +187,11 @@ type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
 // HTPipe's 2-argument overload, with the trailing handler's template.
 // prettier-ignore
 export function finishPipe<
-  T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never,
+  T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
   S1 = Init,
   CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
   CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
+  FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
   T2 = NotInferred, P2 = never, L2 = never, F2 = never, G2 = never, E2 = never, R2 = never,
   S2 = Step<S1, T1, 1, [A1, Z1, P1, L1, F1]>,
   CP2 = CPreAt<S2, never, never>, CL2 = CLoadAt<S2, never, never, P2>, CF2 = CFinalAt<S2, never, never, P2, L2>,
@@ -226,7 +199,7 @@ export function finishPipe<
   CR2 = CExecAt<S2, never, never, P2, L2, F2>, CU2 = CUnsafeAt<S2, E2>,
 >(
   this: CallThis<S2, T2, 2, [never, never, P2, L2, F2], [T1, T2]>,
-  pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
+  pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
   handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> & UnknownKeysOf<T2> &
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
 ): FinishResult<S2, T2, P2, L2, F2>;

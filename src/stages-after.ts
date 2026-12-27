@@ -22,6 +22,7 @@ import type {
   CPreAt,
   CUnsafeAt,
   Init,
+  MetaCtxAt,
   Step,
   Tpl,
   Uninferred,
@@ -59,13 +60,14 @@ type StagesOut<T> =
 // prettier-ignore
 export function stagesAfter<
   P,
-  T = Uninferred, A = never, Z = never, Pr = never, L = never, F = never, E = never,
+  T = Uninferred, A = never, Z = never, Pr = never, L = never, F = never, E = never, R = never, G = never,
   S = After<P>,
   CP = CPreAt<S, A, Z>, CL = CLoadAt<S, A, Z, Pr>, CF = CFinalAt<S, A, Z, Pr, L>,
   CE = CExecAt<S, A, Z, Pr, L, F>, CR = CE, CU = CUnsafeAt<S, E>, CT = CE,
+  FC = MetaCtxAt<S, A, Z, Pr, L, F, E, R, G>,
 >(
   pipe: P,
-  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & Tpl<A, Z, Pr, L, F, E, CP, CL, CF, CE, CR, CU, CT>
+  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>
 ): StagesOut<T>;
 export function stagesAfter(pipe: unknown, stages: unknown): unknown {
   void pipe;

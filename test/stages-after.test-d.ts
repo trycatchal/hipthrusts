@@ -223,3 +223,94 @@ describe('an unannotated extractor or sanitizer', () => {
     );
   });
 });
+
+describe('a functional responseMeta', () => {
+  it("gets the final context: execute's output keys and the response", () => {
+    const Owner = HTPipe(
+      Base,
+      {
+        loadResources: async (c: { inputs: { id: string } }) => ({
+          doc: await getDoc(c.inputs.id),
+        }),
+      },
+      RequireOwner
+    );
+    const check = (c: { response: { id: string }; internal: number }) => {
+      expectTypeOf(c.response).toEqualTypeOf<{ id: string }>();
+      expectTypeOf(c.internal).toEqualTypeOf<number>();
+      return { status: 200 };
+    };
+    toExpressHandler(
+      HTPipe(
+        Owner,
+        stagesAfter(Owner, {
+          execute: () => ({ ownerId: 'o', internal: 1 }),
+          ...Redact,
+          responseMeta: (c) => check(c),
+        })
+      )
+    );
+    toExpressHandler(
+      HTPipeWithInfer(Owner, {
+        execute: () => ({ ownerId: 'o', internal: 1 }),
+        ...Redact,
+        responseMeta: (c) => check(c),
+      })
+    );
+    // in an argument of its own, after the stages
+    toExpressHandler(
+      HTPipeWithInfer(
+        Owner,
+        { execute: () => ({ ownerId: 'o', internal: 1 }), ...Redact },
+        { responseMeta: (c) => check(c) }
+      )
+    );
+    toExpressHandler(
+      finishPipe(Owner, {
+        execute: () => ({ ownerId: 'o', internal: 1 }),
+        ...Redact,
+        responseMeta: (c) => check(c),
+      })
+    );
+  });
+  it('each member of a union execute output', () => {
+    const Owner = HTPipe(Base, RequireOwner, {
+      loadResources: async (c: { inputs: { id: string } }) => ({
+        doc: await getDoc(c.inputs.id),
+      }),
+    });
+    toExpressHandler(
+      HTPipeWithInfer(Owner, {
+        execute: (): { kind: 'a'; a: number } | { kind: 'b'; b: string } => ({
+          kind: 'a',
+          a: 1,
+        }),
+        redactResponse: (u: { kind: string }) => ({ kind: u.kind }),
+        responseMeta: (c) => ({ status: c.kind === 'a' ? c.a : c.b.length }),
+      })
+    );
+  });
+  it('written before a later redactor, is checked at the adapter', () => {
+    const Owner = HTPipe(
+      Base,
+      {
+        loadResources: async (c: { inputs: { id: string } }) => ({
+          doc: await getDoc(c.inputs.id),
+        }),
+      },
+      RequireOwner
+    );
+    toExpressHandler(
+      // @ts-expect-error - responseMeta reads ctx.response.secret, but no stage that runs before responseMeta provides it
+      HTPipeWithInfer(
+        Owner,
+        {
+          execute: () => ({ ownerId: 'o', secret: 's' }),
+          redactResponse: (u: { ownerId: string; secret: string }) => u,
+          responseMeta: (c) => ({ status: c.response.secret ? 200 : 500 }),
+        },
+        { redactResponse: (u: { ownerId: string }) => ({ id: u.ownerId }) }
+      )
+    );
+  });
+});
