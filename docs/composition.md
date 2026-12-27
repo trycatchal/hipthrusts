@@ -546,7 +546,11 @@ keys are provided in `ctx.inputs`, and a key only its index signature
 covers isn't. So is one whose output is a union of objects, such as a
 zod `discriminatedUnion`: each member's keys are provided, a reader typed
 with the union or narrowing by the discriminant compiles, and a key only
-some members have is provided to a reader that declares it optional.) An
+some members have is provided to a reader that declares it optional.
+An inline stage that `HTPipeWithInfer` or `stagesAfter` types from such
+a result reads any key through the index signature as present, as
+TypeScript types `record[key]` unless `noUncheckedIndexedAccess` is on:
+turn that option on, or annotate the stage with the keys it reads.) An
 authorization stage's result provides its keys only when it is an
 object: `true` passes and provides nothing, and any other value
 (`false`, `''`, `0`, `null`, `undefined`) denies, so no later stage
