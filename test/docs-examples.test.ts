@@ -143,7 +143,70 @@ const execute = () => ({ ok: true });
 const redactResponse = (u: { ok: boolean }) => u;
 `;
 
+// The "Upgrading from 1.4.0" checklist's rewrites, as the CHANGELOG writes
+// them (each `…` filled in), in the code each one replaces.
+const CHECKLIST = read('CHANGELOG.md')
+  .split('### Upgrading from 1.4.0')[1]
+  .split('\n### ')[0]
+  .replace(/\s+/g, ' ');
+function rewrite(code: string, ...fills: string[]) {
+  if (!CHECKLIST.includes('`' + code + '`'))
+    throw new Error(`the CHANGELOG checklist has no \`${code}\``);
+  return fills.reduce((c, fill) => c.replace('…', fill), code);
+}
+const CHECK = `import { HTPipe, HTPipeWithInfer, stagesAfter, LoadResourcesTo } from 'hipthrusts';
+import type { HipAdapterGate, OptionalStagesShape, HasResponseMeta } from 'hipthrusts';
+import { defineExpressHandler } from 'hipthrusts/express';
+declare const flag: boolean;
+type Ctx = { inputs: { org: string } };
+declare const check: (c: Ctx) => boolean;
+const San = { sanitizeInputs: (u: { query: { org?: string } }) => ({ org: String(u.query.org) }) };
+const Pre = { preAuthorize: () => true };
+const Tail = { finalAuthorize: () => true, execute: () => ({ ok: 1 }), redactResponse: (u: { ok: number }) => u };
+const End = { execute: () => ({ ok: 1 }), redactResponse: (u: { ok: number }) => u };
+const pipe = HTPipe(San, Pre);
+`;
+const BRANCH = rewrite('(c: Ctx) => (flag ? check(c) : true)');
+const CHECKLIST_EXAMPLES = {
+  'CHANGELOG checklist: branch inside a stage': `${CHECK}
+export const a = toExpressHandler(HTPipe(San, { preAuthorize: ${BRANCH} }, Tail));
+export const b = toExpressHandler(HTPipeWithInfer(San, { preAuthorize: ${BRANCH.replace('(c: Ctx)', '(c)')} }, Tail));`,
+  'CHANGELOG checklist: choose between two pipes': `${CHECK}
+const a = { finalAuthorize: () => true, ...End };
+const b = { finalAuthorize: () => false, ...End };
+export const h = toExpressHandler(${rewrite('flag ? HTPipe(…, a) : HTPipe(…, b)', 'San, Pre', 'San, Pre')});`,
+  'CHANGELOG checklist: a fragment typed with an index signature': `${CHECK}
+type G = () => boolean;
+const Frag: ${rewrite('{ preAuthorize: G }')} = { preAuthorize: () => true };
+export const h = toExpressHandler(HTPipe(San, Frag, Tail));
+export const o = toExpressHandler(HTPipe(San, Pre, { finalAuthorize: ${rewrite('(c: object) => …', 'c !== null')} }, End));`,
+  'CHANGELOG checklist: generic helpers': `${CHECK}
+export function route<T extends object>(frag: T) {
+  const pipe = HTPipe(San, Pre, frag, Tail);
+  return ${rewrite('toExpressHandler(pipe as any)')};
+}
+export function wrap<T extends ${rewrite('HipAdapterGate<T, OptionalStagesShape & HasResponseMeta>')}>(handler: T) {
+  return toExpressHandler(handler);
+}
+export const w = wrap(HTPipe(San, Pre, Tail));
+const load = () => ({ id: 'x' });
+const loadAs = ${rewrite('<K extends …>(key: K) => …', "'a' | 'b'", 'LoadResourcesTo(load, key)')};
+export const k = toExpressHandler(HTPipe(San, Pre, loadAs('a'), { finalAuthorize: (c: { a: { id: string } }) => c.a.id !== '', ...End }));`,
+  'CHANGELOG checklist: replaced inputs, optional keys, shared types': `${CHECK}
+export const i = toExpressHandler(HTPipeWithInfer(San, { preAuthorize: (ctx) => (${rewrite('{ inputs: { ...ctx.inputs, … } }', 'extra: 1')}) }, { finalAuthorize: (c) => c.inputs.org !== '' && c.inputs.extra === 1, ...End }));
+export const d = toExpressHandler(HTPipe(San, { preAuthorize: () => (flag ? { blocked: false } : {}) }, { finalAuthorize: (c: { blocked?: boolean }) => ${rewrite('c.blocked === false')}, ...End }));
+type User = { id: string };
+type AppAmbient = { reqId: string; user: User; tenant: string };
+export const p = toExpressHandler(HTPipe({ extractAmbient: (): { reqId: string; user: User } => ({ reqId: 'r', user: { id: 'u' } }) }, San, Pre, { finalAuthorize: (c: { ${rewrite("ambient: Pick<AppAmbient, 'reqId' | 'user'>")} }) => c.ambient.user.id !== '', ...End }));`,
+  'CHANGELOG checklist: inferred stages': `${CHECK}
+export const f = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, handler)').replace('handler', '{ finalAuthorize: (c) => c.inputs.org !== "", execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u }')});
+export const s = toExpressHandler(HTPipe(pipe, ${rewrite('stagesAfter(pipe, { … })', 'finalAuthorize: (c) => c.inputs.org !== "", execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u')}));
+export const w = toExpressHandler(${rewrite('HTPipeWithInfer({ … })', '...San, preAuthorize: (c) => c.inputs.org !== "", finalAuthorize: () => true, execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u')});
+export const d = toExpressHandler(${rewrite('define*Handler({ … })', '...San, preAuthorize: (c) => c.inputs.org !== "", finalAuthorize: () => ({ doc: { id: "d" } }), execute: (c: { doc: { id: string } }) => ({ ok: c.doc.id.length }), redactResponse: (u) => u').replace('define*Handler', 'defineExpressHandler')});`,
+};
+
 const EXAMPLES = {
+  ...CHECKLIST_EXAMPLES,
   'README: the opening example': block(
     'README.md',
     'extractAmbient:  (raw: { req'

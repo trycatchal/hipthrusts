@@ -61,6 +61,9 @@ Runtime (no compile error unless noted):
   (HTAB included) is a `500` on every adapter; **a `HipRedirect` code**
   other than `301`, `302`, `303`, `307` and `308` is a compile error and a
   `RangeError`.
+- [ ] **Hono: a `Content-Type` in `responseMeta`** is now sent, in place
+  of `application/json`, as on Express and Next.js: drop it from
+  `responseMeta` where the JSON body should go out as `application/json`.
 
 Types (each closes a hole; see **Changed**):
 
@@ -86,18 +89,20 @@ Types (each closes a hole; see **Changed**):
   declares what it reads: `ambient: Pick<AppAmbient, 'reqId' | 'user'>`.
 - [ ] **Refused shapes**: a stage that may be undefined (`F | undefined`,
   an optional key, `flag ? f : undefined`) → branch inside it,
-  `(c) => (flag ? f(c) : true)`; an argument that may be undefined or is
-  typed `{}` (`flag ? F : {}`) → make its stages conditional, or choose
-  between two whole pipes; a stage typed as a union of functions → one
-  function that branches; a union-typed fragment → `flag ? HTPipe(…, a) :
-  HTPipe(…, b)`; a context parameter that is optional or a union → one
-  object type with the keys that may be missing optional; a stage typed
-  `any` → give it a function type. `responseMeta` included.
+  `(c: Ctx) => (flag ? check(c) : true)` (annotated, as an `HTPipe`
+  argument's stages must be, or unannotated in `HTPipeWithInfer`); an
+  argument that may be undefined or is typed `{}` (`flag ? F : {}`) →
+  make its stages conditional, or choose between two whole pipes; a stage
+  typed as a union of functions → one function that branches; a
+  union-typed fragment → `flag ? HTPipe(…, a) : HTPipe(…, b)`; a context
+  parameter that is optional or a union → one object type with the keys
+  that may be missing optional; a stage typed `any` → give it a function
+  type. `responseMeta` included.
 - [ ] **Index signatures the checks can't read**: a context parameter
   typed `Record<string, …>` (or a zod `.passthrough()` type) → declare the
   keys it reads, or `(c: object) => …`; a fragment typed `Record<string,
-  F>` → `{ preAuthorize?: G }`; a result typed with one → declare its keys
-  (`Record<string, never>` or `{}` for none).
+  F>` → declare the stages it has, `{ preAuthorize: G }`; a result typed
+  with one → declare its keys (`Record<string, never>` or `{}` for none).
 - [ ] **A pipe adapted inside a generic function, or with a fragment typed
   `any`**, can't be run: return the pipe from the generic helper and adapt
   it where it's called, give the fragment its type, or cast
@@ -118,11 +123,16 @@ Types (each closes a hole; see **Changed**):
   earlier output's other keys are gone from `ctx.inputs`; chain slice
   sanitizers after slice sanitizers, or put the whole-object one last.
 - [ ] **A `define*Handler` config**: a stage that returns `defer`, a stage
-  that reads a key with no stage providing it (no `loadResources`, no
-  `extractAmbient`), or a functional `responseMeta` reading a key the final
-  context lacks, is a compile error: rename the key, add the stage, or fix
-  the read.
-- [ ] **`finishPipe`** still compiles as before, but is deprecated: use
+  that reads a key no stage before it returns (with no `loadResources`, a
+  key only a loader could provide; with no `extractAmbient`, a key of
+  `ctx.ambient`, which is then `{}`), or a functional `responseMeta`
+  reading a key the final context lacks, is a compile error: rename the
+  key; return it from a stage that runs before the one that reads it
+  (`finalAuthorize` may return what `execute` reads), or add the stage;
+  or fix the read.
+- [ ] **`finishPipe(pipe, handler)`** is checked as `HTPipe(pipe,
+  handler)` is, so the items above apply to its handler (a handler typed
+  as a union is refused), and it is deprecated: use
   `HTPipeWithInfer(pipe, handler)`.
 
 The full list of error sentences, with what each means, is in
@@ -399,10 +409,12 @@ The full list of error sentences, with what each means, is in
     next to `sentStatus`: the error behind an error status the adapter
     sent itself after handing the response over, which `finally` then
     gets as `error`.
-- Types `HipMissingStage`, `DefineMetaCtx`, `DefineMetaSlot`,
-  `DefineChecks`, `DefineMetaChecked` and `DefineStagesPresent`, from
-  `hipthrusts` and `hipthrusts/http-adapter`: the checks behind the
-  `define*Handler` helpers, exported so declaration emit can name them.
+- Types `DefineMetaSlot`, `DefineChecks`, `DefineMetaChecked` and
+  `HipNotInferred`, from `hipthrusts` and `hipthrusts/http-adapter`: the
+  checks behind the `define*Handler` helpers, exported so declaration
+  emit can name them (as are `DefineMetaCtx`, `DefineMetaCheckCtx`,
+  `DefineLoadOf` and `DefineAmbOf`, from the internal module the
+  declaration files import them from).
   Their names may still change. `HipReservedContextKey` takes a third
   type argument, the sentence (defaulted, so `HipReservedContextKey<S,
   K>` still names it).
@@ -1039,22 +1051,33 @@ Types:
     every request to such a handler with a `500`), as an `HTPipe` result
     and a hand-written config do; the error names
     `HipReservedContextKey<"loadResources", "defer", "hipthrusts: …">`;
-  - a config without the stage a context needs: with no `loadResources`,
-    tsc inferred the loader's result from a later stage's annotation, so
-    `finalAuthorize: (c: { doc: Doc }) => c.doc.ownerId === …` compiled
-    with no loader (and `(c: { inputs: { org: number } })` re-typed the
-    sanitizer's `org`), and failed at runtime; the same held for
-    `ctx.ambient` with no `extractAmbient`. The error is on the missing
-    stage's key (`HipMissingStage<"hipthrusts: …">`);
+  - a stage that reads a key no stage before it returns, with no stage
+    that could: with no `loadResources`, tsc inferred the loader's result
+    from a later stage's annotation, so `finalAuthorize: (c: { doc: Doc
+    }) => c.doc.ownerId === …` compiled with no loader (and `(c: {
+    inputs: { org: number } })` re-typed the sanitizer's `org`), and an
+    unannotated stage before that annotation got `ctx.doc` too; each
+    failed at runtime. The same held for `ctx.ambient` with no
+    `extractAmbient`. Now each stage's context holds only what the stages
+    the config has return before it (`ctx.ambient` is `{}` without an
+    `extractAmbient`, or what `preAuthorize` returns as `ambient`), and
+    each annotated stage is checked against its own context: `execute`,
+    `etag`, `redactResponse` and `responseMeta` may read a key
+    `finalAuthorize` returns, and `finalAuthorize` may not;
   - a functional `responseMeta` reading a key the final context lacks: it
     was typed `any`, so `responseMeta: (c) => ({ headers: { 'x-org':
     c.inputs.org } })` after a `preAuthorize` that returned `{ inputs: {
     ownerId } }` compiled and failed with a `500`. It now gets what
     `execute` got, `execute`'s result's keys and `response` (optional when
     an `etag` may answer `304`), as in a pipe, and an annotated one is
-    checked against that context.
+    checked against that context, also after a stage typed to return
+    `unknown`. After an `execute` that returns `any` (a `res.json()`), an
+    unannotated one's context is `any`, as in `HTPipeWithInfer`, and an
+    annotated one is checked against the context before `execute`, with
+    `response`; after an earlier stage that returns `any`, every later
+    context is `any` (see composition.md's Known gaps).
 
-  These are reported with tsc's own messages (the sentence is in the
+  These are reported with tsc's own messages (the defer sentence is in a
   marker type), not as a `hipthrusts_error` sentence. A stage that reads
   `q: string | undefined` where an earlier one may leave `q` out (`q?:
   string`) is accepted in a pipe (see **Fixed**) but not in a

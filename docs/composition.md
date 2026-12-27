@@ -513,7 +513,6 @@ The sentences:
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
-| `HipMissingStage<"hipthrusts: a stage reads ctx.doc, but no stage provides it with that type (the config has no loadResources)">` (`… reads ctx.ambient, but the config has no extractAmbient, so it is {}`) | a `define*Handler` config: a stage reads a key no stage provides (or re-types one), with no `loadResources` (or `extractAmbient`) to provide it; tsc's error names this type on the missing stage's key |
 | `HipReservedContextKey<"loadResources", "defer", "hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it">` | a `define*Handler` stage returns the reserved `defer` |
 
 What counts as provided matches the runtime: a stage sees only what the
@@ -831,12 +830,16 @@ A hand-written config (a plain object given to an adapter or a core
 entry point, not an `HTPipe` or `finishPipe` result) gets the same stage
 refusals, `responseMeta` included; a `define*Handler` result, whose
 stages were checked when it was defined, doesn't. A `define*Handler`
-config is checked where it is defined, its `responseMeta` against the
-final context as in a pipe, with tsc's own messages rather than the
-sentences (a stage that returns `defer`, or a config without the stage a
-context needs, names the sentence in a marker type: see the last rows of
-the table above); build the handler with `HTPipeWithInfer` for the
-sentences.
+config is checked where it is defined, with tsc's own messages rather
+than the sentences (a stage that returns `defer` names the sentence in a
+marker type: see the last row of the table above); build the handler
+with `HTPipeWithInfer` for the sentences. Each stage's context holds what
+the stages before it return, and only the stages the config has: with no
+`loadResources`, a key only a loader could provide isn't there (a key
+`finalAuthorize` returns is, for `execute`, `etag`, `redactResponse` and
+`responseMeta`), and with no `extractAmbient`, `ctx.ambient` is `{}` (or
+what `preAuthorize` returns as `ambient`). Its `responseMeta` is checked
+against the final context, as in a pipe.
 
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
@@ -846,6 +849,12 @@ without what it declares; avoid them in security-relevant stages:
   canonical inputs) as written, so a mistyped one fails at run time; see
   [Adapters](./adapters.md#http-response-metadata). The `define*Handler`
   helpers type them.
+- **A `define*Handler` stage typed `any`.** A stage before `execute`
+  that returns `any` (a `JSON.parse`) makes the context of every stage
+  after it `any`, so their reads aren't checked; after an `execute` that
+  returns `any` (a `res.json()`), an unannotated `responseMeta`'s context
+  is `any`, as it is in `HTPipeWithInfer` (an annotated one is checked
+  against the context before `execute`). Give the stage a return type.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose
