@@ -120,11 +120,11 @@ toExpressHandler(finishPipe(front, { extractAmbient: () => ({}), finalAuthorize:
 toExpressHandler(finishPipe(front, { extractInputs: () => ({}), finalAuthorize: () => true, ...Ok }));
 // main: an error too (TS2353)
 // prettier-ignore
-// @ts-expect-error - TS2353 Object literal may only specify known properties, and 'extra' does not exist
+// @ts-expect-error - extra is not a stage or responseMeta, so it would be ignored; did you mean extractAmbient?
 toExpressHandler(finishPipe(front, { finalAuthorize: () => true, ...Ok, extra: 1 }));
 // main: an error too (TS2561)
 // prettier-ignore
-// @ts-expect-error - TS2561 Object literal may only specify known properties, but 'finalAuthorise' does not exist in type
+// @ts-expect-error - finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?
 toExpressHandler(finishPipe(front, { finalAuthorise: () => true, ...Ok }));
 // (and the adapter says the call failed, not that a stage is missing)
 // main: an error (TS2345)

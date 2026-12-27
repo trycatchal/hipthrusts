@@ -25,6 +25,7 @@ import { ReturnsPromiseLike } from './types.js';
 import type {
   AnyState,
   Uninferred,
+  UnknownKeys,
   CallErr,
   CallThis,
   CExecAt,
@@ -132,9 +133,20 @@ interface FinishTpl<P, L, F, G, E, R, CP, CL, CF, CT, CE, CR, CU, FC> {
 // The handler's type, for HTPipe's state: inferred from this conditional's
 // true branch (a naked type parameter, so a union-typed handler is inferred
 // as the whole union, as HTPipe infers it), while the parameter the handler
-// is checked against is only the template, so excess-property checking
-// applies to it (TS2353, TS2561's "Did you mean").
+// is checked against is only the template and UnknownKeysOf: excess-property
+// checking still applies to it for a stage a trailing handler can't have
+// (TS2353 names it).
 type Inferred<T> = [T] extends [never] ? T : unknown;
+// The handler's keys that are neither a stage nor responseMeta, so that a
+// misspelt one is reported by HandlerErr's sentence (as HTPipe reports it)
+// rather than by tsc's excess-property check (TS2561, which names the
+// whole template type).
+// (Through infer: inferring the handler's type from a mapped type over its
+// own keys would lose an empty handler's type.)
+type UnknownKeysOf<T> =
+  UnknownKeys<T> extends infer K extends PropertyKey
+    ? { [P in K]?: unknown }
+    : never;
 
 // ---- problems reported at the finishPipe call -------------------------------
 // An async trailing preAuthorize, or a trailing contribution shadowing a
@@ -215,7 +227,7 @@ export function finishPipe<
 >(
   this: CallThis<S2, T2, 2, [never, never, P2, L2, F2], [T1, T2]>,
   pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, CP1, CL1, CF1, CE1, CR1, CU1, CT1>,
-  handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> &
+  handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> & UnknownKeysOf<T2> &
     FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
 ): FinishResult<S2, T2, P2, L2, F2>;
 export function finishPipe(pipe: object, handler: object): unknown {

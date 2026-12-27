@@ -162,6 +162,14 @@ describe('stagesAfter / ContextAt / UnsafeAt', () => {
   it('names a key that is neither a stage nor responseMeta', () => {
     // @ts-expect-error - exectue is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)
     stagesAfter(Base, { exectue: () => 1 });
+    // the same sentence from HTPipeWithInfer and finishPipe (not tsc's
+    // TS2561, which names the whole template type)
+    // @ts-expect-error - exectue is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)
+    HTPipeWithInfer(Base, { exectue: () => 1 });
+    // @ts-expect-error - exectue is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)
+    finishPipe(Base, { exectue: () => 1 });
+    // @ts-expect-error - finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?
+    finishPipe(Base, { finalAuthorise: (c) => !!c.principal, ...Exec });
   });
 
   it("a spread-in redactor's any context doesn't erase the others", () => {

@@ -90,9 +90,8 @@ const Spread = { ...Full, finalAuthorise: AdminOnly.finalAuthorize };
 toExpressHandler(Spread);
 // in finishPipe's handler (main: an error too, TS2561)
 toExpressHandler(
-  // @ts-expect-error - this finishPipe call has a type error (reported at the call), so its handler can't be checked here
+  // @ts-expect-error - finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize? (and, at the adapter, this finishPipe call has a type error)
   finishPipe(HTPipe(Base, LoadDoc, RequireOwner), {
-    // @ts-expect-error - TS2561 Object literal may only specify known properties, but 'finalAuthorise' does not exist in type …
     finalAuthorise: (c: { principal: User }) => c.principal.role === 'admin',
     execute: (c) => ({ ownerId: c.doc.ownerId }),
     redactResponse: (u) => ({ id: u.ownerId }),

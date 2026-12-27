@@ -122,7 +122,7 @@ toExpressHandler(finishPipe(front, { loadResources: loadDoc, finalAuthorize: (c)
 toExpressHandler(finishPipe(front, { finalAuthorize: () => true, execute: () => ({ ok: true }), redactResponse: (u) => u, sanitizeInputs: () => ({}) }));
 // prettier-ignore
 // main: an error too (TS2353)
-// @ts-expect-error - TS2353 Object literal may only specify known properties, and 'extra' does not exist
+// @ts-expect-error - extra is not a stage or responseMeta, so it would be ignored; did you mean extractAmbient?
 toExpressHandler(finishPipe(front, { loadResources: flag ? loadDoc : undefined, finalAuthorize: () => true, execute: () => ({ ok: true }), redactResponse: (u) => u, extra: 1 }));
 
 describe('finish-pipe-maybe-trailing-stage', () => {

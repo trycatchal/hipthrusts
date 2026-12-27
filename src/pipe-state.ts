@@ -1396,7 +1396,7 @@ type FragKey =
   | '~uninferred';
 // (Index-signature and template-literal pattern keys are left to
 // IndexFragMsg; symbol keys hold nothing the lifecycle reads.)
-type UnknownKeys<T> = keyof {
+export type UnknownKeys<T> = keyof {
   [K in keyof T as K extends FragKey
     ? never
     : K extends string
