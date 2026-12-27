@@ -447,7 +447,10 @@ type InputsEach<S> = S extends object
   ? Expand<Omit<KnownKeys<S>, typeof UNSAFE_SLICES>>
   : S;
 type Expand<T> = { [K in keyof T]: T[K] } & {};
-type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys | '~hipState'>;
+type NonStageKeys<T> = Omit<
+  KnownKeys<T>,
+  AllStageKeys | '~hipState' | '~stagesAfter'
+>;
 
 // ---- one fragment → state -------------------------------------------------
 type Get<T, K extends string> = T extends { [P in K]: infer F extends Fn }
@@ -1176,11 +1179,64 @@ type ArgState<T, N extends number, I = never> =
   IsAny<T> extends true ? AnyState : ArgStateOf<T, N, I>;
 type ArgStateOf<T, N extends number, I> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
-  : [NotFragMsg<T, N>] extends [never]
-    ? [InlineKey<T>] extends [never]
-      ? ArgStateOfFrag<T, N, I>
-      : ProblemState<InlineMsg>
-    : ProblemState<NotFragMsg<T, N>>;
+  : [AfterFirstMsg<T, N>] extends [never]
+    ? ArgStateOfAny<T, N, I>
+    : ProblemState<AfterFirstMsg<T, N>>;
+type ArgStateOfAny<T, N extends number, I> = [NotFragMsg<T, N>] extends [never]
+  ? [InlineKey<T>] extends [never]
+    ? ArgStateOfFrag<T, N, I>
+    : ProblemState<InlineMsg>
+  : ProblemState<NotFragMsg<T, N>>;
+// ---- a stagesAfter result ---------------------------------------------------
+// stagesAfter(pipe, stages) returns only the stages, typed with the context
+// the pipe gives them: it is marked (a type-only key, kept by a spread), so
+// that it is refused where it would run without its pipe: at an adapter (or
+// a core entry point), and as the first argument of HTPipe (nothing runs
+// before it there). Composed after a pipe (any later HTPipe argument), the
+// mark is dropped with the other non-stage keys.
+export interface HipStagesAfter {
+  readonly '~stagesAfter': true;
+}
+type AfterFirstMsg<T, N extends number> = N extends 1
+  ? T extends HipStagesAfter
+    ? `argument 1 is a stagesAfter result, which holds only the stages written after its pipe, so nothing would run before them here; put the pipe first: HTPipe(pipe, stagesAfter(pipe, { … }))`
+    : never
+  : never;
+// stagesAfter's first argument: the pipe (or fragment) its stages run after.
+// (One that is or may be null or undefined is reported through the call's
+// `this`: intersected with the sentence, its type would be never.)
+export type AfterFront<P> = Report<Ok<P, FrontProblem<P>>, FrontProblem<P>>;
+export type AfterFrontThis<P> = Report<Ok<P, FrontNullish<P>>, FrontNullish<P>>;
+type FrontNullish<P> =
+  IsAny<P> extends true
+    ? never
+    : unknown extends P
+      ? never
+      : [Extract<P, null | undefined>] extends [never]
+        ? never
+        : [Exclude<P, null | undefined>] extends [never]
+          ? `stagesAfter's first argument is ${TName<P>}, not a pipe or fragment (an object of stages); pass the pipe the stages run after`
+          : `stagesAfter's first argument may be ${TName<Extract<P, null | undefined>>}; hipthrusts doesn't type stages after a pipe that may be missing: pass the pipe the stages run after`;
+type FrontProblem<P> =
+  IsAny<P> extends true
+    ? never
+    : unknown extends P
+      ? never
+      : [P] extends [never]
+        ? `stagesAfter's first argument is typed never, so it is not a pipe or fragment`
+        : [Extract<P, null | undefined>] extends [never]
+          ? P extends HipStagesAfter
+            ? `stagesAfter's first argument is a stagesAfter result, which holds only the stages written after its own pipe; pass the whole pipe they make: stagesAfter(HTPipe(pipe, stages), { … })`
+            : [P] extends [readonly unknown[]]
+              ? `stagesAfter's first argument is an array, not a pipe or fragment (an object of stages); pass the pipe the stages run after`
+              : [P] extends [Callable]
+                ? `stagesAfter's first argument is a function, not a pipe or fragment (an object of stages); pass the pipe the stages run after`
+                : [P] extends [object]
+                  ? never
+                  : `stagesAfter's first argument is ${TName<P>}, not a pipe or fragment (an object of stages); pass the pipe the stages run after`
+          : never;
+type AfterHandlerMsg =
+  "this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))";
 type ArgStateOfFrag<T, N extends number, I> = [MarkMsg<T>] extends [never]
   ? ArgRefused<T, N, I> extends infer M extends string
     ? [M] extends [never]
@@ -1452,6 +1508,7 @@ type FragKey =
   | '__hipFinishPipeError'
   | '__hipTrailingDepNotMet'
   | '~finishPipeNotInferred'
+  | '~stagesAfter'
   | '~uninferred';
 // (Index-signature and template-literal pattern keys are left to
 // IndexFragMsg; symbol keys hold nothing the lifecycle reads.)
@@ -2495,11 +2552,14 @@ export interface HipFinishPipeError<M extends string> {
 // union-typed fragment makes the pipe a union of pipes.)
 type MemberMsg<T, All = never> = T extends null | undefined
   ? `the handler may be ${T extends null ? 'null' : 'undefined'}`
-  : [MarkMsg<T>] extends [never]
-    ? T extends UncheckedPipe
-      ? UncheckedMsg
-      : MemberMsgUnmarked<T, All>
-    : OneOf<MarkMsg<T>>;
+  : T extends HipStagesAfter
+    ? AfterHandlerMsg
+    : MemberMsgOf<T, All>;
+type MemberMsgOf<T, All> = [MarkMsg<T>] extends [never]
+  ? T extends UncheckedPipe
+    ? UncheckedMsg
+    : MemberMsgUnmarked<T, All>
+  : OneOf<MarkMsg<T>>;
 type MemberMsgUnmarked<T, All> =
   // (before the phantom: a spread of finishPipe's error with a pipe has
   // both, and its stages are not the finished pipe's)

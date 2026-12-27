@@ -94,6 +94,16 @@ same things with the same sentences. They differ in what they type:
   `UnsafeAt<typeof pipe>` name the same contexts, for annotating a stage
   (or a redactor's `unsafe` input) by hand.
 
+  A `stagesAfter` result holds **only** the stages written after `pipe`,
+  not `pipe`'s own: compose it after the pipe. On its own at an adapter
+  (`toExpressHandler(OwnerOnly)`), or as `HTPipe`'s first argument, the
+  pipe's stages wouldn't run (a gate in it would be skipped), so it is an
+  error there:
+
+  ```
+  hipthrusts: this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))
+  ```
+
 `finishPipe(pipe, handler)` is deprecated: it is
 `HTPipeWithInfer(pipe, handler)` with a trailing handler (see below).
 
@@ -459,6 +469,8 @@ The sentences:
 | `argument 2's type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types` | where the result of such a call is used |
 | `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
+| `this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))` | a `stagesAfter` result (or a spread of one) given to an adapter on its own (`argument 1 is a stagesAfter result, …` as `HTPipe`'s first argument) |
+| `stagesAfter's first argument is 5, not a pipe or fragment (an object of stages); pass the pipe the stages run after` | `stagesAfter` given something other than a pipe or fragment first (a function, an array, a primitive, `undefined`; another `stagesAfter` result is named as such) |
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |

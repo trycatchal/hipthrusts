@@ -496,6 +496,10 @@ hand-written config); see **Changed**.
       at the `HTPipe` argument), and after an error in it the result says
       so where it is used (`this stagesAfter call has a type error
       (reported at the call), so its stages can't be checked here`).
+      Its result holds only those stages, so on its own at an adapter, or
+      as `HTPipe`'s first argument, it is an error (`this handler is a
+      stagesAfter result, which holds only the stages written after its
+      pipe, …`), and its first argument must be a pipe or fragment.
       `ContextAt<typeof pipe, 'finalAuthorize'>` and `UnsafeAt<typeof
       pipe>` (new) name the contexts it gives a stage, for annotating one
       by hand.

@@ -14,6 +14,8 @@
 // sentence rather than the alias's name).
 // ContextAt / UnsafeAt name the same contexts, for annotating a named stage.
 import type {
+  AfterFront,
+  AfterFrontThis,
   BrokenPipe,
   CallErr,
   CExecAt,
@@ -21,6 +23,7 @@ import type {
   CLoadAt,
   CPreAt,
   CUnsafeAt,
+  HipStagesAfter,
   Init,
   MetaCtxAt,
   Step,
@@ -41,14 +44,20 @@ type SameT<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
     ? true
     : false;
+// (Marked as a stagesAfter result: HTPipe composes it after its pipe, and
+// an adapter refuses it on its own, where its pipe's stages wouldn't run.)
 type StagesOut<T> =
-  SameT<T, Uninferred> extends true ? BrokenPipe<FailedCallMsg> : T;
+  SameT<T, Uninferred> extends true
+    ? BrokenPipe<FailedCallMsg>
+    : T & HipStagesAfter;
 
 /**
  * Types `stages` from the pipe they will run after, and returns them as is:
  * a fragment whose stages have declared types, to compose with `HTPipe`.
  * Checks nothing itself (HTPipe and the adapters check the pipe it is
- * composed into); it has no effect at run time.
+ * composed into); it has no effect at run time. The result holds only
+ * `stages`, not the pipe's own: compose it after the pipe (on its own at
+ * an adapter, or as HTPipe's first argument, it is a type error).
  *
  * ```ts
  * const LoadDoc = stagesAfter(Base, {
@@ -66,7 +75,8 @@ export function stagesAfter<
   CE = CExecAt<S, A, Z, Pr, L, F>, CR = CE, CU = CUnsafeAt<S, E>, CT = CE,
   FC = MetaCtxAt<S, A, Z, Pr, L, F, E, R, G>,
 >(
-  pipe: P,
+  this: AfterFrontThis<P>,
+  pipe: P & AfterFront<P>,
   stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>
 ): StagesOut<T>;
 export function stagesAfter(pipe: unknown, stages: unknown): unknown {
