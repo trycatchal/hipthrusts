@@ -93,7 +93,8 @@ describe('a hand-written config', () => {
       loadResources: (): { principal: boolean } | {} => ({}),
       finalAuthorize: (c: { principal?: boolean }) => c.principal === true,
     });
-    // (an unannotated stage gets its context from the adapter)
+    // (an unannotated stage that reads nothing from its context; one that
+    // reads a key is an error: see unannotated-hand-written.test-d.ts)
     toExpressHandler({ ...Rest, execute: (c) => ({ ok: c !== undefined }) });
     // (a define*Handler result keeps its exemption: checked when defined)
     toExpressHandler(defineExpressHandler(Rest));

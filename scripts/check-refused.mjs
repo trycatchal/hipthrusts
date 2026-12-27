@@ -67,6 +67,11 @@ const REFUSALS = {
   // misspelt stage keys)
   'non-stage-key':
     /hipthrusts: \w+ is not a stage or responseMeta, so it would be ignored/,
+  // an unannotated stage parameter of a hand-written config given to an
+  // adapter that reads a key (round 18): tsc's TS2339 on
+  // HipUnannotatedContext<"…">, whose type argument is the sentence
+  'unannotated-hand':
+    /hipthrusts: \w+'s parameter has no type annotation, and an adapter doesn't infer/,
 };
 // What a refusal causes elsewhere in its statement, allowed on a line whose
 // marker names that refusal and adds `+follow-on`: once a call fails, its
@@ -118,6 +123,9 @@ const SAMPLES = {
   ],
   'non-stage-key': [
     'hipthrusts: note is not a stage or responseMeta, so it would be ignored',
+  ],
+  'unannotated-hand': [
+    "hipthrusts: finalAuthorize's parameter has no type annotation, and an adapter doesn't infer",
   ],
 };
 {

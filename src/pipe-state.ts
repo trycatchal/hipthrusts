@@ -3059,10 +3059,65 @@ export type HipAdapterGate<TConf, Shape> = HipGate<
 export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
   ? [GateMsg<TConf>] extends [never]
     ? [TConf] extends [HipPipeState<any>]
-      ? Shape & HipPipeState<any>
-      : Shape & HasRequiredStages & HandWrittenDepsMet<Unfolded<TConf>>
+      ? GateShape<Shape, HandOptional> & HipPipeState<any>
+      : GateShape<Shape, HandRequired> & HandWrittenDepsMet<Unfolded<TConf>>
     : HipError<GateMsg<TConf>>
   : E;
+// The adapter's shape, with its stages (and responseMeta) as the ones
+// below: what an unannotated stage of a literal given to an adapter is
+// typed by.
+type GateShape<Shape, Stages> = Omit<
+  Shape,
+  AllStageKeys | 'etag' | 'responseMeta'
+> &
+  Stages &
+  ('responseMeta' extends keyof Shape ? HandMeta : {});
+// An unannotated stage parameter in a hand-written config (a literal given
+// to an adapter, `{ ...pipe, finalAuthorize: (c) => … }` included) gets
+// this type, which has no keys, so reading one is an error whose type names
+// the fix; the adapter's shape typed it any, which checked nothing.
+// (Through a conditional, so that tsc names the interface, with the
+// sentence, rather than this alias.) (The stages are methods, so an annotated stage, whose parameter type this one
+// is assignable to, still fits.)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export interface HipUnannotatedContext<M extends string> {}
+type Unannotated<K extends string> = K extends string
+  ? HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or build the handler with HTPipeWithInfer(pipe, { … }), which infers them, or with the adapter's define*Handler helper`>
+  : never;
+// (execute may return null or undefined, which an annotated redactor
+// takes as `X | null`: the method's parameter must accept it)
+type UnannotatedUnsafe = Unannotated<'redactResponse'> | null | undefined;
+interface HandOptional {
+  extractAmbient?(raw: Unannotated<'extractAmbient'>): any;
+  extractInputs?(canonical: Unannotated<'extractInputs'>): any;
+  sanitizeInputs?(unsafeInputs: Unannotated<'sanitizeInputs'>): any;
+  preAuthorize?(context: Unannotated<'preAuthorize'>): any;
+  loadResources?(context: Unannotated<'loadResources'>): any;
+  finalAuthorize?(context: Unannotated<'finalAuthorize'>): any;
+  etag?(context: Unannotated<'etag'>): any;
+  execute?(context: Unannotated<'execute'>): any;
+  redactResponse?(
+    unsafe: UnannotatedUnsafe,
+    context?: Unannotated<'redactResponse'>
+  ): any;
+}
+interface HandRequired extends HandOptional {
+  sanitizeInputs(unsafeInputs: Unannotated<'sanitizeInputs'>): any;
+  preAuthorize(context: Unannotated<'preAuthorize'>): any;
+  finalAuthorize(context: Unannotated<'finalAuthorize'>): any;
+  execute(context: Unannotated<'execute'>): any;
+  redactResponse(
+    unsafe: UnannotatedUnsafe,
+    context?: Unannotated<'redactResponse'>
+  ): any;
+}
+interface HandMeta {
+  responseMeta?: ResponseMeta | HandMetaFn['responseMeta'];
+}
+// (a method's type, so that an annotated responseMeta still fits)
+interface HandMetaFn {
+  responseMeta(ctx: Unannotated<'responseMeta'>): ResponseMeta;
+}
 // The members of TConf the per-stage checks are for: hand-written configs
 // whose state can't be read (see HandMsg; the others got HTPipe's checks).
 // (Not HTPipe / finishPipe results; see GateMsg on why it doesn't

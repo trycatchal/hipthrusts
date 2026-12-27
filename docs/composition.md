@@ -720,7 +720,13 @@ at its `HTPipe` call, and so does a spread or `Object.assign` that only
 adds or changes a key that isn't a stage (`{ ...pipe, responseMeta }`).
 Once its stages are changed afterwards
 (`{ ...pipe, execute }`, `Object.assign`, an intersection type, over any
-stage or the `etag`), it's checked from the stage types it then has.
+stage or the `etag`), it's checked from the stage types it then has, so
+a stage written there must have a declared type: an unannotated one
+(`{ ...pipe, execute: (c) => … }`) has its parameter typed
+`HipUnannotatedContext<"hipthrusts: execute's parameter has no type
+annotation, …">`, which has no keys, so reading `c.inputs` is an error
+(tsc's TS2339, naming that type). Annotate it, or write
+`HTPipeWithInfer(pipe, { execute: (c) => … })`, which infers it.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new
 value, which tsc reads as an overload set; the checks read the new
 value, its last signature, so a new stage that needs more arguments than
@@ -740,7 +746,12 @@ finalAuthorize stage may be undefined (…)`).
 
 A **hand-written** config (not an `HTPipe` result) gets the checks
 `HTPipe(config)` makes, with the same sentences: given to an adapter or a
-core entry point, it is read as `HTPipe` would read it. (1.4.0 checked
+core entry point, it is read as `HTPipe` would read it, for the stage
+types it declares. An adapter infers none of them: an unannotated stage
+parameter is typed `HipUnannotatedContext<"…">` as above (1.4.0 typed it
+`any`, which checked nothing), so annotate each stage that reads its
+context, or use `HTPipeWithInfer` or the adapter's `define*Handler`
+helper, which infer them. (1.4.0 checked
 it per stage, with errors naming a branded marker such as
 `HipDepNotMet<"finalAuthorize", "doc">`; those checks missed some of
 these, rejected every config with an optional context key, and accepted a

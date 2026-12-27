@@ -577,7 +577,8 @@ hand-written config); see **Changed**.
     handler may be undefined`. The full list is
     in [docs/composition.md](./docs/composition.md#type-troubleshooting).
     A hand-written config (not an `HTPipe` result) given to an adapter
-    or a core entry point gets the checks `HTPipe(config)` makes, with
+    or a core entry point gets the checks `HTPipe(config)` makes for the
+    stage types it declares (an unannotated stage: see the next item), with
     the same sentences, where 1.4.0 checked it per stage with the
     `HipDepNotMet` / `HipReservedContextKey` markers. **BREAKING** for
     some configs 1.4.0 accepted, each of which passed a check at run time
@@ -591,6 +592,23 @@ hand-written config); see **Changed**.
     context key, which 1.4.0 rejected with raw text, compiles where
     `HTPipe` accepts it. (A config typed with an index signature, and a
     `define*Handler` result, keep the per-stage checks.)
+  - **BREAKING: an unannotated stage of a hand-written config given to an
+    adapter can no longer read its context.** The adapter's shape typed
+    its parameter `any`, so nothing it read was checked:
+    `toExpressHandler({ ...pipe, finalAuthorize: (c) =>
+    c.doc?.ownerId !== 'mallory' })` compiled with no stage loading a
+    `doc`, and passed everyone. The parameter is now typed
+    `HipUnannotatedContext<"hipthrusts: finalAuthorize's parameter has no
+    type annotation, and an adapter doesn't infer the stages of a handler
+    written as an object: annotate it, (c: { … }) => …, or build the
+    handler with HTPipeWithInfer(pipe, { … }), which infers them, or with
+    the adapter's define*Handler helper">`, which has no keys, so a read
+    is tsc's TS2339 naming that type. This holds for every stage,
+    `etag` and a functional `responseMeta` too, in a literal or a spread
+    override, at every adapter; a stage that reads nothing (`(u) => u`,
+    `(c) => true`) still compiles, and an annotated one is checked as
+    before. To migrate: annotate the parameter, or write the stages with
+    `HTPipeWithInfer(pipe, { … })` or `define*Handler`, which infer them.
   - **Some problems are reported at the `HTPipe` call**: those no other
     fragment can fix, piped later or in front. On the argument that
     brings it (TS2345, with the sentence in the parameter type): a chained
