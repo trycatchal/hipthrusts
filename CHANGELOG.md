@@ -773,7 +773,9 @@ hand-written config); see **Changed**.
       over the request's inputs), which 1.4.0 accepted: `sanitizeInputs
       reads unsafeInputs.dryRun, but extractInputs may return a result
       without it; declare it optional in sanitizeInputs's input (dryRun?:
-      …) and handle the missing case`;
+      …) and handle the missing case`, also when that input is typed with
+      a primitive member (`string | { dryRun: boolean }`: the sanitizer
+      gets an object either way);
     - the first `sanitizeInputs` reading a key that `extractInputs`
       returns with another type (`{ force: raw.query.force }` before a
       sanitizer typed `(u: { force: boolean })`, where `?force=false`
