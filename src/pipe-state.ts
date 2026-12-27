@@ -1140,17 +1140,26 @@ type IndexClash<I, O> = I extends unknown
 // spread over it, so a key the earlier one returns must have the type the
 // later one reads it as.
 // (Av: the earlier one's output as the composed stage reads it, a falsy
-// result as {}; a key it has in only some members may be missing.)
+// result as {}; a key it has in only some members may be missing, and is
+// then the input's own value: compared without the undefined of the
+// members without it, as ExTypeKeys does for a sanitizer. Its index
+// signature covers a key it doesn't declare.)
 type ExtractChainMsg<Stage extends string, Root extends string, Need, Av> = [
   PlainObj<Need>,
   PlainObj<Av>,
 ] extends [true, true]
-  ? [SameKindKeys<Need, Av>] extends [never]
-    ? [PartKeys<Need, Av>] extends [never]
+  ? [ExTypeKeys<Need, Av>] extends [never]
+    ? [PartKeys<KnownKeys<Need>, Av>] extends [never]
       ? never
-      : `${Stage} reads ${Root}.${Str<OneOf<PartKeys<Need, Av>>>}, but the ${Stage} before it may return a result without it; declare it optional in its ${Root} parameter (${Str<OneOf<PartKeys<Need, Av>>>}?: …) and handle the missing case`
-    : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need
-      ? Explain<Need[K], ValAt<Av, K>, `${Root}.${Str<K>}`> extends infer E
+      : `${Stage} reads ${Root}.${Str<OneOf<PartKeys<KnownKeys<Need>, Av>>>}, but the ${Stage} before it may return a result without it; declare it optional in its ${Root} parameter (${Str<OneOf<PartKeys<KnownKeys<Need>, Av>>>}?: …) and handle the missing case`
+    : OneOf<ExTypeKeys<Need, Av>> extends infer K extends keyof Need
+      ? Explain<
+          Need[K],
+          LackIn<Av, K> extends true
+            ? Exclude<ValAt<Av, K>, undefined>
+            : ValAt<Av, K>,
+          `${Root}.${Str<K>}`
+        > extends infer E
         ? E extends ['missing', infer Path extends string]
           ? `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
           : E extends ['type', infer Path extends string, infer N, infer P]

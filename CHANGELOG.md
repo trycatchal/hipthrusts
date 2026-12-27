@@ -1244,6 +1244,10 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **A chained `extractInputs` (or `extractAmbient`) that takes its input
+  through an index signature is accepted after one that returns a key in
+  only some results**, as a sanitizer is: the missing key is the
+  request's own value. (It was refused: "…returns it as undefined".)
 - **The sentences for a replaced `inputs` / `ambient` name the stage that
   replaced it.** A `{ inputs: admin ? { … } : undefined }` result blamed
   `sanitizeInputs`; a stage of the same kind said "the preAuthorize before
