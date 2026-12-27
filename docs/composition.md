@@ -441,7 +441,7 @@ below for where it is checked.
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
-| an unannotated stage parameter (`HTPipe` only) | at the call |
+| an unannotated stage parameter (`HTPipe` only; in a hand-written config given to an adapter, the parameter is typed `HipUnannotatedContext<"…">`, a sentence saying to annotate it, so its first read is a TS2339 there) | at the call |
 | an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
