@@ -1,9 +1,8 @@
 // Regenerates HTPipeWithInfer's inline-inference overloads in src/index.ts
-// (the call signatures of HTPipeWithInferFn), and, for now, the same
-// overloads for HTPipe.
+// (the call signatures of HTPipeWithInferFn, HTPipeWithInfer's type).
 // usage: node scripts/gen-htpipe-overload.mjs [N=16]
 // N is how many arguments get zero-annotation inline stages; past N, inline
-// stages get a context type whose name tells the author to nest HTPipe calls.
+// stages get a context type whose name tells the author to use stagesAfter.
 import fs from 'node:fs';
 import { URL } from 'node:url';
 
@@ -64,11 +63,8 @@ const pastSig = `<${ks.map((k) => `T${k}`).join(', ')}, R extends PastInlineLimi
   this: CallThisAll<${all}>,
   ${ks.map((k) => `obj${k}: T${k} & PastInlineLimitShape`).join(', ')}, ...more: R
 ): ResultOf<FoldAll<${all}>>;`;
-// (each signature as a call signature of HTPipeWithInferFn, the type of
-// HTPipeWithInfer, and as an HTPipe overload)
 const asMember = (sig) =>
   `  // prettier-ignore\n  ${sig.replace(/\n/g, '\n  ')}`;
-const asOverload = (sig) => `// prettier-ignore\nexport function HTPipe${sig}`;
 const block = `// GEN-BEGIN (scripts/gen-htpipe-overload.mjs ${N})
 // 1 to ${N} arguments, each inline stage contextually typed from the
 // arguments before it (and its own fragment's earlier stages).
@@ -77,18 +73,14 @@ export interface HTPipeWithInferFn {
 ${overloads.map(asMember).join('\n')}
   ${pastNote.replace(/\n/g, '\n  ')}
 ${asMember(pastSig)}
-}
-export function HTPipe(): {};
-${overloads.map(asOverload).join('\n')}
-${pastNote}
-${asOverload(pastSig)} // GEN-END (a trailing comment: on its own line, tsc would emit it)`;
+} // GEN-END (a trailing comment: on its own line, tsc would emit it)`;
 let src = fs.readFileSync(file, 'utf8');
 src = src.replace(/\/\/ GEN-BEGIN[\s\S]*?\/\/ GEN-END[^\n]*/, block);
 src = src.replace(
-  /HTPipe_has_over_[0-9]+_args_so_inline_ctx_is_untyped_nest_with_HTPipe/g,
-  `HTPipe_has_over_${N}_args_so_inline_ctx_is_untyped_nest_with_HTPipe`
+  /HTPipeWithInfer_has_over_[0-9]+_args_so_inline_ctx_is_untyped_use_stagesAfter/g,
+  `HTPipeWithInfer_has_over_${N}_args_so_inline_ctx_is_untyped_use_stagesAfter`
 );
 fs.writeFileSync(file, src);
 console.log(
-  `wrote the HTPipeWithInfer and HTPipe overloads for 1 to ${N} arguments (${block.split('\n').length} lines)`
+  `wrote the HTPipeWithInfer overloads for 1 to ${N} arguments (${block.split('\n').length} lines)`
 );

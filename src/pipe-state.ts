@@ -1118,14 +1118,17 @@ type ArgState<T, N extends number, I = never> =
 type ArgStateOf<T, N extends number, I> = [T] extends [never]
   ? ProblemState<NeverArgMsg<N>>
   : [NotFragMsg<T, N>] extends [never]
-    ? [MarkMsg<T>] extends [never]
-      ? ArgRefused<T, N, I> extends infer M extends string
-        ? [M] extends [never]
-          ? ArgStateOfPipe<T>
-          : ProblemState<M>
-        : never
-      : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>
+    ? [InlineKey<T>] extends [never]
+      ? ArgStateOfFrag<T, N, I>
+      : ProblemState<InlineMsg>
     : ProblemState<NotFragMsg<T, N>>;
+type ArgStateOfFrag<T, N extends number, I> = [MarkMsg<T>] extends [never]
+  ? ArgRefused<T, N, I> extends infer M extends string
+    ? [M] extends [never]
+      ? ArgStateOfPipe<T>
+      : ProblemState<M>
+    : never
+  : WithProblem<ArgStateOfPipe<T>, OneOf<MarkMsg<T>> & string>;
 
 // ---- shapes HTPipe refuses ------------------------------------------------
 // Fragment and stage types whose checks took a lot of machinery and kept
@@ -1470,17 +1473,25 @@ type WithProblem<S, M extends string> = S extends St
   : never;
 type ArraySpreadMsg =
   "HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple";
-export type FoldAll<
-  Ts extends readonly unknown[],
-  S extends St = Init,
-  I extends 0[] = [0],
-> = Ts extends readonly []
+export type FoldAll<Ts extends readonly unknown[], U = false> =
+  FoldSteps<Ts, U> extends infer S extends St ? S : never;
+// (Each step's state is passed on as the Step type, not resolved first with
+// `extends infer N extends St`: in a generic function's exported pipe, a
+// declaration file prints the result's type, and printing that form, with
+// the steps before the type parameter's argument resolved, ran out of
+// memory.)
+type FoldSteps<Ts, U, S = Init, I extends 0[] = [0]> = Ts extends readonly []
   ? S
   : Ts extends readonly [infer H, ...infer R]
-    ? Join<S, ArgState<H, I['length']>> extends infer N extends St
-      ? FoldAll<R, N, [...I, 0]>
-      : never
-    : Join<S, ProblemState<ArraySpreadMsg>>;
+    ? FoldSteps<
+        R,
+        U,
+        U extends true ? StepU<S, H, I['length']> : Step<S, H, I['length']>,
+        [...I, 0]
+      >
+    : S extends St
+      ? Join<S, ProblemState<ArraySpreadMsg>>
+      : never;
 
 type AnyMark = '~any';
 // An argument typed `any` is accepted by HTPipe, as in 1.x: it may have
@@ -1522,17 +1533,33 @@ type CallProblemOne<S extends St, G extends St> = FirstStr<
   [G['problem'], PairProblem<S, G>]
 >;
 // X: argument N's inline-typing parameters [A, Z, P, L, F] (see the
-// overloads), or never; with S, what its inline stages were typed with.
-type Inl<S, X> = X extends [infer A, infer Z, infer P, infer L, infer F]
-  ? [S, A, Z, P, L, F]
+// overloads); with S, what its inline stages were typed with. For an
+// argument with none (HTPipe's, the fold's), they are read from T's own
+// stages' returns: what stagesAfter would have typed its stages with.
+type Inl<S, X, T> = [X] extends [never]
+  ? [
+      S,
+      RetOf<T, 'extractAmbient'>,
+      RetOf<T, 'sanitizeInputs'>,
+      RetOf<T, 'preAuthorize'>,
+      RetOf<T, 'loadResources'>,
+      RetOf<T, 'finalAuthorize'>,
+    ]
+  : X extends [infer A, infer Z, infer P, infer L, infer F]
+    ? [S, A, Z, P, L, F]
+    : never;
+type RetOf<T, K extends string> = K extends keyof T
+  ? T[K] extends (...a: any[]) => infer R
+    ? R
+    : never
   : never;
 // The refusal of finishPipe's handler T (after a pipe of state S), if any:
 // it is reported before the handler's trailing problems (finish-pipe.ts).
 export type HandlerRefused<S, T, X> = S extends St
-  ? ArgRefused<T, 2, Inl<S, X>>
+  ? ArgRefused<T, 2, Inl<S, X, T>>
   : never;
 type CallProblem<S, T, N extends number, X = never> = S extends St
-  ? ArgState<T, N, Inl<S, X>> extends infer G
+  ? ArgState<T, N, Inl<S, X, T>> extends infer G
     ? G extends St
       ? CallProblemOne<S, G>
       : never
@@ -1626,7 +1653,10 @@ export type FoldErr<
   ? unknown
   : Ts extends readonly [infer H, ...infer R]
     ? [CallProblem<S, H, I['length']>] extends [never]
-      ? Join<S, ArgState<H, I['length']>> extends infer N extends St
+      ? Join<
+          S,
+          ArgState<H, I['length'], Inl<S, never, H>>
+        > extends infer N extends St
         ? FoldErr<R, N, [...I, 0]>
         : unknown
       : HipError<OneOf<CallProblem<S, H, I['length']>> & string>
@@ -2533,6 +2563,37 @@ export type Slot<C, R> =
   | ((context: C) => R)
   | ((context: C) => unknown)
   | Callable;
+// The parameter type of an inline stages object after state S, as argument
+// N: HTPipe's check of it against S (CallErr) and the template its stages
+// are typed by (Tpl). R: the per-stage return type parameters [A, Z, P, L,
+// F, E] (so a stage sees what the object's earlier stages contribute); C:
+// the per-stage context type parameters [CP, CL, CF, CE, CR, CU, CT], each
+// defaulting to the context at that point (so an unannotated stage sees it,
+// and a stage annotated `(ctx: any) =>` infers any into its own only).
+// stagesAfter's stages and each HTPipeWithInfer argument have this type.
+export type StagesArg<
+  S,
+  T,
+  N extends number,
+  R extends unknown[],
+  C extends unknown[],
+> = CallErr<S, T, N, [R[0], R[1], R[2], R[3], R[4]]> &
+  T &
+  Tpl<
+    R[0],
+    R[1],
+    R[2],
+    R[3],
+    R[4],
+    R[5],
+    C[0],
+    C[1],
+    C[2],
+    C[3],
+    C[4],
+    C[5],
+    C[6]
+  >;
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
   extractAmbient?: Slot<any, A>;
   extractInputs?: (canonical: any) => unknown;
@@ -2599,7 +2660,7 @@ type UnsafeAt<S extends St, E> =
 // so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
 // position k reuses position k-1's state instead of re-folding the prefix.
 type StepRaw<S, T, N extends number, X> = S extends St
-  ? Join<S, ArgState<T, N, Inl<S, X>>>
+  ? Join<S, ArgState<T, N, Inl<S, X, T>>>
   : never;
 // (The IsUnion<T> test, with the same step on both sides, is kept for an
 // argument typed with a type parameter: the step then stays deferred, and
@@ -2652,3 +2713,124 @@ type MarkMsg<T> = T extends {
   ? MarkKey<keyof B>
   : never;
 type MarkKey<K> = K extends `hipthrusts: ${infer M}` ? M : never;
+
+// ---- HTPipe's per-argument check (the single variadic signature) --------
+// Argument I's parameter type is intersected with this: unknown, or the
+// sentence of the problem argument I brings (CallErr, against the state of
+// the arguments before it). The states before each argument are folded once
+// per call (StatesBefore), so the check stays linear in the argument count.
+type StatesBefore<
+  Ts extends readonly unknown[],
+  S extends St = Init,
+  I extends 0[] = [0],
+  Acc extends unknown[] = [],
+> = Ts extends readonly [infer H, ...infer R]
+  ? Join<S, ArgState<H, I['length'], Inl<S, never, H>>> extends infer N extends
+      St
+    ? StatesBefore<R, N, [...I, 0], [...Acc, S]>
+    : Acc
+  : Acc;
+type IndexNum<I> = I extends `${infer N extends number}` ? N : never;
+type NextNum<N extends number, A extends 0[] = []> = A['length'] extends N
+  ? [...A, 0]['length']
+  : NextNum<N, [...A, 0]>;
+type ArgErrAt<Ts extends readonly unknown[], I> = [IndexNum<I>] extends [never]
+  ? unknown
+  : CallErr<
+      StatesBefore<Ts>[IndexNum<I>],
+      Ts[IndexNum<I>],
+      NextNum<IndexNum<I>> & number
+    >;
+// The whole rest parameter's check. An array spread (the types don't know
+// how many fragments) fails every element with the sentence. (When tsc
+// can't infer the arguments at all, Ts is the constraint C; the call's
+// error is then tsc's own, and the result says so: AssembledPipe.)
+export type ArgChecks<Ts extends readonly unknown[], C> = {
+  [I in keyof Ts]: number extends Ts['length']
+    ? SameT<Ts, C> extends true
+      ? unknown
+      : HipError<ArraySpreadMsg>
+    : ArgErrAt<Ts, I>;
+};
+// The context HTPipe's own slots give an unannotated inline stage (see
+// AssemblyStages in index.ts): a named type, so that reading from it is an
+// error that says what to do, and so that the stage is told apart from an
+// annotated one (by its marker key, whose type no annotation has).
+export interface HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer {
+  readonly '~inlineCtx': InlineCtxMark;
+}
+interface InlineCtxMark {
+  readonly '~inlineCtxMark': true;
+}
+type NoCtx =
+  HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer;
+// A stage of T typed by those slots (a context parameter typed NoCtx). Not
+// an identity check: in a generic wrapper's fragment (a context type built
+// from a type parameter) tsc relates it with the type parameters replaced
+// by any, and must see no inline stage there (see Report).
+type InlineKey<T> = keyof {
+  [K in keyof T & RefusedKeys as T[K] extends (...a: infer A) => any
+    ? IsNoCtx<A[0]> extends true
+      ? K
+      : IsNoCtx<A[1]> extends true
+        ? K
+        : never
+    : never]: 0;
+};
+type IsNoCtx<C> = [C] extends [never]
+  ? false
+  : IsAny<C> extends true
+    ? false
+    : [C] extends [NoCtx]
+      ? true
+      : false;
+export type InlineMsg =
+  "a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, write those stages with stagesAfter(pipe, { … }), which types them from the pipe before them, or call HTPipeWithInfer, which infers them";
+// HTPipe's result for the arguments Ts (C: as above).
+export type AssembledPipe<
+  Ts extends readonly unknown[],
+  C,
+> = number extends Ts['length']
+  ? SameT<Ts, C> extends true
+    ? ResultOf<ProblemState<HTPipeFailedMsg>>
+    : ResultOf<FoldAll<Ts>>
+  : ResultOf<FoldAll<Ts, true>>;
+type HTPipeFailedMsg =
+  "this HTPipe call has a type error (reported at the call), so its result can't be checked here";
+// (FoldAll's U: an argument typed unknown gives the result UnknownArgMsg's
+// problem, so that it is reported where it is used.) When a call
+// has an error, tsc types the result with the arguments it can infer
+// without their unannotated stages, and gives those arguments the type
+// unknown: so an inline stage's argument is unknown there too, and its
+// sentence (InlineMsg) is at the call. (Not reported at the call itself:
+// while an inline stage is contextually typed, its argument is unknown in
+// the parameter types and in `this`.)
+type StepU<S, T, N extends number> = unknown extends T
+  ? IsAny<T> extends true
+    ? Step<S, T, N>
+    : S extends St
+      ? Join<S, ProblemState<UnknownArgMsg<N>>>
+      : never
+  : Step<S, T, N>;
+type UnknownArgMsg<N extends number> =
+  `argument ${N}'s type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types`;
+// HTPipe's `this`: a union-typed or never argument's sentence (see
+// CallThis).
+export type AssembledThis<Ts extends readonly unknown[]> =
+  number extends Ts['length']
+    ? unknown
+    : Report<
+        Ok<Ts[number], FirstStr<[ThisArgs<[...Ts]>, NeverArgP<Ts>]>>,
+        FirstStr<[ThisArgs<[...Ts]>, NeverArgP<Ts>]>
+      >;
+type NeverAt<
+  Ts extends readonly unknown[],
+  I extends 0[] = [0],
+> = Ts extends readonly [infer H, ...infer R]
+  ? [H] extends [never]
+    ? I['length']
+    : NeverAt<R, [...I, 0]>
+  : never;
+type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
+  ? never
+  : NeverArgMsg<NeverAt<Ts> & number>;

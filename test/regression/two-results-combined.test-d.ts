@@ -45,9 +45,11 @@ toExpressHandler(HTPipe({ ...ps, ...rest })); // EXPECT error
 // array-spread problem, then combined
 const extras: Array<{ preAuthorize: () => Promise<boolean> }> = [];
 // main: an error too (TS2556)
-// @ts-expect-error - TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 const withExtras = HTPipe(San, ...extras);
-toExpressHandler({ ...withExtras, ...HTPipe(Pre, Tail) }); // EXPECT error
+// main: compiles
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+toExpressHandler({ ...withExtras, ...HTPipe(Pre, Tail) });
 
 // never-typed argument problem
 declare const nothing: never;

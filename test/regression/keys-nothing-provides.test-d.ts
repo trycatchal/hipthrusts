@@ -42,7 +42,7 @@ toExpressHandler(HTPipe(San, ...([x, y] as const)));
 // undefined past 16
 declare const u: typeof Pre | undefined;
 // main: compiles
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - argument 18 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 HTPipe(
   San,
   Pre,

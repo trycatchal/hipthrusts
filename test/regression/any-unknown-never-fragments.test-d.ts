@@ -27,7 +27,7 @@ declare const neverFrag: never;
 // @ts-expect-error - this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)
 toExpressHandler(HTPipe(San, anyFrag, Tail));
 // main: an error too (TS2345)
-// @ts-expect-error - the handler has no preAuthorize stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse); TS2345 Argument of type 'unknown' is not assignable to parameter of type 'Tpl<never, never, never, never, neve…
+// @ts-expect-error - argument 2's type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types
 toExpressHandler(HTPipe(San, unkFrag, Tail));
 // main: TS2345 Argument of type '{ extractAmbient: never; } & { extractInputs: never; } & { saniti…; TS2345 Argument of type '{ sanitizeInputs: () => {}; }' is not assignable to parameter of …
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment

@@ -81,7 +81,7 @@ toExpressHandler(
 );
 // etag
 // main: TS2353 Object literal may only specify known properties, and 'etag' does not exist in type…
-// @ts-expect-error - TS2322 Type 'number' is not assignable to type 'number & (Slot<{ inputs: { a: number; }; defer: Defer; }, unkn…
+// @ts-expect-error - etag's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler(HTPipe(San, { preAuthorize: () => true }, Fin, { etag: 5 }));
 toExpressHandler(
   // compiles (main: TS2353 Object literal may only specify known properties, and 'etag' does not exist in type…)

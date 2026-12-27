@@ -55,12 +55,14 @@ toExpressHandler(
 // (b) array spread of fragments the types can't check (async preAuthorize)
 declare const extras: Array<{ preAuthorize: () => Promise<boolean> }>;
 // main: an error too (TS2556)
-// @ts-expect-error - TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 const withExtras = HTPipe({ sanitizeInputs: () => ({}) }, ...extras);
 // main: compiles
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 toExpressHandler(HTPipe(withExtras, Pre, Tail));
-toExpressHandler({ ...withExtras, ...HTPipe(Pre, Tail) }); // compiles (hole)
+// main: compiles
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+toExpressHandler({ ...withExtras, ...HTPipe(Pre, Tail) });
 
 // (c) chained redactors: the second reads `s`, the first returns `{ n }`
 const red = HTPipe(

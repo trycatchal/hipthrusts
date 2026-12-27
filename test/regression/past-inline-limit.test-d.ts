@@ -16,9 +16,9 @@ const Rest = {
   redactResponse: (u: { x: number }) => u,
 };
 declare const arr: Array<{ preAuthorize: () => boolean }>;
-// main: compiles
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 const p1 = HTPipe(
+  // main: compiles
+  // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
   San,
   E,
   E,

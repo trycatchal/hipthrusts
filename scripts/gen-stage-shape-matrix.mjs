@@ -30,7 +30,9 @@
 //     --trailing HTPipe writes the trailing entry's cases (the stage under
 //     test in the handler that finishes a pipe) as HTPipe(front, handler)
 //     instead of finishPipe(front, handler), and checks them against what
-//     HTPipe reports (not with --update: MAIN_ACCEPTS records finishPipe).
+//     HTPipe reports (not with --update: MAIN_ACCEPTS records finishPipe);
+//     --trailing HTPipeWithInfer, as HTPipeWithInfer(front, handler);
+//     --trailing stagesAfter, as HTPipe(front, stagesAfter(front, handler)).
 //   node scripts/gen-stage-shape-matrix.mjs --list [--only <regex>]
 //     prints each case's id and code.
 //   node scripts/gen-stage-shape-matrix.mjs --verify
@@ -53,8 +55,12 @@ const argv = process.argv.slice(2);
 const TRAIL = argv.includes('--trailing')
   ? argv[argv.indexOf('--trailing') + 1]
   : 'finishPipe';
-if (!['finishPipe', 'HTPipe'].includes(TRAIL)) {
-  console.error('--trailing takes finishPipe or HTPipe');
+if (
+  !['finishPipe', 'HTPipe', 'HTPipeWithInfer', 'stagesAfter'].includes(TRAIL)
+) {
+  console.error(
+    '--trailing takes finishPipe, HTPipe, HTPipeWithInfer or stagesAfter'
+  );
   process.exit(2);
 }
 
@@ -823,7 +829,10 @@ function trailingCall(kind, a, x, how) {
             `(flag ? ${h(x)} : { ${[...rest, 'responseMeta: { status: 200 }'].join(', ')} })`
           : h(x);
   if (how && how !== 'whole' && !how.startsWith('union')) return null;
-  return `${TRAIL}(HTPipe(${a.slice(0, i).join(', ')}), ${handler})`;
+  const front = `HTPipe(${a.slice(0, i).join(', ')})`;
+  return TRAIL === 'stagesAfter'
+    ? `HTPipe(${front}, stagesAfter(${front}, ${handler}))`
+    : `${TRAIL}(${front}, ${handler})`;
 }
 function build(kind, defect, shape, entry) {
   const K = KINDS[kind];
@@ -1758,9 +1767,20 @@ const FILES = [
   ],
 ];
 
-const IMPORTS = (rel) => `import {
+// (main: the 1.x types, which have no HTPipeWithInfer or stagesAfter: the
+// trailing entry's cases with those are checked there as finishPipe(front,
+// handler) and HTPipe(front, handler), its forms that type the same)
+const TRAIL_IMPORT =
+  TRAIL === 'HTPipeWithInfer' || TRAIL === 'stagesAfter' ? `  ${TRAIL},\n` : '';
+const TRAIL_SHIM = (main) =>
+  main && TRAIL === 'HTPipeWithInfer'
+    ? 'const HTPipeWithInfer = finishPipe;\n'
+    : main && TRAIL === 'stagesAfter'
+      ? 'const stagesAfter = <P, T>(_pipe: P, stages: T): T => stages;\n'
+      : '';
+const IMPORTS = (rel, main = false) => `import {
   HTPipe,
-  finishPipe,
+${main ? '' : TRAIL_IMPORT}  finishPipe,
   PreAuthorizeTo,
   LoadResourcesTo,
   FinalAuthorizeTo,
@@ -1777,7 +1797,7 @@ import {
   executeHipthrustable,
   withDefaultImplementations,
 } from '${rel}/core';
-`;
+${TRAIL_SHIM(main)}`;
 const PREAMBLE = `
 // A value of type T.
 declare function v<T>(): T;
@@ -2148,7 +2168,7 @@ async function typeCheck(dir, name, srcDir, cases, main = false) {
   return Object.assign({}, ...(await Promise.all(parts)));
 }
 async function typeCheckPart(dir, name, srcDir, cases, main) {
-  const lines = (IMPORTS('hipthrusts') + preambleFor(main)).split('\n');
+  const lines = (IMPORTS('hipthrusts', main) + preambleFor(main)).split('\n');
   const first = lines.length; // 1-based line of the first case
   const file = path.join(dir, `cases-${name}.ts`);
   fs.writeFileSync(

@@ -294,11 +294,11 @@ describe('arguments that are not fragments', () => {
 describe('an array spread argument', () => {
   const extras: Array<{ preAuthorize: () => Promise<boolean> }> = [];
   it('trailing, leading or in the middle is an error', () => {
-    // @ts-expect-error - the spread fragments can't be checked
+    // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
     toExpressHandler(HTPipe(San, Pre, Tail, ...extras));
-    // @ts-expect-error - the spread fragments can't be checked
+    // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
     toExpressHandler(HTPipe(...extras, San, Pre, Tail));
-    // @ts-expect-error - the spread fragments can't be checked
+    // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
     toExpressHandler(HTPipe(San, ...extras, Pre, Tail));
   });
 
@@ -306,7 +306,7 @@ describe('an array spread argument', () => {
     const parts = [San, Pre, Tail] as const;
     expectTypeOf(toExpressHandler(HTPipe(...parts))).toBeFunction();
     const asyncParts = [San, { preAuthorize: async () => true }, Tail] as const;
-    // @ts-expect-error - preAuthorize must be synchronous
+    // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
     toExpressHandler(HTPipe(...asyncParts));
   });
 });

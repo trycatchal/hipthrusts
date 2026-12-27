@@ -31,13 +31,13 @@ const { HTPipe: H } = lib;
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
 const p4 = H(San, nev, Rest);
 // main: TS2554 Expected 9 arguments, but got 4.
-// @ts-expect-error - TS2555 Expected at least 18 arguments, but got 4.
+// @ts-expect-error - TS2684 The 'this' context of type '{ (): {}; <Ts extends readonly AssemblyArg[]>(this: AssembledT…
 const p5 = HTPipe.call(undefined, San, nev, Rest);
 // main: an error too (TS2345)
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - TS2684 The 'this' context of type '{ (): {}; <Ts extends readonly AssemblyArg[]>(this: AssembledT…
 const p6 = HTPipe.apply(undefined, [San, nev, Rest]);
 // main: TS2345 Argument of type '{ sanitizeInputs: () => { a: number; }; }' is not assignable to p…
-// @ts-expect-error - TS2555 Expected at least 17 arguments, but got 3.; HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - argument 2 is typed never, so it is not a fragment
 const p7 = HTPipe.bind(undefined)(San, nev, Rest);
 // main: an error too (TS2345)
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
@@ -52,22 +52,21 @@ toExpressHandler(p3);
 // @ts-expect-error - argument 2 is typed never, so it is not a fragment
 toExpressHandler(p4);
 // main: an error too (TS2345)
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - this HTPipe call has a type error (reported at the call), so its result can't be checked here
 toExpressHandler(p5);
 // main: an error too (TS2345)
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - this HTPipe call has a type error (reported at the call), so its result can't be checked here
 toExpressHandler(p6);
 // main: an error too (TS2345)
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
+// @ts-expect-error - argument 2 is typed never, so it is not a fragment
 toExpressHandler(p7);
 // valid calls through the same routes
 const v2 = ht.HTPipe(San, Rest);
 const v3 = lib.HTPipe(San, Rest);
 // main: TS2554 Expected 9 arguments, but got 3.
-// @ts-expect-error - TS2555 Expected at least 18 arguments, but got 3.
+// @ts-expect-error - TS2684 The 'this' context of type '{ (): {}; <Ts extends readonly AssemblyArg[]>(this: AssembledT…
 const v5 = HTPipe.call(undefined, San, Rest);
 // main: compiles
-// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 const v7 = HTPipe.bind(null);
 const v8 = [San].map((f) => HTPipe(f, Rest));
 toExpressHandler(v2);

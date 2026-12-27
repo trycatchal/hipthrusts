@@ -39,12 +39,12 @@ declare const anyS: any;
 // function | object union
 declare const fo: (() => boolean) | { no: 1 };
 // main: an error too (TS2322, TS2345)
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage; TS2322 Type '{ no: 1; } | (() => boolean)' is not assignable to type '({ no: 1; } | (() => boolean)) & (Slot<{…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler(HTPipe(San, { preAuthorize: fo }, Fin));
 // unknown-typed stage
 declare const unk: unknown;
 // main: an error too (TS2322, TS2345)
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage; TS2322 Type 'unknown' is not assignable to type 'Slot<{ inputs: { a: number; }; defer: Defer; }, never> | unde…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler(HTPipe(San, { preAuthorize: unk }, Fin));
 // stage needing a missing key, typed as callable object
 declare const callableBad: { (ctx: { user: string }): boolean; label: string };
@@ -78,22 +78,22 @@ toExpressHandler(
   HTPipe(
     San,
     { preAuthorize: () => true },
+    // @ts-expect-error - redactResponse's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
     {
       finalAuthorize: () => true,
       execute: () => ({ x: 1 }),
       // main: TS2353 Object literal may only specify known properties, and 'x' does not exist in type '(…
-      // @ts-expect-error - TS2322 Type '{ x: number; }' is not assignable to type '({ x: number; } & Function) | ({ x: number; } & ((unsa…
       redactResponse: { x: 1 },
     }
   )
 );
 // stage typed as a symbol, a string
 // main: an error too (TS2322, TS2345)
-// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage; TS2322 Type '"yes"' is not assignable to type '"yes" & (Slot<{ inputs: { a: number; }; defer: Defer; }, never>…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler(HTPipe(San, { preAuthorize: 'yes' as const }, Fin));
 // etag non-function
 // main: TS2353 Object literal may only specify known properties, and 'etag' does not exist in type…
-// @ts-expect-error - TS2322 Type 'number' is not assignable to type 'number & (Slot<{ inputs: { a: number; }; defer: Defer; }, unkn…
+// @ts-expect-error - etag's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler(HTPipe(San, { preAuthorize: () => true }, Fin, { etag: 5 }));
 // a stage that is an object with a call signature AND is a union with undefined
 declare const maybe: (() => boolean) | undefined;

@@ -15,6 +15,12 @@
 //   - a refusal's pattern doesn't match its sample sentences (SAMPLES), or
 //     matches another's, or src no longer has a sample's text,
 // and prints how many lines each refusal rejects.
+// It also type-checks each test statement marked `// htpipe-rejects:
+// inline` (on the line before it) with HTPipe in place of HTPipeWithInfer,
+// and fails unless HTPipe rejects it with INLINE's sentence: those are the
+// statements whose unannotated inline stages HTPipeWithInfer infers and
+// HTPipe, which infers no stage types, must refuse to compile.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -294,10 +300,122 @@ for (const file of ours) {
   }
 }
 
+// ---- the statements HTPipe must reject for their inline stages ----------
+const INLINE =
+  "hipthrusts: a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types";
+const INLINE_MARK = /^\s*\/\/ htpipe-rejects: inline\s*$/;
+if (
+  !ts.sys
+    .readFile(path.join(root, 'src', 'pipe-state.ts'))
+    .includes(INLINE.slice(12))
+)
+  problems.push(`src has no ${JSON.stringify(INLINE.slice(12))}`);
+const testFiles = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (
+      /\.ts$/.test(e.name) &&
+      INLINE_MARK.test(
+        ts.sys
+          .readFile(p)
+          .split('\n')
+          .find((l) => INLINE_MARK.test(l)) ?? ''
+      )
+    )
+      testFiles.push(p);
+  }
+})(path.join(root, 'test'));
+const inlineChecks = []; // [file, first line, last line] (0-based)
+const swapped = new Map();
+for (const file of testFiles) {
+  const text = ts.sys.readFile(file);
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const lines = text.split('\n');
+  const lineOf = (p) => sf.getLineAndCharacterOfPosition(p).line;
+  const stmts = [];
+  (function visit(n) {
+    if (ts.isStatement(n) && !ts.isBlock(n)) stmts.push(n);
+    ts.forEachChild(n, visit);
+  })(sf);
+  let out = text;
+  const spans = [];
+  lines.forEach((l, i) => {
+    if (!INLINE_MARK.test(l)) return;
+    let j = i + 1;
+    while (j < lines.length && /^\s*(?:\/\/.*)?$/.test(lines[j])) j++;
+    // (the outermost statement starting on that line: visited first)
+    const st = stmts.find((n) => lineOf(n.getStart(sf)) === j);
+    const rel = `${path.relative(root, file)}:${i + 1}`;
+    if (!st || !/\bHTPipeWithInfer\b/.test(st.getText(sf))) {
+      problems.push(
+        `${rel}: "htpipe-rejects: inline" is not before a statement that calls HTPipeWithInfer`
+      );
+      return;
+    }
+    spans.push([st.getStart(sf), st.getEnd()]);
+    inlineChecks.push([file, j, lineOf(st.getEnd())]);
+  });
+  // (HTPipe for HTPipeWithInfer, and no @ts-expect-error, in each such
+  // statement; from the last, so the earlier offsets hold)
+  for (const [a, b] of spans.reverse())
+    out =
+      out.slice(0, a) +
+      out
+        .slice(a, b)
+        .replace(/\bHTPipeWithInfer\b/g, 'HTPipe')
+        .replace(/@ts-expect-error/g, '(expect-error)') +
+      out.slice(b);
+  swapped.set(path.resolve(file), out);
+}
+if (inlineChecks.length) {
+  const testConfig = ts.parseJsonConfigFileContent(
+    ts.readConfigFile(path.join(root, 'tsconfig.test.json'), ts.sys.readFile)
+      .config,
+    ts.sys,
+    root
+  );
+  const host = ts.createCompilerHost(testConfig.options);
+  const getSourceFile = host.getSourceFile;
+  host.getSourceFile = (f, lang, ...rest) =>
+    swapped.has(path.resolve(f))
+      ? ts.createSourceFile(f, swapped.get(path.resolve(f)), lang, true)
+      : getSourceFile.call(host, f, lang, ...rest);
+  const p2 = ts.createProgram([...swapped.keys()], testConfig.options, host);
+  const found = new Map(); // file -> lines with INLINE's sentence
+  const all = ts.getPreEmitDiagnostics(p2);
+  if (process.env.INLINE_DEBUG)
+    for (const d of all)
+      if (d.file)
+        console.log(
+          `${path.relative(root, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1} TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 200)}`
+        );
+  for (const d of all) {
+    if (!d.file) continue;
+    if (!ts.flattenDiagnosticMessageText(d.messageText, '\n').includes(INLINE))
+      continue;
+    const f = path.resolve(d.file.fileName);
+    if (!found.has(f)) found.set(f, new Set());
+    found.get(f).add(d.file.getLineAndCharacterOfPosition(d.start ?? 0).line);
+  }
+  for (const [file, s, e] of inlineChecks) {
+    const at = found.get(path.resolve(file)) ?? new Set();
+    let ok = false;
+    for (let l = s; l <= e && !ok; l++) ok = at.has(l);
+    if (!ok)
+      problems.push(
+        `${path.relative(root, file)}:${s + 1}: with HTPipe for HTPipeWithInfer, this statement (lines ${s + 1}-${e + 1}) has no error with the inline sentence`
+      );
+  }
+}
+
 for (const p of problems) console.log(p);
 console.log(
   `${ours.size} files; lines each refusal rejects: ${Object.entries(counts)
     .map(([k, n]) => `${k} ${n}`)
-    .join(', ')}; ${problems.length} problems`
+    .join(
+      ', '
+    )}; statements HTPipe rejects for their inline stages: ${inlineChecks.length}; ${problems.length} problems`
 );
 process.exitCode = problems.length ? 1 : 0;

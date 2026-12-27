@@ -31,20 +31,20 @@ declare const opt: [
   { preAuthorize: () => Promise<boolean> }?,
 ];
 // main: an error too (TS2345, TS2556)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 toExpressHandler(HTPipe(San, Pre, Tail, ...ro));
 // main: an error too (TS2345, TS2556)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 toExpressHandler(HTPipe(...vt));
 // main: an error too (TS2345, TS2556)
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 toExpressHandler(HTPipe(...vt2));
 // main: an error too (TS2345)
 // @ts-expect-error - argument 4 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 toExpressHandler(HTPipe(...opt));
 toExpressHandler(
   // main: TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
-  // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+  // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
   finishPipe(HTPipe(San, ...ro), {
     preAuthorize: () => true,
     finalAuthorize: () => true,
@@ -53,7 +53,7 @@ toExpressHandler(
   })
 );
 // main: TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
-// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize; TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+// @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
 toExpressHandler(HTPipe(HTPipe(San, ...ro), Pre, Tail));
 
 describe('array-spread-variants', () => {

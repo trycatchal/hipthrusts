@@ -15,7 +15,7 @@ declare const maybeUndef: { preAuthorize: () => boolean } | undefined;
 // @ts-expect-error - argument 2 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes
 HTPipe(San, maybeUndef, Tail);
 // main: an error too (TS2322)
-// @ts-expect-error - TS2322 Type 'number' is not assignable to type 'number & (Slot<{ inputs: {}; defer: Defer; }, never> | undefin…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 HTPipe(San, { preAuthorize: 5 }, Tail);
 
 describe('argument-messages', () => {

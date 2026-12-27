@@ -3,7 +3,7 @@
 // Run via `vitest --typecheck` (enabled in vitest.config.ts).
 import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe, HTPipeWithInfer, SanitizeInputs } from '../src/index.js';
-import type { HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe } from '../src/index.js';
+import type { HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter } from '../src/index.js';
 import { toExpressHandler } from '../src/express.js';
 
 type User = { id: string; role: string };
@@ -86,13 +86,13 @@ describe('the 16-argument limit for inline inference', () => {
     });
   });
 
-  it('past 16 arguments, an inline ctx is a named empty type that says to nest', () => {
+  it('past 16 arguments, an inline ctx is a named empty type that says what to do', () => {
     HTPipeWithInfer(Authed, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, {
       loadResources: (ctx) => {
         expectTypeOf(
           ctx
-        ).toEqualTypeOf<HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe>();
-        // @ts-expect-error - the ctx type's name says to nest HTPipe calls
+        ).toEqualTypeOf<HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter>();
+        // @ts-expect-error - the ctx type's name says to use stagesAfter
         return { id: ctx.principal.id };
       },
     });

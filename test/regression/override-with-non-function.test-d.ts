@@ -61,10 +61,10 @@ toExpressHandler({ ...good, preAuthorize: v11 });
 // @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 toExpressHandler({ ...good, preAuthorize: v12 });
 // main: TS2769 No overload matches this call.
-// @ts-expect-error - TS2322 Type 'unknown' is not assignable to type 'Slot<{ inputs: { a: number; }; defer: Defer; }, never> | unde…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 HTPipe(San, { preAuthorize: v1 });
 // main: TS2769 No overload matches this call.
-// @ts-expect-error - TS2322 Type '{}' is not assignable to type 'Function | ((context: { inputs: { a: number; }; defer: Defer; }) =…
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 HTPipe(San, { preAuthorize: v2 });
 
 describe('override-with-non-function', () => {

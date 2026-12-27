@@ -564,7 +564,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
     >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
     // re-piped
     expectTypeOf<
-      Msg<ReturnType<typeof HTPipe<typeof assigned>>>
+      Msg<ReturnType<typeof HTPipe<[typeof assigned]>>>
     >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
   });
 
@@ -624,7 +624,7 @@ describe('arguments that are not fragments', () => {
   it('a never-typed argument', () => {
     // (every parameter type accepts a never-typed argument, so the call
     // reports it on the HTPipe name: TS2684, with the sentence)
-    // @ts-expect-error - rejected at the HTPipe call
+    // @ts-expect-error - argument 3 is typed never, so it is not a fragment
     const pipe = HTPipe(Sanitize, Pre, null as never, Tail);
     expectTypeOf<
       Msg<typeof pipe>
@@ -634,7 +634,7 @@ describe('arguments that are not fragments', () => {
   it('past the inline limit, a problem is reported on the call', () => {
     const chain = { sanitizeInputs: (u: { slug: string }) => u };
     // prettier-ignore
-    // @ts-expect-error - sanitizeInputs reads unsafeInputs.slug, which the sanitizeInputs before it doesn't return
+    // @ts-expect-error - sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key
     HTPipe(Sanitize, chain, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Pre, Tail);
   });
 
@@ -648,7 +648,7 @@ describe('arguments that are not fragments', () => {
 
   it('an array spread', () => {
     const extras: Array<{ preAuthorize: () => boolean }> = [];
-    // @ts-expect-error - TS2556: a spread argument must be a tuple (as before)
+    // @ts-expect-error - HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple
     HTPipe(Sanitize, Tail, ...extras);
   });
 });
