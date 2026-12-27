@@ -131,6 +131,18 @@ const SHARED = [
 ].join('\n');
 const SHARED_IMPORTS = `import { PreAuthorize, SanitizeInputsSlices } from '../../src/index.js';\n`;
 
+const TRAILING = block(COMPOSITION, 'export const GET = toNextHandler');
+// the names the generic-helper examples use
+const GENERIC = `import { HTPipe } from 'hipthrusts';
+import { toExpressHandler } from 'hipthrusts/express';
+const San = { sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }) };
+const Pre = { preAuthorize: () => ({ user: { id: 'u' } }) };
+const Tail = { execute: () => ({ ok: true }), redactResponse: (u: { ok: boolean }) => u };
+const finalAuthorize = (c: { user: { id: string } }) => c.user.id === 'u';
+const execute = () => ({ ok: true });
+const redactResponse = (u: { ok: boolean }) => u;
+`;
+
 const EXAMPLES = {
   'README: the opening example': block(
     'README.md',
@@ -149,11 +161,32 @@ const EXAMPLES = {
     COMPOSITION,
     '// GET /things — public list'
   ),
-  // (up to the stagesAfter line, whose stages are elided: "/* … */")
-  'composition.md: Trailing stages': block(
-    COMPOSITION,
-    'export const GET = toNextHandler'
-  ).split('// the same stages, named')[0],
+  // (the stagesAfter line's elided stages filled in with the
+  // HTPipeWithInfer call's)
+  'composition.md: Trailing stages': TRAILING.replace(
+    '{ /* … the same stages … */ }',
+    `{${TRAILING.split('HTPipeWithInfer(Pipe, {')[1].split('}), {')[0]}}`
+  ),
+  // (the stages after a pipe, run through an adapter; the pipe and the
+  // stages before them as the trailing-stages example has them, and a
+  // finalAuthorize, which the example leaves out)
+  'composition.md: responseMeta with an etag':
+    `import { HTPipe, HTPipeWithInfer } from 'hipthrusts';
+import { htZodFactory } from 'hipthrusts/zod';
+const { RedactResponseWithZod } = htZodFactory();
+type Header = { computedAt: Date | null; id: string };
+declare function loadRollupHeader(id: string): Promise<{ header: Header }>;
+declare function assembleRollup(ctx: { header: Header }): Promise<{ total: number }>;
+const RollupResponse = z.object({ total: z.number() });
+${TRAILING.split('\n').find((l) => l.startsWith('const Pipe = '))}
+export const R = toNextHandler(
+` +
+    block(COMPOSITION, 'RedactResponseWithZod(RollupResponse)').replace(
+      /\}\);\s*$/,
+      '}, { finalAuthorize: () => true }), { gatherContext });'
+    ),
+  'composition.md: Generic helpers':
+    GENERIC + block(COMPOSITION, 'const withAuth = '),
   'adapters.md: HTTP response metadata': block(
     ADAPTERS,
     'responseMeta:    (ctx) => ({'
@@ -167,7 +200,15 @@ const EXAMPLES = {
     'export const getThing = defineExpressHandler'
   ),
 };
-type Name = keyof typeof EXAMPLES;
+// Examples the docs show as errors, and the sentence each gets.
+const ERRORS = {
+  'composition.md: Generic helpers, adapted inside the function': {
+    code: GENERIC + block(COMPOSITION, 'function route<T extends object>'),
+    sentence:
+      "hipthrusts: this handler can't be checked: a fragment's type is any, or a check depends on a type parameter",
+  },
+};
+type Name = keyof typeof EXAMPLES | keyof typeof ERRORS;
 
 const errors = new Map<Name | 'shared', string[]>();
 
@@ -182,11 +223,17 @@ beforeAll(() => {
     [path.join(dir, 'prelude.ts'), PRELUDE],
     [path.join(dir, 'shared.ts'), SHARED_IMPORTS + asModule(SHARED, 'shared')],
   ]);
-  const names = Object.keys(EXAMPLES) as Name[];
+  const sources: Record<Name, string> = {
+    ...EXAMPLES,
+    ...Object.fromEntries(
+      Object.entries(ERRORS).map(([name, e]) => [name, e.code])
+    ),
+  } as Record<Name, string>;
+  const names = Object.keys(sources) as Name[];
   names.forEach((name, i) =>
     files.set(
       path.join(dir, `example${i}.ts`),
-      asModule(EXAMPLES[name], 'block')
+      asModule(sources[name], 'block')
     )
   );
   const host = ts.createCompilerHost(cfg.options);
@@ -207,7 +254,7 @@ beforeAll(() => {
         d.file && d.start !== undefined
           ? d.file.getLineAndCharacterOfPosition(d.start).line + 1
           : 0;
-      return `${line}: TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 300)}`;
+      return `${line}: TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 1500)}`;
     });
   errors.set('shared', [
     ...diags(path.join(dir, 'prelude.ts')),
@@ -225,5 +272,14 @@ describe('the docs examples compile', () => {
   for (const name of Object.keys(EXAMPLES) as Name[])
     it(name, () => {
       expect(errors.get(name)).toEqual([]);
+    });
+});
+
+describe('the docs examples shown as errors get their sentence', () => {
+  for (const [name, { sentence }] of Object.entries(ERRORS))
+    it(name, () => {
+      const got = errors.get(name as Name)!;
+      expect(got).toHaveLength(1);
+      expect(got[0]).toContain(sentence);
     });
 });
