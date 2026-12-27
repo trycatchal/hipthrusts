@@ -2871,19 +2871,56 @@ type Ctb<S extends St> = [S['pre'], S['load'], S['final']];
 // The first sanitizer gets the adapter's canonical inputs with the
 // extractInputs output spread over them, a falsy output as {}: a key the
 // sanitizer reads as always set that the output has in only some members
-// may be missing.
+// may be missing (a key only the sanitizer input's index signature covers
+// is not read as set); and a key every member has is the output's value,
+// so it must fit the type the sanitizer reads it as. (A key the output
+// lacks is the request's, which the types don't model.)
 type ExInMsg<S extends St> =
   In<'extractInputs', S['has']> extends true
     ? In<'sanitizeInputs', S['has']> extends true
       ? PlainObj<S['iUnsafe']> extends true
-        ? PartKeys<S['iUnsafe'], SpreadContrib<S['ex']>> extends infer K
-          ? [K] extends [never]
-            ? never
-            : `sanitizeInputs reads unsafeInputs.${Str<OneOf<K>>}, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (${Str<OneOf<K>>}?: …) and handle the missing case`
-          : never
+        ? ExInMsgOf<S['iUnsafe'], SpreadContrib<S['ex']>>
         : never
       : never
     : never;
+type ExInMsgOf<Need, Ex> =
+  PartKeys<KnownKeys<Need>, Ex> extends infer K
+    ? [K] extends [never]
+      ? ExTypeKeys<Need, Ex> extends infer T extends keyof Need
+        ? [T] extends [never]
+          ? never
+          : OneOf<T> extends infer T1 extends keyof Need
+            ? ExplainTop<Need[T1], ValAt<Ex, T1>, Str<T1>> extends infer E
+              ? E extends ['type', infer Path extends string, infer N, infer P]
+                ? AsBoth<
+                    `sanitizeInputs reads unsafeInputs.${Path}`,
+                    N,
+                    'extractInputs returns',
+                    P
+                  >
+                : E extends ['missing', infer Path extends string]
+                  ? `sanitizeInputs reads unsafeInputs.${Path}, but extractInputs returns no such key`
+                  : E extends [
+                        'index',
+                        infer Path extends string,
+                        infer Key extends string,
+                      ]
+                    ? `sanitizeInputs reads unsafeInputs.${Path}.${Key}, but extractInputs returns a type with an index signature, which may not have it; declare ${Key} in its result`
+                    : never
+              : never
+            : never
+        : never
+      : `sanitizeInputs reads unsafeInputs.${Str<OneOf<K>>}, but extractInputs may return a result without it; declare it optional in sanitizeInputs's input (${Str<OneOf<K>>}?: …) and handle the missing case`
+    : never;
+// The keys every member of Ex has (set) whose value doesn't fit what Need
+// reads.
+type ExTypeKeys<Need, Ex> = {
+  [K in keyof Need & keyof Ex]-?: LackIn<Ex, K> extends true
+    ? never
+    : [ValAt<Ex, K>] extends [Need[K]]
+      ? never
+      : K;
+}[keyof Need & keyof Ex];
 // The FIRST problem of a complete handler's state, as a sentence (never
 // when the handler is valid). Per member of a union state.
 type StateMessage<S extends St, All = S> = S extends unknown
