@@ -1019,7 +1019,13 @@ type SameKindMsg<Stage extends string, Need, Av> =
       : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need
         ? Explain<Need[K], ValAt<Av, K>, Str<K>> extends infer E
           ? E extends ['missing', infer Path extends string]
-            ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
+            ? // (the earlier one's inputs / ambient replaced the
+              // lifecycle's: name that, as ReplacedMsg does)
+              Path extends `${infer K extends LifecycleObjKey}.${infer Sub}`
+              ? Sub extends `${string}.${string}`
+                ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
+                : `${Stage} reads ctx.${Path}, but the ${Stage} before it returns ${K} without ${Sub}, and its ${K} replaces ${LifecycleStage<K>}'s; return ${Sub} in that ${Stage}'s ${K} too (${K}: { ...ctx.${K}, … }), or return it under another key`
+              : `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
             : E extends ['type', infer Path extends string, infer N, infer P]
               ? AsBoth<
                   `${Stage} reads ctx.${Path}`,
@@ -2351,7 +2357,13 @@ type IndexWrongKeys<N, P> = keyof {
       : never
     : never]: 0;
 };
-type IndexWrongMsg<Stage extends string, K extends string, N, P> =
+type IndexWrongMsg<
+  Stage extends string,
+  K extends string,
+  N,
+  P,
+  Ctb extends CtbList,
+> =
   OneOf<NestedIndexWrong<N, P>> extends infer NK extends keyof Exclude<
     N,
     undefined
@@ -2360,15 +2372,31 @@ type IndexWrongMsg<Stage extends string, K extends string, N, P> =
         Exclude<Exclude<N, undefined>[NK], undefined>
       >}, but the stages before ${Stage} provide ctx.${K} with an index signature, so ${Str<NK>} may be there as ${TName<
         IndexValAt<P, NK>
-      >}; declare ${Str<NK>} in ${DeclareIn<K>}`
+      >}; declare ${Str<NK>} in ${DeclareIn<K, CtbBefore<Stage, Ctb>>}`
     : never;
 // Where to declare a key of ctx.Path that an index signature covers: the
-// result type of the stage that provides ctx.Path.
-type DeclareIn<Path extends string> = Path extends 'ambient'
+// result type of the stage that provides ctx.Path (L: the contributing
+// stages before the reader; the last one that returns Path replaced the
+// lifecycle's).
+type DeclareIn<Path extends string, L = []> =
+  LastWith<L, Path> extends infer Name extends string
+    ? [Name] extends [never]
+      ? DeclareInLifecycle<Path>
+      : `${Name}'s ${Path}`
+    : never;
+type DeclareInLifecycle<Path extends string> = Path extends 'ambient'
   ? "extractAmbient's result type"
   : Path extends 'inputs'
     ? "sanitizeInputs's result type"
     : `the type that provides ctx.${Path}`;
+type LastWith<L, K extends string> = L extends [
+  ...infer Init,
+  [infer C, infer Name extends string],
+]
+  ? K extends KeysOfAny<C>
+    ? Name
+    : LastWith<Init, K>
+  : never;
 // (the values of the members of P that have key K only through an index
 // signature)
 type IndexValAt<P, K> = P extends unknown
@@ -2500,14 +2528,22 @@ type WrongIn<B, K extends PropertyKey, V> = true extends (
 // Walk down to the first segment that's missing or mismatched:
 // ['missing', path] | ['type', path, need, provided] | ['index', path,
 // key] (key, read below path, is only covered by an index signature there:
-// the value may not have it).
+// the value may not have it). (Provided: the members that don't fit; all
+// of it when those are only null / undefined, so that `string |
+// undefined` against `string` isn't named as undefined alone.)
 type Explain<N, P, Path extends string, D extends 0[] = []> = ExplainU<
   N,
   Unfit<P, N>,
   Path,
-  D
+  D,
+  P
 >;
-type ExplainU<N, P, Path extends string, D extends 0[]> =
+type ShownP<P, P0> = [Exclude<P, null | undefined>] extends [never]
+  ? [Exclude<P0, null | undefined>] extends [never]
+    ? P
+    : P0
+  : P;
+type ExplainU<N, P, Path extends string, D extends 0[], P0 = P> =
   IsAny<N> extends true
     ? never
     : IsAny<P> extends true
@@ -2524,7 +2560,7 @@ type ExplainU<N, P, Path extends string, D extends 0[]> =
                   ? ['index', Path, Str<K>]
                   : Explain<N[K], At<P, K>, `${Path}.${Str<K>}`, [...D, 0]>
                 : ['type', Path, N, P]
-            : ['type', Path, N, P];
+            : ['type', Path, N, ShownP<P, P0>];
 // A top-level key read as optional (`user?: …`, `user: X | undefined`):
 // its type without undefined against what is provided, without undefined
 // (which the read allows), so the sentence names the actual difference
@@ -2592,7 +2628,7 @@ type DepMsg<
   Need,
   Before,
   Has = never,
-  Ctb extends [unknown, unknown, unknown] = [{}, {}, {}],
+  Ctb extends CtbList = [{}, {}, {}],
   All = never,
 > = [Need] extends [never]
   ? `the ${Stage} stages declare context types that contradict each other, so no context satisfies them all`
@@ -2607,7 +2643,7 @@ type DepMsg<
             : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>>}`
         : K extends NestedUnmet<Need, Before>
           ? [NestedAbsent<Need[K], At<Before, K>>] extends [never]
-            ? IndexWrongMsg<Stage, Str<K>, Need[K], At<Before, K>>
+            ? IndexWrongMsg<Stage, Str<K>, Need[K], At<Before, K>, Ctb>
             : Str<
                   OneOf<NestedAbsent<Need[K], At<Before, K>>>
                 > extends infer NK extends string
@@ -2620,7 +2656,9 @@ type DepMsg<
               ) extends true
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
-              : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
+              : K extends LifecycleObjKey
+                ? LifecycleLackMsg<Stage, K, Need[K], At<Before, K>, Ctb>
+                : `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, Lackers<Stage, K, Ctb, Has>>}`
             : ExplainTop<Need[K], At<Before, K>, Str<K>> extends [
                   'type',
                   infer Path extends string,
@@ -2635,14 +2673,21 @@ type DepMsg<
                     P
                   >
                 : Path extends LifecycleObjKey
-                  ? [Extract<P, object>] extends [never]
-                    ? `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Path extends 'ambient' ? 'extractAmbient' : 'sanitizeInputs'} may return ${TName<P>}, which the lifecycle passes on as ctx.${Path}; return an object in every case`
-                    : AsBoth<
+                  ? [Exclude<P, object>] extends [never]
+                    ? AsBoth<
                         `${Stage} reads ctx.${Path}`,
                         N,
                         `the stages before ${Stage} provide`,
                         P
                       >
+                    : NonObjLast<
+                          CtbBefore<Stage, Ctb>,
+                          Path
+                        > extends infer Later extends string
+                      ? [Later] extends [never]
+                        ? `${Stage} reads ctx.${Path} as ${TName<N>}, but ${LifecycleStage<Path>} may return ${TName<Exclude<P, object>>}, which the lifecycle passes on as ctx.${Path}; return an object in every case`
+                        : `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Later} may return ${Path} as ${TName<Exclude<P, object>>}, and its ${Path} replaces ${LifecycleStage<Path>}'s; return an object in every case`
+                      : never
                   : AsBoth<
                       `${Stage} reads ctx.${Path}`,
                       N,
@@ -2674,7 +2719,7 @@ type DepMsg<
                       infer Path extends string,
                       infer Key extends string,
                     ]
-                  ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in ${DeclareIn<Path>}`
+                  ? `${Stage} reads ctx.${Path}.${Key}, but the stages before ${Stage} provide ctx.${Path} as a type with an index signature, which may not have it; declare ${Key} in ${DeclareIn<Path, CtbBefore<Stage, Ctb>>}`
                   : // not expected (Explain names every flagged key); never let a
                     // flagged key pass silently
                     `${Stage} reads ctx.${Str<K>}, but the stages before ${Stage} don't provide it with a compatible type`
@@ -2686,7 +2731,7 @@ type DepMsg<
 type ReplacedMsg<
   Stage extends string,
   Path extends string,
-  Ctb extends [unknown, unknown, unknown],
+  Ctb extends CtbList,
 > = Path extends `${infer K}.${infer Sub}`
   ? Sub extends `${string}.${string}`
     ? never
@@ -2717,18 +2762,91 @@ type ReplacedMsg<
   : never;
 type CtbBefore<
   Stage extends string,
-  Ctb extends [unknown, unknown, unknown],
+  Ctb extends CtbList,
 > = Stage extends 'preAuthorize'
   ? []
   : Stage extends 'loadResources'
     ? [[Ctb[0], 'preAuthorize']]
     : Stage extends 'finalAuthorize'
       ? [[Ctb[0], 'preAuthorize'], [Ctb[1], 'loadResources']]
-      : [
-          [Ctb[0], 'preAuthorize'],
-          [Ctb[1], 'loadResources'],
-          [Ctb[2], 'finalAuthorize'],
-        ];
+      : Ctb extends [unknown, unknown, unknown, infer X]
+        ? [
+            [Ctb[0], 'preAuthorize'],
+            [Ctb[1], 'loadResources'],
+            [Ctb[2], 'finalAuthorize'],
+            [X, 'execute'],
+          ]
+        : [
+            [Ctb[0], 'preAuthorize'],
+            [Ctb[1], 'loadResources'],
+            [Ctb[2], 'finalAuthorize'],
+          ];
+// What preAuthorize, loadResources and finalAuthorize contribute, and for
+// responseMeta what execute's result does (see FinalCtx).
+type CtbList =
+  | [unknown, unknown, unknown]
+  | [unknown, unknown, unknown, unknown];
+// A read of ctx.inputs / ctx.ambient (K) that some result may leave
+// undefined: the lifecycle always sets them, so that is a stage whose
+// result replaces K (see BeforeLoad), with undefined in some members
+// (`{ inputs: { x }, ok } | { ok }` is typed as `inputs?: undefined` in
+// the second member). The members that do set K are explained first: one
+// may lack a key the stage reads.
+type LifecycleLackMsg<
+  Stage extends string,
+  K extends LifecycleObjKey,
+  N,
+  P,
+  Ctb extends CtbList,
+> = [Exclude<P, undefined>] extends [N]
+  ? LifecycleUndefMsg<Stage, K, Ctb>
+  : ExplainTop<N, Exclude<P, undefined>, K> extends infer E
+    ? [E] extends [never]
+      ? LifecycleUndefMsg<Stage, K, Ctb>
+      : E extends ['missing', infer Path extends string]
+        ? ReplacedMsg<Stage, Path, Ctb> extends infer RM
+          ? [RM] extends [never]
+            ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it`
+            : RM
+          : never
+        : E extends ['type', infer Path extends string, infer N2, infer P2]
+          ? AsBoth<
+              `${Stage} reads ctx.${Path}`,
+              N2,
+              `the stages before ${Stage} provide`,
+              P2
+            >
+          : LifecycleUndefMsg<Stage, K, Ctb>
+    : never;
+// (the members that set K fit: some result leaves it undefined; a union
+// of object literals types the key as `K?: undefined` in the members
+// without it)
+type LifecycleUndefMsg<
+  Stage extends string,
+  K extends LifecycleObjKey,
+  Ctb extends CtbList,
+> =
+  NonObjLast<CtbBefore<Stage, Ctb>, K> extends infer Later
+    ? [Later] extends [never]
+      ? `${Stage} reads ctx.${K}, but a stage before ${Stage} may leave it undefined; return an object in every case`
+      : `${Stage} reads ctx.${K}, but ${Later & string} may return ${K} as undefined, and its ${K} replaces ${LifecycleStage<K>}'s; return ${K} in every result`
+    : never;
+// The last stage of L that may return K as a value that isn't an object
+// (`{ inputs: admin ? { … } : undefined }`): its K replaces the earlier
+// one, so ctx.K may not be an object.
+type NonObjLast<L, K extends string> = L extends [
+  ...infer Init,
+  [infer C, infer Name extends string],
+]
+  ? K extends KeysOfAny<C>
+    ? [Exclude<ValAt<C, K>, object>] extends [never]
+      ? NonObjLast<Init, K>
+      : Name
+    : NonObjLast<Init, K>
+  : never;
+type LifecycleStage<K extends string> = K extends 'ambient'
+  ? 'extractAmbient'
+  : 'sanitizeInputs';
 // The last stage of L that returns K, when it returns K without Sub:
 // its K replaced the lifecycle's ctx.ambient / ctx.inputs (see BeforeLoad).
 type BaseReplaced<L, K extends string, Sub extends string> = L extends [
@@ -2798,7 +2916,7 @@ type ObjLacks<Path extends string, Before> = Path extends `${infer R extends
 type Lackers<
   Stage extends string,
   K,
-  Ctb extends [unknown, unknown, unknown],
+  Ctb extends CtbList,
   Has = never,
 > = OrList<
   [
@@ -2871,7 +2989,9 @@ type AnyBefore<Stage extends string, All> = All extends St
       ? BeforeLoad<All>
       : Stage extends 'finalAuthorize'
         ? BeforeFinal<All>
-        : BeforeExec<All>
+        : Stage extends 'responseMeta'
+          ? FinalCtx<All>
+          : BeforeExec<All>
   : never;
 type SomeHas<
   B,
@@ -3122,7 +3242,7 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
         Need<P0<GetM<S['meta'], 'responseMeta'>>>,
         FinalCtx<S>,
         S['has'],
-        Ctb<S>,
+        [S['pre'], S['load'], S['final'], ExecKeys<S>],
         All
       >
   : never;

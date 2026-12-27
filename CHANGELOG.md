@@ -1244,6 +1244,14 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **The sentences for a replaced `inputs` / `ambient` name the stage that
+  replaced it.** A `{ inputs: admin ? { … } : undefined }` result blamed
+  `sanitizeInputs`; a stage of the same kind said "the preAuthorize before
+  it provides no such key"; a `responseMeta` reading a key `execute`'s
+  result replaced said no stage provides it (with a false note on union
+  fragments), or to declare it optional; an index signature a stage's
+  `inputs` brought was to be declared in `sanitizeInputs`'s result type.
+  And a value typed `string | undefined` is named so, not as `undefined`.
 - **A stage that reads a key as `q: string | undefined` after one that
   may leave it out (`q?: string`) is accepted.** It handles the missing
   case, but tsc refuses an optional key where a required one is read, so
