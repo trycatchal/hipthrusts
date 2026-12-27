@@ -4,7 +4,7 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import type { HipAdapterGate, NotNever } from './pipe-state.js';
+import type { DefineCtx, HipAdapterGate, NotNever } from './pipe-state.js';
 import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
@@ -15,7 +15,6 @@ import {
 import {
   HasRequiredStages,
   OptionalStagesShape,
-  HasDefer,
   PromiseOrSync,
   PreAuthorizeOutIsSync,
 } from './types.js';
@@ -53,35 +52,31 @@ type TrpcHandlerConfig<
   extractAmbient?: (raw: TrpcRaw<TCtx, TInput>) => TAmbient;
   extractInputs?: (canonical: TInput) => TInputs;
   sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient })
-  ) => TPreAuthOut;
+  preAuthorize: (context: DefineCtx<TSafeInputs, TAmbient>) => TPreAuthOut;
   loadResources?: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut>
+    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>
   ) => PromiseOrSync<TLoadResourcesOut>;
   finalAuthorize: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut>
+    context: DefineCtx<TSafeInputs, TAmbient, TPreAuthOut, TLoadResourcesOut>
   ) => PromiseOrSync<TFinalAuthOut>;
   execute: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut> &
-      Awaited<TFinalAuthOut>
+    context: DefineCtx<
+      TSafeInputs,
+      TAmbient,
+      TPreAuthOut,
+      TLoadResourcesOut,
+      TFinalAuthOut
+    >
   ) => PromiseOrSync<TUnsafeResponse>;
   redactResponse: (
     unsafe: Awaited<TUnsafeResponse>,
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut> &
-      Awaited<TFinalAuthOut>
+    context: DefineCtx<
+      TSafeInputs,
+      TAmbient,
+      TPreAuthOut,
+      TLoadResourcesOut,
+      TFinalAuthOut
+    >
   ) => TResponse;
 };
 

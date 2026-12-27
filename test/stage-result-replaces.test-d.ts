@@ -10,6 +10,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe, HTPipeWithInfer } from '../src/index.js';
 import type { ContextAt, HipAdapterGate } from '../src/index.js';
 import { defineExpressHandler, toExpressHandler } from '../src/express.js';
+import { defineTrpcProcedure } from '../src/trpc.js';
 
 type Msg<T> =
   HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
@@ -276,5 +277,20 @@ describe('a config whose state the types cannot read (an index signature)', () =
     toExpressHandler(null! as Cfg<{ inputs: { requestedBy: string } }>);
     toExpressHandler(null! as Cfg<{ inputs: { org: string; by: string } }>);
     toExpressHandler(null! as Cfg<boolean>);
+  });
+});
+
+describe('a defineTrpcProcedure stage', () => {
+  it('reads the replacing inputs only', () => {
+    defineTrpcProcedure({
+      sanitizeInputs: (u: { org: string }) => u,
+      preAuthorize: () => ({ inputs: { requestedBy: 'u' } }),
+      finalAuthorize: (c) => {
+        expectTypeOf(c.inputs).toEqualTypeOf<{ requestedBy: string }>();
+        return true;
+      },
+      execute: () => 1,
+      redactResponse: (u) => u,
+    });
   });
 });
