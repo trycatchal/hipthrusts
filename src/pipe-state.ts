@@ -3288,14 +3288,29 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
   ? [GetM<S['meta'], 'responseMeta'>] extends [never]
     ? never
     : DepMsg<
-        'responseMeta',
-        Need<P0<GetM<S['meta'], 'responseMeta'>>>,
-        FinalCtx<S>,
-        S['has'],
-        [S['pre'], S['load'], S['final'], ExecKeys<S>],
-        All
-      >
+          'responseMeta',
+          Need<P0<GetM<S['meta'], 'responseMeta'>>>,
+          FinalCtx<S>,
+          S['has'],
+          [S['pre'], S['load'], S['final'], ExecKeys<S>],
+          All
+        > extends infer M extends string
+      ? [M] extends [never]
+        ? never
+        : IsAny<Awaited<PipeExec<S>>> extends true
+          ? AnyExecMsg<Need<P0<GetM<S['meta'], 'responseMeta'>>>, M>
+          : M
+      : never
   : never;
+// (A responseMeta after an execute typed any: every key of the context may
+// be one execute's result replaced, so the refusal names execute, not the
+// key's type.)
+type AnyExecMsg<N, M extends string> =
+  Exclude<keyof N, 'response'> extends infer K
+    ? [K] extends [never]
+      ? M
+      : `responseMeta reads ctx.${Str<OneOf<K>>}, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type`
+    : never;
 // (The lifecycle spreads execute's result over the context, then sets
 // `response` and `defer`: each replaces a key of the same name. A 304
 // skips execute: that context is the one execute would have got, with

@@ -272,3 +272,27 @@ describe('an index-signature ctx.inputs / ctx.ambient a stage returned', () => {
     >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.ambient.user as number, but the stages before loadResources provide ctx.ambient with an index signature, so user may be there as string; declare user in preAuthorize's ambient">();
   });
 });
+
+describe('responseMeta after an execute that returns any', () => {
+  it('names execute', () => {
+    // (a res.json(): its keys are spread over the context)
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    const p = HTPipe(
+      San,
+      { preAuthorize: () => true },
+      {
+        finalAuthorize: () => true,
+        execute: () => fetchJson('u'),
+        redactResponse: (u: unknown) => u,
+      },
+      {
+        responseMeta: (c: { inputs: { org: string } }) => ({
+          headers: { 'x-org': c.inputs.org },
+        }),
+      }
+    );
+    expectTypeOf<
+      Msg<typeof p>
+    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type">();
+  });
+});
