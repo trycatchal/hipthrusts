@@ -1301,9 +1301,13 @@ hand-written config); see **Changed**.
   `{ body: Body; [k: string]: unknown }`) provides its declared keys in
   `ctx.inputs`. They were dropped (`ctx.inputs` read as `{}`), so a reader
   of `ctx.inputs.body` got `… no stage that runs before preAuthorize
-  provides it`. A key only the index signature covers still isn't
-  provided. (1.4.0's `HTPipe` accepted these; its `finishPipe` rejected a
-  trailing reader with raw text.)
+  provides it`. A key only the index signature covers (`Record<string,
+  string>`, the query passed through) is provided to a reader that
+  declares it optional with a type the values fit (`inputs: { page?:
+  string }`), as in `ctx.ambient`; one that declares it required gets `…
+  provide ctx.inputs as a type with an index signature, which may not have
+  it; declare page in its type`. (1.4.0's `HTPipe` accepted these; its
+  `finishPipe` rejected a trailing reader with raw text.)
 - **A branded type in an error sentence.** A stage that reads a key as a
   string or number intersected with an object type (`string & { __brand:
   'Id' }`), where the stages before it provide a plain one, was reported

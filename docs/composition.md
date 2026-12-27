@@ -550,7 +550,11 @@ it reads (a deny check `!ctx.blocked` would pass a request no stage gave
 `blocked`): declare the keys it reads. (A sanitizer whose *output* is such a type,
 `SanitizeInputsWithZod(z.looseObject({ body }))`, is fine: its declared
 keys are provided in `ctx.inputs`, and a key only its index signature
-covers isn't. So is one whose output is a union of objects, such as a
+covers is provided to a reader that declares it optional with a type the
+index signature's values fit (`(c: { inputs: { page?: string } })` after
+`Record<string, string>`), as for `ctx.ambient`; a reader that declares
+it required gets `… provide ctx.inputs as a type with an index signature,
+which may not have it; declare page in its type`. So is one whose output is a union of objects, such as a
 zod `discriminatedUnion`: each member's keys are provided, a reader typed
 with the union or narrowing by the discriminant compiles, and a key only
 some members have is provided to a reader that declares it optional.

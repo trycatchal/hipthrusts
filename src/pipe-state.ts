@@ -472,17 +472,18 @@ type SlicesKept<L, R> =
         ? Omit<Omit<KnownKeys<L>, typeof UNSAFE_SLICES>, keyof KnownKeys<R>>
         : {}
       : never;
-// What downstream stages see as ctx.inputs: the declared keys of the
-// sanitizer's output (an index signature provides no key).
+// What downstream stages see as ctx.inputs: the sanitizer's output without
+// the slices it hands a chained sanitizer. (An index signature is kept: a
+// key only it covers is read as the ambient's is, optional, as it may be
+// missing.)
 type InputsOf<San> = IsAny<San> extends true ? any : InputsEach<Awaited<San>>;
 // (Per member: a union output, such as a discriminated union, keeps each
 // member's keys, where Omit of the whole union would keep only the keys
 // every member has. A member that isn't an object, such as undefined, is
 // kept as it is.)
 type InputsEach<S> = S extends object
-  ? Expand<Omit<KnownKeys<S>, typeof UNSAFE_SLICES>>
+  ? { [K in keyof S as K extends typeof UNSAFE_SLICES ? never : K]: S[K] }
   : S;
-type Expand<T> = { [K in keyof T]: T[K] } & {};
 type NonStageKeys<T> = Omit<
   KnownKeys<T>,
   AllStageKeys | '~hipState' | '~stagesAfter'
