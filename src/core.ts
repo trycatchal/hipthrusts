@@ -251,7 +251,8 @@ export interface LifecycleOptions {
 
 // The successful outcome of a lifecycle run. `notModified: true` means the
 // `etag` stage matched: execute and redactResponse were skipped, there is no
-// response body, and `context` is the context execute would have received.
+// response body, and `context` is the context execute would have received,
+// with `response` set to undefined.
 export type LifecycleResult =
   | {
       notModified: false;
