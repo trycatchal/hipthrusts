@@ -536,6 +536,13 @@ type CtxParamMsg<T> = FirstStr<
     CtxOf<'execute', GetM<T, 'execute'>, 0>,
     CtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
     CtxOf<'responseMeta', GetM<T, 'responseMeta'>, 0>,
+    ArrayCtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
+    ArrayCtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
+    ArrayCtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
+    ArrayCtxOf<'etag', GetM<T, 'etag'>, 0>,
+    ArrayCtxOf<'execute', GetM<T, 'execute'>, 0>,
+    ArrayCtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
+    ArrayCtxOf<'responseMeta', GetM<T, 'responseMeta'>, 0>,
     IndexCtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
     IndexCtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
     IndexCtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
@@ -560,6 +567,26 @@ type IndexCtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
     ? [V] extends [never]
       ? never
       : `${Stage}'s context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; ${'declared' extends V ? 'declare the keys it reads, with no index signature (for zod, drop .passthrough()); a context typed any opts out' : `declare the keys ${Stage} reads (a context typed any opts out)`}`
+    : never;
+// A context parameter typed as an array or tuple (an object, so the check
+// above passes it, and one with a number index signature).
+type ArrayCtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
+  ? never
+  : true extends (
+        F extends unknown
+          ? IsAny<ParamOf<F, I>> extends true
+            ? false
+            : Exclude<
+                  ParamOf<F, I>,
+                  null | undefined
+                > extends readonly unknown[]
+              ? [Exclude<ParamOf<F, I>, null | undefined>] extends [never]
+                ? false
+                : true
+              : false
+          : never
+      )
+    ? `${Stage}'s context parameter is typed as an array, but the lifecycle passes ${Stage} one context object: type it as an object type with the keys ${Stage} reads`
     : never;
 type IndexCtxEach<F, I extends 0 | 1> = F extends unknown
   ? IndexVal<Exclude<ParamOf<F, I>, null | undefined>>
@@ -677,6 +704,30 @@ type EtagRet<F> = [F] extends [never]
       : [Ret<F>] extends [PromiseOrSync<ETagResult>]
         ? never
         : `etag returns ${TName<Exclude<Awaited<Ret<F>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
+// An authorizer passes with true or an object and denies with anything
+// else: one that may return a string, a number (other than '' and 0) or a
+// symbol denies with it, which is a type error rather than a check.
+type AuthRetMsg<T> = FirstStr<
+  [
+    AuthRet<'preAuthorize', GetM<T, 'preAuthorize'>>,
+    AuthRet<'finalAuthorize', GetM<T, 'finalAuthorize'>>,
+  ]
+>;
+type AuthRet<Stage extends string, F> = [F] extends [never]
+  ? never
+  : IsAny<F> extends true
+    ? never
+    : IsAny<Ret<F>> extends true
+      ? never
+      : unknown extends Awaited<Ret<F>>
+        ? never
+        : [BadAuth<Awaited<Ret<F>>>] extends [never]
+          ? never
+          : `${Stage} may return ${TName<BadAuth<Awaited<Ret<F>>>>}, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)`;
+type BadAuth<R> = Exclude<
+  R,
+  object | boolean | null | undefined | void | '' | 0 | 0n
+>;
 // What an etag stage reads (it is single-valued, kept in meta: the last
 // fragment's runs), with the context execute gets.
 type EtagNeed<M> = 'etag' extends keyof M ? Need<P0<GetM<M, 'etag'>>> : {};
@@ -740,6 +791,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
       ArityMsg<T>,
       CtxParamMsg<T>,
       EtagRetMsg<T>,
+      AuthRetMsg<T>,
       Extra,
     ]
   >;
@@ -2963,7 +3015,7 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
 // - Callable (`Function`): a member whose declared context differs from
 //   the one C was inferred from, and any other function. It has no call
 //   signature, so it takes no part in contextual typing.
-// A value that isn't a function is rejected here, by tsc's own message.
+// Any other value is the fold's to report, with its sentence (NotAStage).
 export type Slot<C, R> =
   | ((context: C) => R)
   | ((context: C) => unknown)

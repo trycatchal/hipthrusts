@@ -29,6 +29,8 @@ const SNIPPETS = {
   nonFnAfter: `stagesAfter(Base, { finalAuthorize: true });`,
   nonFnFinish: `finishPipe(Base, { finalAuthorize: true });`,
   nonFnHTPipe: `HTPipe(Base, { finalAuthorize: true });`,
+  arrayCtx: `HTPipe(Base, { finalAuthorize: (c: string[]) => c.length > 0 });`,
+  authString: `HTPipe(Base, { finalAuthorize: () => 'yes' });`,
 };
 type Name = keyof typeof SNIPPETS;
 
@@ -117,5 +119,26 @@ describe('a stage that is not a function', () => {
     for (const name of ['nonFnHTPipe', 'nonFnInfer', 'nonFnAfter'] as const)
       expect(report(name), name).toEqual({ sentences: [sentence], codes: [] });
     expect(report('nonFnFinish').sentences).toEqual([sentence]);
+  });
+});
+
+describe("a stage the lifecycle would call with what it can't take", () => {
+  it('names an array context parameter as an array', () => {
+    // (it got the index-signature sentence, which spoke of zod)
+    expect(report('arrayCtx')).toEqual({
+      sentences: [
+        "finalAuthorize's context parameter is typed as an array, but the lifecycle passes finalAuthorize one context object: type it as an object type with the keys finalAuthorize reads",
+      ],
+      codes: [],
+    });
+  });
+  it('refuses an authorizer that may return a string or a number', () => {
+    // (it compiled, and always denied at run time)
+    expect(report('authString')).toEqual({
+      sentences: [
+        'finalAuthorize may return string, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)',
+      ],
+      codes: [],
+    });
   });
 });
