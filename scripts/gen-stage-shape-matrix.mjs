@@ -937,7 +937,9 @@ function build(kind, defect, shape, entry) {
     (['out-type', 'out-loose'].includes(defect) && kind !== 'execute') ||
     (defect === 'chain' && kind !== 'redactResponse')
       ? null
-      : ENTRIES[entry](h);
+      : // (piped again: an adapter takes only a pipe, so a pipe with a
+        // stage replaced is checked by HTPipe, as it is re-read there)
+        ENTRIES[entry](h.startsWith('HTPipe(') ? h : `HTPipe(${h})`);
   c.overAll = c.over;
   const stmt = D.arg
     ? (D.arg === 'typo' ? ['fn', 'arrow'] : ['fn']).includes(shape)

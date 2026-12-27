@@ -219,19 +219,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/spread/control
 // prettier-ignore
-{ toExpressHandler({ ...good, execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() })); }
 
 // express/execute/assign/control
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 // express/execute/assign-over/control
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 // express/execute/and-type/control
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { execute: ((c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/execute/assign-repipe/control
 // prettier-ignore
@@ -239,7 +239,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/assign-spread/control
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: boolean })>() }) })); }
 
 // express/execute/index-opt/control
 // main: compiles
@@ -349,7 +349,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - execute requires more than one argument, but the lifecycle calls it with one
-{ toExpressHandler({ ...Object.assign({}, goodAll, { execute: v<((c: unknown, extra: string) => { ok: boolean })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: unknown, extra: string) => { ok: boolean })>() }) })); }
 
 // express/execute/nested-optional/arity
 // main: an error too
@@ -427,7 +427,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
-{ toExpressHandler(v<typeof goodAll & { execute: ((c: number) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { execute: ((c: number) => { ok: boolean }) }>())); }
 
 // express/execute/nested/ctx-number
 // main: an error too
@@ -469,7 +469,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed never, but the lifecycle always calls execute with the context object
-{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: never) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: never) => { ok: boolean })>() }))); }
 
 // express/execute/repipe/ctx-never
 // main: an error too
@@ -517,7 +517,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: string) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: string) => { ok: boolean })>() }))); }
 
 // express/execute/index-req/ctx-string
 // main: compiles
@@ -559,7 +559,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is not typed as an object, but the lifecycle always calls execute with the context object
-{ toExpressHandler({ ...good, execute: v<((c: string | number) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: string | number) => { ok: boolean })>() })); }
 
 // express/execute/index-opt/ctx-union
 // main: compiles
@@ -625,7 +625,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
-{ toExpressHandler({ ...Object.assign({}, goodAll, { execute: v<((c: { principal: User }) => { ok: boolean })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: { principal: User }) => { ok: boolean })>() }) })); }
 
 // express/execute/nested-optional/dep
 // main: an error too
@@ -691,25 +691,25 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
-{ toExpressHandler({ ...good, execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }); }
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: { inputs: { id: string } }) => { ok: string })>() })); }
 
 // express/execute/assign/out-type
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }))); }
 
 // express/execute/assign-over/out-type
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
-{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }))); }
 
 // express/execute/and-type/out-type
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
-{ toExpressHandler(v<typeof goodAll & { execute: ((c: { inputs: { id: string } }) => { ok: string }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { execute: ((c: { inputs: { id: string } }) => { ok: string }) }>())); }
 
 // express/execute/assign-repipe/out-type
 // main: an error too
@@ -721,7 +721,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.ok as boolean, but execute returns it as string
-{ toExpressHandler({ ...Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }) })); }
 
 // express/execute/repipe/out-type
 // main: an error too
@@ -775,7 +775,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
-{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: { principal?: User }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: { principal?: User }) => { ok: boolean })>() }))); }
 
 // express/execute/repipe/dep-optkey
 // main: compiles
@@ -811,7 +811,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: { inputs: { id: string; principal?: User } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: { inputs: { id: string; principal?: User } }) => { ok: boolean })>() }))); }
 
 // express/execute/index-req/dep-optkey-nested
 // main: compiles
@@ -853,7 +853,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - execute reads ctx.inputs.principal, but no stage that runs before execute provides it
-{ toExpressHandler({ ...good, execute: v<((c: { inputs: { principal?: User } }) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: { inputs: { principal?: User } }) => { ok: boolean })>() })); }
 
 // express/execute/index-opt/dep-optkey-nested-weak
 // main: compiles
@@ -901,7 +901,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: Record<string, boolean>) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: Record<string, boolean>) => { ok: boolean })>() }))); }
 
 // express/execute/index-req/dep-index
 // main: compiles
@@ -943,7 +943,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - execute's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys execute reads (a context typed any opts out)
-{ toExpressHandler({ ...good, execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: Record<string, unknown>) => { ok: boolean })>() })); }
 
 // express/execute/index-opt/dep-index-unknown
 // main: compiles
@@ -1035,19 +1035,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/spread/control
 // prettier-ignore
-{ toExpressHandler({ ...good, redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
 
 // express/redactResponse/assign/control
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/assign-over/control
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/and-type/control
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/assign-repipe/control
 // prettier-ignore
@@ -1055,7 +1055,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/assign-spread/control
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string } }) => { ok: boolean })>() }) })); }
 
 // express/redactResponse/index-opt/control
 // main: compiles
@@ -1225,7 +1225,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - redactResponse's type is a function type intersected with one that isn't (Object.assign over a stage types it as both the old stage and the new value), so the value may not be a function
-{ toExpressHandler({ ...Object.assign({}, goodAll, { redactResponse: v<number>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { redactResponse: v<number>() }) })); }
 
 // express/redactResponse/lone-arrow/nonfn
 // main: an error too
@@ -1285,7 +1285,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed never, but the lifecycle always calls redactResponse with the context object
-{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: never) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: never) => { ok: boolean }) }>())); }
 
 // express/redactResponse/nested/ctx-never
 // main: an error too
@@ -1327,7 +1327,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: string) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: string) => { ok: boolean })>() }))); }
 
 // express/redactResponse/repipe/ctx-string
 // main: an error too
@@ -1375,7 +1375,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is not typed as an object, but the lifecycle always calls redactResponse with the context object
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: string | number) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: string | number) => { ok: boolean })>() }))); }
 
 // express/redactResponse/index-req/ctx-union
 // main: compiles
@@ -1435,7 +1435,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
-{ toExpressHandler({ ...good, redactResponse: v<((u: { ok: boolean }, c: { principal: User }) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, redactResponse: v<((u: { ok: boolean }, c: { principal: User }) => { ok: boolean })>() })); }
 
 // express/redactResponse/index-opt/dep
 // main: compiles
@@ -1513,25 +1513,25 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
-{ toExpressHandler({ ...good, redactResponse: v<((u: { nope: string }) => { ok: boolean })>() }); }
+{ toExpressHandler(HTPipe({ ...good, redactResponse: v<((u: { nope: string }) => { ok: boolean })>() })); }
 
 // express/redactResponse/assign/chain
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/assign-over/chain
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/and-type/chain
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
-{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { nope: string }) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { redactResponse: ((u: { nope: string }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/assign-repipe/chain
 // main: an error too
@@ -1543,7 +1543,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads unsafe.nope, but the execute result has no such key
-{ toExpressHandler({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() }) }); }
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { nope: string }) => { ok: boolean })>() }) })); }
 
 // express/redactResponse/index-opt/chain
 // main: compiles
@@ -1663,7 +1663,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
-{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean }) }>()); }
+{ toExpressHandler(HTPipe(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: { principal?: User }) => { ok: boolean }) }>())); }
 
 // express/redactResponse/nested/dep-optkey
 // main: an error too
@@ -1705,7 +1705,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { id: string; principal?: User } }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/repipe/dep-optkey-nested
 // main: an error too
@@ -1741,7 +1741,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: compiles
 // prettier-ignore
 // @ts-expect-error - redactResponse reads ctx.inputs.principal, but no stage that runs before redactResponse provides it
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: { inputs: { principal?: User } }) => { ok: boolean })>() }))); }
 
 // express/redactResponse/index-req/dep-optkey-nested-weak
 // main: compiles
@@ -1789,7 +1789,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, boolean>) => { ok: boolean })>() }))); }
 
 // express/redactResponse/repipe/dep-index
 // main: an error too
@@ -1837,7 +1837,7 @@ const mkNext = makeNextHandlerFactory({});
 // main: an error too
 // prettier-ignore
 // @ts-expect-error - redactResponse's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys redactResponse reads (a context typed any opts out)
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() })); }
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }))); }
 
 // express/redactResponse/index-req/dep-index-unknown
 // main: compiles

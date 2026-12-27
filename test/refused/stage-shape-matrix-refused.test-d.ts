@@ -647,19 +647,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, preAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
 
 // express/preAuthorize/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }))); } // refused: index-ctx
 
 // express/preAuthorize/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }))); } // refused: index-ctx
 
 // express/preAuthorize/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { preAuthorize: ((c: Record<string, unknown>) => boolean) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { preAuthorize: ((c: Record<string, unknown>) => boolean) }>())); } // refused: index-ctx
 
 // express/preAuthorize/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -667,7 +667,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/preAuthorize/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { preAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) })); } // refused: index-ctx
 
 // express/preAuthorize/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -939,19 +939,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() })); } // refused: index-ctx
 
 // express/loadResources/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() }))); } // refused: index-ctx
 
 // express/loadResources/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() }))); } // refused: index-ctx
 
 // express/loadResources/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { loadResources: ((c: Record<string, unknown>) => { doc: { n: number } }) }>())); } // refused: index-ctx
 
 // express/loadResources/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -959,7 +959,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/loadResources/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { loadResources: v<((c: Record<string, unknown>) => { doc: { n: number } })>() }) })); } // refused: index-ctx
 
 // express/loadResources/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1211,19 +1211,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
 
 // express/finalAuthorize/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() }))); } // refused: index-ctx
 
 // express/finalAuthorize/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() }))); } // refused: index-ctx
 
 // express/finalAuthorize/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { finalAuthorize: ((c: Record<string, unknown>) => boolean) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { finalAuthorize: ((c: Record<string, unknown>) => boolean) }>())); } // refused: index-ctx
 
 // express/finalAuthorize/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1231,7 +1231,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/finalAuthorize/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { finalAuthorize: v<((c: Record<string, unknown>) => boolean)>() }) })); } // refused: index-ctx
 
 // express/finalAuthorize/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1495,19 +1495,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/etag/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, etag: v<((c: Record<string, unknown>) => string)>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, etag: v<((c: Record<string, unknown>) => string)>() })); } // refused: index-ctx
 
 // express/etag/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { etag: v<((c: Record<string, unknown>) => string)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { etag: v<((c: Record<string, unknown>) => string)>() }))); } // refused: index-ctx
 
 // express/etag/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { etag: v<((c: Record<string, unknown>) => string)>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { etag: v<((c: Record<string, unknown>) => string)>() }))); } // refused: index-ctx
 
 // express/etag/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { etag: ((c: Record<string, unknown>) => string) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { etag: ((c: Record<string, unknown>) => string) }>())); } // refused: index-ctx
 
 // express/etag/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1515,7 +1515,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/etag/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { etag: v<((c: Record<string, unknown>) => string)>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { etag: v<((c: Record<string, unknown>) => string)>() }) })); } // refused: index-ctx
 
 // express/etag/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1655,19 +1655,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, execute: v<((c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
 
 // express/execute/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }))); } // refused: index-ctx
 
 // express/execute/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }))); } // refused: index-ctx
 
 // express/execute/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { execute: ((c: Record<string, unknown>) => { ok: boolean }) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { execute: ((c: Record<string, unknown>) => { ok: boolean }) }>())); } // refused: index-ctx
 
 // express/execute/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1675,7 +1675,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/execute/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: Record<string, unknown>) => { ok: boolean })>() }) })); } // refused: index-ctx
 
 // express/execute/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1859,19 +1859,19 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...good, redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...good, redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
 
 // express/redactResponse/assign/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, good, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }))); } // refused: index-ctx
 
 // express/redactResponse/assign-over/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() })); } // refused: index-ctx
+{ toExpressHandler(HTPipe(Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }))); } // refused: index-ctx
 
 // express/redactResponse/and-type/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>()); } // refused: index-ctx
+{ toExpressHandler(HTPipe(v<typeof goodAll & { redactResponse: ((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean }) }>())); } // refused: index-ctx
 
 // express/redactResponse/assign-repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
@@ -1879,7 +1879,7 @@ const mkNext = makeNextHandlerFactory({});
 
 // express/redactResponse/assign-spread/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
-{ toExpressHandler({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }) }); } // refused: index-ctx
+{ toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { redactResponse: v<((u: { ok: boolean }, c: Record<string, unknown>) => { ok: boolean })>() }) })); } // refused: index-ctx
 
 // express/redactResponse/repipe/dep-index-unknown (dep-index-unknown)
 // prettier-ignore
