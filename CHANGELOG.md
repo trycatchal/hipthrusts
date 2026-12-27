@@ -14,12 +14,26 @@ but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
 vulnerability. The release also hardens nearby runtime checks, narrows the
 `mongoose` peer range to `>=8 <10`, hardens the HTTP adapters' error
-path, and re-types `HTPipe` and `finishPipe` (types only) with checks that
-match what the lifecycle does at runtime. Many items below are marked
-**BREAKING**: each turns code that compiled or ran in 1.4.0 into an error,
-and in each case that code could misbehave at runtime (fail open, read
-`undefined`, or answer a `500`). The checklist below lists them with their
-rewrites; the sections after it give the details.
+path, and re-types `HTPipe`, `finishPipe`, the adapters and the
+`define*Handler` helpers (types only) with checks that match what the
+lifecycle does at runtime.
+
+1.5.0 deliberately breaks only code that fails open or misbehaves at
+runtime (passes a request it should deny, reads `undefined`, answers a
+`500`), or that the types now reject for that reason. That is why it is
+a minor release rather than a major one, although many items below are
+marked **BREAKING**: each turns such code into an error, at compile time
+or at run time. Where a check can't tell the unsafe form from a safe
+one, it refuses both, and correct code written that way breaks too: an
+adapter now takes only a pipe, because a config written by hand was
+typed loosely enough to compile a stage that read a key nothing
+provides, so a correct hand-written config needs wrapping in its
+adapter's `define*Handler`; and the `mongoose` peer range drops 5–7,
+whose internals the `hipthrusts/mongoose` fail-closed checks can't rely
+on. Each such item has a mechanical rewrite. The checklist below lists
+them with their rewrites; the sections after it give the details. If you
+are on mongoose 5, 6 or 7 and can't upgrade to 8 yet, pin
+`hipthrusts@~1.4` (1.4.x keeps the old peer range).
 
 ### Upgrading from 1.4.0
 
