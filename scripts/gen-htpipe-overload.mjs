@@ -37,7 +37,8 @@ const stagesArg = (...args) => {
 };
 
 // Each overload's return type is HTPipe's result type for the same
-// arguments (AssembledPipe), so a call types as HTPipe(a1, stagesAfter(a1,
+// arguments (AssembledPipe, through InferredPipe, which marks a failed
+// call's result), so a call types as HTPipe(a1, stagesAfter(a1,
 // a2), stagesAfter(HTPipe(a1, a2), a3), …) does.
 // One overload per argument count, with REQUIRED parameters: an optional
 // parameter would accept `undefined`, and inference would drop the
@@ -65,7 +66,7 @@ ${tp.join('\n')}
 >(
   this: CallThis<S${n}, T${n}, ${n}, [A${n}, Z${n}, P${n}, L${n}, F${n}], [${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}]>,
 ${ps.join(',\n')}
-): AssembledPipe<[${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}], readonly AssemblyArg[]>;`);
+): InferredPipe<[${Array.from({ length: n }, (_, i) => `T${i + 1}`).join(', ')}], readonly AssemblyArg[]>;`);
 }
 // Past the inline limit (N + 1 arguments or more): pre-typed fragments still
 // fold exactly, but an inline, unannotated stage's `ctx` is a named, empty

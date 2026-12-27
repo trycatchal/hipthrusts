@@ -3575,6 +3575,26 @@ export type AssembledPipe<
   : ResultOf<FoldAll<Ts, true>>;
 type HTPipeFailedMsg =
   "this HTPipe call has a type error (reported at the call), so its result can't be checked here";
+// HTPipeWithInfer's result: when its call fails, tsc types it again without
+// its context-sensitive arguments (an inline stage with an unannotated
+// parameter), whose types are then the overloads' default, Uninferred; the
+// fold would report what those stages lack ("the handler has no
+// finalAuthorize stage"), so the result says the call failed instead.
+// (A problem the fold finds in the other arguments, such as a refused
+// shape, is still the result's.)
+export type InferredPipe<Ts extends readonly unknown[], C> =
+  HasUninferred<Ts> extends true
+    ? [FoldAll<Ts, true>['problem']] extends [never]
+      ? ResultOf<ProblemState<InferFailedMsg>>
+      : AssembledPipe<Ts, C>
+    : AssembledPipe<Ts, C>;
+type HasUninferred<Ts> = Ts extends readonly [infer H, ...infer R]
+  ? SameT<H, Uninferred> extends true
+    ? true
+    : HasUninferred<R>
+  : false;
+type InferFailedMsg =
+  "this HTPipeWithInfer call has a type error (reported at the call), so its result can't be checked here";
 // (FoldAll's U: an argument typed unknown gives the result UnknownArgMsg's
 // problem, so that it is reported where it is used.) When a call
 // has an error, tsc types the result with the arguments it can infer

@@ -513,7 +513,11 @@ hand-written config); see **Changed**.
       `HTPipe(a, stagesAfter(a, b), stagesAfter(HTPipe(a, b), c), …)`
       would be. Past the 16th argument, an inline `ctx` is the empty type
       `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`,
-      so reading from it is an error that says what to do.
+      so reading from it is an error that says what to do. After an
+      error at the call, its result says so where it is used (`this
+      HTPipeWithInfer call has a type error (reported at the call), so its
+      result can't be checked here`), rather than what its inline stages
+      lack once tsc types it without them.
     - `stagesAfter(pipe, { … })` (new) types the stages written after
       `pipe` from it and returns them unchanged, a fragment with declared
       types: `HTPipe(pipe, stagesAfter(pipe, { … }))`. It checks nothing

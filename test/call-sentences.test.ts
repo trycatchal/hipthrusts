@@ -31,6 +31,10 @@ const SNIPPETS = {
   nonFnHTPipe: `HTPipe(Base, { finalAuthorize: true });`,
   arrayCtx: `HTPipe(Base, { finalAuthorize: (c: string[]) => c.length > 0 });`,
   authString: `HTPipe(Base, { finalAuthorize: () => 'yes' });`,
+  inferAuthAtAdapter: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c) => c.user.id }, { execute: () => 1, redactResponse: (u: number) => u }));`,
+  inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
 };
 type Name = keyof typeof SNIPPETS;
 
@@ -140,5 +144,25 @@ describe("a stage the lifecycle would call with what it can't take", () => {
       ],
       codes: [],
     });
+  });
+});
+
+describe('an inline stage refused at an HTPipeWithInfer call, at the adapter', () => {
+  // (the adapter said "the handler has no finalAuthorize stage": tsc types
+  // a failed call's result without its inline stages)
+  const failed =
+    "this HTPipeWithInfer call has a type error (reported at the call), so its result can't be checked here";
+  it('says the call failed, not that the stage is missing', () => {
+    expect(report('inferAuthAtAdapter')).toEqual({
+      sentences: [
+        failed,
+        'finalAuthorize may return string, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)',
+      ],
+      codes: [],
+    });
+    expect(report('inferArityAtAdapter').sentences).toEqual([
+      failed,
+      'finalAuthorize requires more than one argument, but the lifecycle calls it with one',
+    ]);
   });
 });

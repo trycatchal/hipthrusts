@@ -79,10 +79,11 @@ const REFUSALS = {
 // from what is left of the pipe (TS2339 on a key it lacks; a type
 // assertion in the stage, TS2344 "'false' does not satisfy the constraint
 // 'true'"), an @ts-expect-error inside one is then unused (TS2578), and
-// finishPipe's handler can't be checked. The refusal's own error must be in the same
+// finishPipe's handler, or HTPipeWithInfer's result, can't be checked. The
+// refusal's own error must be in the same
 // statement.
 const FOLLOW_ON =
-  /^TS70(?:06|31) |^TS2578 |^TS2339 |^TS2344 Type 'false' does not satisfy the constraint 'true'|hipthrusts: this finishPipe call has a type error \(reported at the call\), so its handler can't be checked here/;
+  /^TS70(?:06|31) |^TS2578 |^TS2339 |^TS2344 Type 'false' does not satisfy the constraint 'true'|hipthrusts: this finishPipe call has a type error \(reported at the call\), so its handler can't be checked here|hipthrusts: this HTPipeWithInfer call has a type error \(reported at the call\), so its result can't be checked here/;
 const MARKER = /\/\/ refused: ([\w-]+)( \+follow-on)?\s*$/;
 
 // Each pattern must match its own sentences, as src writes them, and no

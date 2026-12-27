@@ -419,7 +419,9 @@ again, so `toExpressHandler(HTPipe(…))` shows it twice. Fix the first one.
 As with any call TypeScript rejects, the inline stages in a failed
 `HTPipeWithInfer` call lose their inferred `ctx`, so each may also show
 "Parameter 'c' implicitly has an 'any' type"; those go away with the
-first error. (A plain `HTPipe` call with an unannotated stage reports the
+first error, and where its result is used it is reported as `this
+HTPipeWithInfer call has a type error (reported at the call), so its result
+can't be checked here`. (A plain `HTPipe` call with an unannotated stage reports the
 sentence for it, and its result is reported where it is used as `argument
 2's type is unknown: …` or `this HTPipe call has a type error (reported
 at the call), so its result can't be checked here`.)
@@ -494,7 +496,7 @@ The sentences:
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread (`HTPipeWithInfer`: TS2556 says the same, with fewer than 17 separate arguments) |
 | `a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, write those stages with stagesAfter(pipe, { … }), which types them from the pipe before them, or call HTPipeWithInfer, which infers them` | an `HTPipe` argument with an inline stage whose parameter has no type (see "Three entry points") |
 | `argument 2's type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types` | where the result of such a call is used |
-| `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
+| `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this HTPipeWithInfer call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `this handler is a stagesAfter result, which holds only the stages written after its pipe, not the pipe's own stages; compose it after the pipe: HTPipe(pipe, stagesAfter(pipe, { … }))` | a `stagesAfter` result (or a spread of one) given to an adapter on its own (`argument 1 is a stagesAfter result, …` as `HTPipe`'s first argument) |
 | `stagesAfter's first argument is 5, not a pipe or fragment (an object of stages); pass the pipe the stages run after` | `stagesAfter` given something other than a pipe or fragment first (a function, an array, a primitive, `undefined`; another `stagesAfter` result is named as such) |
