@@ -21,28 +21,28 @@ const good = HTPipe(San, Pre, Tail);
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 toExpressHandler(HTPipe(good, { execute: (c: { principal?: User }) => 1 }));
 // main: TS2345 Argument of type '{ execute: (c: { principal?: User; }) => number; finalAuthorize: …
+// @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 toExpressHandler({
   ...San,
   ...Pre,
   ...Tail,
-  // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
   execute: (c: { principal?: User }) => 1,
 });
 // main: TS2345 Argument of type '{ execute: (c: { principal?: User; }) => number; sanitizeInputs: …
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 toExpressHandler({ ...good, execute: (c: { principal?: User }) => 1 });
 // compiles (main: TS2345 Argument of type '{ finalAuthorize: (c: { tenant?: string; }) => boolean; sanitizeI…)
+// @ts-expect-error - finalAuthorize reads ctx.tenant, but no stage that runs before finalAuthorize provides it
 toExpressHandler({
   ...good,
   // main: compiles
-  // @ts-expect-error - finalAuthorize reads ctx.tenant, but no stage that runs before finalAuthorize provides it
   finalAuthorize: (c: { tenant?: string }) => c.tenant !== 'blocked',
 });
 // compiles (main: TS2345 Argument of type '{ redactResponse: (x: number, c: { principal?: User; }) => number…)
+// @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
 toExpressHandler({
   ...good,
   // main: compiles
-  // @ts-expect-error - redactResponse reads ctx.principal, but no stage that runs before redactResponse provides it
   redactResponse: (x: number, c: { principal?: User }) => x,
 });
 // main: TS2345 Argument of type '{ execute: (c: { principal: unknown; }) => number; sanitizeInputs…

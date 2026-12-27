@@ -129,9 +129,9 @@ describe('redactResponse context deps-met (P2-11)', () => {
   });
 
   it('a two-param redactor requiring an un-contributed ctx key fails deps-met', () => {
+    // @ts-expect-error - redactResponse reads ctx.canSeeEmails, but no stage that runs before redactResponse provides it
     toNextHandler({
       ...baseStages,
-      // @ts-expect-error - redactResponse reads ctx.canSeeEmails, but no stage that runs before redactResponse provides it
       finalAuthorize: () => true,
       redactResponse: (
         unsafe: { rows: { name: string; email: string }[] },

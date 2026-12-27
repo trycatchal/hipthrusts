@@ -45,9 +45,9 @@ describe('deps-met tolerance (P1-8)', () => {
     expectTypeOf(handler).toBeFunction();
     // (read as present, it is refused, as by HTPipe: the {} result passes
     // a check that reads ctx.doc)
+    // @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
     toNextHandler({
       ...requiredStages,
-      // @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
       loadResources,
       finalAuthorize: (ctx: { doc: { id: string } }) => !!ctx.doc,
     });
@@ -68,9 +68,9 @@ describe('deps-met tolerance (P1-8)', () => {
   });
 
   it('a genuinely-unmet dependency is still a compile error (branded, not never)', () => {
+    // @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
     toNextHandler({
       ...requiredStages,
-      // @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
       finalAuthorize: (ctx: { doc: { id: string } }) => !!ctx.doc,
     });
   });
@@ -108,12 +108,12 @@ describe('scoped list endpoints require a queryScope provider (P2-10)', () => {
   });
 
   it('using findScoped without any scope-providing fragment fails to compile', () => {
+    // @ts-expect-error - loadResources reads ctx.queryScope, but no stage that runs before loadResources provides it
     toNextHandler({
       sanitizeInputs: (i: any) => i,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       ...htMongooseFactory(mongoose).findScoped(listModel),
-      // @ts-expect-error - loadResources reads ctx.queryScope, but no stage that runs before loadResources provides it
       redactResponse: (u: any) => u,
     });
   });

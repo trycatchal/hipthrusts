@@ -758,8 +758,8 @@ it per stage, with errors naming a branded marker such as
 `HipDepNotMet<"finalAuthorize", "doc">`; those checks missed some of
 these, rejected every config with an optional context key, and accepted a
 `preAuthorize` that read a top-level key other than `ambient`, `inputs`
-and `defer`, which is always `undefined`.) Its sentence is reported at a
-key of the object literal, or at the argument. A config typed with an
+and `defer`, which is always `undefined`.) Its sentence is reported at the
+argument (TS2345, `Property 'hipthrusts_error' is missing …`). A config typed with an
 index signature, and a `define*Handler` result, whose stages were
 checked when it was defined, keep the per-stage checks.
 

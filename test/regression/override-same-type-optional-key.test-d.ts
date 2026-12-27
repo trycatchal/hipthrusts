@@ -19,10 +19,10 @@ const p = HTPipe(
 type FA = (typeof p)['finalAuthorize'];
 // override whose type is mutually assignable with FA but also reads an optional key nothing provides
 // compiles (main: TS2345 Argument of type '{ finalAuthorize: (c: { principal: User; revoked?: boolean; }) =>…)
+// @ts-expect-error - finalAuthorize reads ctx.revoked, but no stage that runs before finalAuthorize provides it
 toExpressHandler({
   ...p,
   // main: compiles
-  // @ts-expect-error - finalAuthorize reads ctx.revoked, but no stage that runs before finalAuthorize provides it
   finalAuthorize: (c: { principal: User; revoked?: boolean }) => !c.revoked,
 });
 // control: the same stage as a fragment

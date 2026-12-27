@@ -42,9 +42,9 @@ toExpressHandler({ ...Required, finalAuthorize: flag ? checkA : checkB }); // re
 // prettier-ignore
 toExpressHandler({ ...Required, finalAuthorize: (c?: Ctx) => !!c }); // refused: ctx-union
 // prettier-ignore
-toExpressHandler({
+toExpressHandler({ // refused: ctx-union
   ...Required,
-  finalAuthorize: (c: Ctx | { inputs: { id: number } }) => !!c.inputs, // refused: ctx-union
+  finalAuthorize: (c: Ctx | { inputs: { id: number } }) => !!c.inputs,
 });
 // responseMeta, in a fragment and in a config
 declare const meta: (c: { response: { ok: boolean } }) => { status: number };

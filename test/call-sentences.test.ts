@@ -33,6 +33,14 @@ const SNIPPETS = {
   authString: `HTPipe(Base, { finalAuthorize: () => 'yes' });`,
   inferAuthAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c) => c.user.id }, { execute: () => 1, redactResponse: (u: number) => u }));`,
+  handLiteral: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler({
+  sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  preAuthorize: () => true,
+  finalAuthorize: (c: { doc: { owner: string } }) => c.doc.owner === 'x',
+  execute: () => 1,
+  redactResponse: (u: number) => u,
+});`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
 };
@@ -163,6 +171,19 @@ describe('an inline stage refused at an HTPipeWithInfer call, at the adapter', (
     expect(report('inferArityAtAdapter').sentences).toEqual([
       failed,
       'finalAuthorize requires more than one argument, but the lifecycle calls it with one',
+    ]);
+  });
+});
+
+describe('a hand-written literal at an adapter', () => {
+  it('is reported at the argument, not as an excess first key', () => {
+    // (it was TS2353 at sanitizeInputs: "Object literal may only specify
+    // known properties, and 'sanitizeInputs' does not exist in type …",
+    // whichever stage was wrong)
+    const all = errors.get('handLiteral')!;
+    expect(all.map((e) => e.slice(0, 6))).toEqual(['TS2345']);
+    expect(report('handLiteral').sentences).toEqual([
+      'finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it',
     ]);
   });
 });

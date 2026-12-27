@@ -69,10 +69,10 @@ toExpressHandler(ps);
 toExpressHandler({ ...ps });
 
 // (d) override a stage with spread: hand-written path checks it again
+// @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
 toExpressHandler({
   ...HTPipe({ sanitizeInputs: () => ({}), preAuthorize: () => true }, Tail),
   // main: TS2322 Type '() => Promise<boolean>' is not assignable to type '((context: any) => any) & …
-  // @ts-expect-error - preAuthorize must be synchronous (the lifecycle does not await it), but a preAuthorize stage returns a Promise; move async checks to finalAuthorize
   preAuthorize: async () => true,
 });
 

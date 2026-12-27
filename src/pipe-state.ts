@@ -3070,8 +3070,21 @@ export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
     ? [TConf] extends [HipPipeState<any>]
       ? GateShape<Shape, HandOptional> & HipPipeState<any>
       : GateShape<Shape, HandRequired> & HandWrittenDepsMet<Unfolded<TConf>>
-    : HipError<GateMsg<TConf>>
+    : GateError<GateMsg<TConf>>
   : E;
+// The sentence's object, which also takes any other key: tsc's
+// excess-property check would otherwise report an object literal given to
+// an adapter at its first key (TS2353, "'sanitizeInputs' does not exist in
+// type '{ hipthrusts_error: … }'"), whatever stage is wrong; this way it
+// reports the argument (TS2345, "Property 'hipthrusts_error' is
+// missing"). (Through a conditional, so that tsc prints the object, with
+// the sentence, rather than this alias.)
+type GateError<M extends string> = M extends unknown
+  ? HipError<M> & AnyKeys
+  : never;
+interface AnyKeys {
+  readonly [key: string]: unknown;
+}
 // The adapter's shape, with its stages (and responseMeta) as the ones
 // below: what an unannotated stage of a literal given to an adapter is
 // typed by.

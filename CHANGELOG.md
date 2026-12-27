@@ -583,7 +583,8 @@ hand-written config); see **Changed**.
     A hand-written config (not an `HTPipe` result) given to an adapter
     or a core entry point gets the checks `HTPipe(config)` makes for the
     stage types it declares (an unannotated stage: see the next item), with
-    the same sentences, where 1.4.0 checked it per stage with the
+    the same sentences (reported at the argument, as 1.4.0's were),
+    where 1.4.0 checked it per stage with the
     `HipDepNotMet` / `HipReservedContextKey` markers. **BREAKING** for
     some configs 1.4.0 accepted, each of which passed a check at run time
     or failed with a `500`: an index-signature context, a key read as
