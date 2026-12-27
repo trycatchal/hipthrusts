@@ -201,8 +201,13 @@ export const p = toExpressHandler(HTPipe({ extractAmbient: (): { reqId: string; 
   'CHANGELOG checklist: inferred stages': `${CHECK}
 export const f = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, handler)').replace('handler', '{ finalAuthorize: (c) => c.inputs.org !== "", execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u }')});
 export const s = toExpressHandler(HTPipe(pipe, ${rewrite('stagesAfter(pipe, { … })', 'finalAuthorize: (c) => c.inputs.org !== "", execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u')}));
-export const w = toExpressHandler(${rewrite('HTPipeWithInfer({ … })', '...San, preAuthorize: (c) => c.inputs.org !== "", finalAuthorize: () => true, execute: (c) => ({ ok: c.inputs.org.length }), redactResponse: (u) => u')});
-export const d = toExpressHandler(${rewrite('define*Handler({ … })', '...San, preAuthorize: (c) => c.inputs.org !== "", finalAuthorize: () => ({ doc: { id: "d" } }), execute: (c: { doc: { id: string } }) => ({ ok: c.doc.id.length }), redactResponse: (u) => u').replace('define*Handler', 'defineExpressHandler')});`,
+`,
+  'CHANGELOG checklist: an adapter takes only a pipe': `${CHECK}
+export const d = ${rewrite('toExpressHandler(defineExpressHandler({ … }))', '...San, preAuthorize: (c) => c.inputs.org !== "", finalAuthorize: () => ({ doc: { id: "d" } }), execute: (c) => ({ ok: c.doc.id.length }), redactResponse: (u) => u')};
+export const h = toExpressHandler(${rewrite('HTPipe({ … })', '...San, preAuthorize: (c: Ctx) => c.inputs.org !== "", finalAuthorize: () => true, execute: () => ({ ok: 1 }), redactResponse: (u: { ok: number }) => u')});
+const base = HTPipe(San, Pre, Tail);
+const execute = (c: Ctx) => ({ ok: c.inputs.org.length });
+export const o = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, { execute })').replace('pipe', 'base')});`,
 };
 
 const EXAMPLES = {

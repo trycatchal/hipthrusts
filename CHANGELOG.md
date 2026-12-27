@@ -92,10 +92,20 @@ Types (each closes a hole; see **Changed**):
 - [ ] **An unannotated inline stage in an `HTPipe` argument** is an
   error: rename the call to `HTPipeWithInfer`, or write those stages with
   `stagesAfter(pipe, { … })`.
-- [ ] **An unannotated stage of a hand-written config given to an
-  adapter** can't read its context: annotate it, `(c: { … }) => …`, or
-  wrap the object in `HTPipeWithInfer({ … })` or the adapter's
-  `define*Handler({ … })`.
+- [ ] **An adapter takes only a pipe** (an `HTPipe`, `HTPipeWithInfer`
+  or `finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`
+  result): a config written by hand, as a literal or declared, and a pipe
+  with a stage replaced by a spread or `Object.assign`, are a compile
+  error, `pass a pipe to the adapter, not an object: …` (1.4.0 typed an
+  unannotated stage of such a config `any`, so `{ ...pipe, finalAuthorize:
+  (c) => !c.doc?.locked }` compiled and passed everyone). Rewrite
+  `toExpressHandler({ … })` as `toExpressHandler(defineExpressHandler({ …
+  }))` (or `HTPipe({ … })` if its stages are annotated), and `{ ...pipe,
+  execute }` as `HTPipeWithInfer(pipe, { execute })`. `{ ...pipe }` and
+  `{ ...pipe, responseMeta }` are still the pipe. A `define*Handler`
+  result adapted inside a generic function whose type parameter its
+  checks depend on is refused too: return it, and adapt it where it's
+  called.
 - [ ] **A stage that returns `inputs` or `ambient`** replaces
   `ctx.inputs` / `ctx.ambient` for the stages after it: return
   `{ inputs: { ...ctx.inputs, … } }`, or return what it adds under a key
@@ -144,14 +154,16 @@ Types (each closes a hole; see **Changed**):
 - [ ] **A `SanitizeInputsSlices` after a whole-object sanitizer**: the
   earlier output's other keys are gone from `ctx.inputs`; chain slice
   sanitizers after slice sanitizers, or put the whole-object one last.
-- [ ] **A `define*Handler` config**: a stage that returns `defer`, a stage
-  that reads a key no stage before it returns (with no `loadResources`, a
-  key only a loader could provide; with no `extractAmbient`, a key of
-  `ctx.ambient`, which is then `{}`), or a functional `responseMeta`
-  reading a key the final context lacks, is a compile error: rename the
-  key; return it from a stage that runs before the one that reads it
-  (`finalAuthorize` may return what `execute` reads), or add the stage;
-  or fix the read.
+- [ ] **A `define*Handler` / `defineTrpcProcedure` config** is checked as
+  `HTPipeWithInfer(config)` is, at the call: the items above apply to it
+  (a stage that returns `defer`, a stage that reads a key no stage before
+  it returns, an optional one included, `ctx.ambient` with no
+  `extractAmbient`, a functional `responseMeta` reading a key the final
+  context lacks or reading any key after an `execute` typed `any`).
+  Rename the key; return it from a stage that runs before the one that
+  reads it (`finalAuthorize` may return what `execute` reads), or add the
+  stage; or fix the read. The helpers no longer take type arguments
+  (`defineExpressHandler<In, Safe>(…)`): annotate the stages instead.
 - [ ] **`finishPipe(pipe, handler)`** is checked as `HTPipe(pipe,
   handler)` is, so the items above apply to its handler (a handler typed
   as a union is refused), and it is deprecated: use
@@ -431,13 +443,7 @@ The full list of error sentences, with what each means, is in
     next to `sentStatus`: the error behind an error status the adapter
     sent itself after handing the response over, which `finally` then
     gets as `error`.
-- Types `DefineMetaSlot`, `DefineChecks`, `DefineMetaChecked` and
-  `HipNotInferred`, from `hipthrusts` and `hipthrusts/http-adapter`: the
-  checks behind the `define*Handler` helpers, exported so declaration
-  emit can name them (as are `DefineMetaCtx`, `DefineMetaCheckCtx`,
-  `DefineLoadOf` and `DefineAmbOf`, from the internal module the
-  declaration files import them from).
-  Their names may still change. `HipReservedContextKey` takes a third
+- `HipReservedContextKey` takes a third
   type argument, the sentence (defaulted, so `HipReservedContextKey<S,
   K>` still names it).
 
@@ -483,8 +489,7 @@ Runtime:
 - **BREAKING: a Promise-returning `preAuthorize` is a compile error.** Adapters
   reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
   `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and
-  `defineTrpcProcedure` (which erase the config's type, so the adapter
-  can't check it later). `PreAuthorize(…)` and
+  `defineTrpcProcedure`, at the call. `PreAuthorize(…)` and
   `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject
   it too, as does `finishPipe` for the trailing handler's preAuthorize
   or the pipe's own. The error names the new exported marker type
@@ -815,41 +820,37 @@ Types:
   `toExpressHandler(HTPipe(…))` shows it twice. Every sentence, and where
   it is reported, is in the tables in
   [docs/composition.md](./docs/composition.md#type-troubleshooting).
-- **BREAKING: a hand-written config given to an adapter gets `HTPipe`'s
-  checks.** An adapter or a core entry point checks a config that isn't
-  an `HTPipe` result as `HTPipe(config)` would, with the same sentences
-  (reported at the argument, as 1.4.0's were), where 1.4.0 checked it per
-  stage with the `HipDepNotMet` / `HipReservedContextKey` markers. 1.4.0
-  accepted some configs that each passed a check at run time or failed
-  with a `500`: an index-signature context, a key read as present that a
-  result may lack (`{ principal } | {}`), the inputs of a sanitizer that
-  may return `0`, a functional `responseMeta` reading a key nothing
-  provides, a key read as `any` that nothing provides, a `preAuthorize`
-  reading a top-level key other than `ambient`, `inputs` or `defer` (no
-  stage before it can provide one, so `!c.blocked` passed everyone), and a
-  key that is neither a stage nor `responseMeta` (a route table's
-  `description` or `path` kept next to the stages, which the lifecycle
-  ignores as it would a misspelt stage): keep such data beside the handler
-  (`{ path, handler }`) and pass the handler. A stage's optional context
-  key, which 1.4.0 rejected with raw text, compiles where `HTPipe` accepts
-  it. A config typed with an index signature, and a `define*Handler`
-  result, keep the per-stage checks.
-- **BREAKING: an unannotated stage of a hand-written config given to an
-  adapter can no longer read its context.** The adapter's shape typed its
+- **BREAKING: an adapter takes only a pipe.** `toExpressHandler`,
+  `toHonoHandler`, `toFastifyHandler`, `toNextHandler`, `toTrpcProcedure`
+  and the adapter factories take an `HTPipe`, `HTPipeWithInfer` or
+  `finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`
+  result. A config written by hand (a literal, a declared object) and a
+  pipe whose stages were changed afterwards (a spread override,
+  `Object.assign`, a stage left out by destructuring) are a compile error
+  at the argument: `pass a pipe to the adapter, not an object: wrap it in
+  the adapter's define function, as defineExpressHandler({ … }), or in
+  HTPipe({ … }) if its stages are annotated; override a stage with
+  HTPipeWithInfer(pipe, { stage: … })`. A spread that keeps the pipe's
+  stages (`{ ...pipe }`, `{ ...pipe, responseMeta }`) is still the pipe.
+  1.4.0 checked such a config per stage with the `HipDepNotMet` /
+  `HipReservedContextKey` markers and typed an unannotated stage's
   parameter `any`, so nothing it read was checked: `toExpressHandler({
   ...pipe, finalAuthorize: (c) => c.doc?.ownerId !== 'mallory' })`
-  compiled with no stage loading a `doc`, and passed everyone. The
-  parameter is now typed `HipUnannotatedContext<"hipthrusts: …">`, which
-  has no keys, so a read is tsc's TS2339 naming that type and its
-  sentence. This holds for every stage, `etag` and a functional
-  `responseMeta` too, in a literal or a spread override, at every adapter;
-  a stage that reads nothing (`(u) => u`, `(c) => true`) still compiles,
-  and an annotated one is checked as before. To migrate: annotate the
-  parameter, or wrap the object in `HTPipeWithInfer({ … })` or
-  `define*Handler({ … })`, which infer them. (An adapter doesn't infer a
-  literal's stages itself: an overload that did would report every other
-  problem of an adapter call as "No overload matches this call", with
-  tsc's own messages for the overload that infers.)
+  compiled with no stage loading a `doc`, and passed everyone; and the
+  per-stage checks accepted an index-signature context, a key read as
+  present that a result may lack (`{ principal } | {}`), and a functional
+  `responseMeta` reading a key nothing provides. Each of those forms
+  needed its own copy of the checks; a pipe has them once. At run time
+  nothing changed: the adapters run a plain object as before.
+- **BREAKING: a hand-written config given to a core entry point**
+  (`withDefaultImplementations`, `executeHipthrustable`) **gets `HTPipe`'s
+  checks**, as `HTPipe(config)` would, with the same sentences (reported
+  at the argument), where 1.4.0 checked it per stage with the markers. A
+  key that is neither a stage nor `responseMeta` (a route table's
+  `description` or `path` kept next to the stages, which the lifecycle
+  ignores as it would a misspelt stage) is an error: keep such data
+  beside the handler (`{ path, handler }`). A config typed with an index
+  signature keeps the per-stage checks.
 - **BREAKING: stricter checks, each matching runtime.** Each can stop code
   that compiled in 1.4.0 from compiling; each sentence is in
   docs/composition.md. The checks now refuse:
@@ -1104,55 +1105,53 @@ Types:
   subtype of the other, and the checks read a union whose members are
   assignable to each other (two functions, one of which reads an optional
   key the other doesn't declare) as one type. A hand-written config given
-  to an adapter or a core entry point gets the same stage refusals, at the
-  adapter, `responseMeta` included (1.4.0 accepted them there too); a
-  `define*Handler` result, checked when it was defined, doesn't.
+  to a core entry point gets the same stage refusals, `responseMeta`
+  included (1.4.0 accepted them there too), and so does a
+  `define*Handler` config, at its call.
 - **BREAKING: a functional `responseMeta`'s context is checked** in an
   `HTPipe` or `finishPipe` result against the final context it gets (what
   `execute` got, `execute`'s result's keys and `response`, optional when an
   `etag` may answer 304), and, as for the other stages, a context typed
   with an index signature or not as an object is an error. 1.4.0 checked
   none of these.
-- **BREAKING: a `define*Handler` config is checked more closely.** The
-  helpers (`defineExpressHandler`, `defineHonoHandler`,
+- **BREAKING: a `define*Handler` config is checked as `HTPipeWithInfer`
+  checks it.** The helpers (`defineExpressHandler`, `defineHonoHandler`,
   `defineFastifyHandler`, `defineNextHandler`, `defineTrpcProcedure`)
-  erase the config's type, so the adapter can't check it later; they now
-  refuse:
+  erased the config's type, so the adapter couldn't check it later, and
+  typed its stages with contexts of their own. Each is now
+  `HTPipeWithInfer` with one argument, the whole handler: its stages are
+  typed and checked as there, with the same sentences and refusals, and
+  what `HTPipeWithInfer` leaves to the adapter (a missing stage, a key no
+  stage before its reader provides, a `responseMeta` that reads what the
+  final context lacks) is reported at the call. The one difference is
+  what an unannotated first stage gets: `extractAmbient` the adapter's
+  raw request, `extractInputs` (or, without one, `sanitizeInputs`) its
+  canonical inputs, and a `sanitizeInputs` after an `extractInputs` what
+  that returns. The result is a pipe, which every adapter takes (at run
+  time, the object itself, as before). 1.4.0 accepted, and each failed at
+  runtime:
   - a stage that returns the reserved key `defer` (the lifecycle fails
-    every request to such a handler with a `500`), as an `HTPipe` result
-    and a hand-written config do; the error names
-    `HipReservedContextKey<"loadResources", "defer", "hipthrusts: …">`;
-  - a stage that reads a key no stage before it returns, with no stage
-    that could: with no `loadResources`, tsc inferred the loader's result
-    from a later stage's annotation, so `finalAuthorize: (c: { doc: Doc
-    }) => c.doc.ownerId === …` compiled with no loader (and `(c: {
-    inputs: { org: number } })` re-typed the sanitizer's `org`), and an
-    unannotated stage before that annotation got `ctx.doc` too; each
-    failed at runtime. The same held for `ctx.ambient` with no
-    `extractAmbient`. Now each stage's context holds only what the stages
-    the config has return before it (`ctx.ambient` is `{}` without an
-    `extractAmbient`, or what `preAuthorize` returns as `ambient`), and
-    each annotated stage is checked against its own context: `execute`,
-    `etag`, `redactResponse` and `responseMeta` may read a key
-    `finalAuthorize` returns, and `finalAuthorize` may not;
+    every request to such a handler with a `500`);
+  - a stage that reads a key no stage before it returns: with no
+    `loadResources`, tsc inferred the loader's result from a later
+    stage's annotation, so `finalAuthorize: (c: { doc: Doc }) =>
+    c.doc.ownerId === …` compiled with no loader (and `(c: { inputs: {
+    org: number } })` re-typed the sanitizer's `org`); the same held for
+    `ctx.ambient` with no `extractAmbient`;
   - a functional `responseMeta` reading a key the final context lacks: it
     was typed `any`, so `responseMeta: (c) => ({ headers: { 'x-org':
     c.inputs.org } })` after a `preAuthorize` that returned `{ inputs: {
-    ownerId } }` compiled and failed with a `500`. It now gets what
-    `execute` got, `execute`'s result's keys and `response` (optional when
-    an `etag` may answer `304`), as in a pipe, and an annotated one is
-    checked against that context, also after a stage typed to return
-    `unknown`. After an `execute` that returns `any` (a `res.json()`), an
-    unannotated one's context is `any`, as in `HTPipeWithInfer`, and an
-    annotated one is checked against the context before `execute`, with
-    `response`; after an earlier stage that returns `any`, every later
-    context is `any` (see composition.md's Known gaps).
+    ownerId } }` compiled and failed with a `500`.
 
-  These are reported with tsc's own messages (the defer sentence is in a
-  marker type), not as a `hipthrusts_error` sentence. A stage that reads
-  `q: string | undefined` where an earlier one may leave `q` out (`q?:
-  string`) is accepted in a pipe (see **Fixed**) but not in a
-  `define*Handler` config, which tsc checks as typed.
+  As in a pipe, a stage may read a key a stage before it returns
+  (`execute`, `etag`, `redactResponse` and `responseMeta` may read what
+  `finalAuthorize` returns), and these are refused too: an optional key
+  that no stage provides, `ctx.ambient` (even an optional key of it) with
+  no `extractAmbient`, and an annotated `responseMeta` that reads any key
+  after an `execute` typed `any`. The helpers no longer take type
+  arguments, and a result adapted inside a generic function whose type
+  parameter its checks depend on is refused, as such an `HTPipe` result
+  is: return it, and adapt it where it's called.
 - **Other type differences.** A stage function on an `HTPipe` result that
   requires nothing takes an optional argument (`(context?: {}) => …`)
   where a zero-parameter stage used to stay `() => …`. A result's
@@ -1344,11 +1343,6 @@ Sentences:
   { __brand: "Id"; }}'`.
 - An authorizer returning `URLSearchParams` or `FormData` is named "an
   iterable", not "a Map".
-- The unannotated-stage sentence says to wrap the object in
-  `HTPipeWithInfer({ … })` or `define*Handler({ … })`; an unannotated
-  redactor's parameter is printed with that sentence rather than an
-  internal alias. (Reading a key of it is still also a TS18049, as the
-  parameter may be `null`: an annotated redactor may take `X | null`.)
 
 ## [1.4.0] - 2026-12-14
 

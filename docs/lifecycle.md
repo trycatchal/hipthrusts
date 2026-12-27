@@ -93,7 +93,7 @@ to `false`. If it rejected, the rejection went unhandled, which
 terminates a Node process by default. Now:
 
 - A Promise-returning `preAuthorize` is a compile error on every
-  authoring path (a plain config, every `define*Handler` helper,
+  authoring path (a hand-written config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe`,
   `HTPipeWithInfer`, `stagesAfter` and `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
   `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`; for an

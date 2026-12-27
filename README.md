@@ -179,17 +179,20 @@ pnpm exec tsx examples/express-hello.ts
 
 The helpers (`HTPipe`, `LoadResources`, the `htZodFactory` family) all
 just produce or compose plain objects — a handler is data; the adapter
-executes it. Here's the opening example written longhand, with nothing
-but built-in TypeScript:
+executes it. Here's the opening example written longhand, as one object
+with nothing but built-in TypeScript. An adapter takes a pipe, so the
+object goes through `HTPipe`, which checks its stages against each other
+(or through `defineExpressHandler`, which also infers the stages'
+parameters):
 
 ```ts
-import { HipBadInputs, HipForbidden, HipNotFound } from 'hipthrusts';
+import { HipBadInputs, HipForbidden, HipNotFound, HTPipe } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
 type Ambient = { user: User };
 type Inputs = { id: string };
 
-app.get('/things/:id', toExpressHandler({
+app.get('/things/:id', toExpressHandler(HTPipe({
   extractAmbient: (raw: { req: { user: User } }): Ambient => ({
     user: raw.req.user,
   }),
@@ -214,7 +217,7 @@ app.get('/things/:id', toExpressHandler({
   },
   execute: (ctx: { thing: Thing }) => ctx.thing,
   redactResponse: (thing: Thing) => ({ id: thing.id, name: thing.name }),
-}));
+})));
 ```
 
 The adapter still checks the stages against each other (`finalAuthorize`

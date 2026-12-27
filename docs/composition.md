@@ -174,18 +174,18 @@ The same shared fragments power every endpoint in a router:
 
 ```ts
 import { HTPipeWithInfer, SanitizeInputsSlices } from 'hipthrusts';
-import { toExpressHandler } from 'hipthrusts/express';
+import { defineExpressHandler, toExpressHandler } from 'hipthrusts/express';
 import { WithUserFromReq, RequireThingOwner } from './shared';
 
 // GET /things — public list, no resource load
-thingRouter.get('/', toExpressHandler({
+thingRouter.get('/', toExpressHandler(defineExpressHandler({
   sanitizeInputs:  () => ({}),
   preAuthorize:    () => true,
   finalAuthorize:  () => true,
   execute:         () => ThingModel.find({}, { _id: 1, name: 1 }).lean(),
   redactResponse:  (rows: { _id: string; name: string }[]) =>
     rows.map((r) => ({ id: r._id, name: r.name })),
-}));
+})));
 
 // GET /things/:id — owner-only read
 thingRouter.get('/:id', toExpressHandler(HTPipeWithInfer(
@@ -441,7 +441,9 @@ below for where it is checked.
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
-| an unannotated stage parameter (`HTPipe` only; in a hand-written config given to an adapter, the parameter is typed `HipUnannotatedContext<"…">`, a sentence saying to annotate it, so its first read is a TS2339 there) | at the call |
+| an unannotated stage parameter (`HTPipe` only) | at the call |
+| an object given to an adapter that isn't a pipe (a hand-written config, a pipe with a stage replaced by a spread or `Object.assign`): `pass a pipe to the adapter, not an object: …` | where the pipe is used (the adapter's argument) |
+| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included | at the call |
 | an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
@@ -490,12 +492,12 @@ The sentences:
 | `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
 | `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
 | `etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined` | an `etag` stage whose result can't be an entity-tag (`etag reads ctx.principal, but no stage that runs before etag provides it` and the other stage checks apply to `etag` too; it gets `execute`'s context) |
-| `the handler's preAuthorize stage may be undefined (a handler needs …)` | at the adapter, a pipe result whose required stage a spread or `Object.assign` replaced with one that may be undefined (`{ ...pipe, preAuthorize: flag ? f : undefined }`) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a pipe result whose required stage a spread or `Object.assign` replaced with one that may be undefined, piped again (`HTPipe({ ...pipe, preAuthorize: flag ? f : undefined })`; an adapter refuses such a pipe as it is: `pass a pipe to the adapter, not an object: …`) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
 | `argument 3 is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }` | a stage function passed as an argument, which the lifecycle would never call |
 | `argument 3 is an array, not a fragment (an object of stages); pass each fragment as its own argument` | an array of fragments as one argument |
 | `argument 3 is string, not a fragment (an object of stages)` | a primitive argument |
-| `finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?` (`… check its spelling (the stages: …), or keep other data outside the stages: { note, handler }` when no stage key is close) | a fragment, a hand-written config, or a pipe result spread at an adapter, with a key the lifecycle never reads: a misspelt stage, or data such as a note or a route table's `path` (keep it next to the handler, `{ path, handler }`, and pass `handler`) |
+| `finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?` (`… check its spelling (the stages: …), or keep other data outside the stages: { note, handler }` when no stage key is close) | a fragment, a hand-written config given to a core entry point, or a pipe result spread at an adapter, with a key the lifecycle never reads: a misspelt stage, or data such as a note or a route table's `path` (keep it next to the handler, `{ path, handler }`, and pass `handler`) |
 | `argument 3 may be undefined; hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes` | an argument that may be `undefined` or `null` (`flag ? Fin : undefined`) |
 | `finalAuthorize may be undefined (an optional key, Partial or \| undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes` | see "Refused shapes" below |
 | `finalAuthorize's type is a union of functions (as from flag ? f : g); write one function that branches: (c) => (flag ? f(c) : g(c))` | see "Refused shapes" below |
@@ -737,16 +739,14 @@ whatever its position.
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
 at its `HTPipe` call, and so does a spread or `Object.assign` that only
-adds or changes a key that isn't a stage (`{ ...pipe, responseMeta }`).
-Once its stages are changed afterwards
+adds or changes a key that isn't a stage (`{ ...pipe, responseMeta }`):
+an adapter takes it. Once its stages are changed afterwards
 (`{ ...pipe, execute }`, `Object.assign`, an intersection type, over any
-stage or the `etag`), it's checked from the stage types it then has, so
-a stage written there must have a declared type: an unannotated one
-(`{ ...pipe, execute: (c) => … }`) has its parameter typed
-`HipUnannotatedContext<"hipthrusts: execute's parameter has no type
-annotation, …">`, which has no keys, so reading `c.inputs` is an error
-(tsc's TS2339, naming that type). Annotate it, or write
-`HTPipeWithInfer(pipe, { execute: (c) => … })`, which infers it.
+stage or the `etag`), an adapter refuses it (`pass a pipe to the
+adapter, not an object: …`); write `HTPipeWithInfer(pipe, { execute: (c)
+=> … })`, which types the stage from the pipe before it. Piped again
+(`HTPipe({ ...pipe, execute })`), it's checked from the stage types it
+then has, so a stage written there must have a declared type.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new
 value, which tsc reads as an overload set; the checks read the new
 value, its last signature, so a new stage that needs more arguments than
@@ -764,30 +764,29 @@ so the checks read it as before. A stage that a spread or
 required stage replaced by one that may be undefined gets `the handler's
 finalAuthorize stage may be undefined (…)`).
 
-A **hand-written** config (not an `HTPipe` result) gets the checks
-`HTPipe(config)` makes, with the same sentences: given to an adapter or a
-core entry point, it is read as `HTPipe` would read it, for the stage
-types it declares. An adapter infers none of them: an unannotated stage
-parameter is typed `HipUnannotatedContext<"…">` as above (1.4.0 typed it
-`any`, which checked nothing), so annotate each stage that reads its
-context, or use `HTPipeWithInfer` or the adapter's `define*Handler`
-helper, which infer them. (1.4.0 checked
-it per stage, with errors naming a branded marker such as
-`HipDepNotMet<"finalAuthorize", "doc">`; those checks missed some of
-these, rejected every config with an optional context key, and accepted a
-`preAuthorize` that read a top-level key other than `ambient`, `inputs`
-and `defer`, which is always `undefined`.) Its sentence is reported at the
-argument (TS2345, `Property 'hipthrusts_error' is missing …`). A config typed with an
-index signature, and a `define*Handler` result, whose stages were
-checked when it was defined, keep the per-stage checks.
+An **adapter takes only a pipe**: an `HTPipe`, `HTPipeWithInfer` or
+`finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`
+result. A **hand-written** config (an object written as a literal or
+declared) given to an adapter is refused, with `pass a pipe to the
+adapter, not an object: …` at the argument (TS2345, `Property
+'hipthrusts_error' is missing …`): wrap it in the adapter's
+`define*Handler({ … })`, or in `HTPipe(config)` if its stages are
+annotated. (1.4.0 checked it per stage, with errors naming a branded
+marker such as `HipDepNotMet<"finalAuthorize", "doc">`; those checks
+missed some problems, and typed an unannotated stage parameter `any`, so
+`{ ...pipe, finalAuthorize: (c) => !c.doc?.locked }` compiled and passed
+everyone.) A hand-written config given to a core entry point
+(`withDefaultImplementations`, `executeHipthrustable`) gets the checks
+`HTPipe(config)` makes, with the same sentences; one typed with an index
+signature keeps the per-stage checks.
 
 A stage returning an object with a key the lifecycle reserves (`defer`)
 is rejected with a sentence too: `loadResources contributes ctx.defer, but
-that key is reserved by the lifecycle; rename it`, in an `HTPipe` result
-and a hand-written config alike. (Only a config the per-stage checks
-cover, one typed with an index signature, still gets the marker
-`HipReservedContextKey<"loadResources", "defer">`; a `define*Handler`
-helper reports it when the handler is defined.)
+that key is reserved by the lifecycle; rename it`, in an `HTPipe` result,
+a `define*Handler` call and a hand-written config alike. (Only a config
+the per-stage checks cover, one typed with an index signature given to a
+core entry point, still gets the marker
+`HipReservedContextKey<"loadResources", "defer">`.)
 
 A few patterns to know:
 
@@ -826,20 +825,17 @@ A few patterns to know:
 - **`any`-typed context keys** still have to be provided by an earlier
   stage. You lose the type of the value — prefer real types.
 
-A hand-written config (a plain object given to an adapter or a core
-entry point, not an `HTPipe` or `finishPipe` result) gets the same stage
-refusals, `responseMeta` included; a `define*Handler` result, whose
-stages were checked when it was defined, doesn't. A `define*Handler`
-config is checked where it is defined, with tsc's own messages rather
-than the sentences (a stage that returns `defer` names the sentence in a
-marker type: see the last row of the table above); build the handler
-with `HTPipeWithInfer` for the sentences. Each stage's context holds what
-the stages before it return, and only the stages the config has: with no
-`loadResources`, a key only a loader could provide isn't there (a key
-`finalAuthorize` returns is, for `execute`, `etag`, `redactResponse` and
-`responseMeta`), and with no `extractAmbient`, `ctx.ambient` is `{}` (or
-what `preAuthorize` returns as `ambient`). Its `responseMeta` is checked
-against the final context, as in a pipe.
+A hand-written config given to a core entry point gets the same stage
+refusals, `responseMeta` included. A `define*Handler` (or
+`defineTrpcProcedure`) config is typed and checked as
+`HTPipeWithInfer(config)` is, with the same sentences and refusals,
+reported at the call, as the config is the whole handler (a missing
+stage, a key no stage before its reader provides, a `responseMeta` that
+reads what the final context lacks); its result is a pipe. The one
+difference: an unannotated `extractAmbient` gets the adapter's raw
+request, an unannotated `extractInputs` (or, without one,
+`sanitizeInputs`) the adapter's canonical inputs, and an unannotated
+`sanitizeInputs` after an `extractInputs` what that returns.
 
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
@@ -849,12 +845,11 @@ without what it declares; avoid them in security-relevant stages:
   canonical inputs) as written, so a mistyped one fails at run time; see
   [Adapters](./adapters.md#http-response-metadata). The `define*Handler`
   helpers type them.
-- **A `define*Handler` stage typed `any`.** A stage before `execute`
-  that returns `any` (a `JSON.parse`) makes the context of every stage
-  after it `any`, so their reads aren't checked; after an `execute` that
-  returns `any` (a `res.json()`), an unannotated `responseMeta`'s context
-  is `any`, as it is in `HTPipeWithInfer` (an annotated one is checked
-  against the context before `execute`). Give the stage a return type.
+- **An `execute` typed `any`.** After an `execute` that returns `any` (a
+  `res.json()`), an unannotated `responseMeta`'s context is `any`, in
+  `HTPipeWithInfer` and a `define*Handler` config, so its reads aren't
+  checked (an annotated one that reads a key is refused: `… but execute
+  returns any, …`). Give `execute` a return type.
 - **A class instance's getters and methods.** The types give a context
   the keys of a stage's result type, a class's getters and methods
   included, but the lifecycle spreads the result, which copies only its

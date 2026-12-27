@@ -36,9 +36,8 @@ toExpressHandler(HTPipeWithInfer({
 ```
 
 (These examples build the handler with `HTPipeWithInfer`, which types
-each stage's `ctx` from the stages before it; an adapter given an object
-written by hand doesn't infer its stages, so each would need an
-annotation.)
+each stage's `ctx` from the stages before it. An adapter takes only a
+pipe: an object written by hand is refused, see below.)
 
 An adapter checks the stages against each other, but it takes the
 parameter types of `extractAmbient` (the raw request) and `extractInputs`
@@ -49,6 +48,16 @@ one fails at run time (`extractInputs` gets no `ambient` key, for one).
 Annotate them with the adapter's exported types (for Express,
 `ExpressRaw` and `ExpressRawInputs`) to have them checked, or use the
 adapter's `define*Handler` helper, which types them.
+
+An adapter takes a pipe: an `HTPipe`, `HTPipeWithInfer` or `finishPipe`
+result, or a `define*Handler` / `defineTrpcProcedure` result. An object
+written by hand (a literal, a declared config, a pipe with a stage
+replaced by a spread or `Object.assign`) is a type error, `pass a pipe
+to the adapter, not an object: …`: wrap it in the adapter's
+`define*Handler({ … })` (or in `HTPipe(config)` if its stages are
+annotated), and override a stage of a pipe with `HTPipeWithInfer(pipe,
+{ stage: … })`. (A spread that keeps the pipe's stages, `{ ...pipe }`
+or `{ ...pipe, responseMeta }`, is still the pipe.)
 
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
 of the final context. tRPC has no `responseMeta` — procedures return
@@ -302,10 +311,10 @@ every HTTP adapter handles revalidation the same way, for `GET` and
   headers (`Cache-Control`, …). `execute` and `redactResponse` don't run,
   so the context `afterResponse` and a functional `responseMeta` receive
   has **no `response`** (nor execute output keys). `HTPipeWithInfer`,
-  `stagesAfter` and the `define*Handler` helpers type that; in a
-  hand-written `toXHandler` config, declare it optional in the
-  annotation (`(ctx: { response?: R }) => …`), which the adapter checks,
-  and guard it.
+  `stagesAfter` and the `define*Handler` helpers type that; in an
+  annotated `responseMeta`, declare it optional
+  (`(ctx: { response?: R }) => …`), which the checks require, and guard
+  it.
 - **Miss / no `If-None-Match`:** the usual response, plus the `ETag`
   header.
 - **The stage returned `null`:** the usual response, no `ETag`.
@@ -468,10 +477,14 @@ scheduled via Next's `after()`.
 
 ## Defining handlers away from the route
 
-Each adapter also exports an inference-friendly identity helper —
-`defineExpressHandler`, `defineHonoHandler`, `defineFastifyHandler`,
-`defineNextHandler`, and `defineTrpcProcedure` — for authoring a config
-separately from where it's mounted, without losing type checking:
+Each adapter also exports a define function — `defineExpressHandler`,
+`defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler`, and
+`defineTrpcProcedure` — for writing a handler as one object, here or
+separately from where it's mounted. It types and checks the object as
+`HTPipeWithInfer(config)` does, with an unannotated `extractAmbient`
+given the adapter's raw request and an unannotated `extractInputs` (or
+`sanitizeInputs`) its canonical inputs, and reports a problem at the
+call; its result is a pipe (at run time, the object itself):
 
 ```ts
 import { defineExpressHandler, toExpressHandler } from 'hipthrusts/express';
