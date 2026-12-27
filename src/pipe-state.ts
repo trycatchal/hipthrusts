@@ -2015,11 +2015,16 @@ type FinalOut<S extends St> =
 // zero-parameter functions it came from could) or with a context (as the
 // lifecycle calls it). One that reads a key, also an optional one, takes
 // the context: re-read from this type (a spread override, Object.assign),
-// an optional parameter would read as needing nothing.
+// an optional parameter would read as needing nothing. So does one whose
+// input {} doesn't fit (a raw request typed string | { q: boolean }, which
+// has no key every member has): its `| undefined` would fit neither way
+// the type an adapter gives an unannotated stage (HipUnannotatedContext).
 type Arg<N> = unknown extends N
   ? [arg?: unknown]
   : [keyof N] extends [never]
-    ? [context?: N]
+    ? {} extends N
+      ? [context?: N]
+      : [context: N]
     : [context: N];
 interface StageFns<S extends St> {
   extractAmbient: (...raw: Arg<S['iRaw']>) => S['ambient'];
