@@ -2833,7 +2833,32 @@ type MemberMsgUnmarked<T, All> =
             ? StateMessage<StateOf<T>, All>
             : M
           : never
-        : HandRefused<T>;
+        : HandMsg<T>;
+// A hand-written config: its refused stages, else what HTPipe(config)
+// would report, the same checks with the same sentences (the per-stage
+// deps-met checks in HipGate remain, for a config whose state can't be
+// read: one with an index signature, and define*Handler's result, whose
+// stages were checked when it was defined).
+type HandMsg<T> =
+  HandRefused<T> extends infer M
+    ? [M] extends [never]
+      ? HandFolds<T> extends true
+        ? StateMessage<Step<Init, T, 1>>
+        : never
+      : M
+    : never;
+// (A config with no stage key, as an adapter's TConf is while tsc infers
+// a literal with an unannotated stage, which tsc reports itself: the
+// per-stage checks report what is missing.)
+type HandFolds<T> = string extends keyof T
+  ? false
+  : [keyof T & RequiredStage] extends [never]
+    ? false
+    : SameT<T, Defined> extends true
+      ? false
+      : SameT<T, Defined & HasResponseMeta> extends true
+        ? false
+        : true;
 type PipeStates<T> = T extends HipPipeState<any> ? StateOf<T> : never;
 // A union-typed handler (`flag ? a : b`) passes only if every member does.
 // (Distributes over an inferred copy of TConf: distributing over TConf
@@ -2869,25 +2894,31 @@ export type HipGate<E, TConf, Shape> = [Settled<TConf>] extends ['ok']
   ? [GateMsg<TConf>] extends [never]
     ? [TConf] extends [HipPipeState<any>]
       ? Shape & HipPipeState<any>
-      : Shape & HasRequiredStages & HandWrittenDepsMet<NonPipe<TConf>>
+      : Shape & HasRequiredStages & HandWrittenDepsMet<Unfolded<TConf>>
     : HipError<GateMsg<TConf>>
   : E;
-
-// The members of TConf that aren't HTPipe / finishPipe results (see GateMsg
-// on why it doesn't distribute over TConf directly).
-type NonPipe<TConf> = [TConf] extends [infer U]
+// The members of TConf the per-stage checks are for: hand-written configs
+// whose state can't be read (see HandMsg; the others got HTPipe's checks).
+// (Not HTPipe / finishPipe results; see GateMsg on why it doesn't
+// distribute over TConf directly.)
+type Unfolded<TConf> = [TConf] extends [infer U]
   ? U extends HipPipeState<any>
     ? never
-    : U
+    : HandFolds<U> extends true
+      ? never
+      : U
   : never;
-type HandWrittenDepsMet<TConf> = [TConf] extends [HasRequiredStages]
-  ? PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf>
-  : {};
+
+type HandWrittenDepsMet<TConf> = [TConf] extends [never]
+  ? {}
+  : [TConf] extends [HasRequiredStages]
+    ? PreAuthorizeDepsMet<TConf> &
+        LoadResourcesDepsMet<TConf> &
+        FinalAuthorizeDepsMet<TConf> &
+        ExecuteDepsMet<TConf> &
+        RedactResponseDepsMet<TConf> &
+        ReservedKeysUnshadowed<TConf>
+    : {};
 
 // The same check for the core entry points (executeHipthrustable,
 // withDefaultImplementations), as an intersection with their own shape.
@@ -2896,7 +2927,7 @@ export type HipConfigGate<E, TConf> = [Settled<TConf>] extends ['ok']
   ? [GateMsg<TConf>] extends [never]
     ? [TConf] extends [HipPipeState<any>]
       ? {}
-      : HandWrittenDepsMet<NonPipe<TConf>>
+      : HandWrittenDepsMet<Unfolded<TConf>>
     : HipError<GateMsg<TConf>>
   : E;
 

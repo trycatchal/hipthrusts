@@ -723,22 +723,17 @@ so the checks read it as before. A stage that a spread or
 required stage replaced by one that may be undefined gets `the handler's
 finalAuthorize stage may be undefined (…)`).
 
-A **hand-written** config (not an `HTPipe` result) is checked by the
-per-stage `*DepsMet` types instead, and the error names a branded marker:
-
-```
-... is not assignable to ... HipDepNotMet<"finalAuthorize", "doc">
-```
-
-A key a stage declares optional is checked as a required one is: a stage
-before it must return it (1.4.0 rejected every hand-written config with
-an optional context key, with tsc's raw text). `preAuthorize` may read
-only `ambient`, `inputs` and `defer` at the top level, since only the
-extractors and sanitizers run before it (`HipDepNotMet<"preAuthorize",
-"blocked">`; 1.4.0 accepted any other key, which is always `undefined`).
-Keys under `ambient` and `inputs` are compared by tsc's rules, so the
-nested rule above doesn't apply here: build the handler with `HTPipe` for
-the full checks.
+A **hand-written** config (not an `HTPipe` result) gets the checks
+`HTPipe(config)` makes, with the same sentences: given to an adapter or a
+core entry point, it is read as `HTPipe` would read it. (1.4.0 checked
+it per stage, with errors naming a branded marker such as
+`HipDepNotMet<"finalAuthorize", "doc">`; those checks missed some of
+these, rejected every config with an optional context key, and accepted a
+`preAuthorize` that read a top-level key other than `ambient`, `inputs`
+and `defer`, which is always `undefined`.) Its sentence is reported at a
+key of the object literal, or at the argument. A config typed with an
+index signature, and a `define*Handler` result, whose stages were
+checked when it was defined, keep the per-stage checks.
 
 A stage returning an object with a key the lifecycle reserves (`defer`)
 is rejected the same way, as `HipReservedContextKey<"loadResources",
@@ -779,8 +774,7 @@ A few patterns to know:
   (`session && { readOnly }` from one of two `extractAmbient`s leaves
   `ctx.ambient.readOnly` undefined).
 - **`any`-typed context keys** still have to be provided by an earlier
-  stage in an `HTPipe`; a hand-written config tolerates them. Either way
-  you lose the type of the value — prefer real types.
+  stage. You lose the type of the value — prefer real types.
 
 A hand-written config (a plain object given to an adapter or a core
 entry point, not an `HTPipe` or `finishPipe` result) gets the same stage
@@ -790,13 +784,12 @@ stages were checked when it was defined, doesn't.
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
 
-- **A hand-written config given to an adapter** is checked by the
-  `*DepsMet` types, as 1.x checks it, apart from the refusals above: a
-  functional `responseMeta`'s context isn't checked there (in an `HTPipe`
-  or `finishPipe` result it is, against the final context: what execute
-  got, execute's result's keys and `response`, which are optional when an
-  `etag` may answer 304). Build the handler with `HTPipe` or `finishPipe`
-  for the full checks.
+- **A `define*Handler` result** isn't checked again at the adapter, and
+  its functional `responseMeta`'s context isn't checked at all (in a
+  hand-written config or an `HTPipe` result it is, against the final
+  context: what execute got, execute's result's keys and `response`,
+  which are optional when an `etag` may answer 304). Build the handler
+  with `HTPipe` for the full checks.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose

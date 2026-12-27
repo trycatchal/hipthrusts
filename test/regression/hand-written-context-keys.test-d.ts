@@ -1,21 +1,16 @@
 // A hand-written config (an object literal handed to an adapter, no
-// HTPipe) is checked per stage by the deps-met types (HipDepNotMet). Two
-// fixes there:
+// HTPipe) gets the checks HTPipe(config) makes, with the same sentences
+// (it was checked per stage by the deps-met types, HipDepNotMet, which
+// missed some of them). Before that, two fixes there:
 // - A stage whose context parameter declares an optional key made the whole
-//   check never (an optional entry didn't match the Record it is inferred
-//   from), so the handler's type was inferred as never and the adapter said
-//   "this handler is typed never … (Object.assign, an intersection type)",
-//   also for a key a stage does provide. Now an optional key is checked as a
-//   required one is: provided, it compiles; not provided, the error names
-//   the stage and the key (HipDepNotMet<'finalAuthorize', 'doc'>), as 1.x's
-//   did. (1.x rejected both, with tsc's raw text.)
+//   check never, so the adapter said "this handler is typed never …".
+//   Now an optional key nothing provides is an error that names the stage
+//   and the key. (1.x rejected it with tsc's raw text.)
 // - preAuthorize's check only looked at ctx.ambient and ctx.inputs, so a
 //   preAuthorize that read any other top-level key compiled. Only
 //   extractAmbient and sanitizeInputs run before it, so such a key is one
 //   no stage provides: undefined at runtime, which `!ctx.blocked` reads as
-//   "not blocked". It is now HipDepNotMet<'preAuthorize', 'blocked'>.
-// (A key one level down, `ambient: { reqId; blocked? }`, keeps the old
-// check here: see docs/composition.md's "Hand-written configs".)
+//   "not blocked".
 // Each @ts-expect-error records the error these types report on the
 // next line; a `main:` note says what the 1.x types reported there.
 
@@ -40,17 +35,17 @@ const Amb = {
 // an optional key nothing provides
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"finalAuthorize", "doc">
+// @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
 toExpressHandler({ ...San, preAuthorize: () => true, finalAuthorize: (c: { doc?: { ownerId: string } }) => c.doc?.ownerId === 'u', ...Ok });
 // (the same with the key required: unchanged)
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"finalAuthorize", "doc">
+// @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
 toExpressHandler({ ...San, preAuthorize: () => true, finalAuthorize: (c: { doc: { ownerId: string } }) => c.doc.ownerId === 'u', ...Ok });
 // one optional key provided, one not
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"finalAuthorize", "extra">
+// @ts-expect-error - finalAuthorize reads ctx.extra, but no stage that runs before finalAuthorize provides it
 toExpressHandler({ ...San, loadResources: () => ({ doc: { ownerId: 'u' } }), preAuthorize: () => true, finalAuthorize: (c: { doc?: { ownerId: string }; extra?: number }) => c.doc?.ownerId === 'u', ...Ok });
 // an optional key a stage provides compiles
 // main: an error (TS2345)
@@ -59,36 +54,38 @@ toExpressHandler({ ...San, loadResources: () => ({ doc: { ownerId: 'u' } }), pre
 // main: an error (TS2345)
 // prettier-ignore
 toExpressHandler({ ...San, preAuthorize: () => ({ principal: { id: 'u', role: 'admin' } as User }), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'admin', ...Ok });
-// (a stage that provides it optional, `{ principal?: User }`, is still an
-// error, as in 1.x: the check asks for the key itself)
-// main: an error too (TS2345)
+// (a stage that provides it optional, `{ principal?: User }`, compiles, as
+// in HTPipe: the reader declares it optional; 1.x's check asked for the
+// key itself)
+// main: an error (TS2345)
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"finalAuthorize", "principal">
 toExpressHandler({ ...San, preAuthorize: (): { principal?: User } => ({}), finalAuthorize: (c: { principal?: User }) => c.principal?.role === 'a', ...Ok });
 
 // preAuthorize reading a top-level key: nothing runs before it that
 // provides one
 // main: compiles
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"preAuthorize", "blocked">
+// @ts-expect-error - preAuthorize reads ctx.blocked, but no stage that runs before preAuthorize provides it
 toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { blocked: boolean }) => !c.blocked, finalAuthorize: () => true, ...Ok });
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - HipDepNotMet<"preAuthorize", "blocked">
+// @ts-expect-error - preAuthorize reads ctx.blocked, but no stage that runs before preAuthorize provides it
 toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { blocked?: boolean }) => !c.blocked, finalAuthorize: () => true, ...Ok });
 // ambient, inputs and defer are the lifecycle's, and a key typed any isn't
 // checked
 // main: compiles
 // prettier-ignore
 toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { ambient: { reqId: string }; inputs: { id: string }; defer: unknown }) => c.ambient.reqId !== c.inputs.id && !!c.defer, finalAuthorize: () => true, ...Ok });
+// (a key read as any is still read: nothing provides it, as HTPipe says)
 // main: compiles
 // prettier-ignore
+// @ts-expect-error - preAuthorize reads ctx.anything, but no stage that runs before preAuthorize provides it
 toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { anything: any }) => !!c, finalAuthorize: () => true, ...Ok });
 
 describe('hand-written-context-keys', () => {
   it('names the stage and the key', () => {
     // prettier-ignore
-    // @ts-expect-error - HipDepNotMet<"preAuthorize", "blocked">
+    // @ts-expect-error - preAuthorize reads ctx.blocked, but no stage that runs before preAuthorize provides it
     const h = toExpressHandler({ ...Amb, ...San, preAuthorize: (c: { blocked: boolean }) => !c.blocked, finalAuthorize: () => true, ...Ok });
     expectTypeOf(h).toBeFunction();
   });

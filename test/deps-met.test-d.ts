@@ -1,8 +1,9 @@
 // Type-level tests for the deps-met machinery's tolerance and diagnostics
 // (Finding P1-8): `any`-typed context keys and union stage returns must not
 // collapse handler inference to `never`, and genuinely-unmet dependencies
-// must fail with the branded HipDepNotMet type (naming stage + key) rather
-// than an unreadable `never`.
+// must fail with a sentence naming the stage and the key (HTPipe's: a
+// hand-written config gets the checks HTPipe(config) makes) rather than an
+// unreadable `never`.
 import mongoose from 'mongoose';
 import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe } from '../src/index.js';
@@ -28,19 +29,28 @@ describe('deps-met tolerance (P1-8)', () => {
     expectTypeOf(handler).toBeFunction();
   });
 
-  it('a union loadResources return (conditional shape) is accepted when a member provides the key', () => {
+  it('a union loadResources return (conditional shape) is accepted when the reader declares the key optional', () => {
     // Repro 2: `if (!doc) return {}; return { doc, extra }` — a union return.
+    const loadResources = () => {
+      if (Math.random() > 0.5) {
+        return {};
+      }
+      return { doc: { id: 'x' }, extra: 1 };
+    };
     const handler = toNextHandler({
       ...requiredStages,
-      loadResources: () => {
-        if (Math.random() > 0.5) {
-          return {};
-        }
-        return { doc: { id: 'x' }, extra: 1 };
-      },
-      finalAuthorize: (ctx: { doc: { id: string } }) => !!ctx.doc,
+      loadResources,
+      finalAuthorize: (ctx: { doc?: { id: string } }) => !!ctx.doc,
     });
     expectTypeOf(handler).toBeFunction();
+    // (read as present, it is refused, as by HTPipe: the {} result passes
+    // a check that reads ctx.doc)
+    toNextHandler({
+      ...requiredStages,
+      // @ts-expect-error - finalAuthorize reads ctx.doc, but loadResources may return a result without it; declare it optional in finalAuthorize's context (doc?: …) and make finalAuthorize deny when it is missing
+      loadResources,
+      finalAuthorize: (ctx: { doc: { id: string } }) => !!ctx.doc,
+    });
   });
 
   it('preAuthorize returns with a false branch still count as providers', () => {
@@ -58,10 +68,9 @@ describe('deps-met tolerance (P1-8)', () => {
   });
 
   it('a genuinely-unmet dependency is still a compile error (branded, not never)', () => {
-    // @ts-expect-error - nothing contributes `doc`; the error mentions
-    // HipDepNotMet<'finalAuthorize', 'doc'> instead of `never`.
     toNextHandler({
       ...requiredStages,
+      // @ts-expect-error - finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it
       finalAuthorize: (ctx: { doc: { id: string } }) => !!ctx.doc,
     });
   });
@@ -99,12 +108,12 @@ describe('scoped list endpoints require a queryScope provider (P2-10)', () => {
   });
 
   it('using findScoped without any scope-providing fragment fails to compile', () => {
-    // @ts-expect-error - nothing contributes `queryScope`
     toNextHandler({
       sanitizeInputs: (i: any) => i,
       preAuthorize: () => true,
       finalAuthorize: () => true,
       ...htMongooseFactory(mongoose).findScoped(listModel),
+      // @ts-expect-error - loadResources reads ctx.queryScope, but no stage that runs before loadResources provides it
       redactResponse: (u: any) => u,
     });
   });

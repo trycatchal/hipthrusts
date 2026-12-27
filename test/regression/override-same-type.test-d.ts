@@ -21,11 +21,11 @@ const good = HTPipe(San, Pre, Tail);
 // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
 toExpressHandler(HTPipe(good, { execute: (c: { principal?: User }) => 1 }));
 // main: TS2345 Argument of type '{ execute: (c: { principal?: User; }) => number; finalAuthorize: …
-// @ts-expect-error - this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never
 toExpressHandler({
   ...San,
   ...Pre,
   ...Tail,
+  // @ts-expect-error - execute reads ctx.principal, but no stage that runs before execute provides it
   execute: (c: { principal?: User }) => 1,
 });
 // main: TS2345 Argument of type '{ execute: (c: { principal?: User; }) => number; sanitizeInputs: …

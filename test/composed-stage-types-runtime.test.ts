@@ -650,7 +650,7 @@ describe('composed stage types', () => {
     const NotBlocked = {
       preAuthorize: (c: { blocked: boolean }) => !c.blocked,
     };
-    // @ts-expect-error - HipDepNotMet<"preAuthorize", "blocked">
+    // @ts-expect-error - preAuthorize reads ctx.blocked, but no stage that runs before preAuthorize provides it
     const handler = withDefaultImplementations({
       ...San,
       ...NotBlocked,

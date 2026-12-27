@@ -1,0 +1,101 @@
+// A hand-written config given to an adapter gets the checks HTPipe(config)
+// makes, with the same sentences: before, it was checked per stage by the
+// deps-met types, which accepted several configs HTPipe refuses (each of
+// them passed a check at run time, or failed with a 500) and named a
+// branded marker (HipDepNotMet<"execute", "user">) instead of a sentence.
+import { describe, expectTypeOf, it } from 'vitest';
+import type { HipAdapterGate } from '../src/index.js';
+import { defineExpressHandler, toExpressHandler } from '../src/express.js';
+
+type Msg<T> =
+  HipAdapterGate<T, {}> extends { hipthrusts_error: infer M } ? M : 'ok';
+
+declare const n: number;
+const Rest = {
+  sanitizeInputs: (u: { query: { o?: string } }) => ({ o: u.query.o }),
+  preAuthorize: () => true as const,
+  finalAuthorize: () => true as const,
+  execute: () => ({ ok: true }),
+  redactResponse: (u: { ok: boolean }) => ({ ok2: u.ok }),
+};
+
+describe('a hand-written config', () => {
+  it('refuses an index-signature context', () => {
+    const cfg = {
+      ...Rest,
+      preAuthorize: (c: Record<string, boolean>) => !c.blocked,
+    };
+    const m =
+      "hipthrusts: preAuthorize's context parameter is typed with an index signature, so the types can't check which keys it reads, and a key no stage provides is undefined at runtime; declare the keys preAuthorize reads (a context typed any opts out)" as const;
+    expectTypeOf<Msg<typeof cfg>>().toEqualTypeOf<typeof m>();
+  });
+  it('refuses a key read as present that a result may lack', () => {
+    const cfg = {
+      ...Rest,
+      loadResources: (): { principal: boolean } | {} => ({}),
+      finalAuthorize: (c: { principal: boolean }) => !c.principal,
+    };
+    expectTypeOf<
+      Msg<typeof cfg>
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.principal, but loadResources may return a result without it; declare it optional in finalAuthorize's context (principal?: …) and make finalAuthorize deny when it is missing">();
+  });
+  it('refuses reading the inputs of a sanitizer that may return a falsy value', () => {
+    const cfg = {
+      ...Rest,
+      sanitizeInputs: (u: unknown) => n && { dryRun: { locked: true } },
+      finalAuthorize: (c: { inputs: { dryRun?: { locked?: boolean } } }) =>
+        !c.inputs.dryRun?.locked,
+    };
+    expectTypeOf<
+      Msg<typeof cfg>
+    >().toEqualTypeOf<'hipthrusts: finalAuthorize reads ctx.inputs as an object, but the stages before finalAuthorize provide it as 0'>();
+  });
+  it("checks a functional responseMeta's context", () => {
+    const user = {
+      ...Rest,
+      responseMeta: (c: { user: { id: string } }) => ({
+        headers: { 'x-u': c.user.id },
+      }),
+    };
+    expectTypeOf<
+      Msg<typeof user>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.user, but no stage that runs before responseMeta provides it'>();
+    const response = {
+      ...Rest,
+      responseMeta: (c: { response: { ok2: string } }) => ({
+        headers: { 'x-u': c.response.ok2 },
+      }),
+    };
+    expectTypeOf<
+      Msg<typeof response>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.response.ok2 as string, but the stages before responseMeta provide it as boolean'>();
+    const ok = {
+      ...Rest,
+      responseMeta: (c: { response: { ok2: boolean }; ok: boolean }) => ({
+        headers: { 'x-u': String(c.response.ok2 && c.ok) },
+      }),
+    };
+    toExpressHandler(ok);
+  });
+  it('names the stage and the key of an unprovided read in a sentence', () => {
+    const cfg = {
+      ...Rest,
+      execute: (c: { user: { id: string } }) => ({ ok: c.user.id !== '' }),
+    };
+    expectTypeOf<
+      Msg<typeof cfg>
+    >().toEqualTypeOf<'hipthrusts: execute reads ctx.user, but no stage that runs before execute provides it'>();
+  });
+  it('compiles when HTPipe(config) does', () => {
+    toExpressHandler(Rest);
+    toExpressHandler({
+      ...Rest,
+      loadResources: (): { principal: boolean } | {} => ({}),
+      finalAuthorize: (c: { principal?: boolean }) => c.principal === true,
+    });
+    // (an unannotated stage gets its context from the adapter)
+    toExpressHandler({ ...Rest, execute: (c) => ({ ok: c !== undefined }) });
+    // (a define*Handler result keeps its exemption: checked when defined)
+    toExpressHandler(defineExpressHandler(Rest));
+  });
+});
