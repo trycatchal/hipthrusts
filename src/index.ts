@@ -54,6 +54,7 @@ import type {
   Step,
   Tpl,
   Uninferred,
+  UnknownKeysOf,
 } from './pipe-state.js';
 
 // The sync-stage helpers below store a projector's (or a slice sanitizer's)
@@ -633,7 +634,7 @@ export interface HTPipeWithInferFn {
     FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
   >(
     this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
   ): AssembledPipe<[T1], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -649,8 +650,8 @@ export interface HTPipeWithInferFn {
     FC2 = MetaCtxAt<S2, A2, Z2, P2, L2, F2, E2, R2, G2>,
   >(
     this: CallThis<S2, T2, 2, [A2, Z2, P2, L2, F2], [T1, T2]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>
   ): AssembledPipe<[T1, T2], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -671,9 +672,9 @@ export interface HTPipeWithInferFn {
     FC3 = MetaCtxAt<S3, A3, Z3, P3, L3, F3, E3, R3, G3>,
   >(
     this: CallThis<S3, T3, 3, [A3, Z3, P3, L3, F3], [T1, T2, T3]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>
   ): AssembledPipe<[T1, T2, T3], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -699,10 +700,10 @@ export interface HTPipeWithInferFn {
     FC4 = MetaCtxAt<S4, A4, Z4, P4, L4, F4, E4, R4, G4>,
   >(
     this: CallThis<S4, T4, 4, [A4, Z4, P4, L4, F4], [T1, T2, T3, T4]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>
   ): AssembledPipe<[T1, T2, T3, T4], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -733,11 +734,11 @@ export interface HTPipeWithInferFn {
     FC5 = MetaCtxAt<S5, A5, Z5, P5, L5, F5, E5, R5, G5>,
   >(
     this: CallThis<S5, T5, 5, [A5, Z5, P5, L5, F5], [T1, T2, T3, T4, T5]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>
   ): AssembledPipe<[T1, T2, T3, T4, T5], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -773,12 +774,12 @@ export interface HTPipeWithInferFn {
     FC6 = MetaCtxAt<S6, A6, Z6, P6, L6, F6, E6, R6, G6>,
   >(
     this: CallThis<S6, T6, 6, [A6, Z6, P6, L6, F6], [T1, T2, T3, T4, T5, T6]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -819,13 +820,13 @@ export interface HTPipeWithInferFn {
     FC7 = MetaCtxAt<S7, A7, Z7, P7, L7, F7, E7, R7, G7>,
   >(
     this: CallThis<S7, T7, 7, [A7, Z7, P7, L7, F7], [T1, T2, T3, T4, T5, T6, T7]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -871,14 +872,14 @@ export interface HTPipeWithInferFn {
     FC8 = MetaCtxAt<S8, A8, Z8, P8, L8, F8, E8, R8, G8>,
   >(
     this: CallThis<S8, T8, 8, [A8, Z8, P8, L8, F8], [T1, T2, T3, T4, T5, T6, T7, T8]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -929,15 +930,15 @@ export interface HTPipeWithInferFn {
     FC9 = MetaCtxAt<S9, A9, Z9, P9, L9, F9, E9, R9, G9>,
   >(
     this: CallThis<S9, T9, 9, [A9, Z9, P9, L9, F9], [T1, T2, T3, T4, T5, T6, T7, T8, T9]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -993,16 +994,16 @@ export interface HTPipeWithInferFn {
     FC10 = MetaCtxAt<S10, A10, Z10, P10, L10, F10, E10, R10, G10>,
   >(
     this: CallThis<S10, T10, 10, [A10, Z10, P10, L10, F10], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1063,17 +1064,17 @@ export interface HTPipeWithInferFn {
     FC11 = MetaCtxAt<S11, A11, Z11, P11, L11, F11, E11, R11, G11>,
   >(
     this: CallThis<S11, T11, 11, [A11, Z11, P11, L11, F11], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1139,18 +1140,18 @@ export interface HTPipeWithInferFn {
     FC12 = MetaCtxAt<S12, A12, Z12, P12, L12, F12, E12, R12, G12>,
   >(
     this: CallThis<S12, T12, 12, [A12, Z12, P12, L12, F12], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
-    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
+    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & UnknownKeysOf<T12> & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1221,19 +1222,19 @@ export interface HTPipeWithInferFn {
     FC13 = MetaCtxAt<S13, A13, Z13, P13, L13, F13, E13, R13, G13>,
   >(
     this: CallThis<S13, T13, 13, [A13, Z13, P13, L13, F13], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
-    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
-    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
+    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & UnknownKeysOf<T12> & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
+    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & UnknownKeysOf<T13> & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1309,20 +1310,20 @@ export interface HTPipeWithInferFn {
     FC14 = MetaCtxAt<S14, A14, Z14, P14, L14, F14, E14, R14, G14>,
   >(
     this: CallThis<S14, T14, 14, [A14, Z14, P14, L14, F14], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
-    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
-    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
-    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
+    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & UnknownKeysOf<T12> & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
+    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & UnknownKeysOf<T13> & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
+    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & UnknownKeysOf<T14> & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1403,21 +1404,21 @@ export interface HTPipeWithInferFn {
     FC15 = MetaCtxAt<S15, A15, Z15, P15, L15, F15, E15, R15, G15>,
   >(
     this: CallThis<S15, T15, 15, [A15, Z15, P15, L15, F15], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
-    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
-    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
-    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>,
-    obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, R15, G15, CP15, CL15, CF15, CE15, CR15, CU15, CT15, FC15>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
+    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & UnknownKeysOf<T12> & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
+    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & UnknownKeysOf<T13> & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
+    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & UnknownKeysOf<T14> & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>,
+    obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & UnknownKeysOf<T15> & Tpl<A15, Z15, P15, L15, F15, E15, R15, G15, CP15, CL15, CF15, CE15, CR15, CU15, CT15, FC15>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15], readonly AssemblyArg[]>;
   // prettier-ignore
   <
@@ -1503,22 +1504,22 @@ export interface HTPipeWithInferFn {
     FC16 = MetaCtxAt<S16, A16, Z16, P16, L16, F16, E16, R16, G16>,
   >(
     this: CallThis<S16, T16, 16, [A16, Z16, P16, L16, F16], [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]>,
-    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
-    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
-    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
-    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
-    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
-    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
-    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
-    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
-    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
-    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
-    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
-    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
-    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
-    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>,
-    obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & Tpl<A15, Z15, P15, L15, F15, E15, R15, G15, CP15, CL15, CF15, CE15, CR15, CU15, CT15, FC15>,
-    obj16: CallErr<S16, T16, 16, [A16, Z16, P16, L16, F16]> & T16 & Tpl<A16, Z16, P16, L16, F16, E16, R16, G16, CP16, CL16, CF16, CE16, CR16, CU16, CT16, FC16>
+    obj1: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>,
+    obj2: CallErr<S2, T2, 2, [A2, Z2, P2, L2, F2]> & T2 & UnknownKeysOf<T2> & Tpl<A2, Z2, P2, L2, F2, E2, R2, G2, CP2, CL2, CF2, CE2, CR2, CU2, CT2, FC2>,
+    obj3: CallErr<S3, T3, 3, [A3, Z3, P3, L3, F3]> & T3 & UnknownKeysOf<T3> & Tpl<A3, Z3, P3, L3, F3, E3, R3, G3, CP3, CL3, CF3, CE3, CR3, CU3, CT3, FC3>,
+    obj4: CallErr<S4, T4, 4, [A4, Z4, P4, L4, F4]> & T4 & UnknownKeysOf<T4> & Tpl<A4, Z4, P4, L4, F4, E4, R4, G4, CP4, CL4, CF4, CE4, CR4, CU4, CT4, FC4>,
+    obj5: CallErr<S5, T5, 5, [A5, Z5, P5, L5, F5]> & T5 & UnknownKeysOf<T5> & Tpl<A5, Z5, P5, L5, F5, E5, R5, G5, CP5, CL5, CF5, CE5, CR5, CU5, CT5, FC5>,
+    obj6: CallErr<S6, T6, 6, [A6, Z6, P6, L6, F6]> & T6 & UnknownKeysOf<T6> & Tpl<A6, Z6, P6, L6, F6, E6, R6, G6, CP6, CL6, CF6, CE6, CR6, CU6, CT6, FC6>,
+    obj7: CallErr<S7, T7, 7, [A7, Z7, P7, L7, F7]> & T7 & UnknownKeysOf<T7> & Tpl<A7, Z7, P7, L7, F7, E7, R7, G7, CP7, CL7, CF7, CE7, CR7, CU7, CT7, FC7>,
+    obj8: CallErr<S8, T8, 8, [A8, Z8, P8, L8, F8]> & T8 & UnknownKeysOf<T8> & Tpl<A8, Z8, P8, L8, F8, E8, R8, G8, CP8, CL8, CF8, CE8, CR8, CU8, CT8, FC8>,
+    obj9: CallErr<S9, T9, 9, [A9, Z9, P9, L9, F9]> & T9 & UnknownKeysOf<T9> & Tpl<A9, Z9, P9, L9, F9, E9, R9, G9, CP9, CL9, CF9, CE9, CR9, CU9, CT9, FC9>,
+    obj10: CallErr<S10, T10, 10, [A10, Z10, P10, L10, F10]> & T10 & UnknownKeysOf<T10> & Tpl<A10, Z10, P10, L10, F10, E10, R10, G10, CP10, CL10, CF10, CE10, CR10, CU10, CT10, FC10>,
+    obj11: CallErr<S11, T11, 11, [A11, Z11, P11, L11, F11]> & T11 & UnknownKeysOf<T11> & Tpl<A11, Z11, P11, L11, F11, E11, R11, G11, CP11, CL11, CF11, CE11, CR11, CU11, CT11, FC11>,
+    obj12: CallErr<S12, T12, 12, [A12, Z12, P12, L12, F12]> & T12 & UnknownKeysOf<T12> & Tpl<A12, Z12, P12, L12, F12, E12, R12, G12, CP12, CL12, CF12, CE12, CR12, CU12, CT12, FC12>,
+    obj13: CallErr<S13, T13, 13, [A13, Z13, P13, L13, F13]> & T13 & UnknownKeysOf<T13> & Tpl<A13, Z13, P13, L13, F13, E13, R13, G13, CP13, CL13, CF13, CE13, CR13, CU13, CT13, FC13>,
+    obj14: CallErr<S14, T14, 14, [A14, Z14, P14, L14, F14]> & T14 & UnknownKeysOf<T14> & Tpl<A14, Z14, P14, L14, F14, E14, R14, G14, CP14, CL14, CF14, CE14, CR14, CU14, CT14, FC14>,
+    obj15: CallErr<S15, T15, 15, [A15, Z15, P15, L15, F15]> & T15 & UnknownKeysOf<T15> & Tpl<A15, Z15, P15, L15, F15, E15, R15, G15, CP15, CL15, CF15, CE15, CR15, CU15, CT15, FC15>,
+    obj16: CallErr<S16, T16, 16, [A16, Z16, P16, L16, F16]> & T16 & UnknownKeysOf<T16> & Tpl<A16, Z16, P16, L16, F16, E16, R16, G16, CP16, CL16, CF16, CE16, CR16, CU16, CT16, FC16>
   ): AssembledPipe<[T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16], readonly AssemblyArg[]>;
   // Past the inline limit: pre-typed fragments still fold exactly, but an
   // inline, unannotated stage's `ctx` is a named, empty type, so reading

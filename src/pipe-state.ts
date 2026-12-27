@@ -2810,7 +2810,11 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
 export type Slot<C, R> =
   | ((context: C) => R)
   | ((context: C) => unknown)
-  | Callable;
+  | Callable
+  | NotAStage;
+// (Any other value, which the fold reports with its own sentence, as
+// HTPipe's slots do: tsc's TS2322 against the slot would name the template.)
+type NotAStage = {} | null | undefined;
 // The parameter type of an inline stages object after state S, as argument
 // N: HTPipe's check of it against S (CallErr) and the template its stages
 // are typed by (Tpl). A, Z, P, L, F, E, R, G: the per-stage return type
@@ -2825,7 +2829,17 @@ export type Slot<C, R> =
 // the sentence.
 // prettier-ignore
 export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> =
-  CallErr<S, T, N, [A, Z, P, L, F]> & T & Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>;
+  CallErr<S, T, N, [A, Z, P, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>;
+// The keys of an argument that are neither a stage nor responseMeta, as
+// optional keys of any type: so that tsc's excess-property check (TS2561,
+// which names the whole template type) doesn't reject a misspelt stage
+// before T is inferred, and CallErr reports it with its sentence. (Through
+// infer: inferring T from a mapped type over its own keys would lose an
+// empty argument's type.)
+export type UnknownKeysOf<T> =
+  UnknownKeys<T> extends infer K extends PropertyKey
+    ? { [P in K]?: unknown }
+    : never;
 // (An extractor's or sanitizer's parameter is the raw request's or the
 // canonical inputs' shape, which no type here knows: unannotated, it is
 // unknown, so reading it is an error until it is annotated, not any.)
@@ -2850,7 +2864,8 @@ export interface Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> {
 export type RedactSlot<CU, CR, R> =
   | ((unsafe: CU, context: CR) => R)
   | ((unsafe: CU, context: CR) => unknown)
-  | Callable;
+  | Callable
+  | NotAStage;
 type WithAZ<S extends St, A, Z> = JoinPlain<
   S,
   Flat<

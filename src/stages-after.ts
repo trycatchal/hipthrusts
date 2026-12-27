@@ -29,6 +29,7 @@ import type {
   Step,
   Tpl,
   Uninferred,
+  UnknownKeysOf,
 } from './pipe-state.js';
 
 // The state after the pipe (an HTPipe result's phantom, or a plain
@@ -77,7 +78,7 @@ export function stagesAfter<
 >(
   this: AfterFrontThis<P>,
   pipe: P & AfterFront<P>,
-  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>
+  stages: CallErr<S, T, 2, [A, Z, Pr, L, F]> & T & UnknownKeysOf<T> & Tpl<A, Z, Pr, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC>
 ): StagesOut<T>;
 export function stagesAfter(pipe: unknown, stages: unknown): unknown {
   void pipe;

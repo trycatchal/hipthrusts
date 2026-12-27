@@ -1,0 +1,121 @@
+// The sentences reported AT a call (an HTPipeWithInfer or stagesAfter
+// argument), which a type-level test can't read: each snippet is
+// type-checked with the TypeScript compiler against src, and the test
+// asserts the errors' text. (An @ts-expect-error only says that there is
+// an error, not what it says.)
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dir = path.join(root, 'test', '__call_sentences__');
+
+const header = `
+import { HTPipe, HTPipeWithInfer, stagesAfter, finishPipe } from '../../src/index.js';
+const Base = HTPipe(
+  { sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }) },
+  { preAuthorize: () => ({ user: { id: 'u' } }) }
+);
+void finishPipe;
+`;
+
+// Each snippet, as its own module (a statement or a few).
+const SNIPPETS = {
+  typoInferOnly: `HTPipeWithInfer(Base, { exectue: (c) => c.inputs });`,
+  typoAfterOnly: `stagesAfter(Base, { loadResource: async (c) => ({ doc: c.inputs.id }) });`,
+  typoInferClose: `HTPipeWithInfer(Base, { finalAuthorise: (c) => c.user.id === 'u' });`,
+  nonFnInfer: `HTPipeWithInfer(Base, { finalAuthorize: true });`,
+  nonFnAfter: `stagesAfter(Base, { finalAuthorize: true });`,
+  nonFnFinish: `finishPipe(Base, { finalAuthorize: true });`,
+  nonFnHTPipe: `HTPipe(Base, { finalAuthorize: true });`,
+};
+type Name = keyof typeof SNIPPETS;
+
+// The diagnostics of each snippet, flattened to text.
+const errors = new Map<Name, string[]>();
+
+beforeAll(() => {
+  const cfg = ts.parseJsonConfigFileContent(
+    ts.readConfigFile(path.join(root, 'tsconfig.test.json'), ts.sys.readFile)
+      .config,
+    ts.sys,
+    root
+  );
+  const files = new Map<string, string>();
+  for (const [name, code] of Object.entries(SNIPPETS))
+    files.set(path.join(dir, `${name}.ts`), `${header}\n${code}\nexport {};\n`);
+  const host = ts.createCompilerHost(cfg.options);
+  const getSourceFile = host.getSourceFile;
+  host.getSourceFile = (f, lang, ...rest) =>
+    files.has(path.resolve(f))
+      ? ts.createSourceFile(f, files.get(path.resolve(f))!, lang, true)
+      : getSourceFile.call(host, f, lang, ...rest);
+  const fileExists = host.fileExists;
+  host.fileExists = (f) => files.has(path.resolve(f)) || fileExists(f);
+  const program = ts.createProgram([...files.keys()], cfg.options, host);
+  for (const name of Object.keys(SNIPPETS) as Name[]) {
+    const sf = program.getSourceFile(path.join(dir, `${name}.ts`))!;
+    errors.set(
+      name,
+      ts
+        .getPreEmitDiagnostics(program, sf)
+        .map(
+          (d) =>
+            `TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`
+        )
+    );
+  }
+}, 120_000);
+
+// The hipthrusts sentences among a snippet's errors, and the codes of the
+// others.
+function report(name: Name) {
+  const all = errors.get(name)!;
+  return {
+    sentences: [
+      ...new Set(
+        all.flatMap((e) =>
+          [...e.matchAll(/hipthrusts: ([^"]*)"/g)].map((m) => m[1])
+        )
+      ),
+    ],
+    codes: all
+      .filter((e) => !e.includes('hipthrusts: '))
+      .map((e) => e.slice(0, 6)),
+  };
+}
+
+describe('a misspelt stage key in an inferring call', () => {
+  const list =
+    'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse)';
+  it('gets the sentence when it is the only, unannotated stage', () => {
+    // (it was TS2561, naming `Uninferred & Tpl<…>`)
+    expect(report('typoInferOnly')).toEqual({
+      sentences: [
+        `exectue is not a stage or responseMeta, so it would be ignored; ${list}`,
+      ],
+      codes: ['TS7006'],
+    });
+    expect(report('typoAfterOnly')).toEqual({
+      sentences: [
+        'loadResource is not a stage or responseMeta, so it would be ignored; did you mean loadResources?',
+      ],
+      codes: ['TS7006'],
+    });
+    expect(report('typoInferClose').sentences).toEqual([
+      'finalAuthorise is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?',
+    ]);
+  });
+});
+
+describe('a stage that is not a function', () => {
+  it('gets the sentence in every entry point', () => {
+    // (HTPipeWithInfer and stagesAfter gave tsc's TS2322 against the slot)
+    const sentence =
+      "finalAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage";
+    for (const name of ['nonFnHTPipe', 'nonFnInfer', 'nonFnAfter'] as const)
+      expect(report(name), name).toEqual({ sentences: [sentence], codes: [] });
+    expect(report('nonFnFinish').sentences).toEqual([sentence]);
+  });
+});

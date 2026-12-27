@@ -25,7 +25,7 @@ import { ReturnsPromiseLike } from './types.js';
 import type {
   AnyState,
   Uninferred,
-  UnknownKeys,
+  UnknownKeysOf,
   CallErr,
   CallThis,
   CExecAt,
@@ -109,16 +109,9 @@ interface FinishTpl<P, L, F, G, E, R, CP, CL, CF, CT, CE, CR, CU, FC> {
 // checking still applies to it for a stage a trailing handler can't have
 // (TS2353 names it).
 type Inferred<T> = [T] extends [never] ? T : unknown;
-// The handler's keys that are neither a stage nor responseMeta, so that a
-// misspelt one is reported by HandlerErr's sentence (as HTPipe reports it)
-// rather than by tsc's excess-property check (TS2561, which names the
-// whole template type).
-// (Through infer: inferring the handler's type from a mapped type over its
-// own keys would lose an empty handler's type.)
-type UnknownKeysOf<T> =
-  UnknownKeys<T> extends infer K extends PropertyKey
-    ? { [P in K]?: unknown }
-    : never;
+// (UnknownKeysOf: the handler's keys that are neither a stage nor
+// responseMeta, so that a misspelt one is reported by HandlerErr's sentence
+// rather than by tsc's excess-property check; see pipe-state.ts.)
 
 // ---- problems reported at the finishPipe call -------------------------------
 // An async trailing preAuthorize, or a trailing contribution shadowing a

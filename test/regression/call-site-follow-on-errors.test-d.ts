@@ -52,9 +52,9 @@ HTPipeWithInfer(San, u1, u2, u3, u4, u5, {
   redactResponse: (u) => u,
 });
 // non-function stage + valid inline sibling stages (TS2345 path)
+// @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
 HTPipeWithInfer(San, {
   // main: TS2769 No overload matches this call.
-  // @ts-expect-error - TS2322 Type 'number' is not assignable to type 'Slot<{ inputs: { a: number; }; defer: Defer; }, never> | undef…
   preAuthorize: 5,
   // compiles (main: TS7006 Parameter 'ctx' implicitly has an 'any' type.)
   finalAuthorize: (ctx) => true,

@@ -21,17 +21,20 @@ const u4 = f ? m('a4') : m('b4');
 const u5 = f ? m('a5') : m('b5');
 // non-function stage + valid inline sibling stages (TS2345 path)
 // htpipe-rejects: inline
-HTPipeWithInfer(San, {
-  // main: TS2769 No overload matches this call.
-  // @ts-expect-error - TS2322 Type 'number' is not assignable to type 'Slot<{ inputs: { a: number; }; defer: Defer; }, n…
-  preAuthorize: 5,
-  // compiles (main: TS7006 Parameter 'ctx' implicitly has an 'any' type.)
-  finalAuthorize: (ctx) => true,
-  // compiles (main: TS7006 Parameter 'ctx' implicitly has an 'any' type.)
-  execute: (ctx) => ctx.inputs,
-  // compiles (main: TS7006 Parameter 'u' implicitly has an 'any' type.)
-  redactResponse: (u) => u,
-});
+HTPipeWithInfer(
+  San,
+  // @ts-expect-error - preAuthorize's type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage
+  {
+    // main: TS2769 No overload matches this call.
+    preAuthorize: 5,
+    // compiles (main: TS7006 Parameter 'ctx' implicitly has an 'any' type.)
+    finalAuthorize: (ctx) => true,
+    // compiles (main: TS7006 Parameter 'ctx' implicitly has an 'any' type.)
+    execute: (ctx) => ctx.inputs,
+    // compiles (main: TS7006 Parameter 'u' implicitly has an 'any' type.)
+    redactResponse: (u) => u,
+  }
+);
 // chain mismatch + inline siblings in later arguments
 HTPipeWithInfer(
   // compiles (main: TS2345 Argument of type '{ sanitizeInputs: () => { a: number; }; }' is not assignable to p…)

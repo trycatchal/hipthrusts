@@ -38,8 +38,7 @@
 //     finishPipe also reports a problem with what a stage returns (a
 //     Promise from a sync stage, a Defer) at the handler's own stage;
 //     stagesAfter reports a problem of the stages at its
-//     own argument and again at HTPipe's (the same sentence), and a
-//     non-function stage also with tsc's TS2322 at the property.
+//     own argument and again at HTPipe's (the same sentence).
 //   node scripts/gen-stage-shape-matrix.mjs --list [--only <regex>]
 //     prints each case's id and code.
 //   node scripts/gen-stage-shape-matrix.mjs --verify
