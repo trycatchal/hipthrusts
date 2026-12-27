@@ -94,8 +94,8 @@ terminates a Node process by default. Now:
 
 - A Promise-returning `preAuthorize` is a compile error on every
   authoring path (a plain config, every `define*Handler` helper,
-  `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
-  `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
+  `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe`,
+  `HTPipeWithInfer`, `stagesAfter` and `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
   `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`; for an
   `HTPipe` or `finishPipe` result it reads `hipthrusts: preAuthorize must
   be synchronous (the lifecycle does not await it), but a preAuthorize
@@ -287,7 +287,7 @@ can answer a revalidation with a bodiless `304 Not Modified` without
 building it. Declare an `etag` stage:
 
 ```ts
-finishPipe(
+HTPipeWithInfer(
   HTPipe(RequireAuthenticated, SanitizeInputsSlicesWithZod({ params }), AuthorizeAnalyticsReader),
   {
     loadResources: async (ctx) => ({ header: await rollups.header(ctx.inputs.params.id) }),
@@ -322,16 +322,17 @@ finishPipe(
   `304` with no body, the `ETag` header, and `responseMeta`'s headers.
   `responseMeta`'s status is ignored; deferred tasks, `afterResponse` and
   `finally` run as for any success. A functional `responseMeta` receives
-  the context *without* `response` — the `finishPipe` type makes
-  `response` optional whenever an `etag` stage exists.
+  the context *without* `response` — `HTPipeWithInfer` and `stagesAfter`
+  (and the adapters' check of a declared one) make `response` optional
+  whenever an `etag` stage exists.
 - **On a miss** the request proceeds as usual and the adapter adds the
   `ETag` header to the response (the stage's tag wins over a hand-set
   `ETag` in `responseMeta`).
 
 `etag` is single-valued, like `responseMeta`: it is a non-stage key that
 rides `HTPipe` composition with right-wins semantics (it doesn't chain),
-so declare it in a `finishPipe` trailing handler or on a fragment that
-also declares a stage.
+so declare it in the trailing stages (an `HTPipeWithInfer` or
+`stagesAfter` argument) or on a fragment that also declares a stage.
 
 ### Input slices & the strictness guarantee
 

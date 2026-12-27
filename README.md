@@ -69,7 +69,7 @@ require the caller to own it." Write it once as a fragment, then `HTPipe`
 it into every endpoint that needs it:
 
 ```ts
-import { HTPipe, LoadResources, FinalAuthorize } from 'hipthrusts';
+import { HTPipe, HTPipeWithInfer, LoadResources, FinalAuthorize } from 'hipthrusts';
 
 export const RequireThingOwner = HTPipe(
   LoadResources(async (ctx: { inputs: { params: { id: string } } }) => ({
@@ -83,8 +83,9 @@ export const RequireThingOwner = HTPipe(
 );
 
 // every owner-gated endpoint is now a few lines
-// (WithUserFromReq / SanitizeThingParams: shared fragments, see the docs):
-app.put('/things/:id', toExpressHandler(HTPipe(
+// (WithUserFromReq / SanitizeThingParams: shared fragments, see the docs;
+// HTPipeWithInfer types the inline stages from the fragments before them):
+app.put('/things/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq, SanitizeThingParams, RequireThingOwner,
   {
     preAuthorize:   (ctx) => ctx.ambient.user?.role === 'editor',
@@ -105,9 +106,24 @@ A stage that consumes a context key nothing upstream provides is a
 finalAuthorize provides it`, reported where the pipe is handed to an
 adapter; a problem no other fragment could fix, like a sanitizer that
 can't take the previous one's output, is reported on that `HTPipe`
-argument), so a pipe can't silently lose its auth or its data. Inline stages in `HTPipe` arguments need no annotations: each
-one's `ctx` is inferred from the arguments before it. Full details,
-including shared partial pipelines and the `finishPipe` helper:
+argument), so a pipe can't silently lose its auth or its data.
+
+Three ways to compose, one set of checks:
+
+- `HTPipe(a, b, …)` assembles fragments whose stages have declared
+  types (pre-built helpers, annotated stages, other `HTPipe` results).
+  It infers nothing: an unannotated inline stage is an error that says
+  what to do instead.
+- `HTPipeWithInfer(a, b, { … })` also infers each unannotated inline
+  stage's `ctx` from the arguments before it (up to 16 arguments), as
+  in the example above.
+- `stagesAfter(pipe, { … })` types stages written after a pipe, to
+  pass to `HTPipe` (`HTPipe(pipe, stagesAfter(pipe, { … }))`, or as a
+  named fragment); `ContextAt` and `UnsafeAt` name the same contexts for
+  an annotation.
+
+(`finishPipe(pipe, handler)` still works, deprecated: it is
+`HTPipeWithInfer(pipe, handler)`.) Full details:
 [docs/composition.md](./docs/composition.md).
 
 ## Install
@@ -135,7 +151,7 @@ package `exports` map, so use `"moduleResolution": "node16"`,
 | Guide | What's in it |
 |-------|--------------|
 | [The lifecycle, in detail](./docs/lifecycle.md) | All eight stages (plus the optional `etag` stage), the context each receives, `ctx.defer`, input slices & the strictness guarantee |
-| [Composition](./docs/composition.md) | `HTPipe`, shared fragments, partial pipelines, `finishPipe`, type troubleshooting |
+| [Composition](./docs/composition.md) | `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, shared fragments, partial pipelines, type troubleshooting |
 | [Errors & failure routing](./docs/errors.md) | The `HipError` vocabulary, error bodies, unexpected-error routing, the auth-before-validation gate |
 | [Adapters](./docs/adapters.md) | Express, tRPC, Hono, Fastify, Next.js; `responseMeta`, `onError` / `afterResponse` / `finally` options, post-response work, conditional GET (304) |
 | [Zod validation helpers](./docs/validation.md) | Schema-backed sanitization & redaction, codec-style wire schemas, switches |

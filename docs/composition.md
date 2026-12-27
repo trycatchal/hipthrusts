@@ -31,10 +31,10 @@ export const RequireThingOwner = HTPipe(
 Then use it in every handler that needs it:
 
 ```ts
-import { HTPipe, SanitizeInputsSlices } from 'hipthrusts';
+import { HTPipeWithInfer, SanitizeInputsSlices } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
-app.put('/things/:id', toExpressHandler(HTPipe(
+app.put('/things/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq,                                       // ambient.user
   SanitizeInputsSlices({
     params: (p: any) => ({ id: String(p.id) }),
@@ -55,9 +55,52 @@ app.put('/things/:id', toExpressHandler(HTPipe(
 `HTPipe` walks each stage left-to-right, threading the context through
 and accumulating types so an `execute` written here knows it can reach
 `ctx.thing`, `ctx.ambient.user`, `ctx.inputs.params.id`, and `ctx.isOwner`.
-The inline stages need no annotations: an unannotated stage in an `HTPipe`
-argument gets its `ctx` type from the arguments before it (and from its own
-fragment's earlier stages).
+The inline stages need no annotations: `HTPipeWithInfer` gives an
+unannotated stage its `ctx` type from the arguments before it (and from
+its own fragment's earlier stages).
+
+### Three entry points: HTPipe, HTPipeWithInfer, stagesAfter
+
+All three compose the same way at runtime (`HTPipeWithInfer` *is*
+`HTPipe`, and `stagesAfter` returns its stages as they are) and check the
+same things with the same sentences. They differ in what they type:
+
+- **`HTPipe(a, b, …)`** assembles fragments whose stages have declared
+  types: the pre-built helpers (`LoadResources(…)`, `FinalAuthorize(…)`,
+  the zod and mongoose fragments), stages with annotated parameters,
+  other `HTPipe` results, `stagesAfter` results. It infers nothing, so it
+  is the cheapest to check and takes any number of arguments. An
+  unannotated stage parameter in an `HTPipe` argument is an error that
+  says what to do instead:
+
+  ```
+  hipthrusts: a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, write those stages with stagesAfter(pipe, { … }), which types them from the pipe before them, or call HTPipeWithInfer, which infers them
+  ```
+
+  (and reading from that parameter is an error on the type
+  `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`).
+- **`HTPipeWithInfer(a, b, { … })`** is `HTPipe` that also infers each
+  unannotated inline stage's `ctx` from the arguments before it, up to
+  16 arguments. Use it for an endpoint written in one call, as above.
+- **`stagesAfter(pipe, { … })`** types the stages written after `pipe`
+  from it, and returns them: a fragment with declared types, for
+  `HTPipe`. `HTPipe(pipe, stagesAfter(pipe, { … }))` types and checks
+  exactly as `HTPipeWithInfer(pipe, { … })` does; use it to name the
+  stages (`const OwnerOnly = stagesAfter(Base, { finalAuthorize: (c) =>
+  … })`), to type stages in the middle of a long `HTPipe` call, or past
+  `HTPipeWithInfer`'s 16 arguments. It checks nothing `HTPipe` wouldn't:
+  a problem with its stages is reported at its call and again at the
+  `HTPipe` argument. `ContextAt<typeof pipe, 'finalAuthorize'>` and
+  `UnsafeAt<typeof pipe>` name the same contexts, for annotating a stage
+  (or a redactor's `unsafe` input) by hand.
+
+`finishPipe(pipe, handler)` is deprecated: it is
+`HTPipeWithInfer(pipe, handler)` with a trailing handler (see below).
+
+`HTPipeWithInfer(a, b, c)` is typed as `HTPipe(a, stagesAfter(a, b),
+stagesAfter(HTPipe(a, b), c))` would be, so the three agree (the
+stage-shape matrix generator's `--trailing` option checks every case
+through each of them).
 
 The merge is **stage by stage, not end to end**: at runtime, each
 lifecycle stage sweeps left-to-right across every fragment that declares
@@ -86,32 +129,34 @@ loader's type.
 
 `HTPipe` takes any number of arguments, and the types check every one of
 them. (Not an array spread, `HTPipe(a, ...rest)`, whose element count the
-types can't know: that's a compile error, TS2556 "A spread argument must
-either have a tuple type or be passed to a rest parameter" (after 17 or
-more separate arguments, a hipthrusts sentence that says the same). Pass
-the fragments as separate arguments, or spread a tuple,
-`...([x, y] as const)`.) Inline context
-inference covers the first 16 arguments. Past the
-16th, an unannotated inline stage's `ctx` is a named empty type, so
-reading from it is a compile error that says what to do:
+types can't know: that's a compile error, `HTPipe is given an array
+spread (...fragments), whose fragments the types can't check; pass each
+fragment as its own argument, or spread a tuple`, and the result is
+marked, so a spread of it, `{ ...withExtras, ...HTPipe(Pre, Tail) }`, is
+rejected where it is used too. `HTPipeWithInfer(a, ...rest)` is tsc's
+TS2556. Pass the fragments as separate arguments, or spread a tuple,
+`...([x, y] as const)`.) `HTPipeWithInfer`'s inline context inference
+covers the first 16 arguments. Past the 16th, an unannotated inline
+stage's `ctx` is a named empty type, so reading from it is a compile error
+that says what to do:
 
 ```
-Property 'principal' does not exist on type 'HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe'.
+Property 'principal' does not exist on type 'HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter'.
 ```
 
-Annotate that stage, or nest: `HTPipe(Authed, HTPipe(a, b, c), { … })`
-counts the nested pipe as one argument, and an `HTPipe` result carries its
-types along. Past the 16th argument the fragments are still checked the
-same way; what a shorter call reports on an argument is reported on the
-call itself (TS2684, see "Type troubleshooting"), and again where the pipe
-is used.
+Annotate that stage, or type it with `stagesAfter`, or nest:
+`HTPipeWithInfer(Authed, HTPipe(a, b, c), { … })` counts the nested pipe
+as one argument, and an `HTPipe` result carries its types along. Past the
+16th argument the fragments are still checked the same way; what a
+shorter call reports on an argument is reported on the call itself
+(TS2684, see "Type troubleshooting"), and again where the pipe is used.
 
 ### A small routes file
 
 The same shared fragments power every endpoint in a router:
 
 ```ts
-import { HTPipe, SanitizeInputsSlices } from 'hipthrusts';
+import { HTPipeWithInfer, SanitizeInputsSlices } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 import { WithUserFromReq, RequireThingOwner } from './shared';
 
@@ -125,7 +170,7 @@ thingRouter.get('/', toExpressHandler({
 }));
 
 // GET /things/:id — owner-only read
-thingRouter.get('/:id', toExpressHandler(HTPipe(
+thingRouter.get('/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq,
   SanitizeInputsSlices({ params: (p: any) => ({ id: String(p.id) }) }),
   RequireThingOwner,
@@ -137,7 +182,7 @@ thingRouter.get('/:id', toExpressHandler(HTPipe(
 )));
 
 // PUT /things/:id — owner-only update
-thingRouter.put('/:id', toExpressHandler(HTPipe(
+thingRouter.put('/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq,
   SanitizeInputsSlices({
     params: (p: any) => ({ id: String(p.id) }),
@@ -186,72 +231,62 @@ const RequireAuthenticated = PreAuthorize(
 export const Authed = HTPipe(WithMaybePrincipal, RequireAuthenticated);
 ```
 
-### finishPipe: an inferred trailing handler
+### Trailing stages: an endpoint after a shared pipe
 
-`finishPipe(pipe, handler)` is `HTPipe(pipe, handler)` for a trailing
-handler, with its stages' contexts typed from the pipe. It is for the
-dominant authoring shape — a shared partial pipeline plus ONE
-endpoint-specific trailing handler — and its trailing stages need
-**zero annotations**. (Inline stages in `HTPipe` arguments are inferred
-the same way, up to 16 arguments. `finishPipe` adds the trailing-handler
-rules below: only trailing stages, and a typed functional
-`responseMeta`.)
+The dominant authoring shape is a shared partial pipeline plus ONE
+endpoint-specific set of trailing stages, and those need **zero
+annotations**: write them inline in `HTPipeWithInfer`, or with
+`stagesAfter` for `HTPipe`.
 
 ```ts
-import { finishPipe } from 'hipthrusts';
+import { HTPipe, HTPipeWithInfer, stagesAfter } from 'hipthrusts';
 
-export const GET = toNextHandler(finishPipe(
-  HTPipe(Authed, SanitizeInputsSlicesWithZod({ params: Params })),
-  {
-    loadResources:  async (ctx) => ({          // ctx fully inferred:
-      thing: await ThingModel.findById(ctx.inputs.params.id).lean().exec(),
-    }),                                        //   principal, inputs, ambient…
-    finalAuthorize: (ctx) => ctx.thing?.ownerId === ctx.principal.id,
-    execute:        (ctx) => ctx.thing,
-    redactResponse: (unsafe) => unsafe,
-  },
-), { gatherContext });
+const Pipe = HTPipe(Authed, SanitizeInputsSlicesWithZod({ params: Params }));
+
+export const GET = toNextHandler(HTPipeWithInfer(Pipe, {
+  loadResources:  async (ctx) => ({            // ctx fully inferred:
+    thing: await ThingModel.findById(ctx.inputs.params.id).lean().exec(),
+  }),                                          //   principal, inputs, ambient…
+  finalAuthorize: (ctx) => ctx.thing?.ownerId === ctx.principal.id,
+  execute:        (ctx) => ctx.thing,
+  redactResponse: (unsafe) => unsafe,
+}), { gatherContext });
+
+// the same stages, named, for HTPipe
+const OwnerRead = stagesAfter(Pipe, { /* … the same stages … */ });
+export const GET2 = toNextHandler(HTPipe(Pipe, OwnerRead), { gatherContext });
 ```
 
-Runtime is literally `HTPipe(pipe, handler)`, and so are the checks: the
-handler is checked as `HTPipe` checks a fragment, with the same
-sentences (a key nothing provides, a key a trailing stage replaces with
-another type, the shapes `HTPipe` refuses), and `finishPipe` returns what
-`HTPipe` returns.
+The stages are checked as `HTPipe` checks a fragment, with the same
+sentences (a key nothing provides, a key a later stage replaces with
+another type, the shapes `HTPipe` refuses). A key that is neither a stage
+nor `responseMeta` is named: `finalAuthorise is not a stage or
+responseMeta, so it would be ignored; did you mean finalAuthorize?`.
 Pipe-internal requirements (like the scoped finders' `queryScope`) still
-surface at the adapter boundary.
+surface at the adapter boundary. The exported `PipeContext<typeof
+SomePipe>` (or `ContextAt`) computes a pipe's accumulated context type if
+you need it by hand.
 
-Limitations, by design: the trailing handler may only declare
-`preAuthorize` / `loadResources` / `finalAuthorize` / `etag` / `execute` /
-`redactResponse` / `responseMeta` (any other key in the handler literal is
-tsc's excess-property error, with "Did you mean" for a misspelt stage).
-Extraction and sanitization stages
-describe the pipeline's input surface — author them in the pipe. The
-exported `PipeContext<typeof SomePipe>` utility computes a pipe's
-accumulated context type if you need it by hand.
-
-Every trailing key is contextually typed, `responseMeta` included: a
-functional `responseMeta` receives the **final context** — everything
-`execute` saw, `execute`'s output keys, and `response` (the redacted
-response). With an [`etag` stage](./lifecycle.md#conditional-get-the-etag-stage)
-in play a `304` is possible, and that branch has no `response`, so the
-type makes it optional — narrow with `if (ctx.response)`. That holds for
-an `etag` in the handler or in the pipe. A `responseMeta` with its own
-context type, in a fragment or a `finishPipe` handler, is checked against
-that final context like any other stage (`responseMeta reads
-ctx.nothing, but no stage that runs before responseMeta provides it`;
-a context typed with an index signature, or not as an object, is an
-error too), and with an `etag` it must declare `response` (and `execute`'s output
-keys) optional. (A conditional expression
-`finishPipe(flag ? withETag : Pipe, …)` is typed by TypeScript as `Pipe`'s
-type alone, since `withETag`'s type is a subtype of it, so its etag isn't
-seen: choose between two whole handlers, `flag ? finishPipe(withETag, …)
-: finishPipe(Pipe, …)`, or narrow `ctx.response` anyway. A pipe or
-handler declared with a union type is refused, as in `HTPipe`: see
-"Refused shapes".)
+Every stage is contextually typed, `responseMeta` included: a functional
+`responseMeta` receives the **final context** — everything `execute` saw,
+`execute`'s output keys, and `response` (the redacted response). With an
+[`etag` stage](./lifecycle.md#conditional-get-the-etag-stage) in play a
+`304` is possible, and that branch has no `response`, so the type makes
+it optional — narrow with `if (ctx.response)`. That holds for an `etag`
+in the same stages or in the pipe. A `responseMeta` with its own context
+type, in any fragment, is checked against that final context like any
+other stage (`responseMeta reads ctx.nothing, but no stage that runs
+before responseMeta provides it`; a context typed with an index
+signature, or not as an object, is an error too), and with an `etag` it
+must declare `response` (and `execute`'s output keys) optional. (A
+conditional expression `HTPipeWithInfer(flag ? withETag : Pipe, …)` is
+typed by TypeScript as `Pipe`'s type alone, since `withETag`'s type is a
+subtype of it, so its etag isn't seen: choose between two whole handlers,
+or narrow `ctx.response` anyway. A pipe or stages object declared with a
+union type is refused: see "Refused shapes".)
 
 ```ts
-finishPipe(Pipe, {
+HTPipeWithInfer(Pipe, {
   loadResources: (ctx) => loadRollupHeader(ctx.inputs.params.id),
   etag:          (ctx) => ctx.header.computedAt ? `rollup-${ctx.header.computedAt.getTime()}` : null,
   execute:       (ctx) => assembleRollup(ctx),          // skipped on a 304
@@ -260,12 +295,12 @@ finishPipe(Pipe, {
 });
 ```
 
-Declare the trailing stages **in lifecycle order, `responseMeta` last**:
-each stage's context is computed from the returns of the stages before it.
+Declare the stages **in lifecycle order, `responseMeta` last**: each
+stage's context is computed from the returns of the stages before it.
 
-**Pre-built stages spread into the trailing handler are fine.** A
-redactor or authorizer built elsewhere — `...RedactResponseWithZod(Out)`,
-a `RedactResponseSwitch`, a shared `FinalAuthorize((ctx: { doc: Doc }) =>
+**Pre-built stages spread into the stages are fine.** A redactor or
+authorizer built elsewhere — `...RedactResponseWithZod(Out)`, a
+`RedactResponseSwitch`, a shared `FinalAuthorize((ctx: { doc: Doc }) =>
 …)` — neither erases the other stages' contexts nor escapes checking:
 the context it *declares* is checked against the context it will really
 get, as in `HTPipe`. When nothing provides a key it needs (an optional or
@@ -275,20 +310,31 @@ ctx.doc, but no stage that runs before finalAuthorize provides it`).
 every `RedactResponseWithZod` — silently turned every trailing stage's
 `ctx` into `any`.)
 
-**A trailing stage that may be undefined** (`loadResources: flag ?
-loadDoc : undefined`, a spread `{ finalAuthorize?: … }`) is refused, as
-in `HTPipe` (see "Refused shapes"): `loadResources may be undefined (an
-optional key, Partial or | undefined); hipthrusts doesn't compose a stage
-that may be missing: branch inside it, (c) => (flag ? load(c) : {}), or
-choose between two whole pipes`. Write `loadResources: (c) => (flag ?
-loadDoc(c) : {})`, and declare what it may leave out optional where it
-is read (`(c: { doc?: Doc }) => …`).
+**A stage that may be undefined** (`loadResources: flag ? loadDoc :
+undefined`, a spread `{ finalAuthorize?: … }`) is refused (see "Refused
+shapes"): `loadResources may be undefined (an optional key, Partial or |
+undefined); hipthrusts doesn't compose a stage that may be missing:
+branch inside it, (c) => (flag ? load(c) : {}), or choose between two
+whole pipes`. Write `loadResources: (c) => (flag ? loadDoc(c) : {})`, and
+declare what it may leave out optional where it is read (`(c: { doc?: Doc
+}) => …`).
 
-Division of labor with the per-adapter `defineXHandler` helpers: those
-give contextual typing to a single *whole* config object (and are the
-only way to get a typed adapter-raw parameter in `extractAmbient`);
-`finishPipe` covers the shared-pipe-plus-trailing-handler shape. With
-partial pipelines, `finishPipe` is usually the one you want.
+An unannotated extractor or sanitizer gets `unknown`, not `any`: the raw
+request's and the canonical inputs' shapes are the adapter's, so annotate
+it, or use the per-adapter `defineXHandler` helpers, which give
+contextual typing to a single *whole* config object (and are the only way
+to get a typed adapter-raw parameter in `extractAmbient`).
+
+### finishPipe (deprecated)
+
+`finishPipe(pipe, handler)` is `HTPipeWithInfer(pipe, handler)` for a
+trailing handler, and code written for it compiles as it did. Its
+handler may only declare `preAuthorize` / `loadResources` /
+`finalAuthorize` / `etag` / `execute` / `redactResponse` / `responseMeta`
+(an extraction or sanitization stage in it is tsc's excess-property
+error, TS2353), and after an error in the call the adapter says `this
+finishPipe call has a type error (reported at the call), so its handler
+can't be checked here`. New code: use `HTPipeWithInfer(pipe, handler)`.
 
 
 ## Type troubleshooting
@@ -300,8 +346,9 @@ supply a declared key is rejected at compile time:
 
 ![Side by side: a pipe whose loadResources provides ctx.thing compiles; the same finalAuthorize without any loadResources is a type error](./img/stage-dep-typing.svg)
 
-For an `HTPipe` or `finishPipe` result, the problem is reported as one
-sentence starting with `hipthrusts:`, in one of two places.
+For an `HTPipe` result (`HTPipeWithInfer`'s and `finishPipe`'s are
+`HTPipe` results), the problem is reported as one sentence starting with
+`hipthrusts:`, in one of two places.
 
 **Where the pipe is used** (the adapter, `executeHipthrustable`,
 `withDefaultImplementations`): problems a fragment piped on later, or in
@@ -330,8 +377,8 @@ Argument of type '{ sanitizeInputs: (u: { slug: string; }) => { slug: string; };
 ```
 
 A never-typed argument, a union-typed argument (also on the argument)
-and, in a call with more than 16 arguments, the problems above are
-reported on the call itself (TS2684,
+and, in an `HTPipeWithInfer` call with more than 16 arguments, the
+problems above are reported on the call itself (TS2684,
 "The 'this' context of type 'void' is not assignable to method's 'this'
 of type '{ hipthrusts_error: "hipthrusts: …" }'", at the `HTPipe` name),
 because no parameter type can report them. The failed call still returns
@@ -339,9 +386,12 @@ a typed result, which keeps the problem: wherever it is used (an
 adapter, a spread, another `HTPipe` call) the same sentence is reported
 again, so `toExpressHandler(HTPipe(…))` shows it twice. Fix the first one.
 As with any call TypeScript rejects, the inline stages in a failed
-`HTPipe` call lose their inferred `ctx`, so each may also show
+`HTPipeWithInfer` call lose their inferred `ctx`, so each may also show
 "Parameter 'c' implicitly has an 'any' type"; those go away with the
-first error.
+first error. (A plain `HTPipe` call with an unannotated stage reports the
+sentence for it, and its result is reported where it is used as `argument
+2's type is unknown: …` or `this HTPipe call has a type error (reported
+at the call), so its result can't be checked here`.)
 An argument whose type is a type parameter, as in a
 generic helper `<T extends object>(frag: T) => HTPipe(San, frag)`, isn't
 checked at the call (its type isn't known there). See "Generic helpers"
@@ -354,7 +404,8 @@ below for where it is checked.
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call (for a value that is no function at all, such as `5`, tsc's own message there; the sentence where the pipe is used) |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
-| an array spread | at the call (TS2556; after 17 or more separate arguments, a sentence) |
+| an unannotated stage parameter (`HTPipe` only) | at the call |
+| an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
 | an `async` `preAuthorize`; a contribution that shadows `defer`, or is typed with an index signature; stages of one kind whose context types contradict each other | where the pipe is used (they stay in the stage types, so a spread keeps them) |
@@ -403,7 +454,10 @@ The sentences:
 | `argument 2's type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)` | see "Refused shapes" below |
 | `finalAuthorize's context parameter is optional or a union type; the lifecycle always passes finalAuthorize one context object: type it as one object type, with the keys that may be missing optional` | see "Refused shapes" below |
 | `finalAuthorize is typed any, so hipthrusts can't check it; give it a function type` | see "Refused shapes" below |
-| `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread after 17 or more separate arguments (with fewer, TS2556 says the same) |
+| `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread (`HTPipeWithInfer`: TS2556 says the same, with fewer than 17 separate arguments) |
+| `a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, write those stages with stagesAfter(pipe, { … }), which types them from the pipe before them, or call HTPipeWithInfer, which infers them` | an `HTPipe` argument with an inline stage whose parameter has no type (see "Three entry points") |
+| `argument 2's type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types` | where the result of such a call is used |
+| `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
@@ -594,14 +648,23 @@ library's types), against the previous types:
 
 (– : the previous types rejected that call. The other rows were measured
 before the checks for the refused shapes, which add about 12% to the
-first row.) So a call's cost grows roughly quadratically in inline
-arguments that read `ctx`, since each one's context is computed from the
-arguments before it. A nested `HTPipe` counts as one argument of the outer call,
+first row.) So an `HTPipeWithInfer` call's cost grows roughly
+quadratically in inline arguments that read `ctx`, since each one's
+context is computed from the arguments before it. A nested `HTPipe` counts as one argument of the outer call,
 and a pre-built fragment (a `const` with its own types) has no context
 to infer, so moving stages into either keeps a long call cheap. On a
 large application, the whole check took about 3.4M instantiations
 against 2.4M with the previous types, and about 15% longer (33s against
 29s, measured at 3.3M), in about the same memory.
+
+By entry point (`pnpm bench:types`, per endpoint of the common shape: a
+shared pipe, then `loadResources`, `finalAuthorize`, `execute`, a
+spread-in redactor and a `responseMeta`): `HTPipeWithInfer(pipe, { … })`
+about 14,800 instantiations, `HTPipe(pipe, stagesAfter(pipe, { … }))`
+about 15,400, `finishPipe` about 14,300, and the same stages annotated,
+in `HTPipe(pipe, { … })`, about 8,800. Each is linear in the number of
+endpoints, and a declared fragment adds about 2,800 to an `HTPipe` call
+whatever its position.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
@@ -615,7 +678,8 @@ value, which tsc reads as an overload set; the checks read the new
 value, its last signature, so a new stage that needs more arguments than
 the lifecycle passes is still an error, and so is a value that isn't a
 function. A declared overload set's last signature is read only if the
-others don't take what the pipe's stage takes.) An inline stage's type (or a `finishPipe` trailing
+others don't take what the pipe's stage takes.) An inline stage's type
+(in `HTPipeWithInfer` or `stagesAfter`, or a `finishPipe` trailing
 stage's) reads every key contributed before it when it was composed, so
 an override that drops one of those keys is an error, with the
 `… was composed with ctx.… in its context …` sentence; build the pipe

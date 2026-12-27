@@ -269,7 +269,8 @@ every HTTP adapter handles revalidation the same way, for `GET` and
   `304` with **no body**, carrying the `ETag` header and `responseMeta`'s
   headers (`Cache-Control`, …). `execute` and `redactResponse` don't run,
   so the context `afterResponse` and a functional `responseMeta` receive
-  has **no `response`** (nor execute output keys). `finishPipe` types that;
+  has **no `response`** (nor execute output keys). `HTPipeWithInfer` and
+  `stagesAfter` type that;
   in a hand-written `toXHandler` config, guard `ctx.response`.
 - **Miss / no `If-None-Match`:** the usual response, plus the `ETag`
   header.

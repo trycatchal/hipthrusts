@@ -47,8 +47,15 @@ other than `301`, `302`, `303`, `307` and `308` (now also a compile
 error). See **Changed**.
 
 It also re-types `HTPipe` and `finishPipe` (types only; runtime is
-unchanged): no argument limit, inline stages inferred without
-annotations, and a one-sentence error at the adapter. The new checks
+unchanged), and splits the typing of inline stages from `HTPipe`:
+`HTPipe` now assembles fragments whose stages have declared types (no
+argument limit, a one-sentence error at the adapter), and an unannotated
+inline stage in an `HTPipe` argument is an error that says what to use
+instead: the new `HTPipeWithInfer` (1.4.0's `HTPipe` typing, which infers
+inline stages from the arguments before them) or the new
+`stagesAfter(pipe, { … })` (types stages written after a pipe, for
+`HTPipe`). `finishPipe` is deprecated in favour of `HTPipeWithInfer`; code
+written for it compiles as it did. The new checks
 match what the lifecycle does at runtime, but each can stop code that
 compiled in 1.4.0 from compiling, and a few shapes whose checks kept
 failing open are refused with the way to write them instead (a stage
@@ -456,19 +463,48 @@ hand-written config); see **Changed**.
   at most 8 arguments:
   - **No argument limit.** `HTPipe` takes any number of arguments and
     checks all of them. A spread of an array (`HTPipe(a, b, ...rest)`,
-    whose element count the types don't know) is an error: TS2556 "A
-    spread argument must either have a tuple type or be passed to a rest
-    parameter", as before, or, after 17 or more separate arguments, a
-    sentence that says to pass the fragments as separate arguments or
-    spread a tuple (`...([x, y] as const)`, which is folded like
-    separate arguments).
-  - **Inline stages are inferred.** An unannotated stage in an `HTPipe`
-    argument gets its `ctx` from the arguments before it (and its own
-    fragment's earlier stages), up to 16 arguments; `finishPipe` is no
-    longer the only way to get zero-annotation stages. Past the 16th
-    argument, an inline `ctx` is the empty type
-    `HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe`,
-    so reading from it is an error that says to nest `HTPipe` calls.
+    whose element count the types don't know) is an error with the
+    sentence `HTPipe is given an array spread (...fragments), whose
+    fragments the types can't check; pass each fragment as its own
+    argument, or spread a tuple` (a spread tuple, `...([x, y] as const)`,
+    is folded like separate arguments), where 1.4.0 gave TS2556. The
+    result of such a call is marked, so spreading it into a handler, `{
+    ...withExtras, ...HTPipe(Pre, Tail) }`, is an error too (it compiled
+    in 1.4.0).
+  - **Three entry points.** Each checks the same things with the same
+    sentences, and runs as `HTPipe`:
+    - `HTPipe(a, b, …)` assembles fragments whose stages have declared
+      types (the helpers, annotated stages, `HTPipe` and `stagesAfter`
+      results), and infers nothing. **BREAKING** for 1.4.0 code with an
+      unannotated inline stage in an `HTPipe` argument: it is an error,
+      `a stage in this HTPipe call has an unannotated parameter, and
+      HTPipe doesn't infer stage types: annotate it, (c: { … }) => …,
+      write those stages with stagesAfter(pipe, { … }), which types them
+      from the pipe before them, or call HTPipeWithInfer, which infers
+      them`; rename the call to `HTPipeWithInfer`.
+    - `HTPipeWithInfer(a, b, { … })` (new) also gives an unannotated
+      stage its `ctx` from the arguments before it (and its own
+      fragment's earlier stages), up to 16 arguments; it is typed as
+      `HTPipe(a, stagesAfter(a, b), stagesAfter(HTPipe(a, b), c), …)`
+      would be. Past the 16th argument, an inline `ctx` is the empty type
+      `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`,
+      so reading from it is an error that says what to do.
+    - `stagesAfter(pipe, { … })` (new) types the stages written after
+      `pipe` from it and returns them unchanged, a fragment with declared
+      types: `HTPipe(pipe, stagesAfter(pipe, { … }))`. It checks nothing
+      `HTPipe` doesn't (its stages' problems are reported at its call and
+      at the `HTPipe` argument), and after an error in it the result says
+      so where it is used (`this stagesAfter call has a type error
+      (reported at the call), so its stages can't be checked here`).
+      `ContextAt<typeof pipe, 'finalAuthorize'>` and `UnsafeAt<typeof
+      pipe>` (new) name the contexts it gives a stage, for annotating one
+      by hand.
+    In `HTPipeWithInfer`, `stagesAfter` and `finishPipe`'s pipe argument,
+    an unannotated extractor's or sanitizer's parameter is `unknown`
+    where 1.4.0's `HTPipe` made it `any` (reading it unannotated is an
+    error), and a functional `responseMeta` gets the final context, as in
+    `finishPipe`'s handler (1.4.0's `HTPipe` left it implicitly `any`,
+    and rejected an argument with only a `responseMeta`).
   - **One-sentence errors.** For an `HTPipe` / `finishPipe` result, the
     adapters (and `executeHipthrustable` / `withDefaultImplementations`)
     report the handler's first problem as a sentence, e.g.
@@ -992,9 +1028,17 @@ hand-written config); see **Changed**.
       of one) is reported at the adapter as `HTPipe(pipe, anyHandler)`
       is: `this handler can't be checked: a fragment's type is any, …`
       (1.4.0 rejected it with tsc's raw text).
-    Kept: the handler's excess-property checks (TS2353 for
-    `extractAmbient`, `extractInputs`, `sanitizeInputs` or an unknown key,
-    TS2561 "Did you mean" for a misspelt stage), a functional
+    - a key of the handler that is neither a stage nor `responseMeta` is
+      reported with the sentence (`finalAuthorise is not a stage or
+      responseMeta, so it would be ignored; did you mean
+      finalAuthorize?`), where 1.4.0 gave tsc's TS2561 or TS2353 naming
+      the whole handler type;
+    - `finishPipe` is **deprecated**: it is `HTPipeWithInfer(pipe,
+      handler)` for a trailing handler, and stays so that code written for
+      it compiles as it did.
+    Kept: the handler's excess-property check for an extraction or
+    sanitization stage (TS2353 for `extractAmbient`, `extractInputs`,
+    `sanitizeInputs`), a functional
     `responseMeta` typed with the finished context (its `response`
     optional when there is an `etag`, in the handler or the pipe) and its
     return checked as
@@ -1005,8 +1049,10 @@ hand-written config); see **Changed**.
     `HipTrailingDepNotMet`.
   - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
     cost is linear in the number of handlers, and grows with what each
-    call holds: roughly quadratically in inline arguments that read `ctx`
-    (each one's context is computed from the arguments before it). A
+    call holds: in `HTPipeWithInfer`, roughly quadratically in inline
+    arguments that read `ctx` (each one's context is computed from the
+    arguments before it); `HTPipe`, which infers nothing, linearly in its
+    arguments. A
     typical handler costs about 6 to 8 times the instantiations it did
     with the previous types (about 16,600 against 2,400 for a shared front
     pipe and a few inline stages). On a large application, the whole
@@ -1216,9 +1262,15 @@ hand-written config); see **Changed**.
   reason.
 - `OptionalStagesShape` is also exported from `hipthrusts` (it was only in
   `hipthrusts/types`).
+- `HTPipeWithInfer` and `stagesAfter`, and the types `ContextAt` and
+  `UnsafeAt`, from `hipthrusts` (see **Changed**: three entry points).
+  `HTPipeWithInfer` is the same function as `HTPipe`.
+- `pnpm bench:types` in the repository: the type-check cost of each
+  entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
-  `HTPipeState`, `PipeResult`, `UncheckedPipe` and
-  `HTPipe_has_over_16_args_so_inline_ctx_is_untyped_nest_with_HTPipe`,
+  `HTPipeState`, `PipeResult`, `UncheckedPipe`,
+  `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
+  and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
   checks, exported so declaration emit can name them. Their names may
   still change.

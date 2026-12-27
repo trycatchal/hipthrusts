@@ -192,7 +192,7 @@ const WithTenantScope = LoadResources((ctx: { ambient: { user: User } }) => ({
   queryScope: { businessGroup: { $in: ctx.ambient.user.accessibleGroupIds } },
 }));
 
-app.get('/things', toExpressHandler(HTPipe(
+app.get('/things', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq,
   WithTenantScope,
   {
