@@ -54,8 +54,12 @@ describe('a chained extractInputs that reads through an index signature', () => 
     expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
   it('is refused when a result does not fit the values', () => {
+    // (region's value fits, so the sentence names tenant)
     const args = [
-      First,
+      {
+        extractInputs: (c: { query: { a?: string } }) =>
+          flag ? { tenant: c.query.a ?? 't' } : { region: { code: 'r' } },
+      },
       {
         extractInputs: (c: Record<string, number | object>) => ({
           keys: Object.keys(c).length,
