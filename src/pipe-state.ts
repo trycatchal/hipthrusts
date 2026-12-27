@@ -3259,7 +3259,15 @@ export type CFinalAt<S, A, Z, P, L> = Normalized<CFinalAtRaw<S, A, Z, P, L>>;
 export type CExecAt<S, A, Z, P, L, F> = Normalized<
   CExecAtRaw<S, A, Z, P, L, F>
 >;
-export type CUnsafeAt<S, E> = Normalized<CUnsafeAtRaw<S, E>>;
+// (a redactor after another one gets its output, a falsy one as {}, as
+// the lifecycle passes it; finishPipe's keeps 1.4.0's type, the output)
+export type CUnsafeAt<S, E> = Normalized<
+  S extends St
+    ? In<'redactResponse', S['has']> extends true
+      ? SanIn<S['resp']>
+      : UnsafeAt<S, E>
+    : never
+>;
 export type CPreAtRaw<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
 export type CLoadAtRaw<S, A, Z, P> = S extends St
   ? AvLoadAt<S, A, Z, P>

@@ -510,7 +510,9 @@ hand-written config); see **Changed**.
     unannotated is an error); one after another of its kind gets what
     that one returns, as the lifecycle passes it on (a sanitizer the
     output, `{}` if it is falsy; an extractor the output, typed alone,
-    though the lifecycle spreads it over the raw request). A functional
+    though the lifecycle spreads it over the raw request), and a
+    redactor after another one gets that one's output with a falsy one
+    as `{}` (it was typed with the falsy value). A functional
     `responseMeta` gets the final context, as in `finishPipe`'s handler
     (1.4.0's `HTPipe` left it implicitly `any`, and rejected an argument
     with only a `responseMeta`). After a stage that may leave a key out

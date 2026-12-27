@@ -276,6 +276,17 @@ describe('an unannotated extractor or sanitizer', () => {
         return { q: u.q ?? '' };
       },
     });
+    // (and so is a redactor's, to the redactor after it)
+    const MaybeOwner = HTPipe(Base, RequireOwner, Exec, {
+      redactResponse: (u: { ownerId: string }) =>
+        u.ownerId ? { id: u.ownerId } : null,
+    });
+    stagesAfter(MaybeOwner, {
+      redactResponse: (u) => {
+        expectTypeOf(u).toEqualTypeOf<{ id: string } | { id?: undefined }>();
+        return { id: u.id ?? '' };
+      },
+    });
   });
   it('is typed by its annotation', () => {
     HTPipeWithInfer(
