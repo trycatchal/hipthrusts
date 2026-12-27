@@ -239,8 +239,9 @@ type makes it optional — narrow with `if (ctx.response)`. That holds for
 an `etag` in the handler or in the pipe. A `responseMeta` with its own
 context type, in a fragment or a `finishPipe` handler, is checked against
 that final context like any other stage (`responseMeta reads
-ctx.nothing, but no stage that runs before responseMeta provides it`),
-and with an `etag` it must declare `response` (and `execute`'s output
+ctx.nothing, but no stage that runs before responseMeta provides it`;
+a context typed with an index signature, or not as an object, is an
+error too), and with an `etag` it must declare `response` (and `execute`'s output
 keys) optional. (A conditional expression
 `finishPipe(flag ? withETag : Pipe, …)` is typed by TypeScript as `Pipe`'s
 type alone, since `withETag`'s type is a subtype of it, so its etag isn't

@@ -447,7 +447,8 @@ type NonFnStageMsg<T> = [NonFnStageKeys<T>] extends [never]
 type NonFnMsg<K extends string> =
   `${K}'s type is not a function type (it is not assignable to (...args: any[]) => any), so it can't be checked as a stage`;
 // A stage the lifecycle calls with the context object (redactResponse:
-// as its second argument) whose parameter there can't be an object.
+// as its second argument; a functional responseMeta: the final context)
+// whose parameter there can't be an object.
 type CtxParamMsg<T> = FirstStr<
   [
     CtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
@@ -456,12 +457,14 @@ type CtxParamMsg<T> = FirstStr<
     CtxOf<'etag', GetM<T, 'etag'>, 0>,
     CtxOf<'execute', GetM<T, 'execute'>, 0>,
     CtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
+    CtxOf<'responseMeta', GetM<T, 'responseMeta'>, 0>,
     IndexCtxOf<'preAuthorize', GetM<T, 'preAuthorize'>, 0>,
     IndexCtxOf<'loadResources', GetM<T, 'loadResources'>, 0>,
     IndexCtxOf<'finalAuthorize', GetM<T, 'finalAuthorize'>, 0>,
     IndexCtxOf<'etag', GetM<T, 'etag'>, 0>,
     IndexCtxOf<'execute', GetM<T, 'execute'>, 0>,
     IndexCtxOf<'redactResponse', GetM<T, 'redactResponse'>, 1>,
+    IndexCtxOf<'responseMeta', GetM<T, 'responseMeta'>, 0>,
   ]
 >;
 // A context parameter typed with an index signature (`(ctx: Record<string,

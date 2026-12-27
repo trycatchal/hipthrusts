@@ -898,8 +898,9 @@ hand-written config); see **Changed**.
     `HTPipe` or `finishPipe` result against the final context it gets
     (what `execute` got, `execute`'s output keys and `response`, optional
     when an `etag` may answer 304): `responseMeta reads ctx.doc, but no
-    stage that runs before responseMeta provides it`. 1.4.0 checked
-    neither.
+    stage that runs before responseMeta provides it`, and, as for the
+    other stages, a context typed with an index signature or not as an
+    object is an error. 1.4.0 checked none of these.
 
     Union-typed *data* is unaffected: a stage that returns a union, a
     sanitizer whose output is a union, an `execute` result typed as a

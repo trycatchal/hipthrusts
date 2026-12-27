@@ -72,3 +72,6 @@ declare function v<T>(): T;
 toExpressHandler(HTPipe(Required, Pre, { etag: (c: { doc: boolean } | true) => (c === true ? undefined : 'v1') })); // refused: ctx-union
 // prettier-ignore
 toExpressHandler({ ...Required, execute: (c: Ctx | number) => ({ ok: typeof c !== 'number' }) }); // refused: ctx-union
+// a responseMeta context typed with an index signature, as other stages'
+// prettier-ignore
+toExpressHandler(HTPipe(Required, { responseMeta: (c: Record<string, boolean>) => ({ status: c.created ? 201 : 200 }) })); // refused: index-ctx
