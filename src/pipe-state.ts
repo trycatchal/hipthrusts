@@ -2577,10 +2577,13 @@ export type Slot<C, R> =
 // prettier-ignore
 export type StagesArg<S, T, N extends number, A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> =
   CallErr<S, T, N, [A, Z, P, L, F]> & T & Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT>;
+// (An extractor's or sanitizer's parameter is the raw request's or the
+// canonical inputs' shape, which no type here knows: unannotated, it is
+// unknown, so reading it is an error until it is annotated, not any.)
 export interface Tpl<A, Z, P, L, F, E, CP, CL, CF, CE, CR, CU, CT> {
-  extractAmbient?: Slot<any, A>;
-  extractInputs?: (canonical: any) => unknown;
-  sanitizeInputs?: Slot<any, Z>;
+  extractAmbient?: Slot<unknown, A>;
+  extractInputs?: Slot<unknown, unknown>;
+  sanitizeInputs?: Slot<unknown, Z>;
   preAuthorize?: Slot<CP, P>;
   loadResources?: Slot<CL, L>;
   finalAuthorize?: Slot<CF, F>;

@@ -175,3 +175,43 @@ describe('stagesAfter / ContextAt / UnsafeAt', () => {
     });
   });
 });
+
+describe('an unannotated extractor or sanitizer', () => {
+  it("is unknown, not any: the raw request's shape is the adapter's", () => {
+    stagesAfter(Base, {
+      // @ts-expect-error - 'raw' is of type 'unknown'
+      extractAmbient: (raw) => ({ user: raw.user }),
+    });
+    HTPipeWithInfer(Auth, {
+      extractInputs: (canonical) => {
+        expectTypeOf(canonical).toBeUnknown();
+        return {};
+      },
+      // @ts-expect-error - 'u' is of type 'unknown'
+      sanitizeInputs: (u) => ({ id: String(u.params.id) }),
+    });
+    finishPipe(
+      {
+        // @ts-expect-error - 'u' is of type 'unknown'
+        sanitizeInputs: (u) => ({ id: String(u.params.id) }),
+      },
+      { execute: () => ({ ok: true }) }
+    );
+  });
+  it('is typed by its annotation', () => {
+    HTPipeWithInfer(
+      Auth,
+      {
+        sanitizeInputs: (u: { params: { id: string } }) => ({
+          id: u.params.id,
+        }),
+      },
+      {
+        execute: (c) => {
+          expectTypeOf(c.inputs).toEqualTypeOf<{ id: string }>();
+          return { id: c.inputs.id };
+        },
+      }
+    );
+  });
+});

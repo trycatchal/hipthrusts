@@ -157,8 +157,9 @@ const BodyExt = ExtractInputs(
 // main: compiles
 // prettier-ignore
 toExpressHandler(HTPipe(ReqId, BodyExt, SanitizeInputs((u: Body) => ({ id: u.kind === 'a' ? u.a : String(u.b) })), Allow, Final, Ok));
-// main: compiles
+// main: compiles (an unannotated sanitizer's input was any)
 // prettier-ignore
+// @ts-expect-error - 'u' is of type 'unknown': the canonical inputs' shape is the adapter's, so annotate it
 toExpressHandler(HTPipeWithInfer(ReqId, BodyExt, { sanitizeInputs: (u) => ({ id: u.kind === 'a' ? u.a : String(u.b) }) }, Allow, Final, Ok));
 // main: compiles
 // prettier-ignore

@@ -83,10 +83,8 @@ const BodyExt = ExtractInputs(
   (raw: { req: { body?: { a?: string } } }): Body =>
     raw.req.body?.a ? { kind: 'a', a: raw.req.body.a } : { kind: 'b', b: 1 }
 );
-// main: compiles
-// prettier-ignore
-// htpipe-rejects: inline
-toExpressHandler(HTPipeWithInfer(ReqId, BodyExt, { sanitizeInputs: (u) => ({ id: u.kind === 'a' ? u.a : String(u.b) }) }, Allow, Final, Ok));
+// (dropped: an unannotated sanitizer's input is unknown, so this one's
+// reads are errors; test/regression/union-stage-outputs.test-d.ts has it)
 // ---- preAuthorize -----------------------------------------------------------
 const ModePre = PreAuthorize(
   (c: { inputs: { id: string } }): Mode =>
