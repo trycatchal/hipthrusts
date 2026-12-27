@@ -9,8 +9,8 @@
 // provides. The refusal rejects them with TS2339, "Property 'inputs' does
 // not exist on type 'HipUnannotatedContext<"hipthrusts: execute's
 // parameter has no type annotation, …">'". The rewrite: annotate the
-// parameter, (c: { inputs: { id: string } }) => …, or build the handler
-// with HTPipeWithInfer(pipe, { … }) or a define*Handler helper, which
+// parameter, (c: { inputs: { id: string } }) => …, or wrap the object in
+// HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which
 // infer it. (1.4.0 compiles these.)
 //
 // Each line the refusal rejects ends with `// refused: unannotated-hand`.

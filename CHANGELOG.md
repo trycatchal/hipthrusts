@@ -619,15 +619,16 @@ hand-written config); see **Changed**.
     `doc`, and passed everyone. The parameter is now typed
     `HipUnannotatedContext<"hipthrusts: finalAuthorize's parameter has no
     type annotation, and an adapter doesn't infer the stages of a handler
-    written as an object: annotate it, (c: { … }) => …, or build the
-    handler with HTPipeWithInfer(pipe, { … }), which infers them, or with
-    the adapter's define*Handler helper">`, which has no keys, so a read
+    written as an object: annotate it, (c: { … }) => …, or wrap the
+    object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ …
+    }), which infer them">`, which has no keys, so a read
     is tsc's TS2339 naming that type. This holds for every stage,
     `etag` and a functional `responseMeta` too, in a literal or a spread
     override, at every adapter; a stage that reads nothing (`(u) => u`,
     `(c) => true`) still compiles, and an annotated one is checked as
-    before. To migrate: annotate the parameter, or write the stages with
-    `HTPipeWithInfer(pipe, { … })` or `define*Handler`, which infer them.
+    before. To migrate: annotate the parameter, or wrap the object in
+    `HTPipeWithInfer({ … })` or `define*Handler({ … })`, which infer
+    them.
   - **Some problems are reported at the `HTPipe` call**: those no other
     fragment can fix, piped later or in front. On the argument that
     brings it (TS2345, with the sentence in the parameter type): a chained
@@ -1244,6 +1245,15 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **Smaller sentence fixes.** An authorizer returning `URLSearchParams` or
+  `FormData` is named "an iterable", not "a Map"; a `define*Handler` stage
+  returning the reserved `defer` gets a sentence (the marker is
+  `HipReservedContextKey<"loadResources", "defer", "hipthrusts:
+  loadResources contributes ctx.defer, but that key is reserved by the
+  lifecycle; rename it">`); an unannotated stage of a hand-written
+  literal is told to wrap the object in `HTPipeWithInfer({ … })` or
+  `define*Handler({ … })`, and an unannotated redactor's parameter is
+  printed with that sentence rather than an internal alias.
 - **A chained `extractInputs` (or `extractAmbient`) that takes its input
   through an index signature is accepted after one that returns a key in
   only some results**, as a sanitizer is: the missing key is the

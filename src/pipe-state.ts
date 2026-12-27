@@ -830,9 +830,17 @@ type RefusedAuthObj<R> = Extract<
   Exclude<Extract<R, object>, string | number | bigint | symbol>,
   Iterable<unknown> | Error | PromiseLike<unknown>
 >;
+// (A ReadonlyMap or ReadonlySet is matched structurally, which
+// URLSearchParams and FormData also are: those, with getAll, are named
+// iterables.)
 type RefusedAuthName<R> = [Extract<R, readonly unknown[]>] extends [never]
-  ? [Extract<R, ReadonlyMap<unknown, unknown>>] extends [never]
-    ? [Extract<R, ReadonlySet<unknown>>] extends [never]
+  ? [
+      | Extract<R, Map<unknown, unknown>>
+      | Exclude<Extract<R, ReadonlyMap<unknown, unknown>>, { getAll: unknown }>,
+    ] extends [never]
+    ? [Exclude<Extract<R, ReadonlySet<unknown>>, { getAll: unknown }>] extends [
+        never,
+      ]
       ? [Extract<R, Error>] extends [never]
         ? [Extract<R, PromiseLike<unknown>>] extends [never]
           ? 'an iterable'
@@ -3417,11 +3425,8 @@ type GateShape<Shape, Stages> = Omit<
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export interface HipUnannotatedContext<M extends string> {}
 type Unannotated<K extends string> = K extends string
-  ? HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or build the handler with HTPipeWithInfer(pipe, { … }), which infers them, or with the adapter's define*Handler helper`>
+  ? HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or wrap the object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which infer them`>
   : never;
-// (execute may return null or undefined, which an annotated redactor
-// takes as `X | null`: the method's parameter must accept it)
-type UnannotatedUnsafe = Unannotated<'redactResponse'> | null | undefined;
 interface HandOptional {
   extractAmbient?(raw: Unannotated<'extractAmbient'>): any;
   extractInputs?(canonical: Unannotated<'extractInputs'>): any;
@@ -3432,7 +3437,10 @@ interface HandOptional {
   etag?(context: Unannotated<'etag'>): any;
   execute?(context: Unannotated<'execute'>): any;
   redactResponse?(
-    unsafe: UnannotatedUnsafe,
+    // (execute may return null or undefined, which an annotated redactor
+    // takes as `X | null`: the method's parameter must accept it. Written
+    // out, so that tsc prints the sentence rather than an alias.)
+    unsafe: Unannotated<'redactResponse'> | null | undefined,
     context?: Unannotated<'redactResponse'>
   ): any;
 }
@@ -3442,7 +3450,10 @@ interface HandRequired extends HandOptional {
   finalAuthorize(context: Unannotated<'finalAuthorize'>): any;
   execute(context: Unannotated<'execute'>): any;
   redactResponse(
-    unsafe: UnannotatedUnsafe,
+    // (execute may return null or undefined, which an annotated redactor
+    // takes as `X | null`: the method's parameter must accept it. Written
+    // out, so that tsc prints the sentence rather than an alias.)
+    unsafe: Unannotated<'redactResponse'> | null | undefined,
     context?: Unannotated<'redactResponse'>
   ): any;
 }

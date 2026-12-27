@@ -36,6 +36,9 @@ HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => c.user.id as Use
   authArray: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => c.user.id !== '' && [c.user.id] });`,
   authMap: `HTPipe(Base, { finalAuthorize: (c: { user: { id: string } }) => new Map([[c.user.id, 1]]) });`,
   authSet: `HTPipe(Base, { finalAuthorize: async () => new Set(['a']) });`,
+  authReadonlyMap: `declare const m: ReadonlyMap<string, number>;
+HTPipe(Base, { finalAuthorize: () => m });`,
+  authSearchParams: `HTPipe(Base, { finalAuthorize: () => new URLSearchParams() });`,
   authError: `HTPipe(Base, { finalAuthorize: () => new Error('no') });`,
   preArray: `HTPipe({ sanitizeInputs: () => ({}) }, { preAuthorize: () => ['a'] as const });`,
   inferAuthAtAdapter: `import { toExpressHandler } from '../../src/express.js';
@@ -47,6 +50,23 @@ toExpressHandler({
   finalAuthorize: (c: { doc: { owner: string } }) => c.doc.owner === 'x',
   execute: () => 1,
   redactResponse: (u: number) => u,
+});`,
+  defineDefer: `import { defineExpressHandler } from '../../src/express.js';
+defineExpressHandler({
+  sanitizeInputs: (u: { query: { q?: string } }) => ({ q: String(u.query.q) }),
+  preAuthorize: () => true,
+  loadResources: async () => ({ defer: 'later', doc: 1 }),
+  finalAuthorize: () => true,
+  execute: (c) => ({ d: c.doc }),
+  redactResponse: (u) => u,
+});`,
+  handUnannotated: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler({
+  sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  preAuthorize: () => true,
+  finalAuthorize: () => true,
+  execute: (c) => ({ id: c.inputs.id }),
+  redactResponse: (u: { id: string }) => u,
 });`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
@@ -179,6 +199,9 @@ describe('an authorizer result the lifecycle answers with a 500', () => {
       ['authArray', 'finalAuthorize', 'an array'],
       ['authMap', 'finalAuthorize', 'a Map'],
       ['authSet', 'finalAuthorize', 'a Set'],
+      ['authReadonlyMap', 'finalAuthorize', 'a Map'],
+      // (structurally a ReadonlyMap: it was named "a Map")
+      ['authSearchParams', 'finalAuthorize', 'an iterable'],
       ['authError', 'finalAuthorize', 'an Error'],
       ['preArray', 'preAuthorize', 'an array'],
     ] as const)
@@ -219,5 +242,28 @@ describe('a hand-written literal at an adapter', () => {
     expect(report('handLiteral').sentences).toEqual([
       'finalAuthorize reads ctx.doc, but no stage that runs before finalAuthorize provides it',
     ]);
+  });
+});
+
+describe('a define*Handler stage that returns the reserved defer', () => {
+  it('gets the sentence in the marker', () => {
+    // (it was `… is not assignable to type 'HipReservedContextKey<"loadResources", "defer">'`)
+    expect(report('defineDefer')).toEqual({
+      sentences: [
+        'loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it',
+      ],
+      codes: [],
+    });
+  });
+});
+
+describe('an unannotated stage of a hand-written literal', () => {
+  it('suggests wrapping the object', () => {
+    expect(report('handUnannotated')).toEqual({
+      sentences: [
+        "execute's parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or wrap the object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which infer them",
+      ],
+      codes: [],
+    });
   });
 });

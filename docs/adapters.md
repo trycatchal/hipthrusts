@@ -40,6 +40,16 @@ each stage's `ctx` from the stages before it; an adapter given an object
 written by hand doesn't infer its stages, so each would need an
 annotation.)
 
+An adapter checks the stages against each other, but it takes the
+parameter types of `extractAmbient` (the raw request) and `extractInputs`
+(the canonical inputs) as written: they assert what the adapter passes,
+as `(raw: { req: { user?: User } })` reads what auth middleware attached.
+Nothing checks them against the adapter's actual shape, so a mistyped
+one fails at run time (`extractInputs` gets no `ambient` key, for one).
+Annotate them with the adapter's exported types (for Express,
+`ExpressRaw` and `ExpressRawInputs`) to have them checked, or use the
+adapter's `define*Handler` helper, which types them.
+
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
 of the final context. tRPC has no `responseMeta` — procedures return
 values, not HTTP responses.

@@ -490,10 +490,25 @@ export type RedactResponseDepsMet<T extends HasRedactResponse<any, any>> =
     }>;
 
 // Resolved marker for a stage whose object contribution would shadow a key the
-// lifecycle reserves (`defer`): the compiler error names the stage and key.
-export interface HipReservedContextKey<TStage extends string, TKey> {
+// lifecycle reserves (`defer`): the compiler error names the stage and key,
+// and its third argument is the sentence (see ReservedKeyMarker).
+export interface HipReservedContextKey<
+  TStage extends string,
+  TKey,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  TMessage extends string = string,
+> {
   __hipReservedContextKey: [TStage, TKey];
 }
+// (through a conditional, so that tsc names the interface, with the
+// sentence, rather than this alias)
+type ReservedKeyMarker<TStage extends string, TKey> = TStage extends string
+  ? HipReservedContextKey<
+      TStage,
+      TKey,
+      `hipthrusts: ${TStage} contributes ctx.${TKey & string}, but that key is reserved by the lifecycle; rename it`
+    >
+  : never;
 
 // Distributes over the union of a stage's returns (boolean members drop out).
 type ShadowedReservedKeys<TReturn> =
@@ -507,10 +522,7 @@ type StageUnshadowed<T, K extends AllStageKeys> = [
   ShadowedReservedKeys<StageReturnOf<T, K>>,
 ] extends [never]
   ? {}
-  : Record<
-      K,
-      HipReservedContextKey<K, ShadowedReservedKeys<StageReturnOf<T, K>>>
-    >;
+  : Record<K, ReservedKeyMarker<K, ShadowedReservedKeys<StageReturnOf<T, K>>>>;
 
 // The same check on the stage returns a define*Handler helper infers
 // (TPreAuthOut, TLoadResourcesOut, TFinalAuthOut).
@@ -525,7 +537,7 @@ export type StageOutsUnshadowed<TPre, TLoad, TFinal> = OutUnshadowed<
 // type nothing is assignable to)
 type OutUnshadowed<K extends AllStageKeys, TReturn> =
   HasReservedKey<TReturn> extends true
-    ? Record<K, HipReservedContextKey<K, ShadowedReservedKeys<TReturn>>>
+    ? Record<K, ReservedKeyMarker<K, ShadowedReservedKeys<TReturn>>>
     : {};
 type HasReservedKey<TReturn> = [ShadowedReservedKeys<TReturn>] extends [never]
   ? false

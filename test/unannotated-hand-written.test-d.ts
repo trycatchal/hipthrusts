@@ -25,7 +25,7 @@ const Pipe = HTPipe(
   { execute: () => ({ ok: 1 }), redactResponse: (u: { ok: number }) => u }
 );
 type Sentence<K extends string> =
-  HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or build the handler with HTPipeWithInfer(pipe, { … }), which infers them, or with the adapter's define*Handler helper`>;
+  HipUnannotatedContext<`hipthrusts: ${K}'s parameter has no type annotation, and an adapter doesn't infer the stages of a handler written as an object: annotate it, (c: { … }) => …, or wrap the object in HTPipeWithInfer({ … }) or the adapter's define*Handler({ … }), which infer them`>;
 
 describe('an unannotated stage of a config given to an adapter', () => {
   it('is typed by the sentence, so a read is an error', () => {
