@@ -367,6 +367,19 @@ export type DefineCtx<Safe, Amb, Pre = never, Load = never, Final = never> =
         >,
         [Final] extends [never] ? never : AuthContrib<Final>
       >;
+// What a define*Handler config's loadResources and extractAmbient give the
+// stages after them (TKeys: the config's keys). tsc also infers those
+// stages' returns from a later stage's annotated context, which is what
+// lets that annotation compile while the stage's own return is still
+// unknown; without the stage, that inference was all there was, so a
+// stage read a key no stage provides (ctx.doc with no loader), and threw
+// at runtime. Without the stage, its contribution is nothing (and ambient
+// is {}): each stage's context holds only what the stages before it
+// return, and tsc checks each annotation against that.
+export type DefineLoadOf<TKeys, Load> = 'loadResources' extends TKeys
+  ? Load
+  : never;
+export type DefineAmbOf<TKeys, Amb> = 'extractAmbient' extends TKeys ? Amb : {};
 // The context a define*Handler's functional responseMeta gets: the final
 // context (DefineCtx with execute's result spread over it, then the
 // redacted `response`), as MetaCtxAt types a pipe's. Unsafe / Resp:

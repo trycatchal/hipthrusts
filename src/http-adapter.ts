@@ -27,12 +27,7 @@ import {
   PromiseOrSync,
   PromiseResolveOrSync,
 } from './types.js';
-import type {
-  DefineCtx,
-  DefineMetaCtx,
-  SpreadContrib,
-  Str,
-} from './pipe-state.js';
+import type { DefineCtx, DefineMetaCtx } from './pipe-state.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
 export interface HttpRawInputs {
@@ -577,18 +572,30 @@ export type DefineMetaSlot<TCtx> =
   | AnyFunction;
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 type AnyFunction = Function;
+// The checks a define*Handler helper makes once the stages' returns are
+// inferred (TKeys: the config's keys; TMeta: its responseMeta; TCtx: the
+// context its responseMeta is checked against, DefineMetaCtx; R: the
+// stages' returns). The stage contexts need none: each is typed with what
+// the stages before it return, and only those the config has
+// (DefineLoadOf, DefineAmbOf).
+export type DefineChecks<
+  TKeys extends PropertyKey,
+  TMeta,
+  TCtx,
+  R extends DefineReturns,
+> = { responseMeta?: TMeta } & { [K in TKeys]?: unknown } & DefineMetaChecked<
+    TKeys,
+    TMeta,
+    TCtx,
+    R
+  >;
 // The check of an annotated responseMeta (TMeta) against the final context
 // (TCtx), once the stages' returns are inferred. tsc first checks the
 // config with the stages whose context it types left out, their returns
 // unknown (never for extractAmbient and etag): the check is lenient while
 // a stage the config has (TKeys: its keys) has such a return, as only then.
-export type DefineMetaChecked<
-  TKeys,
-  TMeta,
-  TCtx,
-  TReturns extends DefineReturns,
-> =
-  DefinePending<TKeys, TReturns> extends true
+export type DefineMetaChecked<TKeys, TMeta, TCtx, R extends DefineReturns> =
+  DefinePending<TKeys, R> extends true
     ? {}
     : TMeta extends (ctx: infer P) => unknown
       ? [TCtx] extends [P]
@@ -596,7 +603,7 @@ export type DefineMetaChecked<
         : { responseMeta: (ctx: TCtx) => ResponseMeta }
       : {};
 // (the returns of preAuthorize, finalAuthorize, execute, redactResponse,
-// loadResources, extractAmbient and etag)
+// loadResources (never without one), extractAmbient and etag)
 type DefineReturns = [
   unknown,
   unknown,
@@ -611,85 +618,18 @@ type DefinePending<TKeys, R extends DefineReturns> = unknown extends
   | R[1]
   | R[2]
   | R[3]
+  | R[4]
   ? true
-  : 'loadResources' extends TKeys
-    ? unknown extends R[4]
+  : 'extractAmbient' extends TKeys
+    ? [R[5]] extends [never]
       ? true
-      : DefinePendingOptional<TKeys, R>
-    : DefinePendingOptional<TKeys, R>;
-type DefinePendingOptional<
-  TKeys,
-  R extends DefineReturns,
-> = 'extractAmbient' extends TKeys
-  ? [R[5]] extends [never]
+      : DefineEtagPending<TKeys, R>
+    : DefineEtagPending<TKeys, R>;
+type DefineEtagPending<TKeys, R extends DefineReturns> = 'etag' extends TKeys
+  ? [R[6]] extends [never]
     ? true
-    : 'etag' extends TKeys
-      ? [R[6]] extends [never]
-        ? true
-        : false
-      : false
-  : 'etag' extends TKeys
-    ? [R[6]] extends [never]
-      ? true
-      : false
-    : false;
-
-// The checks a define*Handler helper makes once the stages' returns are
-// inferred (TKeys: the config's keys; TMeta: its responseMeta; A: the
-// context before loadResources, the final context and the returns).
-export type DefineChecks<
-  TKeys extends PropertyKey,
-  TMeta,
-  A extends [unknown, unknown, DefineReturns],
-> = { responseMeta?: TMeta } & { [K in TKeys]?: unknown } & DefineStagesPresent<
-    TKeys,
-    NoInfer<A[0]>,
-    NoInfer<A[2][4]>,
-    NoInfer<A[2][5]>
-  > &
-  DefineMetaChecked<TKeys, TMeta, NoInfer<A[1]>, NoInfer<A[2]>>;
-// A define*Handler config with no loadResources (or extractAmbient) whose
-// annotated stage reads a key, or a key's type, only that stage could
-// provide: tsc infers that stage's return from the annotation, so the read
-// compiled, and failed at runtime. So without the stage, what was inferred
-// for it must hold of the context before it (TBefore; at runtime, ambient
-// is {}). (TKeys: the config's keys; TLoad / TAmb: the inferred returns,
-// unknown / never when nothing reads them.)
-export type DefineStagesPresent<TKeys, TBefore, TLoad, TAmb> =
-  ('loadResources' extends TKeys
-    ? {}
-    : unknown extends TLoad
-      ? {}
-      : [TBefore] extends [SpreadContrib<Awaited<TLoad>>]
-        ? {}
-        : {
-            loadResources: HipMissingStage<`hipthrusts: a stage reads ctx.${Str<
-              NotHeld<TBefore, SpreadContrib<Awaited<TLoad>>>
-            >}, but no stage provides it with that type (the config has no loadResources)`>;
-          }) &
-    ('extractAmbient' extends TKeys
-      ? {}
-      : [TAmb] extends [never]
-        ? {}
-        : [{}] extends [TAmb]
-          ? {}
-          : {
-              extractAmbient: HipMissingStage<'hipthrusts: a stage reads ctx.ambient, but the config has no extractAmbient, so it is {}'>;
-            });
-// (the keys of C that B lacks, or has with a type not assignable to C's)
-type NotHeld<B, C> = C extends unknown
-  ? {
-      [K in keyof C]: K extends keyof B
-        ? [B[K]] extends [C[K]]
-          ? never
-          : K
-        : K;
-    }[keyof C]
-  : never;
-// (the type a missing stage is required as: its sentence says why)
-export interface HipMissingStage<M extends string> {
-  __hipMissingStage: M;
-}
+    : false
+  : false;
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

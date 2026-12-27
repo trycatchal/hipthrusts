@@ -4,8 +4,13 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import type { DefineCtx, HipAdapterGate, NotNever } from './pipe-state.js';
-import type { DefineStagesPresent } from './http-adapter.js';
+import type {
+  DefineAmbOf,
+  DefineCtx,
+  DefineLoadOf,
+  HipAdapterGate,
+  NotNever,
+} from './pipe-state.js';
 import { assertNotThenable } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
@@ -104,9 +109,9 @@ export const defineTrpcProcedure = <
     TInput,
     TInputs,
     TSafeInputs,
-    TAmbient,
+    DefineAmbOf<TKeys, TAmbient>,
     TPreAuthOut,
-    TLoadResourcesOut,
+    DefineLoadOf<TKeys, TLoadResourcesOut>,
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse
@@ -115,14 +120,14 @@ export const defineTrpcProcedure = <
     // error here, since the erased result can't be checked by the adapter.
     PreAuthorizeOutIsSync<TPreAuthOut> &
     // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> &
-    // and a stage's context needs no stage the config lacks
-    { [K in TKeys]?: unknown } & DefineStagesPresent<
-      TKeys,
-      NoInfer<DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>>,
-      NoInfer<TLoadResourcesOut>,
-      NoInfer<TAmbient>
-    >
+    StageOutsUnshadowed<
+      TPreAuthOut,
+      DefineLoadOf<TKeys, TLoadResourcesOut>,
+      TFinalAuthOut
+    > &
+    // (the config's keys: a stage's context holds only what the stages it
+    // has return)
+    { [K in TKeys]?: unknown }
 ): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only

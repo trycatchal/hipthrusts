@@ -1,6 +1,7 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import type {
-  DefineCtx,
+  DefineAmbOf,
+  DefineLoadOf,
   DefineMetaCtx,
   HipAdapterGate,
   NotNever,
@@ -74,26 +75,26 @@ export const defineFastifyHandler = <
   TUnsafeResponse = unknown,
   TResponse = unknown,
   TETagOut extends ETagResult = never,
+  TKeys extends PropertyKey = never,
   TMetaCtx = DefineMetaCtx<
     TSafeInputs,
-    TAmbient,
+    DefineAmbOf<TKeys, TAmbient>,
     TPreAuthOut,
-    TLoadResourcesOut,
+    DefineLoadOf<TKeys, TLoadResourcesOut>,
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse,
     TETagOut
   >,
   TMeta = unknown,
-  TKeys extends PropertyKey = never,
 >(
   config: HttpHandlerConfig<
     FastifyRaw,
     TInputs,
     TSafeInputs,
-    TAmbient,
+    DefineAmbOf<TKeys, TAmbient>,
     TPreAuthOut,
-    TLoadResourcesOut,
+    DefineLoadOf<TKeys, TLoadResourcesOut>,
     TFinalAuthOut,
     TUnsafeResponse,
     TResponse,
@@ -104,25 +105,26 @@ export const defineFastifyHandler = <
     // error here, since the erased result can't be checked by the adapter.
     PreAuthorizeOutIsSync<TPreAuthOut> &
     // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> &
+    StageOutsUnshadowed<
+      TPreAuthOut,
+      DefineLoadOf<TKeys, TLoadResourcesOut>,
+      TFinalAuthOut
+    > &
     // and, once the stages' returns are inferred, an annotated
-    // responseMeta and the stages a context needs are checked
+    // responseMeta is checked
     DefineChecks<
       TKeys,
       TMeta,
+      NoInfer<TMetaCtx>,
       NoInfer<
         [
-          DefineCtx<TSafeInputs, TAmbient, TPreAuthOut>,
-          TMetaCtx,
-          [
-            TPreAuthOut,
-            TFinalAuthOut,
-            TUnsafeResponse,
-            TResponse,
-            TLoadResourcesOut,
-            TAmbient,
-            TETagOut,
-          ],
+          TPreAuthOut,
+          TFinalAuthOut,
+          TUnsafeResponse,
+          TResponse,
+          DefineLoadOf<TKeys, TLoadResourcesOut>,
+          TAmbient,
+          TETagOut,
         ]
       >
     >
