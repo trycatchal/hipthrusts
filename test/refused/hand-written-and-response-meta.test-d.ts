@@ -9,7 +9,8 @@
 // A hand-written config (an object given to an adapter or core entry
 // point, not an HTPipe or finishPipe result) gets HTPipe's stage
 // refusals: a stage that may be undefined, typed any, typed as a union of
-// functions, or with an optional or union context parameter. And so does
+// functions, or with an optional or union context parameter (a union with
+// a non-object member included, in a fragment too). And so does
 // a functional responseMeta, in a fragment or a config: the adapters call
 // it with the final context. (An object responseMeta, optional or not, is
 // not a stage; define*Handler's results, already checked, are left alone.)
@@ -62,3 +63,12 @@ toExpressHandler(
 toExpressHandler(
   finishPipe(HTPipe(Required), { responseMeta: flag ? meta : metaB }) // refused: union-fn
 );
+// a context union with a non-object member, in a fragment and a config
+// (the context is always an object; a union of non-objects alone, such as
+// boolean, gets "… context parameter is not typed as an object")
+const Pre = { preAuthorize: () => v<{ doc: boolean } | true>() };
+declare function v<T>(): T;
+// prettier-ignore
+toExpressHandler(HTPipe(Required, Pre, { etag: (c: { doc: boolean } | true) => (c === true ? undefined : 'v1') })); // refused: ctx-union
+// prettier-ignore
+toExpressHandler({ ...Required, execute: (c: Ctx | number) => ({ ok: typeof c !== 'number' }) }); // refused: ctx-union

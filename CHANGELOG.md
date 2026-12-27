@@ -872,7 +872,8 @@ hand-written config); see **Changed**.
       (`toExpressHandler(flag ? pipeA : pipeB)`) still compiles, and each
       member is checked;
     - **a context parameter that is optional or a union type** (`(c?:
-      Ctx) => …`, `(c: Ctx | undefined) => …`, `(c: A | B) => …`):
+      Ctx) => …`, `(c: Ctx | undefined) => …`, `(c: A | B) => …`, also
+      with a non-object member, `(c: A | true) => …`):
       `finalAuthorize's context parameter is optional or a union type; the
       lifecycle always passes finalAuthorize one context object: type it
       as one object type, with the keys that may be missing optional`

@@ -1225,18 +1225,19 @@ type RefusedCtx<K extends string, V, I> =
           ? never
           : CtxRefusedMsg<K>
         : IsUnion<P> extends true
-          ? // (a union of non-objects, such as boolean: CtxParamMsg's)
-            [Exclude<P, null>] extends [object]
-            ? K extends 'responseMeta'
+          ? // (a union of non-objects, such as boolean: CtxParamMsg's; one
+            // with an object member, such as { doc: D } | true, is refused)
+            [Extract<P, object>] extends [never]
+            ? [Extract<P, null>] extends [never]
+              ? never
+              : CtxRefusedMsg<K>
+            : K extends 'responseMeta'
               ? ResponseSplit<P> extends true
                 ? never
                 : CtxRefusedMsg<K>
               : SameT<P, Offered<K, I>> extends true
                 ? never
                 : CtxRefusedMsg<K>
-            : [Extract<P, null>] extends [never]
-              ? never
-              : CtxRefusedMsg<K>
           : never
     : never;
 // (A responseMeta's final context is a union when an etag may answer 304:

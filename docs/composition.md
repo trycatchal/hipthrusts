@@ -520,7 +520,8 @@ arrangement, and each has a plain way to write it:
   (`toExpressHandler(flag ? pipeA : pipeB)`) compiles: each member is
   checked as a handler, and passes only if every member does.
 - **A context parameter that is optional or a union type** (`(c?: Ctx)
-  => …`, `(c: Ctx | undefined) => …`, `(c: A | B) => …`).
+  => …`, `(c: Ctx | undefined) => …`, `(c: A | B) => …`, `(c: A | true)
+  => …`).
   `finalAuthorize's context parameter is optional or a union type; the
   lifecycle always passes finalAuthorize one context object: type it as
   one object type, with the keys that may be missing optional`. The
