@@ -1,5 +1,6 @@
 import { Context } from 'hono';
-import type { HipAdapterGate, NotNever } from './pipe-state.js';
+import type { DefineMetaCtx, HipAdapterGate, NotNever } from './pipe-state.js';
+import type { ETagResult } from './types.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -17,6 +18,7 @@ import {
   httpLifecycleOptions,
   HttpAdapterOptions,
   HttpHandlerConfig,
+  type DefineMetaChecked,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -73,6 +75,19 @@ export const defineHonoHandler = <
   TFinalAuthOut = unknown,
   TUnsafeResponse = unknown,
   TResponse = unknown,
+  TETagOut extends ETagResult = never,
+  TMetaCtx = DefineMetaCtx<
+    TSafeInputs,
+    TAmbient,
+    TPreAuthOut,
+    TLoadResourcesOut,
+    TFinalAuthOut,
+    TUnsafeResponse,
+    TResponse,
+    TETagOut
+  >,
+  TMeta = unknown,
+  TKeys extends PropertyKey = never,
 >(
   config: HttpHandlerConfig<
     HonoRaw,
@@ -83,13 +98,30 @@ export const defineHonoHandler = <
     TLoadResourcesOut,
     TFinalAuthOut,
     TUnsafeResponse,
-    TResponse
+    TResponse,
+    TETagOut,
+    TMetaCtx
   > &
     // preAuthorize is synchronous: a Promise-returning one is a compile
     // error here, since the erased result can't be checked by the adapter.
     PreAuthorizeOutIsSync<TPreAuthOut> &
     // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut>
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> & {
+      responseMeta?: TMeta;
+    } & { [K in TKeys]?: unknown } & DefineMetaChecked<
+      TKeys,
+      TMeta,
+      NoInfer<TMetaCtx>,
+      [
+        TPreAuthOut,
+        TFinalAuthOut,
+        TUnsafeResponse,
+        TResponse,
+        TLoadResourcesOut,
+        TAmbient,
+        TETagOut,
+      ]
+    >
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 export function toHonoHandler<

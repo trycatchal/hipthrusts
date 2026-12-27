@@ -1,5 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
-import type { DefineCtx, HipAdapterGate, NotNever } from './pipe-state.js';
+import type {
+  DefineCtx,
+  DefineMetaCtx,
+  HipAdapterGate,
+  NotNever,
+} from './pipe-state.js';
 import {
   assertHipthrustable,
   executeHipthrustable,
@@ -26,6 +31,8 @@ import {
   makeAfterResponseRunner,
   makeSentStatusAwareRunner,
   ResponseMeta,
+  type DefineMetaChecked,
+  type DefineMetaSlot,
   responseHeaders,
   safeInvokeOnError,
   withKnownErrorKind,
@@ -75,6 +82,17 @@ type ExpressHandlerConfig<
   TFinalAuthOut = unknown,
   TUnsafeResponse = unknown,
   TResponse = unknown,
+  TETagOut extends ETagResult = never,
+  TMetaCtx = DefineMetaCtx<
+    TSafeInputs,
+    TAmbient,
+    TPreAuthOut,
+    TLoadResourcesOut,
+    TFinalAuthOut,
+    TUnsafeResponse,
+    TResponse,
+    TETagOut
+  >,
 > = {
   extractAmbient?: (raw: ExpressRaw) => TAmbient;
   extractInputs?: (canonical: ExpressRawInputs) => TInputs;
@@ -113,8 +131,8 @@ type ExpressHandlerConfig<
       TLoadResourcesOut,
       TFinalAuthOut
     >
-  ) => PromiseOrSync<ETagResult>;
-  responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
+  ) => PromiseOrSync<TETagOut>;
+  responseMeta?: DefineMetaSlot<TMetaCtx>;
 };
 
 type InferredHandlerConfig = OptionalStagesShape &
@@ -131,6 +149,19 @@ export const defineExpressHandler = <
   TFinalAuthOut = unknown,
   TUnsafeResponse = unknown,
   TResponse = unknown,
+  TETagOut extends ETagResult = never,
+  TMetaCtx = DefineMetaCtx<
+    TSafeInputs,
+    TAmbient,
+    TPreAuthOut,
+    TLoadResourcesOut,
+    TFinalAuthOut,
+    TUnsafeResponse,
+    TResponse,
+    TETagOut
+  >,
+  TMeta = unknown,
+  TKeys extends PropertyKey = never,
 >(
   config: ExpressHandlerConfig<
     TInputs,
@@ -140,13 +171,30 @@ export const defineExpressHandler = <
     TLoadResourcesOut,
     TFinalAuthOut,
     TUnsafeResponse,
-    TResponse
+    TResponse,
+    TETagOut,
+    TMetaCtx
   > &
     // preAuthorize is synchronous: a Promise-returning one is a compile
     // error here, since the erased result can't be checked by the adapter.
     PreAuthorizeOutIsSync<TPreAuthOut> &
     // and no stage may return the lifecycle's reserved defer
-    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut>
+    StageOutsUnshadowed<TPreAuthOut, TLoadResourcesOut, TFinalAuthOut> & {
+      responseMeta?: TMeta;
+    } & { [K in TKeys]?: unknown } & DefineMetaChecked<
+      TKeys,
+      TMeta,
+      NoInfer<TMetaCtx>,
+      [
+        TPreAuthOut,
+        TFinalAuthOut,
+        TUnsafeResponse,
+        TResponse,
+        TLoadResourcesOut,
+        TAmbient,
+        TETagOut,
+      ]
+    >
 ): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.

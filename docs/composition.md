@@ -828,12 +828,10 @@ stages were checked when it was defined, doesn't.
 **Known gaps.** A few compositions compile although a stage may run
 without what it declares; avoid them in security-relevant stages:
 
-- **A `define*Handler` result** isn't checked again at the adapter, and
-  its functional `responseMeta`'s context isn't checked at all (in a
-  hand-written config or an `HTPipe` result it is, against the final
-  context: what execute got, execute's result's keys and `response`,
-  which are optional when an `etag` may answer 304). Build the handler
-  with `HTPipe` for the full checks.
+- **A `define*Handler` result** isn't checked again at the adapter: its
+  stages and its `responseMeta` (against the final context, as in a
+  pipe) are checked where it is defined, with tsc's own messages rather
+  than the sentences. Build the handler with `HTPipeWithInfer` for those.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose

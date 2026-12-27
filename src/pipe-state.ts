@@ -322,6 +322,27 @@ export type DefineCtx<Safe, Amb, Pre = never, Load = never, Final = never> =
         >,
         [Final] extends [never] ? never : AuthContrib<Final>
       >;
+// The context a define*Handler's functional responseMeta gets: the final
+// context (DefineCtx with execute's result spread over it, then the
+// redacted `response`), as MetaCtxAt types a pipe's. Unsafe / Resp:
+// execute's and redactResponse's returns. ETag: the etag stage's return,
+// never without one; with one, a 304 is possible, whose context has no
+// execute keys and no `response`.
+export type DefineMetaCtx<Safe, Amb, Pre, Load, Final, Unsafe, Resp, ETag> =
+  IsAny<Pre | Load | Final | Unsafe> extends true
+    ? any
+    :
+        | ExecSpread<
+            DefineCtx<Safe, Amb, Pre, Load, Final>,
+            SpreadContrib<Awaited<Unsafe>>,
+            Resp
+          >
+        | ([ETag] extends [never]
+            ? never
+            : Over<
+                DefineCtx<Safe, Amb, Pre, Load, Final>,
+                { response?: undefined }
+              >);
 // Two stages' context needs, both of which the context must meet.
 // An intersection reads a key typed `any` in one need as `any` whatever
 // the other need's type there (`{ role: 'admin' } & any` is any), so a

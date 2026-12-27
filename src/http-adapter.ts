@@ -27,7 +27,7 @@ import {
   PromiseOrSync,
   PromiseResolveOrSync,
 } from './types.js';
-import type { DefineCtx } from './pipe-state.js';
+import type { DefineCtx, DefineMetaCtx } from './pipe-state.js';
 
 // Canonical input shape produced by every HTTP adapter baseline.
 export interface HttpRawInputs {
@@ -506,6 +506,17 @@ export type HttpHandlerConfig<
   TFinalAuthOut = unknown,
   TUnsafeResponse = unknown,
   TResponse = unknown,
+  TETagOut extends ETagResult = never,
+  TMetaCtx = DefineMetaCtx<
+    TSafeInputs,
+    TAmbient,
+    TPreAuthOut,
+    TLoadResourcesOut,
+    TFinalAuthOut,
+    TUnsafeResponse,
+    TResponse,
+    TETagOut
+  >,
 > = {
   extractAmbient?: (raw: TRaw) => TAmbient;
   extractInputs?: (canonical: HttpRawInputs) => TInputs;
@@ -544,9 +555,79 @@ export type HttpHandlerConfig<
       TLoadResourcesOut,
       TFinalAuthOut
     >
-  ) => PromiseOrSync<ETagResult>;
-  responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
+  ) => PromiseOrSync<TETagOut>;
+  responseMeta?: DefineMetaSlot<TMetaCtx>;
 };
+
+// A define*Handler config's responseMeta: an object, or a function of the
+// final context (TCtx: the define helper's own type parameter, defaulting
+// to DefineMetaCtx). An annotated one is checked by DefineMetaChecked, not
+// here: tsc checks an annotated function against its slot before the
+// stages whose context it types have been inferred, so a slot typed by
+// their returns would refuse it (and NoInfer: it infers nothing into
+// them).
+export type DefineMetaSlot<TCtx> =
+  | ResponseMeta
+  | ((ctx: NoInfer<TCtx>) => ResponseMeta)
+  | AnyFunction;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+type AnyFunction = Function;
+// The check of an annotated responseMeta (TMeta) against the final context
+// (TCtx), once the stages' returns are inferred. tsc first checks the
+// config with the stages whose context it types left out, their returns
+// unknown (never for extractAmbient and etag): the check is lenient while
+// a stage the config has (TKeys: its keys) has such a return, as only then.
+export type DefineMetaChecked<
+  TKeys,
+  TMeta,
+  TCtx,
+  TReturns extends DefineReturns,
+> =
+  DefinePending<TKeys, TReturns> extends true
+    ? {}
+    : TMeta extends (ctx: infer P) => unknown
+      ? [TCtx] extends [P]
+        ? {}
+        : { responseMeta: (ctx: TCtx) => ResponseMeta }
+      : {};
+// (the returns of preAuthorize, finalAuthorize, execute, redactResponse,
+// loadResources, extractAmbient and etag)
+type DefineReturns = [
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+];
+type DefinePending<TKeys, R extends DefineReturns> = unknown extends
+  | R[0]
+  | R[1]
+  | R[2]
+  | R[3]
+  ? true
+  : 'loadResources' extends TKeys
+    ? unknown extends R[4]
+      ? true
+      : DefinePendingOptional<TKeys, R>
+    : DefinePendingOptional<TKeys, R>;
+type DefinePendingOptional<
+  TKeys,
+  R extends DefineReturns,
+> = 'extractAmbient' extends TKeys
+  ? [R[5]] extends [never]
+    ? true
+    : 'etag' extends TKeys
+      ? [R[6]] extends [never]
+        ? true
+        : false
+      : false
+  : 'etag' extends TKeys
+    ? [R[6]] extends [never]
+      ? true
+      : false
+    : false;
 
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.

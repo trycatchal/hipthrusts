@@ -287,7 +287,8 @@ hand-written config); see **Changed**.
   under another key`. The same holds for a later stage's key over an
   earlier one in a `define*Handler` config, and for `execute`'s result
   keys, `response` and `defer` in a functional `responseMeta`'s
-  context, also when an `etag` may answer 304. **BREAKING** (types
+  context, also when an `etag` may answer 304 (a `define*Handler`'s
+  included, which was typed `any`). **BREAKING** (types
   only) for code that reads a replaced key; it was a soundness hole.
   **Workaround for older versions:** don't return `inputs` or `ambient`
   from a stage; return what it adds under a key of its own.
@@ -1243,6 +1244,14 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **A `define*Handler`'s functional `responseMeta` is typed with the
+  final context.** It was typed `any`, so `responseMeta: (c) => ({
+  headers: { 'x-org': c.inputs.org } })` after a `preAuthorize` that
+  returned `{ inputs: { ownerId } }` compiled and failed with a `500`.
+  It now gets what `execute` got, `execute`'s result's keys and
+  `response` (optional when an `etag` may answer `304`), as in a pipe;
+  an annotated one is checked against that context. **BREAKING** (types
+  only) for a `responseMeta` that reads a key the context lacks.
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters'
   hooks) the context `finalAuthorize` left, so a `loadResources` that
