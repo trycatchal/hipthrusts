@@ -263,7 +263,11 @@ describe('a functional responseMeta', () => {
         stagesAfter(Owner, {
           execute: () => ({ ownerId: 'o', internal: 1 }),
           ...Redact,
-          responseMeta: (c) => check(c),
+          responseMeta: (c) => {
+            expectTypeOf(c.response).toEqualTypeOf<{ id: string }>();
+            expectTypeOf(c.internal).toEqualTypeOf<number>();
+            return { status: 200 };
+          },
         })
       )
     );
@@ -271,7 +275,11 @@ describe('a functional responseMeta', () => {
       HTPipeWithInfer(Owner, {
         execute: () => ({ ownerId: 'o', internal: 1 }),
         ...Redact,
-        responseMeta: (c) => check(c),
+        responseMeta: (c) => {
+          expectTypeOf(c.response).toEqualTypeOf<{ id: string }>();
+          expectTypeOf(c.internal).toEqualTypeOf<number>();
+          return { status: 200 };
+        },
       })
     );
     // in an argument of its own, after the stages
@@ -287,6 +295,20 @@ describe('a functional responseMeta', () => {
         execute: () => ({ ownerId: 'o', internal: 1 }),
         ...Redact,
         responseMeta: (c) => check(c),
+      })
+    );
+  });
+  it('annotated, is checked at the adapter, not by the template', () => {
+    // (a context typed { internal?: number } has no key in common with the
+    // final context's member for execute's 0; the adapter accepts it)
+    toExpressHandler(
+      HTPipeWithInfer(Base, {
+        finalAuthorize: (c) => !!c.principal,
+        execute: (): 0 | { internal: number } => ({ internal: 1 }),
+        redactResponse: (u: unknown) => ({ ok: !!u }),
+        responseMeta: (c: { internal?: number }) => ({
+          status: c.internal ? 200 : 204,
+        }),
       })
     );
   });

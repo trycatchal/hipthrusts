@@ -2591,9 +2591,12 @@ export interface Tpl<A, Z, P, L, F, E, R, G, CP, CL, CF, CE, CR, CU, CT, FC> {
   etag?: Slot<CT, G>;
   execute?: Slot<CE, E>;
   redactResponse?: RedactSlot<CU, CR, R>;
-  // (NoInfer: an annotated responseMeta's context is checked against the
-  // final context, and infers nothing into the stages' returns)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta);
+  // (NoInfer: an annotated responseMeta infers nothing into the stages'
+  // returns. Callable: as in Slot, an annotated one isn't checked here
+  // (a context typed { title?: number } has no key in common with a member
+  // of the final context without it); the adapters check its context
+  // against the whole pipe's final context, and what it returns.)
+  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
 }
 // (a redactor slot whose return type R is inferred: finishPipe's)
 export type RedactSlot<CU, CR, R> =
