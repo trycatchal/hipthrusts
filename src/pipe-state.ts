@@ -2699,7 +2699,15 @@ type DepMsg<
                 > extends infer NK extends string
               ? ComposedMark<Stage, K> extends Has
                 ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-                : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>, NK>}`
+                : ReplacedMsg<
+                      Stage,
+                      `${Str<K>}.${NK}`,
+                      Ctb
+                    > extends infer RM extends string
+                  ? [RM] extends [never]
+                    ? `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${UnionNote<Stage, All, Str<K>, NK>}`
+                    : RM
+                  : never
               : never
           : (
                 {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>

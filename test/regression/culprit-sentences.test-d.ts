@@ -273,6 +273,34 @@ describe('an index-signature ctx.inputs / ctx.ambient a stage returned', () => {
   });
 });
 
+describe('an optional reader of a key a replacing stage dropped', () => {
+  // (sanitizeInputs declares q; preAuthorize's inputs replaces its inputs)
+  const Sq = {
+    sanitizeInputs: (u: { query: { q?: string } }): { q?: string } => ({
+      q: u.query.q,
+    }),
+  };
+  const Repl = { preAuthorize: () => ({ inputs: { other: 1 } }) };
+  const End = {
+    finalAuthorize: () => true,
+    redactResponse: (u: { q: string }) => u,
+  };
+  const Sentence =
+    "hipthrusts: execute reads ctx.inputs.q, but preAuthorize returns inputs without q, and its inputs replaces sanitizeInputs's; return q in preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key" as const;
+  it('names the stage, for q?: T and q: T | undefined', () => {
+    const p1 = HTPipe(Sq, Repl, End, {
+      execute: (c: { inputs: { q?: string } }) => ({ q: c.inputs.q ?? '' }),
+    });
+    expectTypeOf<Msg<typeof p1>>().toEqualTypeOf<typeof Sentence>();
+    const p2 = HTPipe(Sq, Repl, End, {
+      execute: (c: { inputs: { q: string | undefined } }) => ({
+        q: c.inputs.q ?? '',
+      }),
+    });
+    expectTypeOf<Msg<typeof p2>>().toEqualTypeOf<typeof Sentence>();
+  });
+});
+
 describe('responseMeta after an execute that returns any', () => {
   it('names execute', () => {
     // (a res.json(): its keys are spread over the context)
