@@ -245,14 +245,15 @@ type RelaxedAt<C, K extends keyof C, Deep extends boolean> = Deep extends true
     ? Relaxed<C[K], false>
     : C[K]
   : C[K];
+// (undefined first: most keys don't take it, and need no Pick)
 type ReqUndefKeys<C> = keyof {
-  [K in keyof C as IsAny<C[K]> extends true
-    ? never
-    : {} extends Pick<C, K>
+  [K in keyof C as undefined extends C[K]
+    ? IsAny<C[K]> extends true
       ? never
-      : undefined extends C[K]
-        ? K
-        : never]: 0;
+      : {} extends Pick<C, K>
+        ? never
+        : K
+    : never]: 0;
 };
 type NestedRelaxKeys<C> = keyof {
   [K in keyof C & LifecycleObjKey as [
