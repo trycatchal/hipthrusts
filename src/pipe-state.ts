@@ -330,13 +330,13 @@ type Missing<C, Av> =
 // that the earlier stages of its kind (G after S) provide in only some
 // results, `~part <stage>: <key>`, so that the sentence names them.
 type PartMarks<S extends St, G extends St> =
-  | (BothM<S, G, 'preAuthorize'> extends true
+  | (Both<S, G, 'preAuthorize'> extends true
       ? PartMark<'preAuthorize', G['iPre'], S['pre']>
       : never)
-  | (BothM<S, G, 'loadResources'> extends true
+  | (Both<S, G, 'loadResources'> extends true
       ? PartMark<'loadResources', G['iLoad'], S['load']>
       : never)
-  | (BothM<S, G, 'finalAuthorize'> extends true
+  | (Both<S, G, 'finalAuthorize'> extends true
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
@@ -392,13 +392,12 @@ type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys | '~hipState'>;
 type Get<T, K extends string> = T extends { [P in K]: infer F extends Fn }
   ? F
   : never;
-// The stage function at K, also when the property may be undefined (`F |
-// undefined`, an optional `?:` property, a Partial<…>): such a stage isn't
-// counted as present (Get, HasK), but it runs whenever it is set, so every
-// check on the function itself (its arity, its context parameter, what it
-// reads, a chained stage's input, an async preAuthorize) reads it through
-// this. (A key declared next to an index signature is read as declared; a
-// key only the index signature covers isn't a declared stage.)
+// The stage function at K, for the checks on the function itself (its
+// arity, its context parameter, what it reads, a chained stage's input, an
+// async preAuthorize). (A stage that may be undefined is refused before
+// these checks run: see RefusedStageMsg. A key declared next to an index
+// signature is read as declared; a key only the index signature covers
+// isn't a declared stage.)
 type GetM<T, K extends string> = T extends unknown
   ? K extends keyof T
     ? string extends keyof T
@@ -530,18 +529,11 @@ type IndexFragMsg<T> =
         )
       ? `this fragment's type has an index signature (Record<string, …>), so it may hold stages the types can't see, which the lifecycle would still call; declare the keys the fragment has instead`
       : never;
-// A stage typed as a union of functions may be any of them, so each
-// member's context parameter is checked on its own (their intersection, the
-// context the stage needs, can be an object when one of them isn't).
+// (A stage typed as a union of functions is refused before this: see
+// RefusedStageMsg.)
 type CtxOf<Stage extends string, F, I extends 0 | 1> = [F] extends [never]
   ? never
-  : CtxEach<Stage, F, I> extends infer M extends string
-    ? [M] extends [never]
-      ? never
-      : IsUnion<F> extends true
-        ? `a member of ${Stage}'s union type ${M extends `${string}typed never${string}` ? 'takes a context parameter typed never' : 'takes a context parameter not typed as an object'}, but the lifecycle always calls ${Stage} with the context object`
-        : M
-    : never;
+  : CtxEach<Stage, F, I>;
 type CtxEach<Stage extends string, F, I extends 0 | 1> = F extends unknown
   ? NonObjCtx<Stage, ParamOf<F, I>>
   : never;
@@ -562,8 +554,7 @@ type ArityMsg<T> = FirstStr<
 >;
 // (Flagged only if F fits neither `(a: any) => any`, which an overload or
 // optional parameters can, nor a call with `never` arguments, which a
-// parameter typed `never` can. A stage typed as a union of functions may be
-// any of its members, so it is flagged if one member is.)
+// parameter typed `never` can.)
 type TooMany<Stage extends string, F, N extends 'one' | 'two'> = [F] extends [
   never,
 ]
@@ -571,9 +562,7 @@ type TooMany<Stage extends string, F, N extends 'one' | 'two'> = [F] extends [
   : [F] extends [Takes<N>]
     ? never
     : true extends NeedsMore<F, N>
-      ? IsUnion<F> extends true
-        ? `a member of ${Stage}'s union type requires more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls ${Stage} with ${N}`
-        : `${Stage} requires more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls it with ${N}`
+      ? `${Stage} requires more than ${N} argument${N extends 'one' ? '' : 's'}, but the lifecycle calls it with ${N}`
       : never;
 type NeedsMore<F, N extends 'one' | 'two'> = F extends unknown
   ? [F] extends [Takes<N>]
@@ -618,49 +607,14 @@ type NonObjCtx<Stage extends string, P> =
         : [Extract<P, object>] extends [never]
           ? `${Stage}'s context parameter is not typed as an object, but the lifecycle always calls ${Stage} with the context object`
           : never;
-// A `~maybe <stage>` marker (not a stage key) in `has` per stage typed as a
-// function or undefined, which isn't counted as a stage, so that a missing
-// required stage's sentence says it may be undefined; and a `~maybe <stage>
-// provides <key>` marker per context key its function would provide (`*`
-// for any key), so that a "no stage provides it" sentence says so only
-// when that stage could have provided the key.
-type MaybeMark<T> = {
-  [K in keyof T & AllStageKeys]-?: [Exclude<T[K], undefined>] extends [never]
-    ? never
-    : [Exclude<T[K], undefined>] extends [Fn]
-      ? undefined extends T[K]
-        ?
-            | `~maybe ${K & string}`
-            | `~maybe ${K & string} provides ${MaybeProvides<K, Exclude<T[K], undefined>>}`
-        : never
-      : never;
-}[keyof T & AllStageKeys];
-type MaybeProvides<K, F> = K extends 'preAuthorize' | 'finalAuthorize'
-  ? KeysOrAll<AuthContrib<Ret<F>>>
-  : K extends 'loadResources'
-    ? KeysOrAll<LoadContrib<Ret<F>>>
-    : K extends 'extractAmbient'
-      ? 'ambient'
-      : K extends 'sanitizeInputs'
-        ? 'inputs'
-        : never;
-// (C may be a union: a key any member has counts.)
-export type KeysOrAll<C> =
-  IsAny<C> extends true
-    ? '*'
-    : string extends KeysOfAny<C>
-      ? '*'
-      : Str<KeysOfAny<C>>;
 // `~empty` when the fragment's type has no keys: TypeScript types
 // `flag ? fragment : {}` as {} (the fragment's type is a subtype of {}, and
 // a conditional expression's type is reduced to the supertype), so it
 // provides nothing, which the "no stage provides it" sentences then say.
 type EmptyMark<T> = [keyof T] extends [never] ? '~empty' : never;
 // (Extra: a problem the caller found, reported after the fragment's own.
-// Keep: the state is joined after others (an HTPipe argument), so a stage
-// that may be undefined has what it returns kept in its field, not counted
-// as provided (it isn't in `has`): JoinOne reads it as the other value the
-// field may have. Otherwise such a stage's fields are empty.)
+// Keep: the state is joined after others (an HTPipe argument): a stage's
+// fields are read through GetM, as its checks are.)
 type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
   ambient: [GetK<T, 'extractAmbient', Keep>] extends [never]
     ? {}
@@ -689,7 +643,6 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
     | HasK<T, 'finalAuthorize'>
     | HasK<T, 'execute'>
     | HasK<T, 'redactResponse'>
-    | MaybeMark<T>
     | EmptyMark<T>;
   preAsync: ReturnsPromiseLike<Ret<GetM<T, 'preAuthorize'>>>;
   iRaw: P0<GetM<T, 'extractAmbient'>>;
@@ -724,41 +677,9 @@ type Both<S extends St, G extends St, K extends string> = K extends S['has']
     ? true
     : false
   : false;
-// Whether S has stage K and G's stage K runs after it: G's may also be
-// one that may be undefined (it runs whenever it is set).
-type BothM<S extends St, G extends St, K extends string> = K extends S['has']
-  ? K extends G['has']
-    ? true
-    : `~maybe ${K}` extends G['has']
-      ? true
-      : false
-  : false;
-// BothM, or S has chained stage K only as one that may be undefined (whose
-// output S keeps in F, unless S was re-read from its stage types): G's
-// stage gets that output whenever both are set.
-type ChainedAfter<S extends St, G extends St, K extends string, F> =
-  BothM<S, G, K> extends true
-    ? true
-    : MaybeIn<K, S['has']> extends true
-      ? unknown extends F
-        ? false
-        : K extends G['has']
-          ? true
-          : MaybeIn<K, G['has']>
-      : false;
-type MaybeIn<K extends string, H extends string> = `~maybe ${K}` extends H
-  ? true
-  : false;
 // A chained stage (sanitizeInputs, redactResponse) takes the previous one's
-// output: its declared input must accept it. (M: the stage before it may be
-// undefined, so Got is its output or the output before it.)
-type ChainMsg<
-  Stage extends string,
-  Root extends string,
-  Need,
-  Got,
-  M extends boolean = false,
-> =
+// output: its declared input must accept it.
+type ChainMsg<Stage extends string, Root extends string, Need, Got> =
   IsAny<Need> extends true
     ? never
     : unknown extends Need
@@ -770,63 +691,25 @@ type ChainMsg<
           : [PlainObj<Need>, PlainObj<Got>] extends [true, true]
             ? Explain<Need, Got, Root> extends infer E
               ? E extends ['missing', infer Path extends string]
-                ? M extends true
-                  ? `${Stage} reads ${Path}, but ${EitherOut<Stage>}, and one of them has no such key`
-                  : Path extends `${Root}.${Str<KeysOfAny<Got>>}`
-                    ? `${Stage} reads ${Path}, but the ${Stage} before it may return a result without it`
-                    : `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
+                ? Path extends `${Root}.${Str<KeysOfAny<Got>>}`
+                  ? `${Stage} reads ${Path}, but the ${Stage} before it may return a result without it`
+                  : `${Stage} reads ${Path}, but the ${Stage} before it returns no such key`
                 : E extends [
                       'type',
                       infer Path extends string,
                       infer N,
                       infer P,
                     ]
-                  ? M extends true
-                    ? `${Stage} reads ${Path} as ${TName<N>}, but ${EitherOut<Stage>}, and one of them has it as ${TName<P>}`
-                    : `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
+                  ? `${Stage} reads ${Path} as ${TName<N>}, but the ${Stage} before it returns it as ${TName<P>}`
                   : E extends [
                         'index',
                         infer Path extends string,
                         infer Key extends string,
                       ]
-                    ? M extends true
-                      ? `${Stage} reads ${Path}.${Key}, but ${EitherOut<Stage>}, and one of them is typed with an index signature, which may not have it; declare ${Key} in its result`
-                      : `${Stage} reads ${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
+                    ? `${Stage} reads ${Path}.${Key}, but the ${Stage} before it returns a type with an index signature, which may not have it; declare ${Key} in its result`
                     : never
               : never
-            : M extends true
-              ? `${Stage} takes ${Root} as ${TName<Need>}, but ${EitherOut<Stage>}, and one of them is ${TName<Unfit<Got, Need>>}`
-              : `${Stage} takes ${Root} as ${TName<Need>}, but the ${Stage} before it returns ${TName<Unfit<Got, Need>>}`;
-type EitherOut<Stage extends string> =
-  `the ${Stage} before it may be undefined, so ${Stage} gets its output or the output before it`;
-// `has` markers (not stage keys): the last chained stage of a kind so far
-// may be undefined.
-type LastMaybeMark =
-  | '~last-maybe sanitizeInputs'
-  | '~last-maybe redactResponse';
-type LastMaybe<
-  S extends St,
-  K extends string,
-> = `~last-maybe ${K}` extends S['has'] ? true : false;
-// S's `has`, without the markers of the kinds G has a definite stage of.
-type DropLast<H extends string, GH extends string> = [
-  H & LastMaybeMark,
-] extends [never]
-  ? H
-  : Exclude<
-      H,
-      | ('sanitizeInputs' extends GH ? '~last-maybe sanitizeInputs' : never)
-      | ('redactResponse' extends GH ? '~last-maybe redactResponse' : never)
-    >;
-// G's markers (G's chained stages that may be undefined, with no definite
-// one of their kind in G).
-type NewLast<G extends St> =
-  | (MaybeOnly<G, 'sanitizeInputs'> extends true
-      ? '~last-maybe sanitizeInputs'
-      : never)
-  | (MaybeOnly<G, 'redactResponse'> extends true
-      ? '~last-maybe redactResponse'
-      : never);
+            : `${Stage} takes ${Root} as ${TName<Need>}, but the ${Stage} before it returns ${TName<Unfit<Got, Need>>}`;
 // The members of P not assignable to N (all of P if none is: P may be one
 // that the caller found not assignable as a whole only through a key).
 type Unfit<P, N> = [Exclude<P, N>] extends [never] ? P : Exclude<P, N>;
@@ -880,48 +763,31 @@ type SameKindMsg<Stage extends string, Need, Av> =
 // reported at the HTPipe call, on G's argument (see CallErr).
 type PairProblem<S extends St, G extends St> = FirstStr<
   [
-    BothM<S, G, 'preAuthorize'> extends true
+    Both<S, G, 'preAuthorize'> extends true
       ? SameKindMsg<'preAuthorize', G['iPre'], S['pre']>
       : never,
-    BothM<S, G, 'loadResources'> extends true
+    Both<S, G, 'loadResources'> extends true
       ? SameKindMsg<'loadResources', G['iLoad'], S['load']>
       : never,
-    BothM<S, G, 'finalAuthorize'> extends true
+    Both<S, G, 'finalAuthorize'> extends true
       ? SameKindMsg<'finalAuthorize', G['iFinal'], S['final']>
       : never,
-    ChainedAfter<S, G, 'sanitizeInputs', S['san']> extends true
-      ? ChainMsg<
-          'sanitizeInputs',
-          'unsafeInputs',
-          G['iUnsafe'],
-          S['san'],
-          LastMaybe<S, 'sanitizeInputs'>
-        >
+    Both<S, G, 'sanitizeInputs'> extends true
+      ? ChainMsg<'sanitizeInputs', 'unsafeInputs', G['iUnsafe'], S['san']>
       : never,
-    ChainedAfter<S, G, 'redactResponse', S['resp']> extends true
-      ? ChainMsg<
-          'redactResponse',
-          'unsafe',
-          G['iRedIn'],
-          S['resp'],
-          LastMaybe<S, 'redactResponse'>
-        >
+    Both<S, G, 'redactResponse'> extends true
+      ? ChainMsg<'redactResponse', 'unsafe', G['iRedIn'], S['resp']>
       : never,
-    // (the checks below apply only to extractor chains and to G's stages
-    // that may be undefined: most joins skip them)
-    [
-      Extract<
-        G['has'],
-        'extractAmbient' | 'extractInputs' | `~maybe ${string}`
-      >,
-    ] extends [never]
+    // (the checks below apply only to extractor chains: most joins skip
+    // them)
+    [Extract<G['has'], 'extractAmbient' | 'extractInputs'>] extends [never]
       ? never
       : MorePairProblem<S, G>,
   ]
 >;
 type MorePairProblem<S extends St, G extends St> = FirstStr<
   [
-    BothM<S, G, 'extractAmbient'> extends true
+    Both<S, G, 'extractAmbient'> extends true
       ? ExtractChainMsg<
           'extractAmbient',
           'raw',
@@ -929,24 +795,13 @@ type MorePairProblem<S extends St, G extends St> = FirstStr<
           SpreadContrib<S['ambient']>
         >
       : never,
-    BothM<S, G, 'extractInputs'> extends true
+    Both<S, G, 'extractInputs'> extends true
       ? ExtractChainMsg<
           'extractInputs',
           'canonical',
           G['iEx'],
           SpreadContrib<S['ex']>
         >
-      : never,
-    // (a definite stage's reserved keys are reported where the handler is
-    // used; one that may be undefined isn't counted there)
-    MaybeOnly<G, 'preAuthorize'> extends true
-      ? ShadowMsg<'preAuthorize', G['pre']>
-      : never,
-    MaybeOnly<G, 'loadResources'> extends true
-      ? ShadowMsg<'loadResources', G['load']>
-      : never,
-    MaybeOnly<G, 'finalAuthorize'> extends true
-      ? ShadowMsg<'finalAuthorize', G['final']>
       : never,
   ]
 >;
@@ -979,43 +834,6 @@ type ExtractChainMsg<Stage extends string, Root extends string, Need, Av> = [
         : never
       : never
   : never;
-// G has stage K only as one that may be undefined.
-type MaybeOnly<G extends St, K extends string> = K extends G['has']
-  ? false
-  : MaybeIn<K, G['has']>;
-// A field after G: G's stage K replaces or adds to it (RW), or, if G has it only
-// as one that may be undefined, may (MaybeMerge).
-type Merged<G extends St, K extends string, A, B> =
-  In<K, G['has']> extends true
-    ? RW<A, B>
-    : MaybeIn<K, G['has']> extends true
-      ? MaybeMerge<A, B>
-      : A;
-// A's keys, each also typed as B's where B has the key. (B may be a union,
-// from a union return or a union of functions: a key that only some of its
-// members have is either value too.)
-type MaybeMerge<A, B> =
-  IsAny<B> extends true
-    ? A
-    : IsEmpty<B> extends true
-      ? A
-      : [keyof A & KeysOfAny<B>] extends [never]
-        ? A
-        : { [K in keyof A]: A[K] | ValAt<B, K> };
-// A stage of a later kind that may be undefined (G's stage K, only as
-// one) returning a key an earlier kind provides (E) replaces it whenever
-// it is set: the field after it (A) then has that key as either value, so
-// the stages after it must accept both (see Over).
-type MaybeOver<G extends St, K extends string, E, A, B> =
-  MaybeOnly<G, K> extends true ? MaybeOverKeys<E, A, B> : A;
-type MaybeOverKeys<E, A, B> =
-  IsAny<B> extends true
-    ? A
-    : [Exclude<keyof E & KeysOfAny<B>, keyof A>] extends [never]
-      ? A
-      : A & {
-          [P in Exclude<keyof E & KeysOfAny<B>, keyof A>]: E[P] | ValAt<B, P>;
-        };
 // The keys some member of B has (keyof a union is only the common ones).
 type KeysOfAny<B> = B extends unknown ? keyof B : never;
 // The non-stage keys, right wins; but an etag that may be undefined doesn't
@@ -1030,27 +848,15 @@ type MetaRW<A, B> = 'etag' extends keyof B
       : RW<A, B>
     : RW<A, B>
   : RW<A, B>;
-// Distributes: a union state (from a union-typed argument) folds member by
-// member, so every member is checked on its own.
+// Distributes: a union state folds member by member, so every member is
+// checked on its own. (A union-typed argument is refused, see ArgRefused;
+// what remains are unions whose members are assignable to each other, which
+// IsUnion reads as one type.)
 export type Join<S extends St, G extends St> = S extends unknown
   ? G extends unknown
-    ? JoinOne<S, G>
+    ? JoinPlain<S, G>
     : never
   : never;
-// After a stage that may be undefined (G's, kept in its field: see
-// FromObj), a field is either what it was before or what that stage makes
-// of it, so the stages after it must accept both: a chained or single-valued
-// field (sanitizeInputs, execute, redactResponse) becomes the union of the
-// two; a merged one (the extractors' and authorization stages'
-// contributions) keeps only the keys it had, each typed as either value.
-// (G without a stage that may be undefined, the common case, takes the
-// plain join, JoinPlain: much cheaper to check. Its fields from `has` on
-// are JoinMaybe's.)
-type JoinOne<S extends St, G extends St> = [
-  Extract<G['has'], `~maybe ${string}`>,
-] extends [never]
-  ? JoinPlain<S, G>
-  : JoinMaybe<S, G>;
 // Two extractors of a kind compose into one that reads each one's result
 // as `out || {}` and merges them (`{ ...left, ...right }`, see HTPipe), so
 // a falsy result (`session && { readOnly }`, `X | undefined`) contributes
@@ -1072,7 +878,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: DropLast<S['has'], G['has']> | G['has'] | PartMarks<S, G>;
+  has: S['has'] | G['has'] | PartMarks<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1092,93 +898,9 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   iLoad: And<S['iLoad'], Missing<G['iLoad'], S['load']>>;
   iFinal: And<S['iFinal'], Missing<G['iFinal'], S['final']>>;
   iExec: And<S['iExec'], G['iExec']>;
-  // (After a redactor that may be undefined, the next one may get the
-  // execute output too.)
   iRedIn: In<'redactResponse', S['has']> extends true
     ? S['iRedIn']
-    : MaybeIn<'redactResponse', S['has']> extends true
-      ? In<'redactResponse', G['has']> extends true
-        ? S['iRedIn'] & G['iRedIn']
-        : S['iRedIn']
-      : G['iRedIn'];
-  iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
-  meta: MetaRW<S['meta'], G['meta']>;
-  problem: FirstStr<[S['problem'], G['problem'], PairProblem<S, G>]>;
-}>;
-type JoinMaybe<S extends St, G extends St> = Flat<{
-  ambient: Both<S, G, 'extractAmbient'> extends true
-    ? ComposedOut<S['ambient'], G['ambient']>
-    : Merged<G, 'extractAmbient', S['ambient'], G['ambient']>;
-  ex: Both<S, G, 'extractInputs'> extends true
-    ? ComposedOut<S['ex'], G['ex']>
-    : Merged<G, 'extractInputs', S['ex'], G['ex']>;
-  san: Both<S, G, 'sanitizeInputs'> extends true
-    ? ChainedSanitize<S['san'], G['san']>
-    : In<'sanitizeInputs', S['has']> extends true
-      ? MaybeOnly<G, 'sanitizeInputs'> extends true
-        ? unknown extends G['san']
-          ? S['san']
-          : S['san'] | ChainedSanitize<S['san'], G['san']>
-        : S['san']
-      : G['san'];
-  pre: Merged<G, 'preAuthorize', S['pre'], G['pre']>;
-  load: MaybeOver<
-    G,
-    'loadResources',
-    S['pre'],
-    Merged<G, 'loadResources', S['load'], G['load']>,
-    G['load']
-  >;
-  final: MaybeOver<
-    G,
-    'finalAuthorize',
-    Over<S['pre'], S['load']>,
-    Merged<G, 'finalAuthorize', S['final'], G['final']>,
-    G['final']
-  >;
-  out: In<'execute', G['has']> extends true
-    ? G['out']
-    : MaybeOnly<G, 'execute'> extends true
-      ? In<'execute', S['has']> extends true
-        ? S['out'] | G['out']
-        : G['out']
-      : S['out'];
-  resp: In<'redactResponse', G['has']> extends true
-    ? G['resp']
-    : MaybeOnly<G, 'redactResponse'> extends true
-      ? In<'redactResponse', S['has']> extends true
-        ? S['resp'] | G['resp']
-        : G['resp']
-      : S['resp'];
-  has: DropLast<S['has'], G['has']> | G['has'] | NewLast<G> | PartMarks<S, G>;
-  preAsync: S['preAsync'] extends true ? true : G['preAsync'];
-  // a later extractor sees `{ ...raw, ...earlierOut }`
-  iRaw: Both<S, G, 'extractAmbient'> extends true
-    ? S['iRaw'] & Omit<G['iRaw'], keyof S['ambient']>
-    : In<'extractAmbient', S['has']> extends true
-      ? S['iRaw']
-      : G['iRaw'];
-  iEx: Both<S, G, 'extractInputs'> extends true
-    ? S['iEx'] & Omit<G['iEx'], keyof S['ex']>
-    : In<'extractInputs', S['has']> extends true
-      ? S['iEx']
-      : G['iEx'];
-  iUnsafe: In<'sanitizeInputs', S['has']> extends true
-    ? S['iUnsafe']
-    : G['iUnsafe'];
-  iPre: And<S['iPre'], Missing<G['iPre'], S['pre']>>;
-  iLoad: And<S['iLoad'], Missing<G['iLoad'], S['load']>>;
-  iFinal: And<S['iFinal'], Missing<G['iFinal'], S['final']>>;
-  iExec: And<S['iExec'], G['iExec']>;
-  // (After a redactor that may be undefined, the next one may get the
-  // execute output too.)
-  iRedIn: In<'redactResponse', S['has']> extends true
-    ? S['iRedIn']
-    : MaybeIn<'redactResponse', S['has']> extends true
-      ? In<'redactResponse', G['has']> extends true
-        ? S['iRedIn'] & G['iRedIn']
-        : S['iRedIn']
-      : G['iRedIn'];
+    : G['iRedIn'];
   iRedCtx: And<S['iRedCtx'], G['iRedCtx']>;
   meta: MetaRW<S['meta'], G['meta']>;
   // Every problem found so far: CallErr reports G's at its argument, and
@@ -1186,7 +908,6 @@ type JoinMaybe<S extends St, G extends St> = Flat<{
   // to wherever the result is used.
   problem: FirstStr<[S['problem'], G['problem'], PairProblem<S, G>]>;
 }>;
-
 // ---- the phantom ----------------------------------------------------------
 // A type-only property (nothing at runtime), so `{ ...pipe }` keeps it.
 export declare class HipPipeState<S> {
@@ -1424,8 +1145,6 @@ type ArgRefused<T, N extends number, I> =
       : string extends keyof T
         ? never // (an index signature: IndexFragMsg's)
         : StagesRefused<T, keyof T & CalledKeys, I>;
-// (Cheaper than IsUnion: one Exclude per member. U is a type parameter so
-// that `U extends unknown` distributes; an infer'd one wouldn't.)
 export type UnionFragmentMsg<N extends number> =
   `argument ${N}'s type is a union of fragments (as from flag ? a : b); hipthrusts doesn't compose union-typed fragments: make the stages conditional instead (one fragment whose stages branch inside), or choose between two whole pipes, flag ? HTPipe(…, a) : HTPipe(…, b)`;
 // The first refused stage among the keys Ks of T, as a sentence.
@@ -1696,51 +1415,11 @@ export type FoldAll<
 > = Ts extends readonly []
   ? S
   : Ts extends readonly [infer H, ...infer R]
-    ? Capped<Join<S, ArgState<H, I['length']>>> extends infer N extends St
+    ? Join<S, ArgState<H, I['length']>> extends infer N extends St
       ? FoldAll<R, N, [...I, 0]>
       : never
     : Join<S, ProblemState<ArraySpreadMsg>>;
 
-// ---- the union cap --------------------------------------------------------
-// A union-typed argument folds member by member, so k two-member union
-// arguments make 2^k states, and the check time grows with them (with no
-// cap, 11 such arguments took ~6M instantiations, ~7s). Past 8 states the
-// fold stops at one state that reports the cap. Its contributions are
-// `any`, so the fold reports nothing else after it; tsc still reports an
-// implicit `any` (TS7006) for an unannotated inline stage after it, as it
-// does after any failed call.
-type UnionCapMsg =
-  'this HTPipe call has more than 8 combinations of union-typed fragments (each union-typed argument multiplies them); give some of those fragments a single type';
-// More than 8 members? (Looks at no more than 9.)
-type OverCap<U, N extends 0[] = []> = [U] extends [never]
-  ? false
-  : N['length'] extends 8
-    ? true
-    : OverCap<Exclude<U, OneOf<U>>, [...N, 0]>;
-type CapState = HTPipeState<
-  any,
-  any,
-  any,
-  any,
-  any,
-  any,
-  any,
-  any,
-  AllStageKeys,
-  false,
-  unknown,
-  unknown,
-  unknown,
-  {},
-  {},
-  {},
-  {},
-  unknown,
-  {},
-  {},
-  UnionCapMsg
->;
-type Capped<U> = OverCap<U> extends true ? CapState : U;
 type AnyMark = '~any';
 // An argument typed `any` is accepted by HTPipe, as in 1.x: it may have
 // every stage and contribute anything, so it brings no problem, and the
@@ -1825,11 +1504,11 @@ export type CallErr<S, T, N extends number, X = never> = Report<
   CallProblem<S, T, N, X>
 >;
 // The overloads' `this` type: unknown, or the sentence of a problem no
-// argument's parameter type can report: the union cap (as a parameter
-// type, a union-typed argument's mismatch is explained member by member,
-// without the sentence) and a never-typed argument (which every parameter
-// type accepts). A plain call's `this` is void, so tsc reports the
-// sentence on the call itself (TS2684, at the HTPipe name).
+// argument's parameter type can report: a union-typed argument's refusal
+// (as a parameter type, its mismatch is explained member by member, without
+// the sentence) and a never-typed argument (which every parameter type
+// accepts). A plain call's `this` is void, so tsc reports the sentence on
+// the call itself (TS2684, at the HTPipe name).
 // (Ts: all the call's arguments, for a union-typed argument's refusal.)
 export type CallThis<
   S,
@@ -1874,7 +1553,7 @@ export type CallThisAll<Ts extends readonly unknown[]> = Report<
 // A fold's problem (never for none; an `any` or `string` one, from an
 // argument typed `any`, isn't a sentence).
 type AnyP<P> = IsAny<P> extends true ? never : string extends P ? never : P;
-type ThisP<P> = Extract<AnyP<P>, UnionCapMsg | NeverArgMsg<number>>;
+type ThisP<P> = Extract<AnyP<P>, NeverArgMsg<number>>;
 // For the tests: the sentence a call reports on its arguments (CallErr's,
 // argument by argument), or unknown.
 export type FoldErr<
@@ -1924,27 +1603,14 @@ interface StageFns<S extends St> {
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
 // hand-written handler would, with the opaque phantom last.
-// A stage that may be undefined, with no definite one of its kind, is an
-// optional key (at runtime the pipe has it whenever it was set), so that a
-// pipe re-read from its stage types (a spread override, Object.assign) still
-// checks what that stage reads.
 export type PipeResult<S extends St> = S extends unknown
   ? In<AnyMark, S['has']> extends true
     ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
         HipPipeState<S> &
         UncheckedPipe
-    : [MaybeOnlyKeys<S>] extends [never]
-      ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
-          HipPipeState<S>
-      : { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & {
-          [K in MaybeOnlyKeys<S>]?: StageFns<S>[K];
-        } & S['meta'] &
-          HipPipeState<S>
+    : { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
+        HipPipeState<S>
   : never;
-type MaybeOnlyKeys<S extends St> = Exclude<
-  MaybeStage<S['has']> & keyof StageFns<S>,
-  S['has']
->;
 // Marks a pipe result built from a fragment typed `any`. A real (type-only)
 // key, like hipthrusts_broken_pipe's, so a spread keeps it.
 export interface UncheckedPipe {
@@ -1981,14 +1647,6 @@ export type PipeExec<S extends St> =
   In<'execute', S['has']> extends true ? S['out'] : never;
 export type PipeRedacted<S extends St> =
   In<'redactResponse', S['has']> extends true ? S['resp'] : never;
-// What a pipe's redactors that may be undefined (and no definite one)
-// return: when they are set, a later redactor gets that instead.
-export type PipeMaybeRedacted<S extends St> =
-  In<'redactResponse', S['has']> extends true
-    ? never
-    : MaybeIn<'redactResponse', S['has']> extends true
-      ? S['resp']
-      : never;
 
 // ---- the adapter gate: a handler's first problem, as a sentence ------------
 // The adapters' argument constraint (HipAdapterGate below) is, for an HTPipe
@@ -2313,14 +1971,14 @@ type DepMsg<
           ? `${Stage} was composed with ctx.${Str<K>} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
           : `~part ${Stage}: ${Str<K>}` extends Has
             ? `${Stage} reads ctx.${Str<K>}, but ${SomeLack<Stage, `${Str<K>}?: …`, `the ${Stage} before it`>}`
-            : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${Notes<MaybeNote<Stage, Has, Str<K>>, Notes<UnionNote<Stage, All, Str<K>>, EmptyNote<Has>>>}`
+            : `${Stage} reads ctx.${Str<K>}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Str<K>>, EmptyNote<Has>>}`
         : K extends NestedUnmet<Need, Before>
           ? Str<
               OneOf<NestedAbsent<Need[K], At<Before, K>>>
             > extends infer NK extends string
             ? ComposedMark<Stage, K> extends Has
               ? `${Stage} was composed with ctx.${Str<K>}.${NK} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
-              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${Notes<NestedMaybeNote<Stage, Has, Str<K>>, Notes<UnionNote<Stage, All, Str<K>, NK>, EmptyNote<Has>>>}`
+              : `${Stage} reads ctx.${Str<K>}.${NK}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Str<K>, NK>, EmptyNote<Has>>}`
             : never
           : (
                 {} extends Pick<Need, K> ? false : MissingIn<Before, K, Need[K]>
@@ -2336,11 +1994,7 @@ type DepMsg<
                 ]
               ? ComposedMark<Stage, K> extends Has
                 ? `${Stage} was composed with ctx.${Path} as ${TName<N>}, but ${Changed}the stages before ${Stage} provide it as ${TName<P>}`
-                : MaybeAlso<Stage, Has, Str<K>> extends infer M extends string
-                  ? [M] extends [never]
-                    ? `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
-                    : `${Stage} reads ctx.${Path} as ${TName<N>}, but ${Str<OneOf<M>>} may be undefined, so ${Stage} gets ctx.${Str<K>} from ${Str<OneOf<M>>} or from the stages before it, and one of them has it as ${TName<P>}; declare ${Stage}'s context with a type that takes both`
-                  : never
+                : `${Stage} reads ctx.${Path} as ${TName<N>}, but the stages before ${Stage} provide it as ${TName<P>}`
               : Explain<Need[K], At<Before, K>, Str<K>> extends [
                     'missing',
                     infer Path extends string,
@@ -2349,7 +2003,7 @@ type DepMsg<
                   ? `${Stage} was composed with ctx.${Path} in its context, but ${Changed}no stage that runs before ${Stage} provides it`
                   : ObjLacks<Path, Before> extends infer L
                     ? [L] extends [never]
-                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${Notes<MaybeNote<Stage, Has, Str<K>>, Notes<UnionNote<Stage, All, Path>, EmptyNote<Has>>>}`
+                      ? `${Stage} reads ctx.${Path}, but no stage that runs before ${Stage} provides it${Notes<UnionNote<Stage, All, Path>, EmptyNote<Has>>}`
                       : L extends [
                             infer R extends LifecycleObjKey,
                             infer N extends string,
@@ -2449,45 +2103,10 @@ type OrList<T extends string[]> = T extends [infer A extends string]
       ? `${A}, ${B} or ${C}`
       : never;
 
-// An earlier stage typed as a function or undefined isn't counted (see
-// MaybeMark), which the "no stage provides it" sentences then say.
-type Earlier = {
-  preAuthorize: 'extractAmbient' | 'extractInputs' | 'sanitizeInputs';
-  loadResources: Earlier['preAuthorize'] | 'preAuthorize';
-  finalAuthorize: Earlier['loadResources'] | 'loadResources';
-  execute: Earlier['finalAuthorize'] | 'finalAuthorize';
-  redactResponse: Earlier['execute'];
-};
-// (Only for a stage whose contribution could provide the key: see
-// MaybeProvides.)
-type MaybeNote<
-  Stage extends string,
-  Has,
-  Key extends string,
-> = Stage extends keyof Earlier
-  ? MaybeFor<
-      Exclude<MaybeStage<Has>, Has> & Earlier[Stage],
-      Has,
-      Key
-    > extends infer K
-    ? [K] extends [never]
-      ? ''
-      : ` (${Str<OneOf<K>>} may be undefined, so it isn't counted as a stage)`
-    : ''
-  : '';
-// (For a key under ctx.ambient / ctx.inputs: an extractor or sanitizer that
-// may be undefined may have provided it, also when a definite one of its
-// kind is there.)
-type NestedMaybeNote<Stage extends string, Has, Key extends string> =
-  MaybeAlso<Stage, Has, Key> extends infer M
-    ? [M] extends [never]
-      ? ''
-      : ` (${Str<OneOf<M>>} may be undefined, so it isn't counted as a stage)`
-    : '';
-// A union-typed argument (`flag ? UserExt : {}`) folds member by member,
-// and the handler of each member is checked: a key only some members
-// provide is unmet in the others, which the "no stage provides it"
-// sentence (a failing member's) then says. (Key: a top-level key, or a
+// A union-typed handler at an adapter (`flag ? pipeA : pipeB`) is checked
+// member by member: a key only some members provide is unmet in the
+// others, which the "no stage provides it" sentence (a failing member's)
+// then says. (Key: a top-level key, or a
 // dot path; NK: a key under it. Computed only for that sentence.)
 type UnionNote<
   Stage extends string,
@@ -2528,29 +2147,6 @@ type Notes<A extends string, B extends string> = A extends '' ? B : A;
 type EmptyNote<Has> = '~empty' extends Has
   ? ' (a fragment typed {} provides nothing, and TypeScript types `flag ? fragment : {}` as {}: make the stage itself conditional instead)'
   : '';
-type MaybeFor<M, Has, Key extends string> = M extends string
-  ? `~maybe ${M} provides ${Key}` extends Has
-    ? M
-    : `~maybe ${M} provides *` extends Has
-      ? M
-      : never
-  : never;
-type MaybeStage<Has> = Has extends `~maybe ${infer K}` ? K : never;
-// A stage that may be undefined and would provide Key, before Stage (also
-// when a definite stage of its kind exists: then the key's value is the
-// earlier one's or its own). For a stage whose context mismatches Key's
-// type, the value may be either: an inline stage after it in the same
-// fragment is typed with its value only.
-type MaybeAlso<Stage extends string, Has, Key extends string> = [
-  Stage,
-] extends [keyof Earlier]
-  ? MaybeKey<MaybeStage<Has> & Earlier[Stage & keyof Earlier], Has, Key>
-  : never;
-type MaybeKey<M, Has, Key extends string> = M extends string
-  ? `~maybe ${M} provides ${Key}` extends Has
-    ? M
-    : never
-  : never;
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign), ";
 
@@ -2674,9 +2270,7 @@ type StateMessageOne<S extends St, All> = FirstStr<
     S['problem'],
     [FirstMissing<S['has']>] extends [never]
       ? never
-      : `~maybe ${FirstMissing<S['has']>}` extends S['has']
-        ? `the handler's ${FirstMissing<S['has']>} stage may be undefined (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`
-        : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
+      : `the handler has no ${FirstMissing<S['has']>} stage (a handler needs sanitizeInputs, preAuthorize, finalAuthorize, execute and redactResponse)`,
     S['preAsync'] extends true
       ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
       : never,
@@ -2874,7 +2468,7 @@ export type RedactSlot<CU, CR, R> =
   | ((unsafe: CU, context: CR) => R)
   | ((unsafe: CU, context: CR) => unknown)
   | Callable;
-type WithAZ<S extends St, A, Z> = JoinOne<
+type WithAZ<S extends St, A, Z> = JoinPlain<
   S,
   Flat<
     Init extends infer I extends St
@@ -2912,11 +2506,13 @@ type AvExecAt<S extends St, A, Z, P, L, F> = Simplify<
   Over<AvFinalAt<S, A, Z, P, L>, AuthContrib<F>>
 >;
 // (what an inline redactor's `unsafe` is: the earlier redactors' output,
-// else execute's, or, when the earlier redactors may be undefined, either)
+// else execute's)
 type UnsafeAt<S extends St, E> =
   In<'redactResponse', S['has']> extends true
     ? S['resp']
-    : ([E] extends [never] ? PipeExec<S> : Awaited<E>) | PipeMaybeRedacted<S>;
+    : [E] extends [never]
+      ? PipeExec<S>
+      : Awaited<E>;
 
 // Chained-state helpers for the generated overloads: each position's "state
 // so far" is its own defaulted type parameter (S_k = Step<S_k-1, T_k-1>), so
@@ -2924,9 +2520,13 @@ type UnsafeAt<S extends St, E> =
 type StepRaw<S, T, N extends number, X> = S extends St
   ? Join<S, ArgState<T, N, Inl<S, X>>>
   : never;
-// (Only a union-typed argument adds states; IsUnion<T> is also CallErr's.)
+// (The IsUnion<T> test, with the same step on both sides, is kept for an
+// argument typed with a type parameter: the step then stays deferred, and
+// the call's `this` (CallThis) accepts it, so a generic wrapper that
+// returns the pipe compiles; StepRaw alone is resolved far enough to fail
+// it, TS2684.)
 export type Step<S, T, N extends number, X = never> =
-  IsUnion<T> extends true ? Capped<StepRaw<S, T, N, X>> : StepRaw<S, T, N, X>;
+  IsUnion<T> extends true ? StepRaw<S, T, N, X> : StepRaw<S, T, N, X>;
 export type CPreAt<S, A, Z> = S extends St ? AvPreAt<S, A, Z> : never;
 export type CLoadAt<S, A, Z, P> = S extends St ? AvLoadAt<S, A, Z, P> : never;
 export type CFinalAt<S, A, Z, P, L> = S extends St
