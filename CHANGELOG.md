@@ -1243,6 +1243,13 @@ hand-written config); see **Changed**.
 
 ### Fixed
 
+- **A `304`'s context no longer holds an earlier stage's `response` key.**
+  On a `304` the lifecycle passed `responseMeta` (and the adapters'
+  hooks) the context `finalAuthorize` left, so a `loadResources` that
+  returned `{ response: upstream }` reached a `responseMeta` that narrowed
+  with `if (ctx.response)` as if it were the redacted response (a `500`
+  on `.id`). The `304` context now sets `response: undefined`, as the
+  types and docs already said.
 - **`HTPipe`: a stage of a later kind replacing a key.** A
   `loadResources` that returns a key a `preAuthorize` provides (or a
   `finalAuthorize` that returns one either provides) replaces it at

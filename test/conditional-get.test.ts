@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { executeHipthrustable, withDefaultImplementations } from '../src/core';
 import { HipForbidden, HipInternal, HipNotFound } from '../src/errors';
 import { toExpressHandler } from '../src/express';
+import { HTPipe } from '../src/index';
 import { toFastifyHandler } from '../src/fastify';
 import { toHonoHandler } from '../src/hono';
 import {
@@ -207,9 +208,26 @@ describe('executeHipthrustable etag stage', () => {
     expect(result.response).toBeUndefined();
     expect(result.etag).toBe('"v1"');
     expect(result.context.header).toEqual({ version: 1 });
-    expect(result.context).not.toHaveProperty('response');
+    expect(result.context.response).toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
     expect(redactResponse).not.toHaveBeenCalled();
+  });
+
+  it("a match's context has no response, even one a stage contributed", async () => {
+    // The types give the 304 context `response?: undefined`, and the docs
+    // narrow on `if (ctx.response)`: a loader's own `response` key must not
+    // reach responseMeta as if it were the redacted response.
+    const { handler } = conditionalHandler();
+    const result = await executeHipthrustable(
+      full({
+        ...handler,
+        loadResources: () => ({ response: { status: 200, body: 'up' } }),
+      }) as any,
+      {},
+      { resolveETag: (tag) => ({ etag: formatETag(tag), notModified: true }) }
+    );
+    expect(result.notModified).toBe(true);
+    expect(result.context.response).toBeUndefined();
   });
 
   it('null means "no validator": run normally, no etag', async () => {
@@ -400,8 +418,11 @@ describe('Hono adapter conditional GET', () => {
 
 describe('Express adapter conditional GET', () => {
   async function serve(handler: Record<string, unknown>) {
+    return listen(toExpressHandler(handler as any));
+  }
+  async function listen(route: express.RequestHandler) {
     const app = express();
-    app.get('/rollup', toExpressHandler(handler as any));
+    app.get('/rollup', route);
     const server = app.listen(0);
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const { port } = server.address() as AddressInfo;
@@ -459,6 +480,43 @@ describe('Express adapter conditional GET', () => {
       const res = await fetch(url, { method: 'HEAD', headers: GET_MATCH });
       expect(res.status).toBe(304);
       expect(res.headers.get('etag')).toBe('"v1"');
+    } finally {
+      await close();
+    }
+  });
+
+  it("a 304's responseMeta narrows on ctx.response, even after a stage's own response key", async () => {
+    type Upstream = { status: number; body: string };
+    const pipe = HTPipe(
+      { sanitizeInputs: () => ({}) },
+      { preAuthorize: () => true },
+      {
+        loadResources: (): { response: Upstream } => ({
+          response: { status: 200, body: 'up' },
+        }),
+      },
+      {
+        finalAuthorize: () => true,
+        etag: () => 'v1',
+        execute: (c: { response: Upstream }) => ({
+          id: `thing-${c.response.body}`,
+        }),
+        redactResponse: (u: { id: string }) => ({ id: u.id }),
+        responseMeta: (c: { response?: { id: string } }) => ({
+          headers: {
+            'x-id': c.response ? c.response.id.toUpperCase() : 'none',
+          },
+        }),
+      }
+    );
+    const { url, close } = await listen(toExpressHandler(pipe));
+    try {
+      const fresh = await fetch(url);
+      expect(fresh.status).toBe(200);
+      expect(fresh.headers.get('x-id')).toBe('THING-UP');
+      const res = await fetch(url, { headers: GET_MATCH });
+      expect(res.status).toBe(304);
+      expect(res.headers.get('x-id')).toBe('none');
     } finally {
       await close();
     }

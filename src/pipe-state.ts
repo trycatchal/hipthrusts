@@ -3063,7 +3063,8 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
   : never;
 // (The lifecycle spreads execute's result over the context, then sets
 // `response` and `defer`: each replaces a key of the same name. A 304
-// skips execute: that context is the one execute would have got.)
+// skips execute: that context is the one execute would have got, with
+// `response` set to undefined.)
 type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
   ?
       | ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>

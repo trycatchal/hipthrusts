@@ -429,7 +429,7 @@ export async function executeHipthrustable<
         return {
           notModified: true,
           response: undefined,
-          context: finalAuthContext,
+          context: { ...finalAuthContext, response: undefined },
           etag: resolved.etag,
           deferred,
         };
