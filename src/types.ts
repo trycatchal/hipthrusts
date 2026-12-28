@@ -524,25 +524,6 @@ type StageUnshadowed<T, K extends AllStageKeys> = [
   ? {}
   : Record<K, ReservedKeyMarker<K, ShadowedReservedKeys<StageReturnOf<T, K>>>>;
 
-// The same check on the stage returns a define*Handler helper infers
-// (TPreAuthOut, TLoadResourcesOut, TFinalAuthOut).
-export type StageOutsUnshadowed<TPre, TLoad, TFinal> = OutUnshadowed<
-  'preAuthorize',
-  TPre
-> &
-  OutUnshadowed<'loadResources', PromiseResolveOrSync<TLoad>> &
-  OutUnshadowed<'finalAuthorize', PromiseResolveOrSync<TFinal>>;
-// (a predicate tested against true, as PreAuthorizeOutIsSync does: a
-// return type that is a type parameter then gives {}, not a conditional
-// type nothing is assignable to)
-type OutUnshadowed<K extends AllStageKeys, TReturn> =
-  HasReservedKey<TReturn> extends true
-    ? Record<K, ReservedKeyMarker<K, ShadowedReservedKeys<TReturn>>>
-    : {};
-type HasReservedKey<TReturn> = [ShadowedReservedKeys<TReturn>] extends [never]
-  ? false
-  : true;
-
 // No context-contributing stage may return a reserved key.
 export type ReservedKeysUnshadowed<T> = StageUnshadowed<T, 'preAuthorize'> &
   StageUnshadowed<T, 'loadResources'> &
