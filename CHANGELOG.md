@@ -503,7 +503,8 @@ Types (each closes a hole; see [Changed](#changed)):
   `hipthrusts/types`).
 - `HTPipeWithInfer` and `stagesAfter`, and the types `ContextAt` and
   `UnsafeAt`, from `hipthrusts` (see **Changed**: three entry points).
-  `HTPipeWithInfer` is the same function as `HTPipe`.
+  `HTPipeWithInfer` is the same function as `HTPipe`. Its type is the
+  exported `HTPipeWithInferFn` interface.
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
@@ -1379,7 +1380,9 @@ Types:
 ### Deprecated
 
 - `finishPipe`: it is `HTPipeWithInfer(pipe, handler)` for a trailing
-  handler, and stays so that code written for it compiles as it did.
+  handler. It stays for now, but its handler is checked as
+  `HTPipe(pipe, handler)` is, so code the new checks refuse (a union-typed
+  handler, say) no longer compiles through it (see the checklist).
 - `FinishPipeHandler` and `FinishedPipe` (they keep their meaning and
   1.4.0's type parameters), and `HipTrailingDepNotMet` (`finishPipe` no
   longer returns it).
