@@ -1423,14 +1423,16 @@ type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is; see RedInMsg. One annotated
 // with less reads what it declares.)
-// (Not marked when the execute is kept too and returns any: the result is
+// (Kept: the same function type as the pipe's, so that a new redactor
+// whose parameter is typed otherwise, such as any, isn't taken for it.
+// Not marked when the execute is kept too and returns any: the result is
 // then the one it was composed with.)
 type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
   ? 'redactResponse' extends keyof PipeResult<S>
-    ? [T['redactResponse' & keyof T], PipeResult<S>['redactResponse']] extends [
-        PipeResult<S>['redactResponse'],
+    ? SameT<
         T['redactResponse' & keyof T],
-      ]
+        PipeResult<S>['redactResponse']
+      > extends true
       ? RedMarked<S> extends true
         ? IsAny<S['out']> extends true
           ? 'execute' extends keyof T

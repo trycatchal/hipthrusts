@@ -659,6 +659,21 @@ const A = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ 
 const { execute: _a, ...ra } = A;
 toExpressHandler(HTPipeWithInfer(ra, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
 toExpressHandler(HTPipeWithInfer(A, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));`,
+  keptRedactorNewRedactor: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+import { toTrpcProcedure, defineTrpcProcedure } from '../../src/trpc.js';
+declare const anyv: any;
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _e, redactResponse: _r, ...rest } = D;
+toExpressHandler(defineExpressHandler({ ...rest, execute: () => JSON.parse('{}'), redactResponse: (u) => ({ pub: String(u.pub) }) }));
+toExpressHandler(defineExpressHandler({ ...rest, execute: async () => anyv, redactResponse: (u) => ({ pub: String(u.pub) }) }));
+toExpressHandler(defineExpressHandler({ ...rest, execute: () => ({ pub: 'a', token: 't' }), redactResponse: (u: any) => ({ pub: String(u.pub) }) }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => JSON.parse('{}'), redactResponse: (u) => ({ pub: String(u.pub) }) }));
+toExpressHandler(HTPipe(rest, stagesAfter(rest, { execute: () => JSON.parse('{}'), redactResponse: (u) => ({ pub: String(u.pub) }) })));
+const T = defineTrpcProcedure({ sanitizeInputs: (u) => ({ id: String((u as { id: unknown }).id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _te, redactResponse: _tr, ...trest } = T;
+toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: () => JSON.parse('{}'), redactResponse: (u) => ({ pub: String(u.pub) }) }));
+toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: async () => anyv, redactResponse: (u) => ({ pub: String(u.pub) }) }));
+toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: () => ({ pub: 'a', token: 't' }), redactResponse: (u: any) => ({ pub: String(u.pub) }) }));`,
   addedExec: `import { toExpressHandler } from '../../src/express.js';
 const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
@@ -1614,6 +1629,12 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
     // the pipe itself, a stage other than execute replaced, and a redactor
     // annotated any over a typed result (never taken as the result's type)
     expect(errors.get('keptRedactorAnyOk')).toEqual([]);
+  });
+  it("isn't the pipe's when a new redactor is typed otherwise", () => {
+    // (a new redactor inferred any from a new execute, or annotated any,
+    // with the old one left out, was taken for the old one on the define
+    // route, as its type is mutually assignable with it)
+    expect(errors.get('keptRedactorNewRedactor')).toEqual([]);
   });
 });
 
