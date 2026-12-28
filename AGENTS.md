@@ -10,19 +10,20 @@ system can't catch **fails closed** at run time.
 
 pnpm only (via corepack), Node >= 20.
 
-| Command                             | What it does                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`    | install                                                                                  |
-| `pnpm typecheck`                    | type-check src, tests and examples (includes the `*.test-d.ts` type-level tests)         |
-| `pnpm test`                         | vitest suite                                                                             |
-| `pnpm lint` / `pnpm format:check`   | ESLint / Prettier                                                                        |
-| `pnpm build`                        | dual ESM + CJS build to `dist/` via tshy                                                 |
-| `pnpm check:exports` / `pnpm smoke` | exports resolve; every subpath loads from the build                                      |
-| `pnpm check:matrix`                 | every stage-shape combination gets the verdict and sentence the generated matrix expects |
-| `pnpm check:refused`                | each `// refused: <id>` line in `test/refused/` is still rejected, for the stated reason |
-| `pnpm bench:types`                  | type-check cost of each entry point (not in CI; compare two trees)                       |
+| Command                                 | What it does                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`        | install                                                                                  |
+| `pnpm typecheck`                        | type-check src, tests and examples (includes the `*.test-d.ts` type-level tests)         |
+| `pnpm test`                             | vitest suite                                                                             |
+| `pnpm lint` / `pnpm format:check`       | ESLint / Prettier                                                                        |
+| `pnpm build`                            | dual ESM + CJS build to `dist/` via tshy                                                 |
+| `pnpm check:exports` / `pnpm smoke`     | exports resolve; every subpath loads from the build                                      |
+| `pnpm check:matrix`                     | every stage-shape combination gets the verdict and sentence the generated matrix expects |
+| `pnpm check:refused`                    | each `// refused: <id>` line in `test/refused/` is still rejected, for the stated reason |
+| `pnpm bench:types`                      | type-check cost of each entry point (not in CI; compare two trees)                       |
+| `pnpm fuzz:smoke` / `pnpm fuzz:ratchet` | type-checker-vs-runtime fuzzer (not in CI; see `scripts/fuzz/README.md`)                 |
 
-CI (`.github/workflows/ci.yml`) runs all of these but `bench:types`. More in
+CI (`.github/workflows/ci.yml`) runs all of these but `bench:types` and the fuzzer. More in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md); architecture in [`docs/`](./docs).
 
 ## Layout
