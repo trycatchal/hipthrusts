@@ -182,7 +182,9 @@ Types (each closes a hole; see **Changed**):
   result, and the new execute returns …` or `redactResponse was composed
   with unsafe.…, as the old execute returned it, but …` (also for a new
   shape: `… unsafe as an array, as the old execute returned it, but
-  execute returns an object; …`). A redactor whose parameter is
+  execute returns an object; …`; under an `any` result, `redactResponse
+  was composed with the old execute's result, which is typed any, so it
+  can't be checked against the new execute; …`). A redactor whose parameter is
   annotated, `(u: any)` over a typed result included, or has a default
   isn't checked (`(u: any)` over an `any` result can't be told apart
   from an inferred one, and is checked like one). Leave
