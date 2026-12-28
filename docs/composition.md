@@ -514,7 +514,7 @@ The sentences:
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |
-| `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
+| `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
 | `HipReservedContextKey<"loadResources", "defer", "hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it">` | a `define*Handler` stage returns the reserved `defer` |
 
 What counts as provided matches the runtime: a stage sees only what the
@@ -737,14 +737,26 @@ endpoints, and a declared fragment adds about 2,800 to an `HTPipe` call
 whatever its position.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
-spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
-at its `HTPipe` call, and so does a spread or `Object.assign` that only
-adds or changes a key that isn't a stage (`{ ...pipe, responseMeta }`):
-an adapter takes it. Once its stages are changed afterwards
-(`{ ...pipe, execute }`, `Object.assign`, an intersection type, over any
-stage or the `etag`), an adapter refuses it (`pass a pipe to the
-adapter, not an object: …`); write `HTPipeWithInfer(pipe, { execute: (c)
-=> … })`, which types the stage from the pipe before it. Piped again
+spread (`{ ...pipe }`), including the problems reported at its `HTPipe`
+call, and so does a spread or `Object.assign` that only adds or changes
+a key that isn't a stage (`{ ...pipe, responseMeta }`): an adapter takes
+it. (A functional `responseMeta` there needs its context annotated: an
+adapter doesn't type an unannotated one written in its call, and says
+so; `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` types it.) A
+spread of two pipes (`{ ...a, ...b }`) is not a pipe: an adapter
+refuses it; compose them with `HTPipe(a, b)`. Once its stages are
+changed afterwards (`{ ...pipe, execute }`, `Object.assign`, an
+intersection type, a stage left out by destructuring, over any stage or
+the `etag`), an adapter refuses it (`a pipe whose execute was replaced
+by a spread is no longer checked as a pipe: …`). An `HTPipeWithInfer`
+argument **adds** its stages to the pipe's, it doesn't replace them:
+`HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
+response is the last one's), and a second authorizer must pass as well
+as the pipe's. To replace a stage, as the spread meant, leave it out
+first: `const { execute: _old, ...rest } = pipe`, then
+`HTPipeWithInfer(rest, { execute: (c) => … })`, which types the new
+stage from the rest and checks the rest against it (see
+[adapters.md](./adapters.md#http-response-metadata)). Piped again
 (`HTPipe({ ...pipe, execute })`), it's checked from the stage types it
 then has, so a stage written there must have a declared type.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new

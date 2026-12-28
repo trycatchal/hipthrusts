@@ -108,18 +108,36 @@ Types (each closes a hole; see **Changed**):
   `stagesAfter(pipe, { … })`.
 - [ ] **An adapter takes only a pipe** (an `HTPipe`, `HTPipeWithInfer`
   or `finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`
-  result): a config written by hand, as a literal or declared, and a pipe
-  with a stage replaced by a spread or `Object.assign`, are a compile
-  error, `pass a pipe to the adapter, not an object: …` (1.4.0 typed an
-  unannotated stage of such a config `any`, so `{ ...pipe, finalAuthorize:
-  (c) => !c.doc?.locked }` compiled and passed everyone). Rewrite
-  `toExpressHandler({ … })` as `toExpressHandler(defineExpressHandler({ …
-  }))` (or `HTPipe({ … })` if its stages are annotated), and `{ ...pipe,
-  execute }` as `HTPipeWithInfer(pipe, { execute })`. `{ ...pipe }` and
-  `{ ...pipe, responseMeta }` are still the pipe. A `define*Handler`
-  result adapted inside a generic function whose type parameter its
-  checks depend on is refused too: return it, and adapt it where it's
-  called.
+  result): a config written by hand, as a literal or declared, is a
+  compile error, `pass a pipe to the adapter, not an object: …` (1.4.0
+  typed an unannotated stage of such a config `any`, so a spread of a
+  hand-written config or of a `define*Handler` result, `{ ...config,
+  finalAuthorize: (c) => !c.doc?.locked }`, compiled and passed everyone).
+  Rewrite `toExpressHandler({ … })` as
+  `toExpressHandler(defineExpressHandler({ … }))` (or `HTPipe({ … })` if
+  its stages are annotated); the sentence names the adapter's own define
+  function.
+- [ ] **A pipe whose stages a spread, `Object.assign` or destructuring
+  changed** is no longer a pipe to an adapter: `a pipe whose execute was
+  replaced by a spread is no longer checked as a pipe: …`. An
+  `HTPipeWithInfer` argument **adds** its stages to the pipe's, it doesn't
+  replace them: `HTPipeWithInfer(pipe, { execute })` runs both `execute`
+  stages (the response is the last one's), and a second authorizer must
+  pass as well as the pipe's, so a loosening override still denies. To do
+  what `{ ...pipe, execute }` did, leave the stage out first:
+  `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`,
+  which runs only the new `execute` and checks the rest against it (a
+  `redactResponse` typed from the old `execute`'s result is an error if
+  the new one returns something else: replace it the same way). Add a
+  stage the pipe doesn't have with `HTPipeWithInfer(pipe, { etag })`.
+  `{ ...pipe }` and `{ ...pipe, responseMeta }` (static, or a function
+  whose context is annotated) are still the pipe; an unannotated
+  functional `responseMeta` written in the adapter call is an error (the
+  adapter doesn't type it): write `HTPipeWithInfer(pipe, { responseMeta:
+  (ctx) => … })`, which types `ctx` from the pipe.
+- [ ] **A `define*Handler` result adapted inside a generic function**
+  whose type parameter its checks depend on is refused: return it, and
+  adapt it where it's called.
 - [ ] **A stage that returns `inputs` or `ambient`** replaces
   `ctx.inputs` / `ctx.ambient` for the stages after it: return
   `{ inputs: { ...ctx.inputs, … } }`, or return what it adds under a key
@@ -842,15 +860,22 @@ Types:
   pipe whose stages were changed afterwards (a spread override,
   `Object.assign`, a stage left out by destructuring) are a compile error
   at the argument: `pass a pipe to the adapter, not an object: wrap it in
-  the adapter's define function, as defineExpressHandler({ … }), or in
-  HTPipe({ … }) if its stages are annotated; override a stage with
-  HTPipeWithInfer(pipe, { stage: … })`. A spread that keeps the pipe's
-  stages (`{ ...pipe }`, `{ ...pipe, responseMeta }`) is still the pipe.
+  defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are
+  annotated` (each adapter names its own define function), and for a
+  changed pipe a sentence that names the stage: `a pipe whose execute was
+  replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe,
+  { execute }) would add a second one; leave it out: const { execute: _,
+  ...rest } = pipe; HTPipeWithInfer(rest, { execute })` (an
+  `HTPipeWithInfer` argument adds a stage, it doesn't replace the pipe's).
+  A spread that keeps the pipe's stages (`{ ...pipe }`, `{ ...pipe,
+  responseMeta }`) is still the pipe.
   1.4.0 checked such a config per stage with the `HipDepNotMet` /
   `HipReservedContextKey` markers and typed an unannotated stage's
   parameter `any`, so nothing it read was checked: `toExpressHandler({
-  ...pipe, finalAuthorize: (c) => c.doc?.ownerId !== 'mallory' })`
-  compiled with no stage loading a `doc`, and passed everyone; and the
+  ...config, finalAuthorize: (c) => c.doc?.ownerId !== 'mallory' })`, of
+  a hand-written config or a `define*Handler` result (not of an `HTPipe`
+  result, whose spread 1.4.0 already refused), compiled with no stage
+  loading a `doc`, and passed everyone; and the
   per-stage checks accepted an index-signature context, a key read as
   present that a result may lack (`{ principal } | {}`), and a functional
   `responseMeta` reading a key nothing provides. Each of those forms
