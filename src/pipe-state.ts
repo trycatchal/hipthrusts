@@ -1819,12 +1819,26 @@ export type UnknownKeys<T> = keyof {
 type UnknownKeyMsg<T> = [UnknownKeys<T>] extends [never]
   ? never
   : OneOf<UnknownKeys<T>> extends infer K extends string
-    ? `${K} is not a stage or responseMeta, so it would be ignored; ${[
-        Closest<K>,
-      ] extends [never]
-        ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
-        : `did you mean ${Closest<K>}?`}`
+    ? K extends AdapterOptionKey
+      ? AdapterOptionMsg<K>
+      : `${K} is not a stage or responseMeta, so it would be ignored; ${[
+          Closest<K>,
+        ] extends [never]
+          ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
+          : `did you mean ${Closest<K>}?`}`
     : never;
+// The adapters' options (their second argument), which a fragment can't
+// hold: the lifecycle never reads them from the pipe.
+type AdapterOptionKey =
+  | 'onError'
+  | 'afterResponse'
+  | 'finally'
+  | 'scheduleAfterResponse'
+  | 'delegateErrors'
+  | 'allowMalformedBody'
+  | 'gatherContext';
+type AdapterOptionMsg<K extends string> =
+  `${K} is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { ${K} })`;
 // The stage key (or responseMeta) a misspelt key K was most likely meant
 // to be: the one it equals ignoring case, `_`, `-` and s for z
 // (finalAuthorise), else the one it shares the longest prefix with, of at
