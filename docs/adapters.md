@@ -98,7 +98,7 @@ The rest is checked again from its stages' types against the new stage.
 Leaving a stage kind out removes every stage of that kind the pipe
 composed, a shared base fragment's included: leaving out
 `finalAuthorize` drops the base's ownership check too. A replacement
-that returns something else than the old one, less or more, also needs
+that returns something other than the old one, less or more, also needs
 the stages typed from the old one, an inferred `redactResponse` or
 functional `responseMeta` or a stage that read its keys, left out and
 added again with it, `const { execute: _e, redactResponse: _r, ...rest }
@@ -106,10 +106,11 @@ added again with it, `const { execute: _e, redactResponse: _r, ...rest }
 … })`, or annotated with what they read (a kept redactor gets
 `redactResponse was composed with unsafe.…, as the old execute returned
 it, but …`, or `… and the new execute returns more (…); …`, as an
-omit-style one would pass the new keys on). To replace the first `extractAmbient`, `extractInputs` or
-`sanitizeInputs`, give it to the adapter's define function, which types
-its parameter (the raw request, the canonical inputs) and checks the
-rest against it: `const { sanitizeInputs: _s, ...rest } = ThingPipe;
+omit-style one would pass the new keys on). To replace the first
+`extractAmbient`, `extractInputs` or `sanitizeInputs`, give it to the
+adapter's define function, which types its parameter (the raw request,
+the canonical inputs) and checks the rest against it:
+`const { sanitizeInputs: _s, ...rest } = ThingPipe;
 defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`
 (`HTPipeWithInfer` doesn't know the adapter's types, and leaves the
 parameter `unknown`; `defineTrpcProcedure` types tRPC's input `unknown`

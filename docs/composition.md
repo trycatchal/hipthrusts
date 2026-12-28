@@ -742,9 +742,10 @@ spread (`{ ...pipe }`), including the problems reported at its `HTPipe`
 call, and so does a spread or `Object.assign` that only adds or changes
 a key that isn't a stage (`{ ...pipe, responseMeta }`, over a pipe that
 has a `responseMeta` too): an adapter takes it, and checks the new
-`responseMeta`. (A functional `responseMeta` there needs its context annotated: an
-adapter doesn't type an unannotated one written in its call, and says
-so; `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` types it.) A
+`responseMeta`. (A functional `responseMeta` there needs its context
+annotated: an adapter doesn't type an unannotated one written in its
+call, and says so;
+`HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` types it.) A
 spread of two pipes (`{ ...a, ...b }`) is not a pipe: an adapter
 refuses it; compose them with `HTPipe(a, b)`. Once its stages are
 changed afterwards (`{ ...pipe, execute }`, `Object.assign`, an
@@ -765,8 +766,8 @@ stage from the rest and checks the rest against it (see
 kind out removes every stage of that kind the pipe composed, including
 ones from a shared base fragment: `const { finalAuthorize: _, ...rest }`
 drops the base's ownership check too, so add it back in the new
-`finalAuthorize`. A replacement that returns something else than the old one
-(an `execute` with fewer keys, or more) also needs the stages typed from
+`finalAuthorize`. A replacement that returns something other than the
+old one (an `execute` with fewer keys, or more) also needs the stages typed from
 the old one, an inferred `redactResponse` or functional `responseMeta` or
 a stage that read its keys, left out and added again with it (`const {
 execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
