@@ -91,7 +91,8 @@ Runtime (no compile error unless noted):
   `description`) did nothing at run time, but it now throws: keep such
   data beside the handler, `{ path, handler }`.
 - [ ] **`authorizationPassed`** throws for a thenable, an iterable, an
-  `Error`, any other object that isn't plain, and a truthy value that
+  `Error`, any other object whose spread would lose something (a class
+  instance with methods or getters, a `Date`), and a truthy value that
   isn't an object.
 - [ ] **`PreAuthorize(…)` and its `From` / `To` / `FromTo` variants** don't
   compile with a projector whose return type has a `then` member that isn't
@@ -710,7 +711,7 @@ Runtime:
   The types refuse a truthy string or number; they can't tell a class
   instance (or a `Date`) from a plain object, and they accept a function,
   so those compile and are a `500`. A class instance whose data is all
-  own fields (its prototypes hold nothing but `constructor`) still
+  own, enumerable fields (its prototypes hold nothing but `constructor`) still
   passes, as does a plain object from another realm (a `vm` context, or
   the host realm under Jest's `node` environment), a frozen or a
   null-prototype one: their spread loses nothing. The `*To` / `*FromTo`
@@ -756,7 +757,9 @@ Runtime:
   own function (it calls `HTPipe`'s), so its errors name it.
 - **BREAKING: `authorizationPassed` can throw.** The exported helper now
   throws `HipInternal` for a thenable, an iterable, an `Error`, any other
-  object that isn't plain, and a truthy value that isn't an object, where
+  object whose spread would lose something (a class instance with
+  methods or getters, a `Date`; one whose data is all own, enumerable
+  fields passes), and a truthy value that isn't an object, where
   it used to return `true` for the objects among them and `false` for the
   rest.
 - **BREAKING: header names and values are checked before they're sent**, so a few

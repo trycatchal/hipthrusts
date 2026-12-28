@@ -104,6 +104,22 @@ class Doc {
     return this.id;
   }
 }
+// (an own field, but not enumerable: spreading one loses it)
+class HiddenBag {
+  declare post: { id: string };
+  constructor(post: { id: string }) {
+    Object.defineProperty(this, 'post', { value: post, enumerable: false });
+  }
+}
+// a responseMeta that reads its status and headers through getters
+class MetaWithGetters {
+  get status() {
+    return 201;
+  }
+  get headers() {
+    return { 'x-meta': 'getter' };
+  }
+}
 // a plain object made in another realm
 const foreign = (source: string): object => vm.runInNewContext(source);
 
@@ -375,6 +391,21 @@ describe('an authorization result that is neither true, falsy nor a plain object
       const { ok: passed } = await runCore({ ...Full, finalAuthorize: pass });
       expect(passed?.response).toEqual({ ok: true });
     }
+  });
+
+  it('an instance with a non-enumerable own field is a 500: the spread would drop it', async () => {
+    expect(
+      await internalReason({
+        ...Full,
+        finalAuthorize: () => new HiddenBag({ id: 'p1' }),
+      })
+    ).toMatch('hipthrusts: finalAuthorize returned an instance of HiddenBag');
+    expect(
+      await internalReason({
+        ...Full,
+        loadResources: () => new HiddenBag({ id: 'p1' }),
+      })
+    ).toMatch('hipthrusts: loadResources returned an instance of HiddenBag');
   });
 });
 

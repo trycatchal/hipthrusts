@@ -545,10 +545,11 @@ function isRealmObjectPrototype(proto: unknown): boolean {
 // isPlainObject), or an instance whose data is all own fields, such as
 // `class Bag { constructor(public post: Post) {} }`: no prototype in its
 // chain, below an Object.prototype or null, has an own key other than
-// `constructor`. A class with methods, getters or other prototype members
-// (an ORM document), a Date, a Map, an array or an Error isn't: the spread
-// would drop those members (or turn an array's items into "0", "1", …
-// keys). Reads only prototypes and their own keys, so none of the value's
+// `constructor`, and (for an instance) every own key is enumerable. A
+// class with methods, getters or other prototype members (an ORM
+// document), a Date, a Map, an array or an Error isn't: the spread would
+// drop those members (or turn an array's items into "0", "1", … keys).
+// Reads only prototypes and own keys' descriptors, so none of the value's
 // getters or methods runs (a Proxy's traps may); one that throws means
 // "no".
 export function spreadKeepsEverything(value: unknown): boolean {
@@ -571,7 +572,15 @@ export function spreadKeepsEverything(value: unknown): boolean {
       }
       proto = Object.getPrototypeOf(proto);
     }
-    return true;
+    // A spread copies only enumerable own keys, so an instance's
+    // non-enumerable field (Object.defineProperty(this, 'post', { value }))
+    // would be dropped.
+    return (
+      isPlainObject(value) ||
+      Reflect.ownKeys(value).every(
+        (key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable
+      )
+    );
   } catch {
     return false;
   }
