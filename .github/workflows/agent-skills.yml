@@ -34,6 +34,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: heyhoomin/skill-solidly@46bf3a8f989ae4cf25e3a73bb9a82294fd615d51
+      - uses: heyhoomin/skill-solidly@263d768403f12f21384f7f56663e345c0612841d
         with:
           check: "true"
