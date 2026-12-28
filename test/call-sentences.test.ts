@@ -571,14 +571,17 @@ const { execute: _o, ...restO } = O;
 toExpressHandler(HTPipeWithInfer(restO, { execute: (): Record<string, string> => ({}) }));`,
   keptRedactorNarrow: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
 declare const found: { pub: string; secret: string } | null;
-declare const anyv: any;
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => found, redactResponse: (u) => u && { pub: u.pub } });
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => found! }));
-toExpressHandler(HTPipeWithInfer(rest, { execute: () => anyv }));
-const L = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: (): { n: number; s: string | undefined } => ({ n: 1, s: 'a' }), redactResponse: (u) => { const { s: _s, ...r } = u; return r; } });
-const { execute: _l, ...restL } = L;
-toExpressHandler(HTPipeWithInfer(restL, { execute: () => ({ n: 1 as const, s: 'b' }) }));
+toExpressHandler(HTPipeWithInfer(P, { execute: () => found! }));
+type U = { id: string; name: string };
+declare function byId(): Promise<U | undefined>;
+declare function orFail(): Promise<U>;
+const B = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => byId(), redactResponse: (u) => u && { id: u.id } });
+const { execute: _b, ...restB } = B;
+toExpressHandler(HTPipeWithInfer(restB, { execute: () => orFail() }));
+toExpressHandler(HTPipe(B, { execute: async () => (await byId())! }));
 const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => found, redactResponse: (u) => u && { pub: u.pub } });
 const { execute: _d, ...restD } = D;
 toExpressHandler(defineExpressHandler({ ...restD, execute: () => found! }));`,
@@ -684,13 +687,69 @@ declare const disc: { ok: true; user: { name: string; secret: string } } | { ok:
 const E = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => disc, redactResponse: (u) => (u.ok ? { ok: true, user: (({ secret: _s, ...r }) => r)(u.user) } : u) });
 const { execute: _x, ...restE } = E;
 toExpressHandler(defineExpressHandler({ ...restE, execute: () => disc }));
-toExpressHandler(defineExpressHandler({ ...restE, execute: () => ({ ok: false as const }) }));
 type A = { kind: 'a'; pub: string; secret: string };
 type B = { kind: 'b'; secret: string };
 declare const ab: A | B;
 const P3 = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ab, redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _3, ...r3 } = P3;
-toExpressHandler(HTPipeWithInfer(r3, { execute: () => ({ kind: 'b' as const, secret: 's' }) }));`,
+toExpressHandler(HTPipeWithInfer(r3, { execute: () => ab }));
+toExpressHandler(HTPipeWithInfer(P3, { execute: (): A | B => ({ kind: 'b', secret: 's' }) }));`,
+  keptRedactorSame: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+type R = { at: Date; tags: string[]; v: { a: 1 } | { b: 2 }; deep: { x: { y: { z: { w: { n: number }[] } } } } };
+declare const r: R;
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => r, redactResponse: (u) => { const { deep: _d, ...rest } = u; return rest; } });
+const { execute: _d, ...restD } = D;
+toExpressHandler(defineExpressHandler({ ...restD, execute: () => r }));
+toExpressHandler(defineExpressHandler({ ...restD, execute: async () => r }));
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => r, redactResponse: (u) => { const { deep: _d, ...rest } = u; return rest; } });
+toExpressHandler(HTPipeWithInfer(P, { execute: (): R => r }));`,
+  keptRedactorLeaks: `import { toExpressHandler } from '../../src/express.js';
+type Acct = { kind: 'admin'; name: string; pw: string } | { kind: 'user'; name: string };
+declare const acct: Acct;
+const N = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ acct }), redactResponse: (u) => ({ acct: u.acct.kind === 'admin' ? (({ pw: _p, ...r }) => r)(u.acct) : u.acct }) });
+const { execute: _n, ...restN } = N;
+toExpressHandler(HTPipeWithInfer(restN, { execute: () => ({ acct: { kind: 'user' as const, name: 'b', pw: 'x' } }) }));
+toExpressHandler(HTPipeWithInfer(N, { execute: () => ({ acct: { kind: 'user' as const, name: 'b', pw: 'x' } }) }));
+declare const tup: [{ pub: string; secret: string }, { id: number }];
+declare const tup2: [{ pub: string; secret: string }, { id: number; secret: string }];
+const T = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => tup, redactResponse: (u) => [(({ secret: _s, ...r }) => r)(u[0]), u[1]] as const });
+const { execute: _t, ...restT } = T;
+toExpressHandler(HTPipeWithInfer(restT, { execute: () => tup2 }));
+toExpressHandler(HTPipe(T, { execute: () => tup2 }));`,
+  keptRedactorLeaksSame: `import { toExpressHandler } from '../../src/express.js';
+type Acct = { kind: 'admin'; name: string; pw: string } | { kind: 'user'; name: string };
+declare const acct: Acct;
+const N = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ acct }), redactResponse: (u) => ({ acct: u.acct.kind === 'admin' ? (({ pw: _p, ...r }) => r)(u.acct) : u.acct }) });
+const { execute: _n, ...restN } = N;
+toExpressHandler(HTPipeWithInfer(restN, { execute: () => ({ acct }) }));
+declare const tup: [{ pub: string; secret: string }, { id: number }];
+const T = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => tup, redactResponse: (u) => [(({ secret: _s, ...r }) => r)(u[0]), u[1]] as const });
+const { execute: _t, ...restT } = T;
+toExpressHandler(HTPipeWithInfer(restT, { execute: () => tup }));`,
+  keptRedactorDeepNarrow: `import { toExpressHandler } from '../../src/express.js';
+type Page = { page: { items: { id: string; meta: { owner: { name: string; email: string | null } } }[] } };
+type Page2 = { page: { items: { id: string; meta: { owner: { name: string; email: string } } }[] } };
+declare const page: Page;
+declare const page2: Page2;
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => page, redactResponse: (u) => ({ ...u }) });
+const { execute: _p, ...restP } = P;
+toExpressHandler(HTPipeWithInfer(restP, { execute: () => page2 }));`,
+  keptRedactorFindOne: `import { toExpressHandler } from '../../src/express.js';
+type U = { id: string; name: string };
+declare function findMany(): Promise<U[]>;
+declare function findOne(): Promise<U>;
+const F = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => findMany(), redactResponse: (u) => u.map((x) => ({ id: x.id })) });
+const { execute: _f, ...restF } = F;
+toExpressHandler(HTPipeWithInfer(restF, { execute: () => findOne() }));
+toExpressHandler(HTPipeWithInfer(F, { execute: () => findOne() }));`,
+  keptRedactorNotObject: `import { toExpressHandler } from '../../src/express.js';
+declare const s: string;
+const S = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => s, redactResponse: (u) => u });
+toExpressHandler(HTPipeWithInfer(S, { execute: () => ({ a: 1 }) }));
+declare const os: { pub: string; secret: string } | string[];
+const O = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => os, redactResponse: (u) => u });
+const { execute: _o, ...restO } = O;
+toExpressHandler(HTPipeWithInfer(restO, { execute: () => ({ pub: 'a', secret: 's', length: 1 }) }));`,
   keptRedactorAny: `import { toExpressHandler } from '../../src/express.js';
 const A = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: any) => ({ pub: u.pub }) });
 const { execute: _a, ...restA } = A;
@@ -705,6 +764,9 @@ const K = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => usr
 const { execute: _k, ...restK } = K;
 toExpressHandler(HTPipeWithInfer(restK, { execute: () => usr }));
 toExpressHandler(HTPipeWithInfer(K, { execute: () => usr }));`,
+  addedExecDifferent: `import { toExpressHandler } from '../../src/express.js';
+const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a' as const, secret: 's' }) }));`,
   annotatedPick: `import { toExpressHandler } from '../../src/express.js';
 const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }) });
 toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
@@ -1336,8 +1398,57 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
       ],
       codes: [],
     });
-    // the same union, or one of its members, compiles
+    // the same union compiles (one of its members is refused: see
+    // test/refused/kept-redactor-narrower.test-d.ts)
     expect(errors.get('keptRedactorUnionSame')).toEqual([]);
+  });
+  it('is accepted when the new execute returns the same type', () => {
+    // (deep, with arrays, a union and a Date; replaced by define, sync or
+    // async, and added)
+    expect(errors.get('keptRedactorSame')).toEqual([]);
+  });
+  it('is refused when a union or tuple member changed, though no member has a new key', () => {
+    // (round 31: a nested union's member, and a tuple's position, given a
+    // key another member had; these compiled, and sent the pw or secret)
+    expect(report('keptRedactorLeaks')).toEqual({
+      sentences: [
+        more('a different type'),
+        "redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
+      ],
+      codes: [],
+    });
+    expect(errors.get('keptRedactorLeaks')).toHaveLength(4);
+    expect(errors.get('keptRedactorLeaksSame')).toEqual([]);
+  });
+  it('is refused when the new execute narrows a type deep down', () => {
+    expect(report('keptRedactorDeepNarrow')).toEqual({
+      sentences: [more('a different type')],
+      codes: [],
+    });
+  });
+  it('says an array the old execute returned is now an object', () => {
+    // (findMany made findOne; it said "more (id)", a key the old
+    // elements had)
+    expect(report('keptRedactorFindOne')).toEqual({
+      sentences: [
+        'redactResponse was composed with unsafe as an array, as the old execute returned it, but execute returns an object; leave it out too and add it again with the new execute',
+        'redactResponse was composed with unsafe as an array, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add it again after the new execute',
+      ],
+      codes: [],
+    });
+    // (a string made an object said "more (a)"; a key of a member that
+    // isn't an object, such as an array's length, is new)
+    expect(report('keptRedactorNotObject')).toEqual({
+      sentences: [
+        'redactResponse was composed with unsafe as string, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add it again after the new execute',
+        more('more (length)'),
+      ],
+      codes: [],
+    });
+  });
+  it('is not checked when its parameter is typed any', () => {
+    // (it was refused with "more (pub)", for the same type too)
+    expect(errors.get('keptRedactorAny')).toEqual([]);
   });
   it('is not checked when its parameter is annotated', () => {
     // (an annotated redactor reads what it declares: a pick-style one
@@ -1348,14 +1459,10 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
     // inferred one, and refused with "more (email)")
     expect(errors.get('annotatedPickOptional')).toEqual([]);
   });
-  it('is not checked when its parameter is typed any', () => {
-    // (it was refused with "more (pub)", for the same type too)
-    expect(errors.get('keptRedactorAny')).toEqual([]);
-  });
-  it('is accepted when the new execute returns a narrower type with no new key', () => {
-    // (a `T | null` result made `T` by .orFail(), a literal, a
-    // `string | undefined` made `string`, and a result typed any; 1.5.0's
-    // rule asked for the old type itself)
+  it('is accepted when the new execute returns the old type without null or undefined', () => {
+    // (a `T | null` result made `T` by .orFail(), sync and as a Promise,
+    // replaced and added; other narrower types are refused: see
+    // test/refused/kept-redactor-narrower.test-d.ts)
     expect(errors.get('keptRedactorNarrow')).toEqual([]);
   });
 });
@@ -1373,6 +1480,13 @@ describe('an execute added after a redactor composed with an earlier one', () =>
     // HTPipeWithInfer, HTPipe, and with a second redactor (which gets the
     // first one's output)
     expect(errors.get('addedExec')).toHaveLength(3);
+    // a narrower type (a literal for a string) compiled
+    expect(report('addedExecDifferent')).toEqual({
+      sentences: [
+        "redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
+      ],
+      codes: [],
+    });
     // the rewrite compiles, as does an added execute of the same type
     expect(errors.get('addedExecRewrite')).toEqual([]);
   });

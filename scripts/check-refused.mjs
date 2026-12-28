@@ -75,6 +75,12 @@ const REFUSALS = {
   // such a config that reads a key)
   'plain-config-at-adapter':
     /hipthrusts: (?:pass a pipe to the adapter, not an object: wrap it in |a pipe (?:whose \w+ was replaced by a spread or Object\.assign|given \w+ by a spread) is no longer checked as a pipe|a pipe with its \w+ stage left out is no longer checked as a pipe|a stage(?: or responseMeta)? in this adapter call has an unannotated parameter, which an adapter doesn't type)/,
+  // a redactor whose parameter was inferred from an execute's result, kept
+  // when that execute is replaced or followed by another one, with a new
+  // result that isn't the old type (or it without a top-level null or
+  // undefined): narrower types too (round 32)
+  'kept-redactor':
+    /hipthrusts: redactResponse was composed with [^;]*?(?:the old|an earlier) execute(?:'s result| returned it)[^;]*; leave (?:it out too and add it again with|redactResponse out and add it again after) the new execute/,
 };
 // What a refusal causes elsewhere in its statement, allowed on a line whose
 // marker names that refusal and adds `+follow-on`: once a call fails, its
@@ -135,14 +141,19 @@ const SAMPLES = {
     'hipthrusts: a pipe with its finalAuthorize stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { finalAuthorize: … }) to give it a new finalAuthorize',
     "hipthrusts: a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as defineExpressHandler({ … }); add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)",
   ],
+  'kept-redactor': [
+    "hipthrusts: redactResponse was composed with the old execute's result, and the new execute returns a different type; leave it out too and add it again with the new execute",
+    "hipthrusts: redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
+  ],
 };
 {
   const src = ['pipe-state.ts', 'finish-pipe.ts', 'index.ts']
     .map((f) => ts.sys.readFile(path.join(root, 'src', f)))
     .join('\n');
-  // (the sample's text between its filled-in parts)
+  // (the sample's text between its filled-in parts; kept-redactor's
+  // "a different type" joins two parts that src writes apart)
   const FILLED =
-    /\b(?:preAuthorize|finalAuthorize|note|ambient\.user|provides it|2|boolean|null \| undefined|undefined)\b|defineExpressHandler\(\{ … \}\)/;
+    /\b(?:preAuthorize|finalAuthorize|note|ambient\.user|provides it|2|boolean|null \| undefined|undefined)\b|defineExpressHandler\(\{ … \}\)| a different type; /;
   const bad = [];
   for (const id of Object.keys(REFUSALS)) {
     if (!SAMPLES[id]) bad.push(`${id}: no sample sentence`);

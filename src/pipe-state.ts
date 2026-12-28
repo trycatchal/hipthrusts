@@ -3087,15 +3087,19 @@ type Changed =
 // redactor kept from a pipe whose execute was replaced (left out, then
 // added again) was typed from the old execute's result, not what it reads:
 // the sentence says so, and how to type it from the new one.
-// A kept redactor must also get nothing more than it was composed with: an
-// omit-style one (`({ secret, ...rest }) => rest`) passes on whatever else
-// the new execute returns, so the new result must be assignable to the old
-// one, with no key (at any depth) the old one lacks. So must the result of
-// an execute added after a redactor composed with an earlier execute's
-// result (the last execute's result is the one redacted). A new key is
-// named first: following any other fix (an annotation, say) would still
-// pass it on. (No "annotate its parameter": an omit-style redactor
-// annotated with what it removes passes the rest on.)
+// A kept redactor whose parameter was inferred is accepted only with a new
+// execute that returns the old one's type, or that type without a
+// top-level null or undefined (`findById()` made `findById().orFail()`):
+// an omit-style one (`({ secret, ...rest }) => rest`) passes on whatever
+// else the new execute returns, and a narrower type (a literal, a member of
+// a union) may be a different shape the redactor wasn't written for. So
+// must the result of an execute added after a redactor composed with an
+// earlier execute's result (the last execute's result is the one
+// redacted). The sentence only explains: a new key is named first, then an
+// index signature, then a key the redactor was composed with that the new
+// result lacks or types differently, else "a different type". (No
+// "annotate its parameter": an omit-style redactor annotated with what it
+// removes passes the rest on.)
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
   ? KeptRedSentence<
       S,
@@ -3117,35 +3121,36 @@ type KeptRedSentence<
   As extends string,
   Fix extends string,
 > =
-  IsAny<S['out']> extends true
-    ? RedInRaw<S>
+  KeptRedFits<S['iRedIn'], S['out']> extends true
+    ? never
     : NewKey<S['iRedIn'], S['out']> extends infer K
-      ? [Exclude<K, '~index' | '~deep'>] extends [never]
+      ? [Exclude<K, '~index'>] extends [never]
         ? '~index' extends K
           ? `${Lead} an object with an index signature; ${Fix}`
           : RedInRaw<S> extends infer M extends string
             ? [M] extends [never]
-              ? [S['out'], K] extends [S['iRedIn'], never]
-                ? never
-                : `${Lead} a different type; ${Fix}`
+              ? `${Lead} a different type; ${Fix}`
               : M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
                 ? `redactResponse was composed with ${P}, ${As}, but ${R}; ${Fix}`
                 : M
             : never
-        : `${Lead} more (${OneOf<Exclude<K, '~index' | '~deep'>> & string}); ${Fix}`
+        : `${Lead} more (${OneOf<Exclude<K, '~index'>> & string}); ${Fix}`
       : never;
-// The path of a key Out has (at any depth, through arrays and tuples at
-// any level) that no member of In has, '~index' for an index signature in
-// Out where In has none, or '~deep' where the walk stops (four levels
-// down) at a type In doesn't have as it is. (Not into a type both share.)
+// (The new result is the old one, as the redactor's parameter has it: the
+// same type, or the same without a top-level null or undefined.)
+type KeptRedFits<RedIn, Out> =
+  IsAny<Out> extends true
+    ? false
+    : SameT<RedIn, Normalized<Out>> extends true
+      ? true
+      : SameT<Exclude<RedIn, null | undefined>, Normalized<Out>>;
+// For the sentence: the path of a key Out has (through arrays and tuples,
+// four levels down at most) that no member of In has where In has an
+// object, or '~index' for an index signature in Out where In has none.
+// (Not into a type both share, nor where In has no object: an array or
+// null made an object is RedInRaw's "as an array".)
 type NewKey<In, Out, D extends 0[] = []> = D['length'] extends 4
-  ? SameT<In, Out> extends true
-    ? never
-    : Out extends unknown
-      ? true extends (In extends unknown ? SameT<In, Out> : never)
-        ? never
-        : '~deep'
-      : never
+  ? never
   : Out extends unknown
     ? IsAny<Out> extends true
       ? never
@@ -3156,32 +3161,37 @@ type NewKey<In, Out, D extends 0[] = []> = D['length'] extends 4
             [...D, 0]
           >
         : PlainObj<Out> extends true
-          ? string extends ObjKeysOfAny<In>
-            ? never
-            : string extends keyof Out
-              ? '~index'
-              : number extends keyof Out
-                ? number extends ObjKeysOfAny<In>
-                  ? never
-                  : '~index'
-                : Exclude<keyof Out, ObjKeysOfAny<In> | symbol> extends infer K
-                  ? [K] extends [never]
-                    ? {
-                        [P in keyof Out & (string | number)]-?: NewKeyAt<
-                          P,
-                          In extends unknown
-                            ? PlainObj<In> extends true
-                              ? P extends keyof In
-                                ? In[P]
+          ? true extends (In extends unknown ? PlainObj<In> : never)
+            ? string extends ObjKeysOfAny<In>
+              ? never
+              : string extends keyof Out
+                ? '~index'
+                : number extends keyof Out
+                  ? number extends ObjKeysOfAny<In>
+                    ? never
+                    : '~index'
+                  : Exclude<
+                        keyof Out,
+                        ObjKeysOfAny<In> | symbol
+                      > extends infer K
+                    ? [K] extends [never]
+                      ? {
+                          [P in keyof Out & (string | number)]-?: NewKeyAt<
+                            P,
+                            In extends unknown
+                              ? PlainObj<In> extends true
+                                ? P extends keyof In
+                                  ? In[P]
+                                  : never
                                 : never
-                              : never
-                            : never,
-                          Out[P],
-                          D
-                        >;
-                      }[keyof Out & (string | number)]
-                    : Str<K>
-                  : never
+                              : never,
+                            Out[P],
+                            D
+                          >;
+                        }[keyof Out & (string | number)]
+                      : Str<K>
+                    : never
+            : never
           : never
     : never;
 type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
@@ -3192,7 +3202,7 @@ type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
       : unknown extends I
         ? never
         : NewKey<I, O, [...D, 0]> extends infer K extends string
-          ? K extends '~index' | '~deep'
+          ? K extends '~index'
             ? K
             : `${P}.${K}`
           : never;
