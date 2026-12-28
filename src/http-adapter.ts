@@ -561,7 +561,7 @@ export function composeHttpHipthrustable<TRaw>(
   baselineExtractInputs: (raw: TRaw) => HttpRawInputs,
   adapter = 'the adapter'
 ) {
-  assertFragment(handlingStrategy, `${adapter}'s handler`);
+  assertFragment(handlingStrategy, `${adapter}'s handler`, true);
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = handlingStrategy.extractInputs;

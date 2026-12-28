@@ -181,29 +181,37 @@ terminates a Node process by default. Now:
   and its rejection isn't marked handled: telling an eager thenable from
   a lazy one would mean calling its `then`.
 
-Some return values from `preAuthorize` or `finalAuthorize` are never a
-pass. They look like a deny that slipped through, so they also fail the
-request with a `500`:
+An authorization stage passes only with `true` or a plain object, and
+denies only with a falsy value (`false`, `null`, `undefined`, `''`, `0`,
+`0n`, `NaN`). Anything else fails the request with a `500`:
 
 - an iterable: an array (even an empty one), a `Map` or `Set`, a
   generator object, or an effect-library `Effect` value that was returned
   instead of run;
-- an `Error`, returned instead of thrown. Throw it to deny.
+- an `Error`, returned instead of thrown. Throw it to deny;
+- a truthy string or number, or a function (these used to deny);
+- an object whose spread would lose something: a class instance with
+  methods, getters or other members on its prototype (an ORM document),
+  a `Date`, a `RegExp`. The lifecycle spreads the result into the
+  context, as it does a loader's, which keeps only its own enumerable
+  properties, so a later `(ctx: { locked: boolean }) => !ctx.locked`
+  would read a getter `locked` as `undefined`. Return the instance under
+  a key (`{ account }`), not the instance itself.
 
-A stage whose return type includes one of these (an array, `Map`, `Set`,
-`Error`, or another iterable or thenable object) is a compile error where
-the types can see it: `finalAuthorize may return an array, which the
-lifecycle refuses from an authorizer (the request fails with a 500);
-return true, false or a plain object (…)`.
+A stage whose return type includes an array, `Map`, `Set`, `Error`, or
+another iterable or thenable object is a compile error where the types
+can see it: `finalAuthorize may return an array, which the lifecycle
+refuses from an authorizer (the request fails with a 500); return true,
+false or a plain object (…)`. The types can't tell a class instance or a
+`Date` from a plain object, and they accept a function, so those compile
+and are a `500`.
 
-Any other object still passes and contributes its keys, including a
-null-prototype object. A class instance passes too, but the context gets
-only its own enumerable properties (the lifecycle spreads the result,
-as it does a loader's):
-its getters and methods are left out, though its type lists them, so a
-later `(ctx: { locked: boolean }) => !ctx.locked` reads a getter `locked`
-as `undefined`. Return the instance under a key (`{ account }`), not the
-instance itself. `PreAuthorizeTo`,
+A plain object here is any object whose spread loses nothing: an object
+literal, a frozen one, a null-prototype object, one from another realm
+(a `vm` context, or the host realm under Jest's `node` environment), and
+a class instance whose data is all own fields, such as `class Bag {
+constructor(public post: Post) {} }`, whose prototype holds nothing but
+its `constructor`. Each passes and contributes its keys. `PreAuthorizeTo`,
 `PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
 store the projector's value under a key instead of spreading it, so a
 collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`

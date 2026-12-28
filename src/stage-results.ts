@@ -405,10 +405,11 @@ function assertNotError(value: object, name: string): void {
 //   a Map or Set, a generator object (a `function*` stage), an effect-library
 //   Effect value (returned instead of run);
 // - an Error, returned instead of thrown.
-// They fail the request with a 500 instead, as does any other object that
-// isn't plain (a class instance, a Date): its keys are spread into the
-// context, which keeps only an object's own keys, not its class's getters
-// and methods (see assertSpreadContribution).
+// They fail the request with a 500 instead, as does any other object whose
+// spread would lose something (a class instance with methods or getters, a
+// Date): its keys are spread into the context, which keeps only an
+// object's own keys, not its class's getters and methods (see
+// spreadKeepsEverything). An instance whose data is all own fields passes.
 export function assertAuthorizationContribution(
   value: object,
   stage: 'preAuthorize' | 'finalAuthorize' | undefined
@@ -426,7 +427,7 @@ export function assertAuthorizationContribution(
     });
   }
   assertNotError(value, name);
-  if (!isPlainObject(value)) {
+  if (!spreadKeepsEverything(value)) {
     throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
       reason: `hipthrusts: ${name} returned ${describeValue(value)}, not a plain object; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own keys (not a class's getters and methods), so return true, false, or a plain object of context keys, such as { key: value }`,
     });
@@ -474,10 +475,10 @@ export function describeValue(value: unknown): string {
     if (tag !== 'Object') {
       return /^[AEIOU]/.test(tag) ? `an ${tag}` : `a ${tag}`;
     }
-    const proto: unknown = Object.getPrototypeOf(value);
-    if (proto === null || proto === Object.prototype) {
+    if (isPlainObject(value)) {
       return 'a plain object';
     }
+    const proto: unknown = Object.getPrototypeOf(value);
     const ctor: unknown = Object.getOwnPropertyDescriptor(
       proto as object,
       'constructor'
@@ -494,21 +495,83 @@ export function describeValue(value: unknown): string {
   }
 }
 
-// A plain object: one whose prototype is Object.prototype or null (an
-// object literal, Object.create(null), JSON.parse's output). Spreading
-// one keeps everything it holds; spreading a class instance, a Date, a Map
-// or an array keeps only its own enumerable keys, not its class's getters
-// and methods (or turns an array's items into "0", "1", … keys). An
-// object from another realm (a vm context, an iframe) has that realm's
-// Object.prototype, so it isn't plain here. A Proxy's getPrototypeOf trap
-// runs; one that throws means "not plain".
+// A plain object: one whose prototype is null or an Object.prototype (an
+// object literal, Object.create(null), JSON.parse's output), of this realm
+// or another (a vm context; under Jest's node environment, a value from
+// the host realm, such as a structuredClone or fetch().json() result).
+// A Proxy's getPrototypeOf trap runs; one that throws means "not plain".
 export function isPlainObject(value: unknown): boolean {
   if (value === null || typeof value !== 'object') {
     return false;
   }
   try {
     const proto: unknown = Object.getPrototypeOf(value);
-    return proto === null || proto === Object.prototype;
+    return (
+      proto === null ||
+      proto === Object.prototype ||
+      isRealmObjectPrototype(proto)
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Whether `proto` is some realm's Object.prototype: tagged Object, with a
+// null prototype, and an own `constructor` (a data property) that is a
+// function named Object whose own `prototype` is `proto`. Reads
+// descriptors, so no getter runs.
+function isRealmObjectPrototype(proto: unknown): boolean {
+  if (proto === null || typeof proto !== 'object') {
+    return false;
+  }
+  if (
+    Object.getPrototypeOf(proto) !== null ||
+    Object.prototype.toString.call(proto) !== '[object Object]'
+  ) {
+    return false;
+  }
+  const ctor: unknown = Object.getOwnPropertyDescriptor(
+    proto,
+    'constructor'
+  )?.value;
+  return (
+    typeof ctor === 'function' &&
+    Object.getOwnPropertyDescriptor(ctor, 'name')?.value === 'Object' &&
+    Object.getOwnPropertyDescriptor(ctor, 'prototype')?.value === proto
+  );
+}
+
+// Whether spreading `value` keeps everything it holds: a plain object (see
+// isPlainObject), or an instance whose data is all own fields, such as
+// `class Bag { constructor(public post: Post) {} }`: no prototype in its
+// chain, below an Object.prototype or null, has an own key other than
+// `constructor`. A class with methods, getters or other prototype members
+// (an ORM document), a Date, a Map, an array or an Error isn't: the spread
+// would drop those members (or turn an array's items into "0", "1", …
+// keys). Reads only prototypes and their own keys, so none of the value's
+// getters or methods runs (a Proxy's traps may); one that throws means
+// "no".
+export function spreadKeepsEverything(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  try {
+    if (Array.isArray(value)) {
+      return false;
+    }
+    let proto: unknown = Object.getPrototypeOf(value);
+    while (
+      proto !== null &&
+      proto !== Object.prototype &&
+      !isRealmObjectPrototype(proto)
+    ) {
+      const keys = Reflect.ownKeys(proto as object);
+      if (keys.some((key) => key !== 'constructor')) {
+        return false;
+      }
+      proto = Object.getPrototypeOf(proto);
+    }
+    return true;
   } catch {
     return false;
   }
@@ -525,8 +588,9 @@ export type SpreadStageName =
   | 'loadResources'
   | 'finalAuthorize';
 
-// A stage result that is spread must be a plain object, or falsy where the
-// lifecycle takes falsy as "nothing" (callers pass only those it does).
+// A stage result that is spread must be a plain object (or an instance
+// whose data is all own fields, see spreadKeepsEverything), or falsy where
+// the lifecycle takes falsy as "nothing" (callers pass only those it does).
 // Anything else loses what it holds when spread: a class instance's
 // getters and methods, a Date's or Map's contents, an array's shape, a
 // string's characters turned into keys. So it fails the request with a
@@ -536,7 +600,7 @@ export function assertSpreadContribution(
   value: unknown,
   stage: SpreadStageName
 ): void {
-  if (!value || isPlainObject(value)) {
+  if (!value || spreadKeepsEverything(value)) {
     return;
   }
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
@@ -570,14 +634,23 @@ const FRAGMENT_STAGE_KEYS: readonly string[] = [
 // and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
 // "toExpressHandler's handler") must be an object whose own keys are
 // stages or responseMeta, with each stage a function (or undefined, which
-// is no stage, as the types take it) and responseMeta an object or a
-// function. Anything else would be dropped or ignored at run time, the
-// checks it was meant to add included, so it throws a TypeError when the
-// pipe is built.
-export function assertFragment(value: unknown, what: string): void {
+// is no stage, as the types take it) and responseMeta a plain object (see
+// spreadKeepsEverything) or a function. Anything else would be dropped or
+// ignored at run time, the checks it was meant to add included, so it
+// throws a TypeError when the pipe is built. `whole` is set where `what`
+// is a whole pipe or handler (an adapter's, finishPipe's pipe), which is
+// undefined mostly through a missing export or an import cycle, not a
+// fragment chosen away.
+export function assertFragment(
+  value: unknown,
+  what: string,
+  whole = false
+): void {
   if (value === null || value === undefined) {
     throw new TypeError(
-      `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
+      whole
+        ? `hipthrusts: ${what} is ${String(value)}: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
+        : `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
     );
   }
   if (Array.isArray(value)) {
@@ -600,18 +673,23 @@ export function assertFragment(value: unknown, what: string): void {
     if (key === 'responseMeta') {
       if (
         stage !== undefined &&
-        (stage === null ||
-          (typeof stage !== 'object' && typeof stage !== 'function'))
+        typeof stage !== 'function' &&
+        !spreadKeepsEverything(stage)
       ) {
         throw new TypeError(
-          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
+          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one`
         );
       }
       continue;
     }
     if (!FRAGMENT_STAGE_KEYS.includes(key)) {
+      const closest = closestFragmentKey(key);
       throw new TypeError(
-        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: ${FRAGMENT_STAGE_KEYS.join(', ')}), or keep other data outside the stages: { note, handler }`
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is not a stage or responseMeta, so it would be ignored; ${
+          closest
+            ? `did you mean ${closest}?`
+            : `check its spelling (the stages: ${FRAGMENT_STAGE_KEYS.join(', ')}), or keep other data outside the stages: { note, handler }`
+        }`
       );
     }
     if (stage !== undefined && typeof stage !== 'function') {
@@ -620,4 +698,32 @@ export function assertFragment(value: unknown, what: string): void {
       );
     }
   }
+}
+
+// The stage key (or responseMeta) a misspelt key was most likely meant to
+// be, as the types' Closest (src/pipe-state.ts) picks it: the one it
+// equals ignoring case, `_`, `-` and s for z (finalAuthorise), else the
+// first with the longest shared prefix, of at least 5 letters (execut,
+// loadResource); undefined for none.
+function closestFragmentKey(key: string): string | undefined {
+  const norm = (s: string) =>
+    s.replace(/[_-]/g, '').toLowerCase().replace(/s/g, 'z');
+  const k = norm(key);
+  let best: string | undefined;
+  let bestLength = 4;
+  for (const candidate of [...FRAGMENT_STAGE_KEYS, 'responseMeta']) {
+    const c = norm(candidate);
+    if (k === c) {
+      return candidate;
+    }
+    let length = 0;
+    while (length < k.length && k[length] === c[length]) {
+      length++;
+    }
+    if (length > bestLength) {
+      best = candidate;
+      bestLength = length;
+    }
+  }
+  return best;
 }

@@ -50,8 +50,9 @@ Runtime (no compile error unless noted):
   or `execute`.
 - [ ] **An authorizer that returns anything but `true`, a falsy value or
   a plain object** is a `500`: an array, `Map`, `Set`, generator, `Effect`
-  value or `Error` (each of which passed), a class instance or a `Date`
-  (which passed, with only its own keys spread into the context), a truthy
+  value or `Error` (each of which passed), a class instance with methods
+  or getters or a `Date` (which passed, with only its own keys spread into
+  the context; an instance whose data is all own fields still passes), a truthy
   string or number, or a function (which denied). The types refuse the
   iterables, the `Error` and the string or number; a class instance, a
   `Date` or a function compiles. Return `rows.length > 0`
@@ -60,16 +61,18 @@ Runtime (no compile error unless noted):
 - [ ] **A stage result the lifecycle spreads into an object must be a
   plain object or falsy**: `loadResources`'s, a chained `extractAmbient`'s
   or `extractInputs`'s, and the handler `extractInputs` an adapter merges
-  over its canonical inputs. A class instance (an ORM document), a `Date`,
-  a `Map`, an array or a string is a `500` naming the stage. Return `{ doc
+  over its canonical inputs. A class instance with methods or getters (an
+  ORM document), a `Date`, a `Map`, an array or a string is a `500` naming
+  the stage. Return `{ doc
   }` rather than `doc`. (`execute`'s result is the response and isn't
   checked.)
 - [ ] **`HTPipe`, `HTPipeWithInfer`, `finishPipe` and every adapter check
   their arguments when called**: one that is `null` or `undefined`, a key
   that is neither a stage nor `responseMeta`, a stage that isn't a
   function (`null` included; `undefined` is no stage), or a `responseMeta`
-  that is neither an object nor a function throws a `TypeError` naming the
-  argument and the key. The types already refuse each of these, so this
+  that is neither a plain object nor a function (an array included)
+  throws a `TypeError` naming the argument and the key (and the closest
+  stage, for a misspelt key). The types already refuse each of these, so this
   affects plain-JS callers and casts. An extra key (a route's
   `description`) did nothing at run time, but it now throws: keep such
   data beside the handler, `{ path, handler }`.
@@ -648,19 +651,21 @@ Runtime:
   projector's value as the stage result, so the rule applies to them.)
 - **BREAKING: an authorization stage passes only with `true` or a plain
   object, and denies only with a falsy value.** Any other result is a
-  `500`: an object whose prototype isn't `Object.prototype` or `null` (a
-  class instance, a `Date`, a `RegExp`; arrays, `Map`s and `Error`s as
-  above), which passed with only its own enumerable keys spread into the
-  context, so a getter or method of its class was `undefined` to the
-  stages after it; and a truthy value that isn't an object (a string, a
-  number, a function), which denied. The types refuse a truthy string or
-  number; they can't tell a class instance (or a `Date`) from a plain
-  object, and they accept a function, so those compile and are a `500`. (A class instance whose keys are
-  all own fields was spread correctly; the check can't tell it from one
-  with getters, so return `{ ...instance }` or the keys the stages read.)
-  An object from another realm (a `vm` context) isn't plain either. The
-  `*To` / `*FromTo` helpers store the projector's value under a key, so
-  they keep their rules.
+  `500`: an object whose spread would lose something (a class instance
+  with methods, getters or other members on its prototype, a `Date`, a
+  `RegExp`; arrays, `Map`s and `Error`s as above), which passed with only
+  its own enumerable keys spread into the context, so a getter or method
+  of its class was `undefined` to the stages after it; and a truthy value
+  that isn't an object (a string, a number, a function), which denied.
+  The types refuse a truthy string or number; they can't tell a class
+  instance (or a `Date`) from a plain object, and they accept a function,
+  so those compile and are a `500`. A class instance whose data is all
+  own fields (its prototypes hold nothing but `constructor`) still
+  passes, as does a plain object from another realm (a `vm` context, or
+  the host realm under Jest's `node` environment), a frozen or a
+  null-prototype one: their spread loses nothing. The `*To` / `*FromTo`
+  helpers store the projector's value under a key, so they keep their
+  rules.
 - **BREAKING: a stage result the lifecycle spreads must be a plain object
   or falsy.** `loadResources`'s result, a chained `extractAmbient`'s or
   `extractInputs`'s (in `HTPipe`, each one's result is spread into the
@@ -668,11 +673,14 @@ Runtime:
   that an HTTP adapter merges over its canonical `{ params, query, body,
   headers }` (and tRPC over an object input), and a sanitizer output
   carrying the `UNSAFE_SLICES` remainder are spread into an object. A
-  class instance (an ORM document a loader returned as the whole result),
+  class instance with methods or getters (an ORM document a loader
+  returned as the whole result),
   a `Date`, a `Map`, an array or a truthy string lost what it held there:
   a class's getters, a `Map`'s entries, an array's shape, a string turned
   into `"0"`, `"1"`, … keys. Each is now a `500` whose reason names the
-  stage; a falsy result is still "nothing". The types accept each of
+  stage; a falsy result is still "nothing", and a class instance whose
+  data is all own fields, or a plain object from another realm, is
+  spread as before. The types accept each of
   these (they give the context the result's keys, which the spread
   doesn't), so they compile and are a `500`. `execute`'s result isn't checked: it is the response, and a
   class instance is normal there (see `responseMeta` in
@@ -684,9 +692,12 @@ Runtime:
   neither a stage (`extractAmbient`, …, `etag`, …) nor `responseMeta`;
   for a stage that isn't a function (`null`, a string, an object;
   `undefined` is no stage, as the types take it); and for a
-  `responseMeta` that is neither an object nor a function. The message
-  names the entry point, the argument and the key, with the types'
-  sentence. The types already refuse each of these, so this only affects
+  `responseMeta` that is neither a plain object nor a function (an array,
+  a `Date`). The message names the entry point, the argument and the
+  key, with the types' sentence (for a misspelt key, the closest stage:
+  `did you mean finalAuthorize?`). An adapter's handler or `finishPipe`'s
+  pipe that is `undefined` says to check that the pipe is exported and
+  imported (an import cycle can leave it undefined). The types already refuse each of these, so this only affects
   plain-JS callers and casts. Most failed open before: a misspelt stage
   (`finalAuthorise`) or a bare stage function was ignored, so its check
   never ran, and `null` was a stage's absence. An extra key that isn't a

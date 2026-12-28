@@ -69,7 +69,7 @@ export function toTrpcProcedure(
   handlingStrategy: OptionalStagesShape & HasRequiredStages,
   options: TrpcProcedureOptions = {}
 ) {
-  assertFragment(handlingStrategy, "toTrpcProcedure's handler");
+  assertFragment(handlingStrategy, "toTrpcProcedure's handler", true);
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = (handlingStrategy as any).extractInputs;

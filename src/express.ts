@@ -92,7 +92,7 @@ export function toExpressHandler(
   handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
   options: HipExpressHandlerOptions = {}
 ) {
-  assertFragment(handlingStrategy, "toExpressHandler's handler");
+  assertFragment(handlingStrategy, "toExpressHandler's handler", true);
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.

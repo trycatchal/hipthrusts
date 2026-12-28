@@ -124,8 +124,9 @@ export function isHasRedactResponse<TContextIn, TContextOut>(
 // Anything else is a bug in the stage, and throws HipInternal (500): a
 // Promise (preAuthorize is synchronous, so an `async` preAuthorize would
 // otherwise pass even when it resolves to false), an iterable (array, Map,
-// Set, generator, effect value), an Error, any other object that isn't
-// plain (a class instance, a Date), and a truthy value that isn't an
+// Set, generator, effect value), an Error, any other object whose spread
+// would lose something (a class instance with methods or getters, a Date;
+// see spreadKeepsEverything), and a truthy value that isn't an
 // object (a string, a number, a function), which used to deny. `stage`
 // only names the stage in that error.
 export function authorizationPassed<TAuthOut extends boolean | object>(
