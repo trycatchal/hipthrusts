@@ -1,0 +1,92 @@
+// REFUSED CASES from test/call-sentences.test.ts (round 28's narrowing,
+// refused in round 32).
+// Valid, safe code that the kept-redactor rule rejects, kept in the form it
+// had while it was supported (no @ts-expect-error for the refusals), so
+// that support can be revived. Reviving support should make the marked
+// lines compile; pnpm check:refused then says to remove their markers.
+// Each rejected line ends with `// refused: <id>`.
+//
+// A redactor whose parameter was inferred from an execute's result, kept
+// when that execute is replaced or followed by another one, is accepted
+// only when the new result is the old one's type, or that type without a
+// top-level null or undefined. A narrower type with no key the old one
+// lacked (a literal, fewer keys, a member of a union, a result typed any)
+// passes on nothing new for these redactors, but a narrower type may also
+// be a different shape (round 31: a nested union's member or a tuple
+// position given a key another one had), so every other type is refused.
+
+import { HTPipe, HTPipeWithInfer } from '../../src/index.js';
+import { defineExpressHandler, toExpressHandler } from '../../src/express.js';
+
+const Base = HTPipe(
+  { sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }) },
+  { preAuthorize: () => ({ user: { id: 'u' } }) }
+);
+
+// a result typed any
+declare const found: { pub: string; secret: string } | null;
+declare const anyv: any;
+const P = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => found,
+  redactResponse: (u) => u && { pub: u.pub },
+});
+const { execute: _p, ...restP } = P;
+toExpressHandler(HTPipeWithInfer(restP, { execute: () => anyv })); // refused: kept-redactor
+
+// a literal for a string, and `string | undefined` made a literal
+const L = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: (): { n: number; s: string | undefined } => ({ n: 1, s: 'a' }),
+  redactResponse: (u) => {
+    const { s: _s, ...r } = u;
+    return r;
+  },
+});
+const { execute: _l, ...restL } = L;
+const L1 = HTPipeWithInfer(restL, {
+  execute: () => ({ n: 1 as const, s: 'b' }),
+});
+toExpressHandler(L1); // refused: kept-redactor
+const L2 = HTPipeWithInfer(L, { execute: () => ({ n: 1, s: 'b' as const }) });
+toExpressHandler(L2); // refused: kept-redactor
+
+// fewer keys (an optional key left out)
+const O = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: (): { pub: string; note?: string } => ({ pub: 'a' }),
+  redactResponse: (u) => ({ ...u }),
+});
+const { execute: _o, ...restO } = O;
+toExpressHandler(HTPipeWithInfer(restO, { execute: () => ({ pub: 'a' }) })); // refused: kept-redactor
+
+// a member of a union
+declare const disc:
+  | { ok: true; user: { name: string; secret: string } }
+  | { ok: false };
+const E = defineExpressHandler({
+  sanitizeInputs: (u) => ({ id: String(u.params.id) }),
+  preAuthorize: () => true,
+  finalAuthorize: () => true,
+  execute: () => disc,
+  redactResponse: (u) =>
+    u.ok ? { ok: true, user: (({ secret: _s, ...r }) => r)(u.user) } : u,
+});
+const { execute: _e, ...restE } = E;
+defineExpressHandler({ ...restE, execute: () => ({ ok: false as const }) }); // refused: kept-redactor
+type A = { kind: 'a'; pub: string; secret: string };
+type B = { kind: 'b'; secret: string };
+declare const ab: A | B;
+const P3 = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => ab,
+  redactResponse: (u) => {
+    const { secret: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _3, ...r3 } = P3;
+const B1 = HTPipeWithInfer(r3, {
+  execute: () => ({ kind: 'b' as const, secret: 's' }),
+});
+toExpressHandler(B1); // refused: kept-redactor
