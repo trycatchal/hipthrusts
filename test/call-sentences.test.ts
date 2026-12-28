@@ -524,6 +524,35 @@ export function e<T extends number>(s: T) {
   });
 }
 export const h = toExpressHandler(e(201));`,
+  metaIndex: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+const hdrs: Record<string, string> = { 'cache-control': 'no-store' };
+declare const mixed: { [k: string]: string | number };
+declare const loose: { [k: string]: unknown };
+declare const byNumber: { [k: number]: string };
+HTPipeWithInfer(P, { responseMeta: hdrs });
+HTPipeWithInfer(P, { responseMeta: () => hdrs });
+HTPipe(P, { responseMeta: hdrs });
+HTPipe(P, { responseMeta: mixed });
+HTPipe(P, { responseMeta: loose });
+HTPipe(P, { responseMeta: byNumber });
+toExpressHandler({ ...P, responseMeta: hdrs });
+defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: hdrs });`,
+  metaIndexRewrite: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+const hdrs: Record<string, string> = { 'cache-control': 'no-store' };
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: { headers: hdrs } }));
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: () => ({ headers: hdrs }) }));`,
+  metaUndefined: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+declare const flag: boolean;
+HTPipeWithInfer(P, { responseMeta: () => {} });
+HTPipeWithInfer(P, { responseMeta: () => undefined });
+HTPipeWithInfer(P, { responseMeta: () => (flag ? { status: 201 } : undefined) });
+HTPipe(P, { responseMeta: (): { status: number } | void => undefined });`,
+  metaUndefinedRewrite: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+declare const flag: boolean;
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: () => (flag ? { status: 201 } : {}) }));`,
   keptRedactorWider: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _, ...rest } = P;
@@ -944,7 +973,12 @@ describe('a responseMeta that is not response metadata', () => {
   it('is refused in HTPipeWithInfer, HTPipe, stagesAfter and finishPipe', () => {
     expect(report('metaInferFn')).toEqual(only(status()));
     expect(report('metaInferFnKey')).toEqual(only(header(true)));
-    expect(report('metaInferAsync')).toEqual(only(notObject));
+    // (prev's sentence, which 1.5.0's simplification had dropped)
+    expect(report('metaInferAsync')).toEqual(
+      only(
+        "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
+      )
+    );
     expect(report('metaHTPipeStatic')).toEqual(only(status()));
     expect(report('metaHeaderObject')).toEqual(
       only(
@@ -963,6 +997,29 @@ describe('a responseMeta that is not response metadata', () => {
     // number)
     expect(report('metaNotObject')).toEqual(only(notObject));
     expect(errors.get('metaNotObject')).toHaveLength(6);
+  });
+  it('says a function returns undefined when it may', () => {
+    expect(report('metaUndefined')).toEqual(
+      only(
+        'responseMeta returns undefined, but it must be an object with an optional status (a number) and optional headers (header names to string values)'
+      )
+    );
+    expect(errors.get('metaUndefined')).toHaveLength(4);
+    // returning {} instead compiles
+    expect(errors.get('metaUndefinedRewrite')).toEqual([]);
+  });
+  it('is refused when typed with an index signature', () => {
+    // (a Record<string, string> of header names passed the check, and the
+    // adapters dropped the headers)
+    const index = (fn: boolean) =>
+      `responseMeta ${fn ? 'returns an object with' : 'has'} an index signature, so it may hold keys the adapters don't read: they read only status and headers; put header names under headers`;
+    expect(report('metaIndex')).toEqual({
+      sentences: [index(false), index(true)],
+      codes: [],
+    });
+    // one per call
+    expect(errors.get('metaIndex')).toHaveLength(8);
+    expect(errors.get('metaIndexRewrite')).toEqual([]);
   });
   it('says to put a header name under headers', () => {
     expect(report('metaHeaderKey')).toEqual({

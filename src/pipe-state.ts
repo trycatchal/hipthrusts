@@ -3387,24 +3387,43 @@ type MetaCheck<R, F extends boolean> =
   IsAny<R> extends true
     ? never
     : [R] extends [PromiseLike<any>]
-      ? MetaNotObjMsg
-      : [R] extends [ResponseMetaShape]
-        ? MetaExtraMsg<R, F>
-        : PlainObj<R> extends true
-          ? FirstStr<[MetaExtraMsg<R, F>, MetaStatusMsg<R>, MetaHeadersMsg<R>]>
-          : MetaNotObjMsg;
+      ? F extends true
+        ? "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
+        : MetaNotObjMsg
+      : F extends true
+        ? unknown extends R
+          ? MetaNotObjMsg
+          : undefined extends R
+            ? MetaUndefMsg
+            : void extends R
+              ? MetaUndefMsg
+              : MetaObjCheck<R, F>
+        : MetaObjCheck<R, F>;
+type MetaUndefMsg =
+  'responseMeta returns undefined, but it must be an object with an optional status (a number) and optional headers (header names to string values)';
+type MetaObjCheck<R, F extends boolean> = [R] extends [ResponseMetaShape]
+  ? MetaExtraMsg<R, F>
+  : PlainObj<R> extends true
+    ? FirstStr<[MetaExtraMsg<R, F>, MetaStatusMsg<R>, MetaHeadersMsg<R>]>
+    : MetaNotObjMsg;
 type ResponseMetaShape = { status?: number; headers?: Record<string, string> };
 type MetaNotObjMsg =
   'responseMeta must be an object ({ status, headers }) or a function of the context that returns one';
+// (An index signature may hold any key: header names put at the top level
+// would be dropped, so it is refused too.)
 type MetaExtraMsg<R, F extends boolean> = string extends keyof R
-  ? never
-  : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
-    ? [K] extends [never]
-      ? never
-      : Str<OneOf<K>> extends infer K1 extends string
-        ? `responseMeta ${F extends true ? 'returns an object with' : 'has'} a key ${K1}, which the adapters don't read: they read only status and headers${MetaHint<K1>}`
-        : never
-    : never;
+  ? MetaIndexMsg<F>
+  : number extends keyof R
+    ? MetaIndexMsg<F>
+    : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
+      ? [K] extends [never]
+        ? never
+        : Str<OneOf<K>> extends infer K1 extends string
+          ? `responseMeta ${F extends true ? 'returns an object with' : 'has'} a key ${K1}, which the adapters don't read: they read only status and headers${MetaHint<K1>}`
+          : never
+      : never;
+type MetaIndexMsg<F extends boolean> =
+  `responseMeta ${F extends true ? 'returns an object with' : 'has'} an index signature, so it may hold keys the adapters don't read: they read only status and headers; put header names under headers`;
 type MetaHint<K extends string> =
   Lowercase<K> extends `head${string}`
     ? '; did you mean headers?'
