@@ -9,7 +9,7 @@
 // A redactor whose parameter was inferred from an execute's result, kept
 // when that execute is replaced or followed by another one, is accepted
 // only when the new result is the old one's type, or that type without a
-// top-level null or undefined. A narrower type with no key the old one
+// top-level null, undefined or both. A narrower type with no key the old one
 // lacked (a literal, fewer keys, a member of a union, a result typed any)
 // passes on nothing new for these redactors, but a narrower type may also
 // be a different shape (round 31: a nested union's member or a tuple
@@ -91,10 +91,12 @@ const B1 = HTPipeWithInfer(r3, {
 });
 toExpressHandler(B1); // refused: kept-redactor
 
-// Round 34: not narrower, but not the same type either (an intersection
-// written out as one object type is accepted). Readonly made mutable and
-// back, and an optional key made `| undefined` and back (accepted before
-// round 32).
+// Round 34: not narrower, but not the same type either. Readonly made
+// mutable and back, and an optional key made `| undefined` (accepted
+// before round 32). The other way, `| undefined` made an optional key (bu
+// to bo below), was refused before round 32 too, with a type sentence (an
+// optional key isn't assignable to a required one): it was never accepted,
+// and is kept here as the pair's other half, not as code once supported.
 declare const ro: { readonly a: string; secret: string };
 declare const rw: { a: string; secret: string };
 const RO = HTPipeWithInfer(Base, {

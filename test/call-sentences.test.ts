@@ -717,6 +717,10 @@ declare const un: U | null;
 declare const uu: U | undefined;
 const N = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => nu, redactResponse: (u) => u && { id: u.id } });
 const { execute: _n, ...rn } = N;
+declare const t: U;
+toExpressHandler(HTPipeWithInfer(rn, { execute: () => t }));
+toExpressHandler(HTPipeWithInfer(rn, { execute: async () => t }));
+toExpressHandler(HTPipeWithInfer(N, { execute: () => t }));
 toExpressHandler(HTPipeWithInfer(rn, { execute: () => un }));
 toExpressHandler(HTPipeWithInfer(rn, { execute: () => uu }));
 toExpressHandler(HTPipeWithInfer(rn, { execute: async () => un }));
@@ -724,6 +728,7 @@ toExpressHandler(HTPipeWithInfer(N, { execute: () => un }));
 toExpressHandler(HTPipeWithInfer(N, { execute: () => uu }));
 const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => nu, redactResponse: (u) => u && { id: u.id } });
 const { execute: _d, ...rd } = D;
+toExpressHandler(defineExpressHandler({ ...rd, execute: () => t }));
 toExpressHandler(defineExpressHandler({ ...rd, execute: () => un }));
 toExpressHandler(defineExpressHandler({ ...rd, execute: () => uu }));`,
   keptRedactorClass: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
@@ -1677,11 +1682,12 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
   const anyAdded =
     "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute";
   it('stays marked after a step that removed a top-level null', () => {
-    // (a second replacement, an added execute and a third replacement
-    // after `execute: () => found!`, and a replacement after a spread that
-    // kept that execute: the redactor was typed for `T | null`, and the
-    // mark was recomputed from `T` after the first step, so these compiled
-    // and sent the token)
+    // (a second and a third replacement after `execute: () => found!`, a
+    // replacement after a spread that kept that execute, and the define
+    // route's second replacement: the redactor was typed for `T | null`,
+    // and the mark was recomputed from `T` after the first step, so these
+    // compiled and sent the token. An execute added after `found!`, checked
+    // with them, was refused there already.)
     expect(report('keptRedactorChain')).toEqual({
       sentences: [more('more (token)')],
       codes: [],
