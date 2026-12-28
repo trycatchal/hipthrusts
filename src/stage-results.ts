@@ -655,10 +655,15 @@ export function assertFragment(
   what: string,
   whole = false
 ): void {
+  if (whole && value === null) {
+    throw new TypeError(
+      `hipthrusts: ${what} is null, not a pipe (an object of stages)`
+    );
+  }
   if (value === null || value === undefined) {
     throw new TypeError(
       whole
-        ? `hipthrusts: ${what} is ${String(value)}: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
+        ? `hipthrusts: ${what} is undefined: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
         : `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
     );
   }

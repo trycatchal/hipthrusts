@@ -275,6 +275,7 @@ describe('the adapters check the handler they get', () => {
       { ...Full, finalAuthorise: () => false },
       'handler has the key "finalAuthorise", which is not a stage or responseMeta',
     ],
+    ['null', null, 'handler is null, not a pipe (an object of stages)$'],
     [
       'a stage that is not a function',
       { ...Full, loadResources: 'doc' },
