@@ -16,8 +16,13 @@ Bindings (resolved by skill-solidly; the skill refers to these by name):
 - issue_tracker: github
 - round_cap: 5
 - reviewers: claude, codex, coderabbit
+- first_round_only: coderabbit
+- defer_nits_from_round: 3
 - claude_reviewer: skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude
 - extra_patterns: (none: the skill uses its own default behaviour)
+- followup_filer: (none: the skill uses its own default behaviour)
+- micro_criteria: (none: the skill uses its own default behaviour)
+- merge_skill: (none: the skill uses its own default behaviour)
 - triage_reference: skill-solidly/packages/michael-denyer-pstack-claude/plugins/pstack/skills/poteto-mode/references/bugbot-triage.md
 A bound skill reads its own bindings from skill-solidly/resolved.json (bindings → its package) when it runs.
 <!-- skill-solidly:generated end -->

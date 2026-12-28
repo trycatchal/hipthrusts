@@ -16,3 +16,5 @@ args:
     after_open: review-loop:start-review
   review-loop:
     reviewers: [claude, codex, coderabbit]
+workflows:                    # CI workflows vendored from packages (sync writes them)
+  review-loop:claude-review: .github/workflows/review-loop-claude-review.yml

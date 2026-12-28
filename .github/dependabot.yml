@@ -1,5 +1,5 @@
 # Keeps the workflows' pinned actions current. The heyhoomin pins move with
-# `skill-solidly sync` (claude-review.yml must match skill-solidly/resolved.json),
+# `skill-solidly sync` (which also writes the vendored review job),
 # so Dependabot leaves them alone.
 version: 2
 updates:
