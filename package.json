@@ -71,6 +71,9 @@
     "check:matrix": "node scripts/gen-stage-shape-matrix.mjs --verify",
     "check:refused": "node scripts/check-refused.mjs",
     "bench:types": "node scripts/bench-types.mjs",
+    "fuzz": "node scripts/fuzz/cli.mjs",
+    "fuzz:smoke": "node scripts/fuzz/cli.mjs --smoke",
+    "fuzz:ratchet": "node scripts/fuzz/ratchet.mjs",
     "docs:build": "typedoc",
     "prepublishOnly": "pnpm clean && pnpm build && pnpm check:exports && pnpm smoke",
     "prepack": "pnpm clean && pnpm build"
