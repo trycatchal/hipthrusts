@@ -524,6 +524,23 @@ export function e<T extends number>(s: T) {
   });
 }
 export const h = toExpressHandler(e(201));`,
+  keptRedactorWider: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _d, ...restD } = D;
+toExpressHandler(defineExpressHandler({ ...restD, execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's' as const }) }));`,
+  keptRedactorWiderRewrite: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _e, redactResponse: _r, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's', token: 't' }), redactResponse: (u) => { const { secret: _s, token: _t, ...r } = u; return r; } }));
+const { execute: _x, ...same } = P;
+toExpressHandler(HTPipeWithInfer(same, { execute: () => ({ pub: 'b', secret: 't' }) }));
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _d, redactResponse: _dr, ...restD } = D;
+toExpressHandler(defineExpressHandler({ ...restD, execute: () => ({ pub: 'a', secret: 's', token: 't' }), redactResponse: (u) => ({ pub: u.pub }) }));`,
   early_trpc_meta: `import { toTrpcProcedure } from '../../src/trpc.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
 const { sanitizeInputs: _s, ...rest } = P;
@@ -998,6 +1015,22 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
     // both rewrites compile
     expect(errors.get('keptRedactorRewrite')).toEqual([]);
     expect(errors.get('keptRedactorAnnotated')).toEqual([]);
+  });
+  it('is refused when the new execute returns more, which it would pass on', () => {
+    // (an omit-style redactor, `({ secret, ...rest }) => rest`, typed from
+    // the old result: 1.4.0 and 1.5.0 compiled both, and sent the token)
+    expect(report('keptRedactorWider')).toEqual({
+      sentences: [
+        "redactResponse was composed with the old execute's result, and the new execute returns more (token); leave it out too and add it again with the new execute, or annotate its parameter with only what it reads",
+        "redactResponse was composed with the old execute's result, and the new execute returns a different type; leave it out too and add it again with the new execute, or annotate its parameter with only what it reads",
+      ],
+      codes: [],
+    });
+    // the HTPipeWithInfer one, the define one (at the call and its result),
+    // and the narrower literal type
+    expect(errors.get('keptRedactorWider')).toHaveLength(4);
+    // leaving it out and adding it again compiles, as does the same type
+    expect(errors.get('keptRedactorWiderRewrite')).toEqual([]);
   });
 });
 

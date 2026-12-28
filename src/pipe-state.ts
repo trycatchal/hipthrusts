@@ -3054,13 +3054,30 @@ type Changed =
 // redactor kept from a pipe whose execute was replaced (left out, then
 // added again) was typed from the old execute's result, not what it reads:
 // the sentence says so, and how to type it from the new one.
+// A kept redactor must also get nothing more than it was composed with: an
+// omit-style one (`({ secret, ...rest }) => rest`) passes on whatever else
+// the new execute returns, so the new result must be the old one's type.
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
   ? RedInRaw<S> extends infer M extends string
-    ? M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
-      ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
-      : M
+    ? [M] extends [never]
+      ? KeptWiderMsg<S['iRedIn'], S['out']>
+      : M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
+        ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
+        : M
     : never
   : RedInRaw<S>;
+type KeptWiderMsg<In, Out> =
+  IsAny<Out> extends true
+    ? never
+    : [[Out], [In]] extends [[In], [Out]]
+      ? [KeysOfAny<Out>] extends [KeysOfAny<In>]
+        ? never
+        : KeptWider<In, Out>
+      : KeptWider<In, Out>;
+type KeptWider<In, Out> =
+  Exclude<KeysOfAny<Out>, KeysOfAny<In> | symbol> extends infer K
+    ? `redactResponse was composed with the old execute's result, and the new execute returns ${[K] extends [never] ? 'a different type' : `more (${Str<OneOf<K>>})`}; ${KeptRedFix}`
+    : never;
 type KeptRedMark = '~composed redactResponse unsafe';
 type KeptRedFix =
   'leave it out too and add it again with the new execute, or annotate its parameter with only what it reads';

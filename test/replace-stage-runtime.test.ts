@@ -85,4 +85,35 @@ describe('replacing a stage of a pipe', () => {
     );
     expect((await run(added, 'b')).statusCode).toBe(403);
   });
+  it('with an omit-style redactor and a wider execute: replaced together, the new key is not sent', async () => {
+    // (keeping the redactor is a compile error now, as it would pass on
+    // the token: see call-sentences, keptRedactorWider)
+    const pipe = HTPipeWithInfer(
+      {
+        sanitizeInputs: (u: { params: { id: string } }) => ({
+          id: u.params.id,
+        }),
+      },
+      {
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => ({ pub: 'a', secret: 's' }),
+        redactResponse: (u) => {
+          const { secret: _s, ...rest } = u;
+          return rest;
+        },
+      }
+    );
+    const { execute: _e, redactResponse: _r, ...rest } = pipe;
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, {
+        execute: () => ({ pub: 'a', secret: 's', token: 't' }),
+        redactResponse: (u) => {
+          const { secret: _s, token: _t, ...r } = u;
+          return r;
+        },
+      })
+    );
+    expect((await run(handler)).body).toEqual({ pub: 'a' });
+  });
 });
