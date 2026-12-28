@@ -613,6 +613,18 @@ toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }), response
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx: { pub: string }) => ({ headers: { 'x-p': ctx.pub } }) });
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }) }));`,
+  keptMetaAnnotatedLess: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, pub: 'a' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx: { n: number }) => ({ status: ctx.n }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }) }));`,
+  keptMetaType: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, pub: 'a' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx) => ({ status: ctx.n }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b', n: 'x' }) }));`,
+  keptMetaTypeRewrite: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, pub: 'a' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx) => ({ status: ctx.n }) });
+const { execute: _, responseMeta: _m, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b', n: 'x' }), responseMeta: (ctx) => ({ headers: { 'x-n': ctx.n } }) }));`,
   metaOverMeta: `import { toExpressHandler } from '../../src/express.js';
 import { toHonoHandler } from '../../src/hono.js';
 import type { ResponseMeta } from '../../src/http-adapter.js';
@@ -1195,6 +1207,25 @@ describe('a functional responseMeta kept from a pipe whose execute was replaced'
     expect(errors.get('keptMetaRewrite')).toEqual([]);
     expect(errors.get('keptMetaAnnotated')).toEqual([]);
   });
+  it('says an annotated one reads the key', () => {
+    // (it said "was composed with ctx.n, as the old execute returned it",
+    // though the annotation, not the old execute, says it reads n)
+    expect(report('keptMetaAnnotatedLess')).toEqual({
+      sentences: [
+        'responseMeta reads ctx.n, but no stage that runs before responseMeta provides it',
+      ],
+      codes: [],
+    });
+  });
+  it('says how to retype it when the key changed type', () => {
+    expect(report('keptMetaType')).toEqual({
+      sentences: [
+        "responseMeta was composed with ctx.n as number, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), the stages before responseMeta provide it as string; leave responseMeta out too and add it again with the new execute",
+      ],
+      codes: [],
+    });
+    expect(errors.get('keptMetaTypeRewrite')).toEqual([]);
+  });
 });
 
 describe('a responseMeta spread over a pipe that has one', () => {
@@ -1267,7 +1298,7 @@ describe("a define result's first sanitizer or extractor replaced", () => {
     // no responseMeta")
     expect(report('early_trpc_meta')).toEqual({
       sentences: [
-        'a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: leave responseMeta out too and give it a new one with an annotated parameter: defineTrpcProcedure({ ...rest, sanitizeInputs: (i: Input) => … })',
+        'a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: leave responseMeta out too and give it a new sanitizeInputs with an annotated parameter: defineTrpcProcedure({ ...rest, sanitizeInputs: (i: Input) => … })',
         'a pipe whose sanitizeInputs was replaced by a spread or Object.assign is no longer checked as a pipe: leave it out, and responseMeta too: const { sanitizeInputs: _, responseMeta: _m, ...rest } = pipe; defineTrpcProcedure({ ...rest, sanitizeInputs })',
       ],
       codes: [],

@@ -1402,17 +1402,23 @@ type ComposedMarks<T, S extends St> =
   | KeptMeta<T, S>;
 // (A functional responseMeta kept from the pipe: an inferred one's context
 // is the whole final context, so it is marked with the keys it was composed
-// with, and those the old execute's result gave it, for RespMetaMsg.)
+// with, and those the old execute's result gave it, for RespMetaMsg. One
+// annotated with less reads what it declares.)
 type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
   never,
 ]
   ? never
-  : Need<P0<GetM<S['meta'], 'responseMeta'>>> extends infer N
-    ?
-        | Kept<T, S, 'responseMeta', N, FinalCtx<S>>
-        | (Kept<T, S, 'responseMeta', N, FinalCtx<S>> extends never
-            ? never
-            : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
+  : [P0<GetM<S['meta'], 'responseMeta'>>, FinalCtx<S>] extends [
+        FinalCtx<S>,
+        P0<GetM<S['meta'], 'responseMeta'>>,
+      ]
+    ? Need<P0<GetM<S['meta'], 'responseMeta'>>> extends infer N
+      ?
+          | Kept<T, S, 'responseMeta', N, FinalCtx<S>>
+          | (Kept<T, S, 'responseMeta', N, FinalCtx<S>> extends never
+              ? never
+              : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
+      : never
     : never;
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is; see RedInMsg. One annotated
@@ -3433,7 +3439,12 @@ type KeptMetaMsg<
   ? `~composed responseMeta exec: ${P extends `${infer H}.${string}` ? H : P}` extends Has
     ? `responseMeta was composed with ctx.${P}, as the old execute returned it, but the new execute doesn't return it; leave responseMeta out too and add it again with the new execute, or annotate its parameter with only what it reads`
     : M
-  : M;
+  : M extends `responseMeta was composed with ctx.${infer P} ${string}`
+    ? `~composed responseMeta exec: ${TopKey<P extends `${infer Q},` ? Q : P>}` extends Has
+      ? `${M}; leave responseMeta out too and add it again with the new execute`
+      : M
+    : M;
+type TopKey<P extends string> = P extends `${infer H}.${string}` ? H : P;
 // A static responseMeta, or what a functional one returns, is the
 // response's metadata: a status (a number) and headers (header names to
 // string values). The adapters read nothing else, so another key (a
@@ -3693,7 +3704,7 @@ type LeftOutMsg<K, Ad, M> = [K] extends [never]
   : OneOf<K> extends infer O extends string
     ? O extends FirstOfKind
       ? [Ad] extends ['defineTrpcProcedure']
-        ? `a pipe with its ${O} stage left out is no longer checked as a pipe: ${M extends true ? 'leave responseMeta out too and give it a new one with an annotated parameter' : "give it a new one with an annotated parameter (tRPC's input is unknown)"}: defineTrpcProcedure({ ...rest, ${O}: (${O extends 'extractAmbient' ? 'raw: Raw' : 'i: Input'}) => … })`
+        ? `a pipe with its ${O} stage left out is no longer checked as a pipe: ${M extends true ? `leave responseMeta out too and give it a new ${O} with an annotated parameter` : "give it a new one with an annotated parameter (tRPC's input is unknown)"}: defineTrpcProcedure({ ...rest, ${O}: (${O extends 'extractAmbient' ? 'raw: Raw' : 'i: Input'}) => … })`
         : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new ${O} with ${DefWith<Ad, `{ ...rest, ${O}: (…) => … }`>}, which types its parameter`
       : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
     : never;
