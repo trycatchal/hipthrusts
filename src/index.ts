@@ -1841,7 +1841,6 @@ export { UNSAFE_SLICES } from './types.js';
 // adapters' signatures, so a consumer's declaration emit can name them.
 export type {
   HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer,
-  AnyExec,
   ConfigDepsMet,
   HipAdapterGate,
   HipPipeState,

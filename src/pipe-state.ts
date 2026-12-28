@@ -461,18 +461,6 @@ type PartMarks<S extends St, G extends St> =
   | (Both<S, G, 'finalAuthorize'> extends true
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
-// (An execute added after a redactor that was composed with an earlier
-// execute's result, as an inferred one is; see RedInMsg.)
-type AddedExec<S extends St, G extends St> =
-  In<'execute', G['has']> extends true
-    ? In<'execute', S['has']> extends true
-      ? In<'redactResponse', S['has']> extends true
-        ? RedMarked<S> extends true
-          ? AddedExecMark
-          : never
-        : never
-      : never
-    : never;
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -1205,7 +1193,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
+  has: S['has'] | G['has'] | PartMarks<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1399,7 +1387,6 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
   | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
-  | KeptRed<T, S>
   | KeptMeta<T, S>;
 // (A functional responseMeta kept from the pipe: an inferred one's context
 // is the whole final context, so it is marked with the keys it was composed
@@ -1421,38 +1408,6 @@ type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
               : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
       : never
     : never;
-// (A redactor kept from the pipe whose unsafe parameter is the pipe's
-// execute result, as an inferred one's is; see RedInMsg. One annotated
-// with less reads what it declares.)
-// (Kept: the same function type as the pipe's, so that a new redactor
-// whose parameter is typed otherwise, such as any, isn't taken for it.
-// Not marked when the execute is kept too and returns any: the result is
-// then the one it was composed with. Kept: the pipe's own, whose AnyExec
-// key a new execute of the same function type hasn't, as from
-// `{ ...rest, execute: other }`.)
-type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
-  ? 'redactResponse' extends keyof PipeResult<S>
-    ? SameT<
-        T['redactResponse' & keyof T],
-        PipeResult<S>['redactResponse']
-      > extends true
-      ? RedMarked<S> extends true
-        ? IsAny<S['out']> extends true
-          ? 'execute' extends keyof T
-            ? 'execute' extends keyof PipeResult<S>
-              ? SameT<
-                  T['execute' & keyof T],
-                  PipeResult<S>['execute']
-                > extends true
-                ? never
-                : KeptRedMark
-              : KeptRedMark
-            : KeptRedMark
-          : KeptRedMark
-        : never
-      : never
-    : never
-  : never;
 // The keys stage K was composed with (its need, minus what the pipe left
 // unmet), if T's K is still the pipe's.
 type Kept<T, S extends St, K extends string, Need, Before> = K extends keyof T
@@ -2188,23 +2143,11 @@ interface StageFns<S extends St> {
   ) => S['preAsync'] extends true ? PreOut<S> | Promise<PreOut<S>> : PreOut<S>;
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
-  execute: IsAny<S['out']> extends true
-    ? ((...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>) & AnyExec
-    : (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
+  execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
   redactResponse: (
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
   ) => S['resp'];
-}
-// (See KeptRed for how it's used.)
-/**
- * A type-only mark on a pipe's own `execute` whose result is typed `any`:
- * it tells that `execute`, spread from the pipe, apart from a new one of
- * the same function type, so a `redactResponse` inferred from the `any`
- * result is kept only with the pipe's own `execute`. Never set at runtime.
- */
-export interface AnyExec {
-  readonly '~hipthrusts pipe execute'?: true;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
@@ -3115,165 +3058,8 @@ type Changed =
 
 // The first redactor's `unsafe` input must accept the execute output. A
 // redactor kept from a pipe whose execute was replaced (left out, then
-// added again) was typed from the old execute's result, not what it reads:
-// the sentence says so, and how to type it from the new one.
-// A kept redactor whose parameter was inferred is accepted only with a new
-// execute that returns the old one's type, or that type without a
-// top-level null, undefined or both (`findById()` made
-// `findById().orFail()`), compared after every accepted step with the type
-// it was inferred from:
-// an omit-style one (`({ secret, ...rest }) => rest`) passes on whatever
-// else the new execute returns, and a narrower type (a literal, a member of
-// a union) may be a different shape the redactor wasn't written for. So
-// must the result of an execute added after a redactor composed with an
-// earlier execute's result (the last execute's result is the one
-// redacted). The sentence only explains: a new key is named first, then an
-// index signature, then a key the redactor was composed with that the new
-// result lacks or types differently, else "a different type". (No
-// "annotate its parameter": an omit-style redactor annotated with what it
-// removes passes the rest on.)
-// (A redactor inferred from a result typed any is typed any: nothing says
-// what the new result must be, so the sentence says that, not "a
-// different type", which a new result typed any too isn't.)
-type RedInMsg<S extends St> = KeptRedMark extends S['has']
-  ? IsAny<S['iRedIn']> extends true
-    ? "redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute"
-    : KeptRedSentence<
-        S,
-        "redactResponse was composed with the old execute's result, and the new execute returns",
-        'as the old execute returned it',
-        KeptRedReAdd
-      >
-  : AddedExecMark extends S['has']
-    ? IsAny<S['iRedIn']> extends true
-      ? "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute"
-      : KeptRedSentence<
-          S,
-          "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
-          'as an earlier execute returned it',
-          'leave redactResponse out and add it again after the new execute'
-        >
-    : RedInRaw<S>;
-type KeptRedSentence<
-  S extends St,
-  Lead extends string,
-  As extends string,
-  Fix extends string,
-> =
-  KeptRedFits<S['iRedIn'], S['out']> extends true
-    ? never
-    : NewKey<S['iRedIn'], S['out']> extends infer K
-      ? [Exclude<K, '~index'>] extends [never]
-        ? '~index' extends K
-          ? `${Lead} an object with an index signature; ${Fix}`
-          : RedInRaw<S> extends infer M extends string
-            ? [M] extends [never]
-              ? `${Lead} a different type; ${Fix}`
-              : M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
-                ? `redactResponse was composed with ${P}, ${As}, but ${R}; ${Fix}`
-                : M
-            : never
-        : `${Lead} more (${OneOf<Exclude<K, '~index'>> & string}); ${Fix}`
-      : never;
-// (The new result is the old one, as the redactor's parameter has it: the
-// same type, or the same without a top-level null, undefined, or both.
-// The IsAny<Out> branch is defensive: RedInMsg handles an any iRedIn first,
-// and SameT of a non-any type with any is false anyway.)
-type KeptRedFits<RedIn, Out> =
-  IsAny<Out> extends true ? false : FitsSame<RedIn, Normalized<Out>>;
-type FitsSame<RedIn, Out> =
-  SameT<RedIn, Out> extends true
-    ? true
-    : SameT<Exclude<RedIn, null | undefined>, Out> extends true
-      ? true
-      : SameT<Exclude<RedIn, null>, Out> extends true
-        ? true
-        : SameT<Exclude<RedIn, undefined>, Out>;
-// (No flattening of intersections: `{ a: string } & { b: string }` and
-// `{ a: string; b: string }` count as different types. A mapped flattening
-// drops a class's private and protected members, which a spread redactor
-// sends: round 35.)
-// For the sentence: the path of a key Out has (through arrays and tuples,
-// four levels down at most) that no member of In has where In has an
-// object, or '~index' for an index signature in Out where In has none.
-// (Not into a type both share, nor where In has no object: an array or
-// null made an object is RedInRaw's "as an array".)
-type NewKey<In, Out, D extends 0[] = []> = D['length'] extends 4
-  ? never
-  : Out extends unknown
-    ? IsAny<Out> extends true
-      ? never
-      : Out extends readonly unknown[]
-        ? NewKey<
-            In extends readonly unknown[] ? In[number] : never,
-            Out[number],
-            [...D, 0]
-          >
-        : PlainObj<Out> extends true
-          ? true extends (In extends unknown ? PlainObj<In> : never)
-            ? string extends ObjKeysOfAny<In>
-              ? never
-              : string extends keyof Out
-                ? '~index'
-                : number extends keyof Out
-                  ? number extends ObjKeysOfAny<In>
-                    ? never
-                    : '~index'
-                  : Exclude<
-                        keyof Out,
-                        ObjKeysOfAny<In> | symbol
-                      > extends infer K
-                    ? [K] extends [never]
-                      ? {
-                          [P in keyof Out & (string | number)]-?: NewKeyAt<
-                            P,
-                            In extends unknown
-                              ? PlainObj<In> extends true
-                                ? P extends keyof In
-                                  ? In[P]
-                                  : never
-                                : never
-                              : never,
-                            Out[P],
-                            D
-                          >;
-                        }[keyof Out & (string | number)]
-                      : Str<K>
-                    : never
-            : never
-          : never
-    : never;
-type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
-  SameT<I, O> extends true
-    ? never
-    : IsAny<I> extends true
-      ? never
-      : unknown extends I
-        ? never
-        : NewKey<I, O, [...D, 0]> extends infer K extends string
-          ? K extends '~index'
-            ? K
-            : `${P}.${K}`
-          : never;
-// (Was the redactor's unsafe parameter inferred from the execute result?
-// Its type is then the result's, normalised for a union of objects (each
-// member gets the others' keys as optional undefined). Not one annotated
-// with another type, such as a pick-style one with fewer keys, or any over
-// a typed result. One inferred from a result typed any is any.)
-type TypedFrom<RedIn, Out> = SameT<RedIn, Normalized<Out>>;
-// (A redactor is marked once, and stays marked through every step accepted
-// after it: an accepted new result, such as one without a top-level null,
-// is no longer the type it was typed for, and a later one is compared with
-// that type, the redactor's parameter.)
-type RedMarked<S extends St> =
-  TypedFrom<S['iRedIn'], S['out']> extends true
-    ? true
-    : [Extract<S['has'], KeptRedMark | AddedExecMark>] extends [never]
-      ? false
-      : true;
-type KeptRedMark = '~composed redactResponse unsafe';
-type AddedExecMark = '~composed redactResponse unsafe, execute added';
-type KeptRedReAdd = 'leave it out too and add it again with the new execute';
+// added again), or one an execute is added after, is checked the same way:
+// the new result must be assignable to its parameter, extra keys included.
 type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
@@ -3479,7 +3265,7 @@ type StateMessageOne<S extends St, All> = FirstStr<
     >,
     DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has'], Ctb<S>, All>,
     DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has'], Ctb<S>, All>,
-    RedInMsg<S>,
+    RedInRaw<S>,
     DepMsg<
       'redactResponse',
       S['iRedCtx'],
