@@ -163,6 +163,8 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
       ['execut', 'execute'],
       ['responsemeta', 'responseMeta'],
       ['sanitise', 'sanitizeInputs'],
+      // (equal to sanitizeInputs only with s read as z: no shared prefix)
+      ['zanitizeInputs', 'sanitizeInputs'],
       // (shares only "exec", under 5 letters: no guess)
       ['exectue', undefined],
       ['etags', undefined],
