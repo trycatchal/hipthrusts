@@ -213,7 +213,7 @@ const BU = HTPipeWithInfer(Base, {
   },
 });
 const { execute: _bu, ...restBU } = BU;
-// @ts-expect-error - redactResponse reads unsafe.b, but execute returns it with a type that isn't assignable …
+// @ts-expect-error - redactResponse is typed for an earlier execute's result with unsafe.b, but execute returns it with a type that isn't assignable to that one; …
 toExpressHandler(HTPipeWithInfer(restBU, { execute: () => bo }));
 const BO = HTPipeWithInfer(Base, {
   finalAuthorize: () => true,
