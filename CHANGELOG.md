@@ -166,11 +166,20 @@ Types (each closes a hole; see **Changed**):
   pass as well as the pipe's, so a loosening override still denies. To do
   what `{ ...pipe, execute }` did, leave the stage out first:
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`,
-  which runs only the new `execute` and checks the rest against it (a
-  `redactResponse` or functional `responseMeta` typed from the old
-  `execute`'s result is an error if the new one returns a different type
-  or a new key: replace it the same way; a `responseMeta` may instead
-  be annotated with what it reads). Leaving a stage kind out removes
+  which runs only the new `execute` and checks the rest against it. A
+  `redactResponse` inferred from the old `execute`'s result is now an
+  error unless the new one returns the same type, or the same with a
+  top-level `null` / `undefined` removed (`T | null` → `T`): 1.4.0
+  compiled a new `execute` that returned more keys, fewer, a narrower
+  type (a nested `string | null` → `string`) or another shape under it,
+  and this is now `redactResponse was composed with the old execute's
+  result, and the new execute returns …` or `redactResponse was composed
+  with unsafe.…, as the old execute returned it, but …`. Leave it out too
+  and add it again with the new `execute`: `const { execute: _e,
+  redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
+  redactResponse: (u) => … })`. A functional `responseMeta` typed from the
+  old result that the new one doesn't fit is an error too: replace it the
+  same way, or annotate it with what it reads. Leaving a stage kind out removes
   every stage of that kind
   the pipe composed, a shared base fragment's included. To replace the
   first `extractAmbient`, `extractInputs` or `sanitizeInputs`, give it to
@@ -185,9 +194,11 @@ Types (each closes a hole; see **Changed**):
   functional `responseMeta` written in the adapter call is an error (the
   adapter doesn't type it): write `HTPipeWithInfer(pipe, { responseMeta:
   (ctx) => … })`, which types `ctx` from the pipe.
-- [ ] **An `execute` added after an inferred redactor** that returns a
-  different type or a new key is an error, though 1.4.0 compiled it and a
-  pick-style redactor sent only what it named:
+- [ ] **An `execute` added after an inferred redactor** is an error
+  unless it returns the same type as the earlier `execute`, or the same
+  with a top-level `null` / `undefined` removed. 1.4.0 compiled one that
+  returned more keys, fewer, a narrower type or another shape (and a
+  pick-style redactor sent only what it named):
   ```ts
   const Q = finishPipe(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => ({ pub: u.pub }) });
   toExpressHandler(HTPipe(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
