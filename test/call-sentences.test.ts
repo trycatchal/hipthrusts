@@ -674,6 +674,39 @@ const { execute: _te, redactResponse: _tr, ...trest } = T;
 toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: () => JSON.parse('{}'), redactResponse: (u) => ({ pub: String(u.pub) }) }));
 toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: async () => anyv, redactResponse: (u) => ({ pub: String(u.pub) }) }));
 toTrpcProcedure(defineTrpcProcedure({ ...trest, execute: () => ({ pub: 'a', token: 't' }), redactResponse: (u: any) => ({ pub: String(u.pub) }) }));`,
+  keptRedactorNullAndUndefined: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+type U = { id: string; name: string };
+declare const nu: U | null | undefined;
+declare const un: U | null;
+declare const uu: U | undefined;
+const N = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => nu, redactResponse: (u) => u && { id: u.id } });
+const { execute: _n, ...rn } = N;
+toExpressHandler(HTPipeWithInfer(rn, { execute: () => un }));
+toExpressHandler(HTPipeWithInfer(rn, { execute: () => uu }));
+toExpressHandler(HTPipeWithInfer(rn, { execute: async () => un }));
+toExpressHandler(HTPipeWithInfer(N, { execute: () => un }));
+toExpressHandler(HTPipeWithInfer(N, { execute: () => uu }));
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => nu, redactResponse: (u) => u && { id: u.id } });
+const { execute: _d, ...rd } = D;
+toExpressHandler(defineExpressHandler({ ...rd, execute: () => un }));
+toExpressHandler(defineExpressHandler({ ...rd, execute: () => uu }));`,
+  keptRedactorIntersection: `import { toExpressHandler } from '../../src/express.js';
+declare const flat: { a: string; secret: string; list: { id: number; b: string }[] } | null;
+declare const inter: { a: string } & { secret: string; list: ({ id: number } & { b: string })[] };
+const X = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => flat, redactResponse: (u) => { if (!u) return null; const { secret: _s, ...r } = u; return r; } });
+const { execute: _x, ...rx } = X;
+toExpressHandler(HTPipeWithInfer(rx, { execute: () => inter }));
+toExpressHandler(HTPipeWithInfer(X, { execute: () => inter }));
+const Y = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => inter, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+const { execute: _y, ...ry } = Y;
+toExpressHandler(HTPipeWithInfer(ry, { execute: () => flat! }));
+toExpressHandler(HTPipeWithInfer(Y, { execute: () => flat! }));`,
+  keptRedactorIntersectionMore: `import { toExpressHandler } from '../../src/express.js';
+declare const flat: { a: string; secret: string; list: { id: number; b: string }[] } | null;
+declare const interTok: { a: string } & { secret: string; token: string; list: ({ id: number } & { b: string })[] };
+const X = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => flat, redactResponse: (u) => { if (!u) return null; const { secret: _s, ...r } = u; return r; } });
+const { execute: _x, ...rx } = X;
+toExpressHandler(HTPipeWithInfer(rx, { execute: () => interTok }));`,
   addedExec: `import { toExpressHandler } from '../../src/express.js';
 const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
@@ -1635,6 +1668,18 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
     // with the old one left out, was taken for the old one on the define
     // route, as its type is mutually assignable with it)
     expect(errors.get('keptRedactorNewRedactor')).toEqual([]);
+  });
+  it('accepts the old result without a top-level null, undefined, or both', () => {
+    expect(errors.get('keptRedactorNullAndUndefined')).toEqual([]);
+  });
+  it('accepts an intersection written out as one object type, and back', () => {
+    // (they are the same type; readonly and optional keys stay refused:
+    // see test/refused/kept-redactor-narrower.test-d.ts)
+    expect(errors.get('keptRedactorIntersection')).toEqual([]);
+    expect(report('keptRedactorIntersectionMore')).toEqual({
+      sentences: [more('more (token)')],
+      codes: [],
+    });
   });
 });
 
