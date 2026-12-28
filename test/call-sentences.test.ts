@@ -1469,302 +1469,104 @@ describe("an adapter option written as a fragment's key", () => {
   });
 });
 
-describe('a redactor kept from a pipe whose execute was replaced', () => {
-  const more = (k: string) =>
-    `redactResponse was composed with the old execute's result, and the new execute returns ${k}; leave it out too and add it again with the new execute`;
-  it('says it was composed with the key, and how to retype it', () => {
-    // (it said "redactResponse reads unsafe.n", which it never reads)
+describe('a redactor kept across a replaced or added execute', () => {
+  // (Checked as any other redactor is, as in 1.4.0: the new execute's
+  // result must be assignable to the redactor's parameter. The types can't
+  // tell an allowlist redactor from an omit-style one, so a result with
+  // more keys is accepted, and an omit-style redactor passes them on: the
+  // docs say to write redactors as allowlists. See
+  // test/redactor-kept-across-execute.test-d.ts and
+  // test/replace-stage-runtime.test.ts.)
+  it('is refused when the new result lacks a key it reads', () => {
     expect(report('keptRedactor')).toEqual({
       sentences: [
-        // (no "or annotate its parameter with only what it reads": with a
-        // new execute that also returned a key the old one lacked, an
-        // omit-style redactor annotated with what it removes compiled and
-        // passed that key on)
-        'redactResponse was composed with unsafe.n, as the old execute returned it, but the execute result has no such key; leave it out too and add it again with the new execute',
+        'redactResponse reads unsafe.n, but the execute result has no such key',
       ],
       codes: [],
     });
-    // both rewrites compile
+    expect(report('keptRedactorMoreFirst')).toEqual({
+      sentences: [
+        'redactResponse reads unsafe.n, but the execute result has no such key',
+      ],
+      codes: [],
+    });
+    // leaving it out and adding it again compiles, as does annotating it
     expect(errors.get('keptRedactorRewrite')).toEqual([]);
     expect(errors.get('keptRedactorAnnotated')).toEqual([]);
   });
-  it('is refused when the new execute returns more, which it would pass on', () => {
-    // (an omit-style redactor, `({ secret, ...rest }) => rest`, typed from
-    // the old result: 1.4.0 and 1.5.0 compiled both, and sent the token)
-    // (no "or annotate its parameter with only what it reads": an
-    // omit-style redactor annotated with what it removes passes the rest on)
-    expect(report('keptRedactorWider')).toEqual({
-      sentences: [more('more (token)')],
-      codes: [],
-    });
-    // the HTPipeWithInfer one, the define one (at the call and its result),
-    // and an optional new key
-    expect(errors.get('keptRedactorWider')).toHaveLength(4);
-    // leaving it out and adding it again compiles, as does the same type
-    expect(errors.get('keptRedactorWiderRewrite')).toEqual([]);
-    // a key added below the top level, in an array's elements, or an
-    // index signature
-    expect(report('keptRedactorNested')).toEqual({
-      sentences: [
-        more('more (user.password)'),
-        more('more (list.hash)'),
-        more('an object with an index signature'),
-      ],
-      codes: [],
-    });
-  });
-  it('names a new key before a key the new execute lacks', () => {
-    // (it said "redactResponse was composed with unsafe.n, as the old
-    // execute returned it, but …", whose fixes left token passed on)
-    expect(report('keptRedactorMoreFirst')).toEqual({
-      sentences: [more('more (token)')],
-      codes: [],
-    });
-  });
-  it('finds a new key in an array at any level, and in a tuple', () => {
-    // (a top-level array result, arrays of arrays and a `T[] | null`
-    // result weren't walked: these compiled, and sent the key)
-    expect(report('keptRedactorArrays')).toEqual({
-      sentences: [
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute",
-        more('more (token)'),
-        more('more (g.pw)'),
-        more('more (hash)'),
-        more('more (key)'),
-      ],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorArraysSame')).toEqual([]);
-  });
-  it('finds a new key four levels down, and refuses a change below that', () => {
-    // (a key five levels down compiled, and was sent)
-    expect(report('keptRedactorDepth')).toEqual({
-      sentences: [
-        more('more (a.pw)'),
-        more('more (a.b.pw)'),
-        more('more (a.b.c.pw)'),
-        more('a different type'),
-      ],
-      codes: [],
-    });
-    // the same type below that (or a member of a union of them) compiles
-    expect(errors.get('keptRedactorDepthSame')).toEqual([]);
-  });
-  it('finds an index signature by number, and accepts one the old result had', () => {
-    expect(report('keptRedactorIndex')).toEqual({
-      sentences: [more('an object with an index signature')],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorIndexSame')).toEqual([]);
-  });
-  it('finds a new key in a union result', () => {
-    // (the redactor's parameter is the union normalised, not the result's
-    // own type, so it wasn't marked: these compiled, and sent the key)
-    expect(report('keptRedactorUnion')).toEqual({
-      sentences: [
-        more('more (user.token)'),
-        more('more (hash)'),
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns more (key); leave redactResponse out and add it again after the new execute",
-      ],
-      codes: [],
-    });
-    // the same union compiles (one of its members is refused: see
-    // test/refused/kept-redactor-narrower.test-d.ts)
-    expect(errors.get('keptRedactorUnionSame')).toEqual([]);
-  });
-  it('is accepted when the new execute returns the same type', () => {
-    // (deep, with arrays, a union and a Date; replaced by define, sync or
-    // async, and added)
-    expect(errors.get('keptRedactorSame')).toEqual([]);
-  });
-  it('is refused when a union or tuple member changed, though no member has a new key', () => {
-    // (round 31: a nested union's member, and a tuple's position, given a
-    // key another member had; these compiled, and sent the pw or secret)
-    expect(report('keptRedactorLeaks')).toEqual({
-      sentences: [
-        more('a different type'),
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
-      ],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorLeaks')).toHaveLength(4);
-    expect(errors.get('keptRedactorLeaksSame')).toEqual([]);
-  });
-  it('is refused when the new execute narrows a type deep down', () => {
-    expect(report('keptRedactorDeepNarrow')).toEqual({
-      sentences: [more('a different type')],
-      codes: [],
-    });
-  });
-  it('says an array the old execute returned is now an object', () => {
-    // (findMany made findOne; it said "more (id)", a key the old
-    // elements had)
+  it("is refused when the new result is a type it can't take", () => {
+    // (an array made an object, replaced and added)
     expect(report('keptRedactorFindOne')).toEqual({
       sentences: [
-        'redactResponse was composed with unsafe as an array, as the old execute returned it, but execute returns an object; leave it out too and add it again with the new execute',
-        'redactResponse was composed with unsafe as an array, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add it again after the new execute',
+        'redactResponse takes unsafe as an array, but execute returns an object',
       ],
       codes: [],
     });
-    // (a string made an object said "more (a)"; a key of a member that
-    // isn't an object, such as an array's length, is new)
+    expect(errors.get('keptRedactorFindOne')).toHaveLength(2);
+    // (a string made an object; a union with an array made an object is
+    // assignable, and accepted)
     expect(report('keptRedactorNotObject')).toEqual({
       sentences: [
-        'redactResponse was composed with unsafe as string, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add it again after the new execute',
-        more('more (length)'),
+        'redactResponse takes unsafe as string, but execute returns an object',
       ],
       codes: [],
     });
-  });
-  it('is not checked when its parameter is typed any', () => {
-    // (it was refused with "more (pub)", for the same type too)
-    expect(errors.get('keptRedactorAny')).toEqual([]);
-  });
-  it('is not checked when its parameter is annotated', () => {
-    // (an annotated redactor reads what it declares: a pick-style one
-    // passes on nothing more; an omit-style one so annotated would, which
-    // the docs say)
-    expect(errors.get('annotatedPick')).toEqual([]);
-    // (one with fewer keys than an optional key's result was taken for an
-    // inferred one, and refused with "more (email)")
-    expect(errors.get('annotatedPickOptional')).toEqual([]);
-  });
-  it('is accepted when the new execute returns the old type without null or undefined', () => {
-    // (a `T | null` result made `T` by .orFail(), sync and as a Promise,
-    // replaced and added; other narrower types are refused: see
-    // test/refused/kept-redactor-narrower.test-d.ts)
-    expect(errors.get('keptRedactorNarrow')).toEqual([]);
-  });
-});
-
-describe('an execute added after a redactor composed with an earlier one', () => {
-  it('is refused when it returns more, which the redactor would pass on', () => {
-    // (the last execute's result is the one redacted: 1.4.0 compiled these,
-    // and sent the token)
-    expect(report('addedExec')).toEqual({
-      sentences: [
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute",
-      ],
-      codes: [],
-    });
-    // HTPipeWithInfer, HTPipe, and with a second redactor (which gets the
-    // first one's output)
-    expect(errors.get('addedExec')).toHaveLength(3);
-    // a narrower type (a literal for a string) compiled
-    expect(report('addedExecDifferent')).toEqual({
-      sentences: [
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
-      ],
-      codes: [],
-    });
-    // the rewrite compiles, as does an added execute of the same type
-    expect(errors.get('addedExecRewrite')).toEqual([]);
-  });
-  it('says how to fix it when the result changed type', () => {
-    // (it said "redactResponse takes unsafe as an object, but execute
-    // returns null", with no fix)
+    expect(errors.get('keptRedactorNotObject')).toHaveLength(1);
     expect(report('addedExecNull')).toEqual({
       sentences: [
-        'redactResponse was composed with unsafe as an object, as an earlier execute returned it, but execute returns null; leave redactResponse out and add it again after the new execute',
+        'redactResponse takes unsafe as an object, but execute returns null',
       ],
       codes: [],
     });
   });
-});
-
-describe('a kept or earlier-composed redactor after an accepted step', () => {
-  const more = (k: string) =>
-    `redactResponse was composed with the old execute's result, and the new execute returns ${k}; leave it out too and add it again with the new execute`;
-  const moreAdded = (k: string) =>
-    `redactResponse was composed with an earlier execute's result, and the execute added after it returns ${k}; leave redactResponse out and add it again after the new execute`;
-  const anyReplaced =
-    "redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute";
-  const anyAdded =
-    "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute";
-  it('stays marked after a step that removed a top-level null', () => {
-    // (a second and a third replacement after `execute: () => found!`, a
-    // replacement after a spread that kept that execute, and the define
-    // route's second replacement: the redactor was typed for `T | null`,
-    // and the mark was recomputed from `T` after the first step, so these
-    // compiled and sent the token. An execute added after `found!`, checked
-    // with them, was refused there already.)
-    expect(report('keptRedactorChain')).toEqual({
-      sentences: [more('more (token)')],
-      codes: [],
-    });
-    // the four HTPipeWithInfer ones, the define one at the call and its
-    // result
-    expect(errors.get('keptRedactorChain')).toHaveLength(6);
-    // the `found!` steps, a chain of identical results, and an added
-    // execute of the stripped type compile
-    expect(errors.get('keptRedactorChainSame')).toEqual([]);
+  it('accepts a new result with more keys, or a narrower or equal type', () => {
+    // (each was refused by 1.5.0's pre-release rule that a kept redactor's
+    // new result be the old type; 1.4.0 compiled them)
+    for (const name of [
+      'keptRedactorWider',
+      'keptRedactorWiderRewrite',
+      'keptRedactorNested',
+      'keptRedactorArrays',
+      'keptRedactorArraysSame',
+      'keptRedactorDepth',
+      'keptRedactorDepthSame',
+      'keptRedactorIndex',
+      'keptRedactorIndexSame',
+      'keptRedactorUnion',
+      'keptRedactorUnionSame',
+      'keptRedactorSame',
+      'keptRedactorLeaks',
+      'keptRedactorLeaksSame',
+      'keptRedactorDeepNarrow',
+      'keptRedactorNarrow',
+      'keptRedactorNullAndUndefined',
+      'keptRedactorChain',
+      'keptRedactorChainSame',
+      'keptRedactorClass',
+      'keptRedactorIntersectionMore',
+      'keptRedactorNewRedactor',
+      'addedExec',
+      'addedExecDifferent',
+      'addedExecRewrite',
+    ] as const)
+      expect([name, errors.get(name)]).toEqual([name, []]);
   });
-  it('is marked when inferred from a result typed any', () => {
-    // (a redactor inferred from `JSON.parse(s)` is typed any: it wasn't
-    // marked, so after the execute was replaced any execute compiled, and
-    // an omit-style redactor passed the new keys on)
-    // (its sentence said "the new execute returns a different type",
-    // which a new execute typed any too doesn't)
-    expect(report('keptRedactorAnyResult')).toEqual({
-      sentences: [anyReplaced],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorAnyResult')).toHaveLength(4);
-    expect(report('keptRedactorAnyResultAdded')).toEqual({
-      sentences: [anyAdded],
-      codes: [],
-    });
-    // any to any: replaced, on the define route, and added
-    expect(report('keptRedactorAnyToAny')).toEqual({
-      sentences: [anyReplaced],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorAnyToAny')).toHaveLength(2);
-    expect(report('keptRedactorAnyToAnyAdded')).toEqual({
-      sentences: [anyAdded],
-      codes: [],
-    });
-    // (a new execute of the same function type as the pipe's, `(c?: {}) =>
-    // any`, was taken for the pipe's own, kept, so these compiled and sent
-    // the token: the pipe's execute is now told apart by a type-only key)
-    expect(report('keptRedactorAnySameFnType')).toEqual({
-      sentences: [anyReplaced],
-      codes: [],
-    });
-    expect(errors.get('keptRedactorAnySameFnType')).toHaveLength(4);
-    // the pipe's own execute, spread or put back, compiles, as does a
-    // spread that replaces finalAuthorize or adds responseMeta
-    expect(errors.get('keptRedactorAnySameFnTypeOk')).toEqual([]);
-    // the pipe itself, a stage other than execute replaced, and a redactor
-    // annotated any over a typed result (never taken as the result's type)
-    expect(errors.get('keptRedactorAnyOk')).toEqual([]);
+  it('accepts a result typed any, before or after', () => {
+    for (const name of [
+      'keptRedactorAny',
+      'keptRedactorAnyResult',
+      'keptRedactorAnyResultAdded',
+      'keptRedactorAnyToAny',
+      'keptRedactorAnyToAnyAdded',
+      'keptRedactorAnySameFnType',
+      'keptRedactorAnySameFnTypeOk',
+      'keptRedactorAnyOk',
+    ] as const)
+      expect([name, errors.get(name)]).toEqual([name, []]);
   });
-  it("isn't the pipe's when a new redactor is typed otherwise", () => {
-    // (a new redactor inferred any from a new execute, or annotated any,
-    // with the old one left out, was taken for the old one on the define
-    // route, as its type is mutually assignable with it)
-    expect(errors.get('keptRedactorNewRedactor')).toEqual([]);
-  });
-  it('accepts the old result without a top-level null, undefined, or both', () => {
-    expect(errors.get('keptRedactorNullAndUndefined')).toEqual([]);
-  });
-  it('refuses a class with the same public keys, whose private or protected members a spread redactor sends', () => {
-    // (round 34 counted an intersection and the object it makes as the
-    // same type by mapping both over their keys, which drops private and
-    // protected members: these compiled and sent passwordHash. That
-    // acceptance is refused again: see
-    // test/refused/kept-redactor-narrower.test-d.ts)
-    expect(report('keptRedactorClass')).toEqual({
-      sentences: [more('a different type'), moreAdded('a different type')],
-      codes: [],
-    });
-    // replaced and added, private and protected, the define route, and in
-    // an array
-    expect(errors.get('keptRedactorClass')).toHaveLength(7);
-    expect(report('keptRedactorIntersectionMore')).toEqual({
-      sentences: [more('more (token)')],
-      codes: [],
-    });
+  it('reads what an annotated parameter declares', () => {
+    expect(errors.get('annotatedPick')).toEqual([]);
+    expect(errors.get('annotatedPickOptional')).toEqual([]);
   });
 });
 

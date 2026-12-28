@@ -86,8 +86,8 @@ describe('replacing a stage of a pipe', () => {
     expect((await run(added, 'b')).statusCode).toBe(403);
   });
   it('with an omit-style redactor and a wider execute: replaced together, the new key is not sent', async () => {
-    // (keeping the redactor is a compile error now, as it would pass on
-    // the token: see call-sentences, keptRedactorWider)
+    // (keeping the omit-style redactor compiles, and passes the token on:
+    // see 'a redactor kept across a new execute' below)
     const pipe = HTPipeWithInfer(
       {
         sanitizeInputs: (u: { params: { id: string } }) => ({
@@ -117,8 +117,8 @@ describe('replacing a stage of a pipe', () => {
     expect((await run(handler)).body).toEqual({ pub: 'a' });
   });
   it('with an omit-style redactor and an execute added after it: with the redactor added again after it, the new key is not sent', async () => {
-    // (adding the execute alone is a compile error now, as the redactor
-    // would pass on the token: see call-sentences, addedExec)
+    // (adding the execute alone compiles, and the omit-style redactor
+    // passes the token on: see below)
     const pipe = HTPipeWithInfer(
       {
         sanitizeInputs: (u: { params: { id: string } }) => ({
@@ -143,5 +143,101 @@ describe('replacing a stage of a pipe', () => {
       })
     );
     expect((await run(handler)).body).toEqual({ pub: 'a' });
+  });
+});
+
+// What a redactor does with keys a new execute adds. The types check that
+// the new result is one the redactor can take, not which keys it sends:
+// an allowlist redactor and an omit-style one have the same type. So an
+// omit-style redactor sends whatever else the new execute returns, and an
+// allowlist one sends only what it names. The docs say to write redactors
+// as allowlists for this reason.
+describe('a redactor kept across a new execute sends what it is written to send', () => {
+  const San = {
+    sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  };
+  const getUser = () => ({ id: 'u1', name: 'Ann', passwordHash: 'h' });
+  const resetUser = () => ({
+    id: 'u1',
+    name: 'Ann',
+    passwordHash: 'h',
+    resetToken: 't',
+  });
+  const omitPipe = () =>
+    HTPipeWithInfer(San, {
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: getUser,
+      redactResponse: (u) => {
+        const { passwordHash: _p, ...safe } = u;
+        return safe;
+      },
+    });
+  const pickPipe = () =>
+    HTPipeWithInfer(San, {
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: getUser,
+      redactResponse: (u) => ({ id: u.id, name: u.name }),
+    });
+  it('an omit-style redactor sends a key the replaced execute adds', async () => {
+    const { execute: _e, ...rest } = omitPipe();
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, { execute: resetUser })
+    );
+    expect((await run(handler)).body).toEqual({
+      id: 'u1',
+      name: 'Ann',
+      resetToken: 't',
+    });
+  });
+  it('an allowlist redactor sends only the keys it names', async () => {
+    const { execute: _e, ...rest } = pickPipe();
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, { execute: resetUser })
+    );
+    expect((await run(handler)).body).toEqual({ id: 'u1', name: 'Ann' });
+  });
+  it('the same holds for an execute added after the redactor', async () => {
+    const omit = toExpressHandler(
+      HTPipeWithInfer(omitPipe(), { execute: resetUser })
+    );
+    expect((await run(omit)).body).toEqual({
+      id: 'u1',
+      name: 'Ann',
+      resetToken: 't',
+    });
+    const pick = toExpressHandler(
+      HTPipeWithInfer(pickPipe(), { execute: resetUser })
+    );
+    expect((await run(pick)).body).toEqual({ id: 'u1', name: 'Ann' });
+  });
+  it('and for a redactor written in a pipe before any execute', async () => {
+    type Row = { id: string; name: string; passwordHash: string };
+    const Base = HTPipeWithInfer(San, {
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+    });
+    const omitRed = HTPipeWithInfer(Base, {
+      redactResponse: (u: Row) => {
+        const { passwordHash: _p, ...safe } = u;
+        return safe;
+      },
+    });
+    const pickRed = HTPipeWithInfer(Base, {
+      redactResponse: (u: Row) => ({ id: u.id, name: u.name }),
+    });
+    const omit = toExpressHandler(
+      HTPipeWithInfer(omitRed, { execute: resetUser })
+    );
+    expect((await run(omit)).body).toEqual({
+      id: 'u1',
+      name: 'Ann',
+      resetToken: 't',
+    });
+    const pick = toExpressHandler(
+      HTPipeWithInfer(pickRed, { execute: resetUser })
+    );
+    expect((await run(pick)).body).toEqual({ id: 'u1', name: 'Ann' });
   });
 });
