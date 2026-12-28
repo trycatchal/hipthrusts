@@ -297,7 +297,13 @@ toExpressHandler(HTPipe(P, { responseMeta: meta }));
 toExpressHandler(HTPipe(P, stagesAfter(P, { responseMeta: { headers: { 'cache-control': 'no-store' } } })));
 toHonoHandler({ ...P, responseMeta: { status: 201, headers: { 'cache-control': 'no-store' } } });
 toHonoHandler({ ...P, responseMeta: (ctx: { response: number }): ResponseMeta => ({ status: ctx.response }) });
-toExpressHandler(finishPipe(P, { responseMeta: { status: 201 } }));`,
+toExpressHandler(finishPipe(P, { responseMeta: { status: 201 } }));
+interface Headers1 { 'cache-control': string }
+declare const h1: Headers1;
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: { headers: h1 } }));
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: () => ({ status: 201, headers: h1 }) }));
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: flag ? { status: 201 } : (c) => ({ status: c.response === 1 ? 202 : 203 }) }));
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: flag ? { status: 201 } : () => ({ status: 202 }) }));`,
   trpcDefineMeta: `import { defineTrpcProcedure } from '../../src/trpc.js';
 defineTrpcProcedure({
   sanitizeInputs: (u: { id: string }) => ({ id: u.id }),
@@ -465,6 +471,36 @@ const d = defineExpressHandler({
 toExpressHandler({ ...d, extractAmbient: (raw: { req: { ip?: string } }) => ({ ip: String(raw.req.ip) }) });
 const { extractAmbient: _a, ...rest } = d;
 toExpressHandler(defineExpressHandler({ ...rest, extractAmbient: (raw) => ({ ip: String(raw.req.ips[0]) }) }));`,
+  metaNotObject: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+HTPipeWithInfer(P, { responseMeta: 'x' });
+HTPipeWithInfer(P, { responseMeta: [201] });
+HTPipeWithInfer(P, { responseMeta: () => 201 });
+HTPipeWithInfer(P, { responseMeta: () => null });
+HTPipeWithInfer(P, { responseMeta: () => [201] });
+HTPipe(P, { responseMeta: null });`,
+  metaHeaderKey: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+HTPipe(P, { responseMeta: { status: 201, 'cache-control': 'no-store' } });
+HTPipeWithInfer(P, { responseMeta: () => ({ Location: '/x' }) });
+HTPipe(P, { responseMeta: { statusCode: 201 } });
+HTPipe(P, { responseMeta: { status: 201, body: 'x' } });`,
+  metaGeneric: `import { defineExpressHandler, toExpressHandler } from '../../src/express.js';
+import type { ResponseMeta } from '../../src/http-adapter.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+export function a<T extends number>(s: T) { return HTPipeWithInfer(P, { responseMeta: { status: s } }); }
+export function b<H extends Record<string, string>>(h: H) { return HTPipeWithInfer(P, { responseMeta: () => ({ headers: h }) }); }
+export function c<M extends ResponseMeta>(m: M) { return HTPipeWithInfer(P, { responseMeta: m }); }
+export function d<M extends ResponseMeta>(m: M) { return HTPipeWithInfer(P, { responseMeta: () => m }); }
+export function e<T extends number>(s: T) {
+  return defineExpressHandler({
+    sanitizeInputs: (u) => ({ id: String(u.params.id) }),
+    preAuthorize: () => true,
+    finalAuthorize: () => true,
+    execute: () => 1,
+    redactResponse: (u) => u,
+    responseMeta: () => ({ status: s }),
+  });
+}
+export const h = toExpressHandler(e(201));`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
 };
@@ -801,40 +837,62 @@ describe('a responseMeta that is not response metadata', () => {
   // 1.5.0 had passed them through: a misspelt `header` was dropped at run
   // time, with the Cache-Control it held)
   const only = (sentence: string) => ({ sentences: [sentence], codes: [] });
-  const status = (fn: boolean) =>
-    `responseMeta ${fn ? 'returns a status that is' : 'has status'} string, but a status must be a number (the HTTP status code)`;
-  const header = (fn: boolean) =>
-    `responseMeta ${fn ? 'returns' : 'has'} a key header, which the adapters don't read (they read status and headers); did you mean headers?`;
+  const status = () =>
+    "responseMeta's status must be a number (the HTTP status code)";
+  const key = (fn: boolean, k: string, hint = '') =>
+    `responseMeta ${fn ? 'returns an object with' : 'has'} a key ${k}, which the adapters don't read: they read only status and headers${hint}`;
+  const header = (fn: boolean) => key(fn, 'header', '; did you mean headers?');
+  const notObject =
+    'responseMeta must be an object ({ status, headers }) or a function of the context that returns one';
   it('is refused in a define call, with no follow-on error', () => {
-    expect(report('metaDefineFn')).toEqual(only(status(true)));
+    expect(report('metaDefineFn')).toEqual(only(status()));
     // (one per define function; execute's unannotated context is still
     // typed: no "Property 'inputs' does not exist on type '{ defer }'")
     expect(report('metaDefineStatic')).toEqual(only(header(false)));
     expect(errors.get('metaDefineStatic')).toHaveLength(4);
   });
   it('is refused in HTPipeWithInfer, HTPipe, stagesAfter and finishPipe', () => {
-    expect(report('metaInferFn')).toEqual(only(status(true)));
+    expect(report('metaInferFn')).toEqual(only(status()));
     expect(report('metaInferFnKey')).toEqual(only(header(true)));
-    expect(report('metaInferAsync')).toEqual(
-      only(
-        "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
-      )
-    );
-    expect(report('metaHTPipeStatic')).toEqual(only(status(false)));
+    expect(report('metaInferAsync')).toEqual(only(notObject));
+    expect(report('metaHTPipeStatic')).toEqual(only(status()));
     expect(report('metaHeaderObject')).toEqual(
       only(
-        'responseMeta has a header x-a, whose value is an object, but a header value must be a string'
+        "responseMeta's headers must be a plain object of header names to string values"
       )
     );
     expect(report('metaStagesAfter')).toEqual(only(header(false)));
-    expect(report('metaFinishPipe')).toEqual(only(status(false)));
+    expect(report('metaFinishPipe')).toEqual(only(status()));
   });
   it('is refused when spread over a pipe at an adapter', () => {
     expect(report('metaHonoStatic')).toEqual(only(header(false)));
-    expect(report('metaHonoAnnotated')).toEqual(only(status(true)));
+    expect(report('metaHonoAnnotated')).toEqual(only(status()));
+  });
+  it('says what it must be when it is not an object, or returns none', () => {
+    // (a string, an array, null, or a function returning one of them, or a
+    // number)
+    expect(report('metaNotObject')).toEqual(only(notObject));
+    expect(errors.get('metaNotObject')).toHaveLength(6);
+  });
+  it('says to put a header name under headers', () => {
+    expect(report('metaHeaderKey')).toEqual({
+      sentences: [
+        key(false, 'cache-control', '; put header names under headers'),
+        key(true, 'Location', '; put header names under headers'),
+        key(false, 'statusCode', '; did you mean status?'),
+        key(false, 'body'),
+      ],
+      codes: [],
+    });
   });
   it('compiles when it is response metadata, or returns it', () => {
+    // (a union of an object and a function said "responseMeta is a
+    // function, but it must be an object"; headers typed by an interface
+    // said a header's value wasn't a string)
     expect(errors.get('metaValid')).toEqual([]);
+  });
+  it('compiles when a type parameter types its status or headers', () => {
+    expect(errors.get('metaGeneric')).toEqual([]);
   });
 });
 
