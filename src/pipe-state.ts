@@ -3501,8 +3501,8 @@ type ChangedPipeMsg<T, S extends St, Ad> = [Ad] extends [never]
     : StageChangeMsg<T, S, Ad>;
 type StageChangeMsg<T, S extends St, Ad> = FirstStr<
   [
-    LeftOutMsg<Exclude<keyof PipeResult<S> & CalledKeys, keyof T>>,
-    SwappedMsg<SwappedKeys<T, S>>,
+    LeftOutMsg<Exclude<keyof PipeResult<S> & CalledKeys, keyof T>, Ad>,
+    SwappedMsg<SwappedKeys<T, S>, Ad>,
     AddedMsg<Exclude<keyof T & CalledKeys, keyof PipeResult<S>>>,
     PlainConfigMsg<Ad>,
   ]
@@ -3514,16 +3514,33 @@ type SwappedKeys<T, S extends St> = {
       : K
     : never;
 }[keyof T & CalledKeys];
-type LeftOutMsg<K> = [K] extends [never]
+// (A new extractAmbient, extractInputs or sanitizeInputs is the first of
+// its kind, whose parameter is the adapter's raw request or canonical
+// inputs: HTPipeWithInfer doesn't know them, and leaves an unannotated
+// one unknown, but the adapter's define function types it, and checks the
+// rest's stages against it as HTPipeWithInfer would.)
+type LeftOutMsg<K, Ad> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
+    ? O extends FirstOfKind
+      ? `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new ${O} with ${DefWith<Ad, `{ ...rest, ${O}: (…) => … }`>}, which types its parameter`
+      : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
     : never;
-type SwappedMsg<K> = [K] extends [never]
+type SwappedMsg<K, Ad> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe whose ${O} was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${O} })`
+    ? O extends FirstOfKind
+      ? `a pipe whose ${O} was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; ${DefWith<Ad, `{ ...rest, ${O} }`>}`
+      : `a pipe whose ${O} was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${O} })`
     : never;
+type FirstOfKind = 'extractAmbient' | 'extractInputs' | 'sanitizeInputs';
+// The adapter's define function called with A.
+type DefWith<Ad, A extends string> =
+  IsAny<Ad> extends true
+    ? `the adapter's define function (defineExpressHandler(${A}) for Express)`
+    : Ad extends string
+      ? `${Ad}(${A})`
+      : `the adapter's define function (defineExpressHandler(${A}) for Express)`;
 type AddedMsg<K> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
