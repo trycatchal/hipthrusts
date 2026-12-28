@@ -545,10 +545,11 @@ function isRealmObjectPrototype(proto: unknown): boolean {
 // isPlainObject), or an instance whose data is all own fields, such as
 // `class Bag { constructor(public post: Post) {} }`: no prototype in its
 // chain, below an Object.prototype or null, has an own key other than
-// `constructor`. A class with methods, getters or other prototype members
-// (an ORM document), a Date, a Map, an array or an Error isn't: the spread
-// would drop those members (or turn an array's items into "0", "1", …
-// keys). Reads only prototypes and their own keys, so none of the value's
+// `constructor`, and (for an instance) every own key is enumerable. A
+// class with methods, getters or other prototype members (an ORM
+// document), a Date, a Map, an array or an Error isn't: the spread would
+// drop those members (or turn an array's items into "0", "1", … keys).
+// Reads only prototypes and own keys' descriptors, so none of the value's
 // getters or methods runs (a Proxy's traps may); one that throws means
 // "no".
 export function spreadKeepsEverything(value: unknown): boolean {
@@ -571,7 +572,15 @@ export function spreadKeepsEverything(value: unknown): boolean {
       }
       proto = Object.getPrototypeOf(proto);
     }
-    return true;
+    // A spread copies only enumerable own keys, so an instance's
+    // non-enumerable field (Object.defineProperty(this, 'post', { value }))
+    // would be dropped.
+    return (
+      isPlainObject(value) ||
+      Reflect.ownKeys(value).every(
+        (key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable
+      )
+    );
   } catch {
     return false;
   }
@@ -630,12 +639,24 @@ const FRAGMENT_STAGE_KEYS: readonly string[] = [
   'redactResponse',
 ];
 
+// The adapters' options (their second argument), each with an adapter that
+// takes it, for the sentence when one is put in a fragment instead.
+const ADAPTER_OPTION_KEYS: ReadonlyMap<string, string> = new Map([
+  ['onError', 'toExpressHandler'],
+  ['afterResponse', 'toExpressHandler'],
+  ['finally', 'toExpressHandler'],
+  ['scheduleAfterResponse', 'toExpressHandler'],
+  ['delegateErrors', 'toExpressHandler'],
+  ['allowMalformedBody', 'toHonoHandler'],
+  ['gatherContext', 'toNextHandler'],
+]);
+
 // The run-time half of HTPipe's per-argument check, for plain-JS callers
 // and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
 // "toExpressHandler's handler") must be an object whose own keys are
 // stages or responseMeta, with each stage a function (or undefined, which
-// is no stage, as the types take it) and responseMeta a plain object (see
-// spreadKeepsEverything) or a function. Anything else would be dropped or
+// is no stage, as the types take it) and responseMeta an object that isn't
+// an array, or a function. Anything else would be dropped or
 // ignored at run time, the checks it was meant to add included, so it
 // throws a TypeError when the pipe is built. `whole` is set where `what`
 // is a whole pipe or handler (an adapter's, finishPipe's pipe), which is
@@ -646,10 +667,15 @@ export function assertFragment(
   what: string,
   whole = false
 ): void {
+  if (whole && value === null) {
+    throw new TypeError(
+      `hipthrusts: ${what} is null, not a pipe (an object of stages)`
+    );
+  }
   if (value === null || value === undefined) {
     throw new TypeError(
       whole
-        ? `hipthrusts: ${what} is ${String(value)}: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
+        ? `hipthrusts: ${what} is undefined: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
         : `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
     );
   }
@@ -671,16 +697,24 @@ export function assertFragment(
   for (const key of Object.keys(value)) {
     const stage = (value as Record<string, unknown>)[key];
     if (key === 'responseMeta') {
+      // (the adapters read a static responseMeta's status and headers as
+      // properties, never spread it, so a class instance's getters or an
+      // Object.create(defaults) serve as well as a plain object)
       if (
         stage !== undefined &&
         typeof stage !== 'function' &&
-        !spreadKeepsEverything(stage)
+        (stage === null || typeof stage !== 'object' || Array.isArray(stage))
       ) {
         throw new TypeError(
-          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one`
+          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
         );
       }
       continue;
+    }
+    if (ADAPTER_OPTION_KEYS.has(key)) {
+      throw new TypeError(
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is an adapter option, not a stage: pass it as the adapter's second argument, as ${ADAPTER_OPTION_KEYS.get(key)}(pipe, { ${key} })`
+      );
     }
     if (!FRAGMENT_STAGE_KEYS.includes(key)) {
       const closest = closestFragmentKey(key);

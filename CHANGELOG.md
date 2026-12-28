@@ -84,14 +84,17 @@ Runtime (no compile error unless noted):
   their arguments when called**: one that is `null` or `undefined`, a key
   that is neither a stage nor `responseMeta`, a stage that isn't a
   function (`null` included; `undefined` is no stage), or a `responseMeta`
-  that is neither a plain object nor a function (an array included)
+  that is neither an object nor a function (an array included)
   throws a `TypeError` naming the argument and the key (and the closest
-  stage, for a misspelt key). The types already refuse each of these, so this
+  stage, for a misspelt key; for an adapter option such as `finally`,
+  that it goes in the adapter's second argument). The types already
+  refuse each of these, so this
   affects plain-JS callers and casts. An extra key (a route's
   `description`) did nothing at run time, but it now throws: keep such
   data beside the handler, `{ path, handler }`.
 - [ ] **`authorizationPassed`** throws for a thenable, an iterable, an
-  `Error`, any other object that isn't plain, and a truthy value that
+  `Error`, any other object whose spread would lose something (a class
+  instance with methods or getters, a `Date`), and a truthy value that
   isn't an object.
 - [ ] **`PreAuthorize(…)` and its `From` / `To` / `FromTo` variants** don't
   compile with a projector whose return type has a `then` member that isn't
@@ -710,7 +713,7 @@ Runtime:
   The types refuse a truthy string or number; they can't tell a class
   instance (or a `Date`) from a plain object, and they accept a function,
   so those compile and are a `500`. A class instance whose data is all
-  own fields (its prototypes hold nothing but `constructor`) still
+  own, enumerable fields (its prototypes hold nothing but `constructor`) still
   passes, as does a plain object from another realm (a `vm` context, or
   the host realm under Jest's `node` environment), a frozen or a
   null-prototype one: their spread loses nothing. The `*To` / `*FromTo`
@@ -742,11 +745,14 @@ Runtime:
   neither a stage (`extractAmbient`, …, `etag`, …) nor `responseMeta`;
   for a stage that isn't a function (`null`, a string, an object;
   `undefined` is no stage, as the types take it); and for a
-  `responseMeta` that is neither a plain object nor a function (an array,
-  a `Date`). The message names the entry point, the argument and the
-  key, with the types' sentence (for a misspelt key, the closest stage:
-  `did you mean finalAuthorize?`). An adapter's handler or `finishPipe`'s
-  pipe that is `undefined` says to check that the pipe is exported and
+  `responseMeta` that is neither an object nor a function (a number, an
+  array; a class instance, or an object with a prototype of defaults, is
+  fine: the adapters read its `status` and `headers`). The message names
+  the entry point, the argument and the key, with the types' sentence
+  (for a misspelt key, the closest stage: `did you mean
+  finalAuthorize?`; for an adapter option such as `finally`, to pass it
+  as the adapter's second argument). An adapter's handler or
+  `finishPipe`'s pipe that is `undefined` says to check that the pipe is exported and
   imported (an import cycle can leave it undefined). The types already refuse each of these, so this only affects
   plain-JS callers and casts. Most failed open before: a misspelt stage
   (`finalAuthorise`) or a bare stage function was ignored, so its check
@@ -756,7 +762,9 @@ Runtime:
   own function (it calls `HTPipe`'s), so its errors name it.
 - **BREAKING: `authorizationPassed` can throw.** The exported helper now
   throws `HipInternal` for a thenable, an iterable, an `Error`, any other
-  object that isn't plain, and a truthy value that isn't an object, where
+  object whose spread would lose something (a class instance with
+  methods or getters, a `Date`; one whose data is all own, enumerable
+  fields passes), and a truthy value that isn't an object, where
   it used to return `true` for the objects among them and `false` for the
   rest.
 - **BREAKING: header names and values are checked before they're sent**, so a few

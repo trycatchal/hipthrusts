@@ -4,7 +4,7 @@
 //   TypeError for an argument that isn't a fragment: null or undefined, a
 //   key that is neither a stage nor responseMeta, a stage that isn't a
 //   function (undefined is no stage, as the types take it), a
-//   responseMeta that is neither a plain object nor a function;
+//   responseMeta that is neither an object nor a function (or an array);
 // - an authorization stage passes only with true or a plain object, and
 //   denies with a falsy value; anything else is a 500: a truthy string or
 //   number or a function (which denied), a class instance with methods or
@@ -104,6 +104,22 @@ class Doc {
     return this.id;
   }
 }
+// (an own field, but not enumerable: spreading one loses it)
+class HiddenBag {
+  declare post: { id: string };
+  constructor(post: { id: string }) {
+    Object.defineProperty(this, 'post', { value: post, enumerable: false });
+  }
+}
+// a responseMeta that reads its status and headers through getters
+class MetaWithGetters {
+  get status() {
+    return 201;
+  }
+  get headers() {
+    return { 'x-meta': 'getter' };
+  }
+}
 // a plain object made in another realm
 const foreign = (source: string): object => vm.runInNewContext(source);
 
@@ -139,6 +155,33 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
     );
   });
 
+  it('throw for an adapter option used as a key, saying where it goes', () => {
+    // (finally used to get "did you mean finalAuthorize?", which made an
+    // authorizer that denies everyone)
+    expect(() => pipeOf(Full, { finally: () => {} })).toThrow(
+      new TypeError(
+        'hipthrusts: HTPipe\'s argument 2 has the key "finally", which is an adapter option, not a stage: pass it as the adapter\'s second argument, as toExpressHandler(pipe, { finally })'
+      )
+    );
+    for (const [key, adapter] of [
+      ['onError', 'toExpressHandler'],
+      ['afterResponse', 'toExpressHandler'],
+      ['scheduleAfterResponse', 'toExpressHandler'],
+      ['delegateErrors', 'toExpressHandler'],
+      ['allowMalformedBody', 'toHonoHandler'],
+      ['gatherContext', 'toNextHandler'],
+    ]) {
+      expect(() => pipeOf(Full, { [key]: () => {} })).toThrow(
+        `has the key "${key}", which is an adapter option, not a stage: pass it as the adapter's second argument, as ${adapter}(pipe, { ${key} })`
+      );
+    }
+    expect(() =>
+      toExpressHandler(loose({ ...Full, onError: () => {} }))
+    ).toThrow(
+      'hipthrusts: toExpressHandler\'s handler has the key "onError", which is an adapter option, not a stage'
+    );
+  });
+
   it("suggest the closest stage, by the types' rule", () => {
     const suggested: Array<[string, string | undefined]> = [
       ['loadResource', 'loadResources'],
@@ -147,6 +190,8 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
       ['execut', 'execute'],
       ['responsemeta', 'responseMeta'],
       ['sanitise', 'sanitizeInputs'],
+      // (equal to sanitizeInputs only with s read as z: no shared prefix)
+      ['zanitizeInputs', 'sanitizeInputs'],
       // (shares only "exec", under 5 letters: no guess)
       ['exectue', undefined],
       ['etags', undefined],
@@ -179,34 +224,31 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
 
   it('throw for a responseMeta that is neither an object nor a function', () => {
     expect(() => pipeOf(Full, { responseMeta: 201 })).toThrow(
-      "hipthrusts: HTPipe's argument 2's responseMeta is a number; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one"
+      "hipthrusts: HTPipe's argument 2's responseMeta is a number; responseMeta is an object ({ status, headers }) or a function of the final context that returns one"
     );
     expect(() => pipeOf(Full, { responseMeta: null })).toThrow(
-      'responseMeta is null; responseMeta is a plain object'
+      'responseMeta is null; responseMeta is an object'
     );
   });
 
-  it('throw for a responseMeta that is an array or another object that is not plain', () => {
+  it('throw for a responseMeta that is an array', () => {
     expect(() => pipeOf(Full, { responseMeta: [] })).toThrow(
       new TypeError(
-        "hipthrusts: HTPipe's argument 2's responseMeta is an array; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one"
+        "hipthrusts: HTPipe's argument 2's responseMeta is an array; responseMeta is an object ({ status, headers }) or a function of the final context that returns one"
       )
-    );
-    expect(() => pipeOf(Full, { responseMeta: new Date(0) })).toThrow(
-      'responseMeta is a Date; responseMeta is a plain object'
-    );
-    expect(() => pipeOf(Full, { responseMeta: new Doc('d') })).toThrow(
-      'responseMeta is an instance of Doc; responseMeta is a plain object'
     );
     expect(() =>
       toExpressHandler(loose({ ...Full, responseMeta: [] }))
     ).toThrow("toExpressHandler's handler's responseMeta is an array");
-    // (what a plain object passes: one from another realm, a null-prototype
-    // one, an instance whose data is all own fields)
+    // (any other object passes: the adapters read its status and headers,
+    // and never spread it)
     for (const meta of [
       foreign('({ status: 201 })'),
       Object.assign(Object.create(null), { status: 201 }),
       new Sess(),
+      new Doc('d'),
+      new MetaWithGetters(),
+      Object.create({ status: 201 }),
     ]) {
       expect(() => pipeOf(Full, { responseMeta: meta })).not.toThrow();
     }
@@ -259,6 +301,7 @@ describe('the adapters check the handler they get', () => {
       { ...Full, finalAuthorise: () => false },
       'handler has the key "finalAuthorise", which is not a stage or responseMeta',
     ],
+    ['null', null, 'handler is null, not a pipe (an object of stages)$'],
     [
       'a stage that is not a function',
       { ...Full, loadResources: 'doc' },
@@ -375,6 +418,21 @@ describe('an authorization result that is neither true, falsy nor a plain object
       const { ok: passed } = await runCore({ ...Full, finalAuthorize: pass });
       expect(passed?.response).toEqual({ ok: true });
     }
+  });
+
+  it('an instance with a non-enumerable own field is a 500: the spread would drop it', async () => {
+    expect(
+      await internalReason({
+        ...Full,
+        finalAuthorize: () => new HiddenBag({ id: 'p1' }),
+      })
+    ).toMatch('hipthrusts: finalAuthorize returned an instance of HiddenBag');
+    expect(
+      await internalReason({
+        ...Full,
+        loadResources: () => new HiddenBag({ id: 'p1' }),
+      })
+    ).toMatch('hipthrusts: loadResources returned an instance of HiddenBag');
   });
 });
 
@@ -652,4 +710,39 @@ describe("execute's result is the response, and isn't checked", () => {
       response: { id: 'u1', role: 'admin' },
     });
   });
+});
+
+describe('a static responseMeta that is not plain answers as written', () => {
+  const metas: Array<[string, () => object]> = [
+    ['a class instance with getters', () => new MetaWithGetters()],
+    [
+      'an object with a prototype of defaults',
+      () => Object.create({ status: 201, headers: { 'x-meta': 'getter' } }),
+    ],
+  ];
+  for (const [name, meta] of metas) {
+    it(`express: ${name}`, async () => {
+      const app = express();
+      app.get('/x', toExpressHandler(loose({ ...Full, responseMeta: meta() })));
+      const server = app.listen(0);
+      await new Promise((resolve) => server.once('listening', resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        const res = await fetch(`http://127.0.0.1:${port}/x`);
+        expect(res.status).toBe(201);
+        expect(res.headers.get('x-meta')).toBe('getter');
+        expect(await res.json()).toEqual({ ok: true });
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+    it(`hono: ${name}`, async () => {
+      const app = new Hono();
+      app.get('/x', toHonoHandler(loose({ ...Full, responseMeta: meta() })));
+      const res = await app.request('/x');
+      expect(res.status).toBe(201);
+      expect(res.headers.get('x-meta')).toBe('getter');
+      expect(await res.json()).toEqual({ ok: true });
+    });
+  }
 });

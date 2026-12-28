@@ -117,8 +117,10 @@ export function isHasRedactResponse<TContextIn, TContextOut>(
   return !!(thing && thing.redactResponse);
 }
 
-// An authorization stage passes by returning `true` or a plain object (an
-// object also contributes its keys to the shared context). A falsy value
+// An authorization stage passes by returning `true` or an object whose
+// spread loses nothing (a plain object, or a class instance whose data is
+// all own, enumerable fields; see spreadKeepsEverything), which also
+// contributes its keys to the shared context. A falsy value
 // (false, null, undefined, '', 0, 0n, NaN) denies. An empty object `{}`
 // PASSES — it just contributes nothing.
 // Anything else is a bug in the stage, and throws HipInternal (500): a
