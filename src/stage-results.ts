@@ -655,8 +655,8 @@ const ADAPTER_OPTION_KEYS: ReadonlyMap<string, string> = new Map([
 // and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
 // "toExpressHandler's handler") must be an object whose own keys are
 // stages or responseMeta, with each stage a function (or undefined, which
-// is no stage, as the types take it) and responseMeta a plain object (see
-// spreadKeepsEverything) or a function. Anything else would be dropped or
+// is no stage, as the types take it) and responseMeta an object that isn't
+// an array, or a function. Anything else would be dropped or
 // ignored at run time, the checks it was meant to add included, so it
 // throws a TypeError when the pipe is built. `whole` is set where `what`
 // is a whole pipe or handler (an adapter's, finishPipe's pipe), which is
@@ -697,13 +697,16 @@ export function assertFragment(
   for (const key of Object.keys(value)) {
     const stage = (value as Record<string, unknown>)[key];
     if (key === 'responseMeta') {
+      // (the adapters read a static responseMeta's status and headers as
+      // properties, never spread it, so a class instance's getters or an
+      // Object.create(defaults) serve as well as a plain object)
       if (
         stage !== undefined &&
         typeof stage !== 'function' &&
-        !spreadKeepsEverything(stage)
+        (stage === null || typeof stage !== 'object' || Array.isArray(stage))
       ) {
         throw new TypeError(
-          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one`
+          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
         );
       }
       continue;
