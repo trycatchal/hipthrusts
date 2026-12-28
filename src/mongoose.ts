@@ -616,11 +616,24 @@ export function LoadScopedTo<TKey extends string>(
 // The third parameter takes an options bag ({ sort, limit, skip, projection,
 // lean, docsKey }); a bare string is accepted as the docs key for
 // backward compatibility.
-export function FindScoped<TKey extends string = 'scopedDocs'>(
+// (Overloads, so that each form types the rows by their key: an options
+// bag without a docsKey would otherwise infer TKey as string, and the
+// pipe refuses an execute whose context has an index signature.)
+export function FindScoped(
+  Model: ModelWithFind,
+  extraFilter?: object,
+  options?: FindScopedOptions<never>
+): FindScopedFragment<'scopedDocs'>;
+export function FindScoped<TKey extends string>(
+  Model: ModelWithFind,
+  extraFilter: object | undefined,
+  docsKeyOrOptions: TKey | (FindScopedOptions<TKey> & { docsKey: TKey })
+): FindScopedFragment<TKey>;
+export function FindScoped<TKey extends string>(
   Model: ModelWithFind,
   extraFilter?: object,
   docsKeyOrOptions?: TKey | FindScopedOptions<TKey>
-) {
+): FindScopedFragment<TKey> {
   const options: FindScopedOptions<TKey> =
     typeof docsKeyOrOptions === 'string'
       ? { docsKey: docsKeyOrOptions }
@@ -631,6 +644,11 @@ export function FindScoped<TKey extends string = 'scopedDocs'>(
     ...Execute((context: Record<TKey, any[]>) => context[key]),
   };
 }
+
+type FindScopedFragment<TKey extends string> = {
+  loadResources: (context: HasQueryScope) => Promise<Record<TKey, any[]>>;
+  execute: (context: Record<TKey, any[]>) => any[];
+};
 
 interface HasValidateSync {
   validateSync(paths?: any, options?: any): { errors: any[] };
@@ -1439,11 +1457,17 @@ export function htMongooseFactory(mongoose: any) {
     TPojoKey extends string,
     TMongooseModel extends Constructor<any>,
     TContextIn extends { [key in TPojoKey]: unknown },
-  >(pojoKey: TPojoKey, modelClass: TMongooseModel, newDocKey: string) {
+    // (the key it stores the document under, so that the result is typed
+    // with it and a later stage can read it; a key typed as a union gives
+    // one result type per member, since only one key is stored)
+    TNewKey extends string = string,
+  >(pojoKey: TPojoKey, modelClass: TMongooseModel, newDocKey: TNewKey) {
     return LoadResources((context: TContextIn) => {
       return {
         [newDocKey]: new modelClass(context[pojoKey]),
-      };
+      } as TNewKey extends string
+        ? Record<TNewKey, InstanceType<TMongooseModel>>
+        : never;
     });
   }
 
