@@ -1548,7 +1548,12 @@ type OptionalKeyOf<T> = {
   [K in keyof T]-?: {} extends Pick<T, K> ? K : never;
 }[keyof T];
 type HttpConfigMsg =
-  "this config's type makes extractAmbient, extractInputs, loadResources and etag optional, as HttpHandlerConfig does, and hipthrusts doesn't compose a stage that may be missing: drop the HttpHandlerConfig annotation, and let the define function type the stages";
+  `${HttpConfigWhy}: drop the HttpHandlerConfig annotation, and annotate the stages`;
+type HttpConfigWhy =
+  "this config's type makes extractAmbient, extractInputs, loadResources and etag optional, as HttpHandlerConfig does, and hipthrusts doesn't compose a stage that may be missing";
+// (At a define call, which types the stages.)
+type DefineHttpConfigMsg<Name extends string> =
+  `${HttpConfigWhy}: drop the HttpHandlerConfig annotation, and let ${Name} type the stages`;
 // The keys the refusals look at: the stages, and a functional responseMeta
 // (the adapters call it with the final context, so it is a stage too).
 type RefusedKeys = CalledKeys | 'responseMeta';
@@ -3544,7 +3549,7 @@ type DefWith<Ad, A extends string> =
 type AddedMsg<K> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe given ${O} by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { ${O}: … }), and compose two pipes with HTPipe(a, b)`
+    ? `a pipe given ${O} by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { ${O}: … }); if it came from another pipe spread into this one, compose the two with HTPipe(a, b), not a spread`
     : never;
 // A hand-written config: its refused stages, else what HTPipe(config)
 // would report, the same checks with the same sentences (the per-stage
@@ -3645,24 +3650,22 @@ export type HipGate<E, TConf, Shape, Def = true> = [
 // unannotated stage of a refused literal (`toExpressHandler({ …,
 // execute: (c) => … })`) adds no error of its own (TS7006) to the
 // sentence.
+// (Written out here, not as named interfaces, so that tsc's message
+// doesn't print internal names after the sentence.)
 type GateError<M extends string> = M extends unknown
-  ? HipError<M> & RefusedStages & AnyKeys
+  ? HipError<M> & {
+      extractAmbient?(raw: any): unknown;
+      extractInputs?(canonical: any): unknown;
+      sanitizeInputs?(unsafeInputs: any): unknown;
+      preAuthorize?(context: any): unknown;
+      loadResources?(context: any): unknown;
+      finalAuthorize?(context: any): unknown;
+      etag?(context: any): unknown;
+      execute?(context: any): unknown;
+      redactResponse?(unsafe: any, context: any): unknown;
+      responseMeta?: unknown;
+    } & { readonly [key: string]: unknown }
   : never;
-interface AnyKeys {
-  readonly [key: string]: unknown;
-}
-interface RefusedStages {
-  extractAmbient?(raw: any): unknown;
-  extractInputs?(canonical: any): unknown;
-  sanitizeInputs?(unsafeInputs: any): unknown;
-  preAuthorize?(context: any): unknown;
-  loadResources?(context: any): unknown;
-  finalAuthorize?(context: any): unknown;
-  etag?(context: any): unknown;
-  execute?(context: any): unknown;
-  redactResponse?(unsafe: any, context: any): unknown;
-  responseMeta?: unknown;
-}
 // The adapter's shape without its stages and responseMeta, which the
 // pipe's own checks cover.
 type GateShape<Shape> = Omit<Shape, AllStageKeys | 'etag' | 'responseMeta'>;
@@ -3882,7 +3885,9 @@ type TrpcMetaMsg =
   'tRPC has no responseMeta: a procedure returns its value, with no status or headers to set; remove responseMeta from this defineTrpcProcedure call';
 type DefineP<P, Name extends string> = P extends InlineMsg
   ? DefineGenericMsg<Name>
-  : P;
+  : P extends HttpConfigMsg
+    ? DefineHttpConfigMsg<Name>
+    : P;
 type DefineGenericMsg<Name extends string> =
   `a stage of this ${Name} call reads a value typed by a type parameter, which ${Name} can't infer through: annotate the stages that read it, as execute: (c: { inputs: T }) => …`;
 // A define call's result. When the call fails, tsc types the result again
