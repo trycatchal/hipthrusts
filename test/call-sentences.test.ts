@@ -666,6 +666,36 @@ toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's'
   addedExecNull: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 toExpressHandler(HTPipeWithInfer(P, { execute: () => null }));`,
+  keptRedactorUnion: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const disc: { ok: true; user: { name: string; secret: string } } | { ok: false };
+declare const disc2: { ok: true; user: { name: string; secret: string; token: string } } | { ok: false };
+const E = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => disc, redactResponse: (u) => (u.ok ? { ok: true, user: (({ secret: _s, ...r }) => r)(u.user) } : u) });
+const { execute: _x, ...restE } = E;
+toExpressHandler(defineExpressHandler({ ...restE, execute: () => disc2 }));
+type A = { kind: 'a'; pub: string; secret: string };
+type B = { kind: 'b'; secret: string };
+declare const ab: A | B;
+const P3 = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ab, redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _3, ...r3 } = P3;
+toExpressHandler(HTPipeWithInfer(r3, { execute: () => ({ kind: 'b' as const, secret: 's', hash: 'h' }) }));
+toExpressHandler(HTPipeWithInfer(P3, { execute: () => ({ kind: 'b' as const, secret: 's', key: 'k' }) }));`,
+  keptRedactorUnionSame: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const disc: { ok: true; user: { name: string; secret: string } } | { ok: false };
+const E = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => disc, redactResponse: (u) => (u.ok ? { ok: true, user: (({ secret: _s, ...r }) => r)(u.user) } : u) });
+const { execute: _x, ...restE } = E;
+toExpressHandler(defineExpressHandler({ ...restE, execute: () => disc }));
+toExpressHandler(defineExpressHandler({ ...restE, execute: () => ({ ok: false as const }) }));
+type A = { kind: 'a'; pub: string; secret: string };
+type B = { kind: 'b'; secret: string };
+declare const ab: A | B;
+const P3 = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ab, redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { execute: _3, ...r3 } = P3;
+toExpressHandler(HTPipeWithInfer(r3, { execute: () => ({ kind: 'b' as const, secret: 's' }) }));`,
+  annotatedPick: `import { toExpressHandler } from '../../src/express.js';
+const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }) });
+toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+const { execute: _e, ...rest } = Q;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));`,
   keptMeta: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx) => ({ headers: { 'x-p': ctx.pub } }) });
 const { execute: _, ...rest } = P;
@@ -1280,6 +1310,26 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
       codes: [],
     });
     expect(errors.get('keptRedactorIndexSame')).toEqual([]);
+  });
+  it('finds a new key in a union result', () => {
+    // (the redactor's parameter is the union normalised, not the result's
+    // own type, so it wasn't marked: these compiled, and sent the key)
+    expect(report('keptRedactorUnion')).toEqual({
+      sentences: [
+        more('more (user.token)'),
+        more('more (hash)'),
+        "redactResponse was composed with an earlier execute's result, and the execute added after it returns more (key); leave redactResponse out and add it again after the new execute",
+      ],
+      codes: [],
+    });
+    // the same union, or one of its members, compiles
+    expect(errors.get('keptRedactorUnionSame')).toEqual([]);
+  });
+  it('is not checked when its parameter is annotated', () => {
+    // (an annotated redactor reads what it declares: a pick-style one
+    // passes on nothing more; an omit-style one so annotated would, which
+    // the docs say)
+    expect(errors.get('annotatedPick')).toEqual([]);
   });
   it('is accepted when the new execute returns a narrower type with no new key', () => {
     // (a `T | null` result made `T` by .orFail(), a literal, a

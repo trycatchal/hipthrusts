@@ -467,7 +467,7 @@ type AddedExec<S extends St, G extends St> =
   In<'execute', G['has']> extends true
     ? In<'execute', S['has']> extends true
       ? In<'redactResponse', S['has']> extends true
-        ? SameT<S['iRedIn'], S['out']> extends true
+        ? TypedFrom<S['iRedIn'], S['out']> extends true
           ? AddedExecMark
           : never
         : never
@@ -1429,7 +1429,7 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
         PipeResult<S>['redactResponse'],
         T['redactResponse' & keyof T],
       ]
-      ? SameT<S['iRedIn'], S['out']> extends true
+      ? TypedFrom<S['iRedIn'], S['out']> extends true
         ? KeptRedMark
         : never
       : never
@@ -3196,6 +3196,11 @@ type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
             ? K
             : `${P}.${K}`
           : never;
+// (Was the redactor's unsafe parameter typed from the execute result, as
+// an inferred one is? Its type is the result's, normalised for a union of
+// objects (each member gets the others' keys as optional undefined), so
+// the two are compared both ways. One annotated with less isn't.)
+type TypedFrom<RedIn, Out> = [RedIn, Out] extends [Out, RedIn] ? true : false;
 type KeptRedMark = '~composed redactResponse unsafe';
 type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type KeptRedReAdd = 'leave it out too and add it again with the new execute';
