@@ -223,6 +223,13 @@ Types (each closes a hole; see **Changed**):
 - [ ] **A key that is neither a stage nor `responseMeta`** (a route's
   `description`, a misspelt stage): keep such data beside the handler,
   `{ path, handler }`.
+- [ ] **A `responseMeta`, or what its function returns, with a key other
+  than `status` and `headers`** is a compile error, `responseMeta has a
+  key note, which the adapters don't read …` (1.4.0 checked only that it
+  was assignable, so a declared `const META = { status: 201, note:
+  'created' }`, or `() => buildMeta(201)` returning `{ status, headers,
+  cacheSeconds }`, compiled): drop the key, or return `{ status, headers
+  }` picked from it.
 - [ ] **An array spread into `HTPipe`** (`HTPipe(a, ...rest)`): pass each
   fragment as its own argument, or spread a tuple.
 - [ ] **A `*To` / `*FromTo` helper called with a key typed as a union or a
@@ -1333,17 +1340,20 @@ Types:
   checked as `ResponseMeta`, and a stage typed `(ctx: any) => …` not making
   later stages' contexts `any`. `PipeContext` and `FinishedContext` are
   unchanged.
-- **A `responseMeta` is checked as response metadata** wherever it is
-  written (`HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, a
-  `define*Handler` call, a spread over a pipe at an adapter), static or as
-  what a function returns, with a sentence naming the key: `status` must
-  be a number, `headers` an object of string values, and any other key is
-  refused (`responseMeta has a key header, which the adapters don't read
-  (they read status and headers); did you mean headers?`), as is a
-  Promise. 1.4.0's adapters checked the value against `ResponseMeta`,
-  which refused a wrong `status` or header type but not another key; the
-  adapters drop such a key, and the `Cache-Control` a misspelt `header`
-  held with it.
+- **BREAKING: a `responseMeta` is checked as response metadata**
+  wherever it is written (`HTPipe`, `HTPipeWithInfer`, `stagesAfter`,
+  `finishPipe`, a `define*Handler` call, a spread over a pipe at an
+  adapter), static or as what a function returns, with a sentence naming
+  the key: `status` must be a number, `headers` an object of string
+  values, and any other key is refused (`responseMeta has a key header,
+  which the adapters don't read (they read status and headers); did you
+  mean headers?`), as is a Promise. 1.4.0's adapters checked the value
+  against `ResponseMeta`, which refused a wrong `status` or header type
+  but not another key (outside a fresh literal); the adapters drop such a
+  key, and the `Cache-Control` a misspelt `header` held with it. A
+  declared object, or a function's result, with another key compiled in
+  1.4.0 and is now an error: drop the key, or return `{ status, headers
+  }` picked from it.
 - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
   cost is linear in the number of handlers, and grows with what each call
   holds: in `HTPipeWithInfer`, roughly quadratically in inline arguments
