@@ -810,10 +810,11 @@ parameter is annotated, `(u: any)` over a typed result included, or has
 a default (`(u = fallback) => …`, whose parameter type gains
 `| undefined`) isn't checked (`(u: any)` over an `any` result can't be
 told apart from an inferred one, and is checked like one): see
-[lifecycle.md](./lifecycle.md). Over an `any` result, a new `execute` of
-exactly the old one's function type (both `(c?: {}) => any`) given in a
-full spread, `{ ...pipe, execute: other }`, can't be told apart from the
-kept one, so it isn't checked either. A kept `responseMeta` gets
+[lifecycle.md](./lifecycle.md). Over an `any` result, a new `execute`
+that carries the pipe's own `execute` type (another such pipe's
+`execute`, a function annotated `typeof pipe.execute`, or one merged in
+with `Object.assign`) can't be told apart from the kept one, so it isn't
+checked either. A kept `responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
