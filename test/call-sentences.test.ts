@@ -553,6 +553,19 @@ toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }), response
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx: { pub: string }) => ({ headers: { 'x-p': ctx.pub } }) });
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }) }));`,
+  metaOverMeta: `import { toExpressHandler } from '../../src/express.js';
+import { toHonoHandler } from '../../src/hono.js';
+import type { ResponseMeta } from '../../src/http-adapter.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
+const F = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: (ctx) => ({ status: ctx.response }) });
+toExpressHandler({ ...P, responseMeta: { status: 202, headers: { 'cache-control': 'no-store' } } });
+toExpressHandler({ ...P, responseMeta: (ctx: { response: number }) => ({ status: ctx.response }) });
+toHonoHandler({ ...F, responseMeta: { headers: { 'x-a': 'b' } } });
+toHonoHandler({ ...F, responseMeta: (ctx: { response: number }): ResponseMeta => ({ status: ctx.response }) });`,
+  metaOverMetaBad: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
+toExpressHandler({ ...P, responseMeta: (ctx: { doc: string }) => ({ headers: { 'x-d': ctx.doc } }) });
+toExpressHandler({ ...P, responseMeta: { status: '202' } });`,
   early_trpc_meta: `import { toTrpcProcedure } from '../../src/trpc.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
 const { sanitizeInputs: _s, ...rest } = P;
@@ -1058,6 +1071,20 @@ describe('a functional responseMeta kept from a pipe whose execute was replaced'
     // both rewrites compile
     expect(errors.get('keptMetaRewrite')).toEqual([]);
     expect(errors.get('keptMetaAnnotated')).toEqual([]);
+  });
+});
+
+describe('a responseMeta spread over a pipe that has one', () => {
+  it('is a replacement of a non-stage: the pipe, with the new one checked', () => {
+    // (it said "pass a pipe to the adapter, not an object")
+    expect(errors.get('metaOverMeta')).toEqual([]);
+    expect(report('metaOverMetaBad')).toEqual({
+      sentences: [
+        'responseMeta reads ctx.doc, but no stage that runs before responseMeta provides it',
+        "responseMeta's status must be a number (the HTTP status code)",
+      ],
+      codes: [],
+    });
   });
 });
 

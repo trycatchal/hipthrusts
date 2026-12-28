@@ -3545,7 +3545,9 @@ type NeutralDefCall =
 // with.)
 type ChangedPipeMsg<T, S extends St, Ad> = [Ad] extends [never]
   ? never
-  : [T] extends [PipeResult<S>]
+  : // (a new responseMeta, of any type, is a replacement of a non-stage:
+    // StateOf takes the state's meta from T, which checks it)
+    [T] extends [Omit<PipeResult<S>, 'responseMeta'>]
     ? SameStages<T, S> extends true
       ? never
       : StageChangeMsg<T, S, Ad>
