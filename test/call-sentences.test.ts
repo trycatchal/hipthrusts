@@ -457,8 +457,8 @@ const d = def({
   redactResponse: (u) => u,
 });
 const { sanitizeInputs: _s, ...rest } = d;
-to(def({ ...rest, sanitizeInputs: (i) => ({ id: String(i) }) }));
-to(def({ ...rest, sanitizeInputs: (i) => ({ n: String(i) }) }));`,
+to(def({ ...rest, sanitizeInputs: (i: { id: string }) => ({ id: i.id }) }));
+to(def({ ...rest, sanitizeInputs: (i: { id: string }) => ({ n: i.id }) }));`,
   early_ambient: `import { defineExpressHandler, toExpressHandler } from '../../src/express.js';
 const d = defineExpressHandler({
   extractAmbient: (raw) => ({ ip: String(raw.req.ip) }),
@@ -524,6 +524,17 @@ export function e<T extends number>(s: T) {
   });
 }
 export const h = toExpressHandler(e(201));`,
+  early_trpc_meta: `import { toTrpcProcedure } from '../../src/trpc.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
+const { sanitizeInputs: _s, ...rest } = P;
+toTrpcProcedure(rest);
+toTrpcProcedure({ ...P, sanitizeInputs: (i: { id: string }) => ({ id: i.id }) });`,
+  early_trpc_meta_rewrite: `import { defineTrpcProcedure, toTrpcProcedure } from '../../src/trpc.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
+const { sanitizeInputs: _s, responseMeta: _m, ...rest } = P;
+toTrpcProcedure(defineTrpcProcedure({ ...rest, sanitizeInputs: (i: { id: string }) => ({ id: i.id }) }));
+const sanitizeInputs = (i: { id: string }) => ({ id: i.id });
+toTrpcProcedure(defineTrpcProcedure({ ...rest, sanitizeInputs }));`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
 };
@@ -1016,15 +1027,24 @@ describe("a define result's first sanitizer or extractor replaced", () => {
     (adapter, fn) => {
       expect(report(`early_${adapter}` as Name)).toEqual({
         sentences: [
-          `a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new sanitizeInputs with ${fn}({ ...rest, sanitizeInputs: (…) => … }), which types its parameter`,
+          // (tRPC's input is unknown: its sentence said the define function
+          // types the parameter)
+          fn === 'defineTrpcProcedure'
+            ? "a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: give it a new one with an annotated parameter (tRPC's input is unknown): defineTrpcProcedure({ ...rest, sanitizeInputs: (i: Input) => … })"
+            : `a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new sanitizeInputs with ${fn}({ ...rest, sanitizeInputs: (…) => … }), which types its parameter`,
         ],
         codes: [],
       });
       // the rewrite compiles (its first line), and still checks the rest's
-      // stages against the new sanitizer (its second)
+      // stages against the new sanitizer (its second; tRPC's, annotated, is
+      // typed, so the adapter repeats the call's sentence)
       expect(report(`early_${adapter}_rewrite` as Name)).toEqual({
         sentences: [
-          `this ${fn} call has a type error (reported at the call), so its result can't be checked here`,
+          ...(fn === 'defineTrpcProcedure'
+            ? []
+            : [
+                `this ${fn} call has a type error (reported at the call), so its result can't be checked here`,
+              ]),
           "execute was composed with ctx.inputs.id in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before execute provides it",
         ],
         codes: [],
@@ -1032,6 +1052,18 @@ describe("a define result's first sanitizer or extractor replaced", () => {
       expect(errors.get(`early_${adapter}_rewrite` as Name)).toHaveLength(2);
     }
   );
+  it('trpc: says to leave out the responseMeta a shared pipe has', () => {
+    // (defineTrpcProcedure({ ...rest, sanitizeInputs }) then said "tRPC has
+    // no responseMeta")
+    expect(report('early_trpc_meta')).toEqual({
+      sentences: [
+        'a pipe with its sanitizeInputs stage left out is no longer checked as a pipe: leave responseMeta out too and give it a new one with an annotated parameter: defineTrpcProcedure({ ...rest, sanitizeInputs: (i: Input) => … })',
+        'a pipe whose sanitizeInputs was replaced by a spread or Object.assign is no longer checked as a pipe: leave it out, and responseMeta too: const { sanitizeInputs: _, responseMeta: _m, ...rest } = pipe; defineTrpcProcedure({ ...rest, sanitizeInputs })',
+      ],
+      codes: [],
+    });
+    expect(errors.get('early_trpc_meta_rewrite')).toEqual([]);
+  });
   it('says the same of a replaced extractAmbient', () => {
     expect(report('early_ambient')).toEqual({
       sentences: [
