@@ -1426,7 +1426,9 @@ type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
 // (Kept: the same function type as the pipe's, so that a new redactor
 // whose parameter is typed otherwise, such as any, isn't taken for it.
 // Not marked when the execute is kept too and returns any: the result is
-// then the one it was composed with.)
+// then the one it was composed with. Kept: the pipe's own, whose AnyExec
+// key a new execute of the same function type hasn't, as from
+// `{ ...rest, execute: other }`.)
 type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
   ? 'redactResponse' extends keyof PipeResult<S>
     ? SameT<
@@ -2185,11 +2187,21 @@ interface StageFns<S extends St> {
   ) => S['preAsync'] extends true ? PreOut<S> | Promise<PreOut<S>> : PreOut<S>;
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
-  execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
+  execute: IsAny<S['out']> extends true
+    ? ((...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>) & AnyExec
+    : (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
   redactResponse: (
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
   ) => S['resp'];
+}
+// (A pipe's execute whose result is typed any carries this optional,
+// type-only key, so that one spread from the pipe can be told apart from a
+// new execute of the same function type, which hasn't it: a kept redactor
+// inferred from the result is accepted only with the pipe's own execute.
+// See KeptRed.)
+export interface AnyExec {
+  readonly '~hipthrusts pipe execute'?: true;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
@@ -3117,20 +3129,27 @@ type Changed =
 // result lacks or types differently, else "a different type". (No
 // "annotate its parameter": an omit-style redactor annotated with what it
 // removes passes the rest on.)
+// (A redactor inferred from a result typed any is typed any: nothing says
+// what the new result must be, so the sentence says that, not "a
+// different type", which a new result typed any too isn't.)
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
-  ? KeptRedSentence<
-      S,
-      "redactResponse was composed with the old execute's result, and the new execute returns",
-      'as the old execute returned it',
-      KeptRedReAdd
-    >
-  : AddedExecMark extends S['has']
-    ? KeptRedSentence<
+  ? IsAny<S['iRedIn']> extends true
+    ? "redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute"
+    : KeptRedSentence<
         S,
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
-        'as an earlier execute returned it',
-        'leave redactResponse out and add it again after the new execute'
+        "redactResponse was composed with the old execute's result, and the new execute returns",
+        'as the old execute returned it',
+        KeptRedReAdd
       >
+  : AddedExecMark extends S['has']
+    ? IsAny<S['iRedIn']> extends true
+      ? "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute"
+      : KeptRedSentence<
+          S,
+          "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
+          'as an earlier execute returned it',
+          'leave redactResponse out and add it again after the new execute'
+        >
     : RedInRaw<S>;
 type KeptRedSentence<
   S extends St,
@@ -3156,11 +3175,7 @@ type KeptRedSentence<
 // (The new result is the old one, as the redactor's parameter has it: the
 // same type, or the same without a top-level null, undefined, or both.)
 type KeptRedFits<RedIn, Out> =
-  IsAny<Out> extends true
-    ? false
-    : FitsSame<RedIn, Normalized<Out>> extends true
-      ? true
-      : FitsSame<FlatDeep<RedIn>, FlatDeep<Normalized<Out>>>;
+  IsAny<Out> extends true ? false : FitsSame<RedIn, Normalized<Out>>;
 type FitsSame<RedIn, Out> =
   SameT<RedIn, Out> extends true
     ? true
@@ -3169,21 +3184,10 @@ type FitsSame<RedIn, Out> =
       : SameT<Exclude<RedIn, null>, Out> extends true
         ? true
         : SameT<Exclude<RedIn, undefined>, Out>;
-// (Then the same, once intersections are written out as one object type,
-// through objects, arrays and unions, so that `{ a: string } & { b: string }`
-// and `{ a: string; b: string }` are the same type. Modifiers are kept:
-// readonly and an optional key stay what they were.)
-type FlatDeep<T, D extends 0[] = []> = D['length'] extends 5
-  ? T
-  : T extends unknown
-    ? IsAny<T> extends true
-      ? T
-      : T extends Fn
-        ? T
-        : T extends object
-          ? { [K in keyof T]: FlatDeep<T[K], [...D, 0]> }
-          : T
-    : never;
+// (No flattening of intersections: `{ a: string } & { b: string }` and
+// `{ a: string; b: string }` count as different types. A mapped flattening
+// drops a class's private and protected members, which a spread redactor
+// sends: round 35.)
 // For the sentence: the path of a key Out has (through arrays and tuples,
 // four levels down at most) that no member of In has where In has an
 // object, or '~index' for an index signature in Out where In has none.
