@@ -164,6 +164,18 @@ Types (each closes a hole; see [Changed](#changed)):
   }`), read as always set: declare it optional and handle the missing
   case; an authorizer denies when it's missing (`c.blocked === false`,
   not `!c.blocked`).
+- [ ] **`loadResources reads ctx.count as number, but the loadResources
+  before it provides it as string`** (a same-kind type clash): read it as
+  the earlier stage provides it, `(c: { count: string }) => ({ n:
+  Number(c.count) })`, or store it under a key of its own.
+  ([Changed](#changed))
+- [ ] **`sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs
+  before it returns no such key`** or **`redactResponse reads unsafe.id
+  as number, but the redactResponse before it returns it as string`** (a
+  chained sanitizer or redactor that doesn't fit the one before it): take
+  what the previous one returns, `redactResponse: (u: { id: string }) =>
+  u`, or return the key from it, `(i: any) => ({ id: String(i.id), slug:
+  String(i.slug) })`. ([Changed](#changed))
 - [ ] **A key nothing provides** (read as optional, `any`, `unknown`, or
   under `ctx.ambient` / `ctx.inputs`): provide it or don't read it; type
   shared context as `ambient: Pick<AppAmbient, 'reqId' | 'user'>`.
