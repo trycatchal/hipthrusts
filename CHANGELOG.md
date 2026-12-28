@@ -346,11 +346,13 @@ The full list of error sentences, with what each means, is in
   holds through a chain: after an accepted `T | null` → `T`, a later
   replaced or added `execute` is still compared with the type the
   redactor was written for. "The same type" is the same as TypeScript
-  sees it: a `readonly` modifier, or `{ b?: string }` for
-  `{ b: string | undefined }`, counts as different. A redactor inferred from an
-  `execute` that returns `any` (`JSON.parse`, an untyped `.json()`) is
-  checked too: such a pipe can't keep it across a replaced or added
-  `execute`; leave it out and add it again. A redactor whose parameter
+  sees it, except that an intersection counts as the object it makes
+  (`{ a: string } & { b: string }` as `{ a: string; b: string }`): a
+  `readonly` modifier, or `{ b?: string }` for `{ b: string | undefined }`,
+  counts as different. A redactor inferred from an `execute` that returns
+  `any` (`JSON.parse`, an untyped `.json()`) is checked too: such a pipe
+  can't keep it across a replaced or added `execute`, even one that
+  returns `any` again; leave it out and add it again. A redactor whose parameter
   is annotated, `(u: any)` included, or has a default (`(u = fallback)
   => …`, whose parameter type gains `| undefined`) isn't checked: an
   annotated omit-style one still passes new keys on, so write a

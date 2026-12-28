@@ -786,8 +786,10 @@ new result of the old one's type, or that type with its top-level
 `findById().orFail()`, `T | null` → `T`, `T | null | undefined` →
 `T | null`); after such a step, a later replaced or added `execute` is
 still compared with the type the redactor was written for. "The same
-type" is as TypeScript sees it: a `readonly` modifier, or
-`{ b?: string }` for `{ b: string | undefined }`, counts as different.
+type" is as TypeScript sees it, except that an intersection counts as
+the object it makes (`{ a: string } & { b: string }` as
+`{ a: string; b: string }`): a `readonly` modifier, or `{ b?: string }`
+for `{ b: string | undefined }`, counts as different.
 Any other change, wider, narrower (also deep down: a nested
 `string | null` → `string`, a literal for a `string`, fewer keys) or a
 different array, tuple or union shape, is an error, and the fix is
@@ -799,7 +801,8 @@ omit-style redactor would pass on), `… returns an object with an index
 signature; …` or `… returns a different type; …`. A redactor inferred
 from an `execute` that returns `any` (`JSON.parse`, an untyped
 `.json()`) is checked too: such a pipe can't keep it across a replaced
-or added `execute`, so leave it out and add it again. A redactor whose
+or added `execute`, even one that returns `any` again, so leave it out
+and add it again. A redactor whose
 parameter is annotated, `(u: any)` included, or has a default
 (`(u = fallback) => …`, whose parameter type gains `| undefined`) isn't
 checked: see [lifecycle.md](./lifecycle.md). A kept `responseMeta` gets
