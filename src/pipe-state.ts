@@ -1426,7 +1426,9 @@ type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
 // (Kept: the same function type as the pipe's, so that a new redactor
 // whose parameter is typed otherwise, such as any, isn't taken for it.
 // Not marked when the execute is kept too and returns any: the result is
-// then the one it was composed with.)
+// then the one it was composed with. Kept: the pipe's own, whose AnyExec
+// key a new execute of the same function type hasn't, as from
+// `{ ...rest, execute: other }`.)
 type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
   ? 'redactResponse' extends keyof PipeResult<S>
     ? SameT<
@@ -2185,11 +2187,21 @@ interface StageFns<S extends St> {
   ) => S['preAsync'] extends true ? PreOut<S> | Promise<PreOut<S>> : PreOut<S>;
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
-  execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
+  execute: IsAny<S['out']> extends true
+    ? ((...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>) & AnyExec
+    : (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
   redactResponse: (
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
   ) => S['resp'];
+}
+// (A pipe's execute whose result is typed any carries this optional,
+// type-only key, so that one spread from the pipe can be told apart from a
+// new execute of the same function type, which hasn't it: a kept redactor
+// inferred from the result is accepted only with the pipe's own execute.
+// See KeptRed.)
+export interface AnyExec {
+  readonly '~hipthrusts pipe execute'?: true;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a

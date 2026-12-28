@@ -658,6 +658,30 @@ defineExpressHandler({ ...rjd, execute: () => JSON.parse(s) });`,
 declare const s: string;
 const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
 toExpressHandler(HTPipeWithInfer(J, { execute: () => JSON.parse(s) }));`,
+  keptRedactorAnySameFnType: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const s: string;
+const getA = (_c?: {}): any => JSON.parse(s);
+const getB = (_c?: {}): any => ({ ...JSON.parse(s), token: 't' });
+const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: getA, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+const { execute: _j, ...rj } = J;
+toExpressHandler(HTPipeWithInfer({ ...rj, execute: getB }));
+toExpressHandler(HTPipeWithInfer({ ...J, execute: getB }));
+const JD = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: getA, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+const { execute: _jd, ...rjd } = JD;
+defineExpressHandler({ ...rjd, execute: getB });
+defineExpressHandler({ ...JD, execute: getB });`,
+  keptRedactorAnySameFnTypeOk: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const s: string;
+const getA = (_c?: {}): any => JSON.parse(s);
+const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: getA, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+toExpressHandler(J);
+toExpressHandler(HTPipeWithInfer({ ...J, finalAuthorize: () => true }));
+toExpressHandler(HTPipeWithInfer({ ...J, responseMeta: { status: 201 } }));
+const { execute: _j, ...rj } = J;
+toExpressHandler(HTPipeWithInfer({ ...rj, execute: J.execute }));
+const JD = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: getA, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+toExpressHandler(defineExpressHandler({ ...JD, finalAuthorize: () => true }));
+toExpressHandler(defineExpressHandler({ ...JD, responseMeta: { status: 201 } }));`,
   keptRedactorAnyOk: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
 declare const s: string;
 const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
@@ -1694,6 +1718,17 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
       sentences: [anyAdded],
       codes: [],
     });
+    // (a new execute of the same function type as the pipe's, `(c?: {}) =>
+    // any`, was taken for the pipe's own, kept, so these compiled and sent
+    // the token: the pipe's execute is now told apart by a type-only key)
+    expect(report('keptRedactorAnySameFnType')).toEqual({
+      sentences: [anyReplaced],
+      codes: [],
+    });
+    expect(errors.get('keptRedactorAnySameFnType')).toHaveLength(4);
+    // the pipe's own execute, spread or put back, compiles, as does a
+    // spread that replaces finalAuthorize or adds responseMeta
+    expect(errors.get('keptRedactorAnySameFnTypeOk')).toEqual([]);
     // the pipe itself, a stage other than execute replaced, and a redactor
     // annotated any over a typed result (never taken as the result's type)
     expect(errors.get('keptRedactorAnyOk')).toEqual([]);
