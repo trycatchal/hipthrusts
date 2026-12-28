@@ -691,6 +691,20 @@ declare const ab: A | B;
 const P3 = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ab, redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _3, ...r3 } = P3;
 toExpressHandler(HTPipeWithInfer(r3, { execute: () => ({ kind: 'b' as const, secret: 's' }) }));`,
+  keptRedactorAny: `import { toExpressHandler } from '../../src/express.js';
+const A = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: any) => ({ pub: u.pub }) });
+const { execute: _a, ...restA } = A;
+toExpressHandler(HTPipeWithInfer(restA, { execute: () => ({ pub: 'a', secret: 's' }) }));
+toExpressHandler(HTPipeWithInfer(restA, { execute: () => 1 }));
+toExpressHandler(HTPipeWithInfer(A, { execute: () => ({ pub: 'a', secret: 's' }) }));
+toExpressHandler(HTPipe(A, { execute: () => 'x' }));`,
+  annotatedPickOptional: `import { toExpressHandler } from '../../src/express.js';
+type Usr = { id: string; name: string; email?: string };
+declare const usr: Usr;
+const K = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => usr, redactResponse: (u: { id: string; name: string }) => ({ id: u.id, name: u.name }) });
+const { execute: _k, ...restK } = K;
+toExpressHandler(HTPipeWithInfer(restK, { execute: () => usr }));
+toExpressHandler(HTPipeWithInfer(K, { execute: () => usr }));`,
   annotatedPick: `import { toExpressHandler } from '../../src/express.js';
 const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }) });
 toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
@@ -1330,6 +1344,13 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
     // passes on nothing more; an omit-style one so annotated would, which
     // the docs say)
     expect(errors.get('annotatedPick')).toEqual([]);
+    // (one with fewer keys than an optional key's result was taken for an
+    // inferred one, and refused with "more (email)")
+    expect(errors.get('annotatedPickOptional')).toEqual([]);
+  });
+  it('is not checked when its parameter is typed any', () => {
+    // (it was refused with "more (pub)", for the same type too)
+    expect(errors.get('keptRedactorAny')).toEqual([]);
   });
   it('is accepted when the new execute returns a narrower type with no new key', () => {
     // (a `T | null` result made `T` by .orFail(), a literal, a

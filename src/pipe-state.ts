@@ -3196,11 +3196,13 @@ type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
             ? K
             : `${P}.${K}`
           : never;
-// (Was the redactor's unsafe parameter typed from the execute result, as
-// an inferred one is? Its type is the result's, normalised for a union of
-// objects (each member gets the others' keys as optional undefined), so
-// the two are compared both ways. One annotated with less isn't.)
-type TypedFrom<RedIn, Out> = [RedIn, Out] extends [Out, RedIn] ? true : false;
+// (Was the redactor's unsafe parameter inferred from the execute result?
+// Its type is then the result's, normalised for a union of objects (each
+// member gets the others' keys as optional undefined). Not one typed any,
+// nor one annotated with another type, such as a pick-style one with
+// fewer keys.)
+type TypedFrom<RedIn, Out> =
+  IsAny<RedIn> extends true ? false : SameT<RedIn, Normalized<Out>>;
 type KeptRedMark = '~composed redactResponse unsafe';
 type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type KeptRedReAdd = 'leave it out too and add it again with the new execute';
