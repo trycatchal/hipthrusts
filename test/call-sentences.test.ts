@@ -832,10 +832,17 @@ const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: (): Recor
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: (): Record<string, string> => ({ a: 'b' }) }));
 toExpressHandler(HTPipeWithInfer(P, { execute: (): Record<string, string> => ({ a: 'b' }) }));`,
-  keptRedactorMoreFirst: `import { toExpressHandler } from '../../src/express.js';
+  keptRedactorOmitLacksKey: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's', n: 1 }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));`,
+  keptRedactorOmitRetyped: `import { toExpressHandler } from '../../src/express.js';
+const row = { id: 'u', name: 'n', passwordHash: 'h' };
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => row, redactResponse: ({ passwordHash: _p, ...safe }) => safe });
+const { execute: _e, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ id: 'u', passwordHash: 'h' }) }));
+toExpressHandler(HTPipeWithInfer(P, { execute: () => ({ id: 1, name: 'n', passwordHash: 'h' }) }));
+toExpressHandler(HTPipeWithInfer(P, { execute: (): Record<string, string> => ({}) }));`,
   addedExecNull: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 toExpressHandler(HTPipeWithInfer(P, { execute: () => null }));`,
@@ -1478,15 +1485,28 @@ describe('a redactor kept across a replaced or added execute', () => {
   // test/redactor-kept-across-execute.test-d.ts and
   // test/replace-stage-runtime.test.ts.)
   it('is refused when the new result lacks a key it reads', () => {
+    // (the sentence says the redactor was composed with the old result)
     expect(report('keptRedactor')).toEqual({
       sentences: [
-        'redactResponse reads unsafe.n, but the execute result has no such key',
+        "redactResponse was composed with unsafe.n, as the old execute returned it, but the execute result has no such key; leave it out too and add one for the new execute's result, written as an allowlist",
       ],
       codes: [],
     });
-    expect(report('keptRedactorMoreFirst')).toEqual({
+    // (an omit-style one: the new result has a key more, token, which
+    // compiles, but lacks n, which the redactor passes on)
+    expect(report('keptRedactorOmitLacksKey')).toEqual({
       sentences: [
-        'redactResponse reads unsafe.n, but the execute result has no such key',
+        "redactResponse was composed with unsafe.n, as the old execute returned it, but the execute result has no such key; leave it out too and add one for the new execute's result, written as an allowlist",
+      ],
+      codes: [],
+    });
+    // (missing, retyped, and under an index signature, whose own fix,
+    // "declare it", is left out)
+    expect(report('keptRedactorOmitRetyped')).toEqual({
+      sentences: [
+        "redactResponse was composed with unsafe.name, as the old execute returned it, but the execute result has no such key; leave it out too and add one for the new execute's result, written as an allowlist",
+        'redactResponse was composed with unsafe.id as string, as an earlier execute returned it, but execute returns it as number; leave redactResponse out and add one after the new execute, written as an allowlist',
+        'redactResponse was composed with unsafe.passwordHash, as an earlier execute returned it, but execute returns a type with an index signature, which may not have it; leave redactResponse out and add one after the new execute, written as an allowlist',
       ],
       codes: [],
     });
@@ -1498,7 +1518,8 @@ describe('a redactor kept across a replaced or added execute', () => {
     // (an array made an object, replaced and added)
     expect(report('keptRedactorFindOne')).toEqual({
       sentences: [
-        'redactResponse takes unsafe as an array, but execute returns an object',
+        "redactResponse was composed with unsafe as an array, as the old execute returned it, but execute returns an object; leave it out too and add one for the new execute's result, written as an allowlist",
+        'redactResponse was composed with unsafe as an array, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add one after the new execute, written as an allowlist',
       ],
       codes: [],
     });
@@ -1507,14 +1528,14 @@ describe('a redactor kept across a replaced or added execute', () => {
     // assignable, and accepted)
     expect(report('keptRedactorNotObject')).toEqual({
       sentences: [
-        'redactResponse takes unsafe as string, but execute returns an object',
+        'redactResponse was composed with unsafe as string, as an earlier execute returned it, but execute returns an object; leave redactResponse out and add one after the new execute, written as an allowlist',
       ],
       codes: [],
     });
     expect(errors.get('keptRedactorNotObject')).toHaveLength(1);
     expect(report('addedExecNull')).toEqual({
       sentences: [
-        'redactResponse takes unsafe as an object, but execute returns null',
+        'redactResponse was composed with unsafe as an object, as an earlier execute returned it, but execute returns null; leave redactResponse out and add one after the new execute, written as an allowlist',
       ],
       codes: [],
     });

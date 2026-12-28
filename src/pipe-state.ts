@@ -461,6 +461,18 @@ type PartMarks<S extends St, G extends St> =
   | (Both<S, G, 'finalAuthorize'> extends true
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
+// (An execute added after a redactor that was composed with an earlier
+// execute's result, as an inferred one is: for RedInMsg's sentence only.)
+type AddedExec<S extends St, G extends St> =
+  In<'execute', G['has']> extends true
+    ? In<'execute', S['has']> extends true
+      ? In<'redactResponse', S['has']> extends true
+        ? RedMarked<S> extends true
+          ? AddedExecMark
+          : never
+        : never
+      : never
+    : never;
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -1193,7 +1205,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G>;
+  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1387,7 +1399,22 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
   | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
+  | KeptRed<T, S>
   | KeptMeta<T, S>;
+// (A redactor kept from the pipe whose unsafe parameter is the pipe's
+// execute result, as an inferred one's is: for RedInMsg's sentence only.)
+type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
+  ? 'redactResponse' extends keyof PipeResult<S>
+    ? SameT<
+        T['redactResponse' & keyof T],
+        PipeResult<S>['redactResponse']
+      > extends true
+      ? RedMarked<S> extends true
+        ? KeptRedMark
+        : never
+      : never
+    : never
+  : never;
 // (A functional responseMeta kept from the pipe: an inferred one's context
 // is the whole final context, so it is marked with the keys it was composed
 // with, and those the old execute's result gave it, for RespMetaMsg. One
@@ -3060,6 +3087,43 @@ type Changed =
 // redactor kept from a pipe whose execute was replaced (left out, then
 // added again), or one an execute is added after, is checked the same way:
 // the new result must be assignable to its parameter, extra keys included.
+// The sentence then says what the redactor was composed with, and that a
+// new one should be written for the new result, as an allowlist.
+type RedInMsg<S extends St> =
+  RedInRaw<S> extends infer M extends string
+    ? KeptRedMark extends S['has']
+      ? KeptRedSay<
+          M,
+          'as the old execute returned it',
+          "leave it out too and add one for the new execute's result, written as an allowlist"
+        >
+      : AddedExecMark extends S['has']
+        ? KeptRedSay<
+            M,
+            'as an earlier execute returned it',
+            'leave redactResponse out and add one after the new execute, written as an allowlist'
+          >
+        : M
+    : never;
+// (The index-signature sentence's own fix, "declare it", is dropped.)
+type KeptRedSay<
+  M extends string,
+  As extends string,
+  Fix extends string,
+> = M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
+  ? `redactResponse was composed with ${P}, ${As}, but ${R extends `${infer R0}; declare ${string}` ? R0 : R}; ${Fix}`
+  : M;
+// (Was the redactor's unsafe parameter inferred from the execute result?
+// Its type is then the result's, normalised for a union of objects. A
+// redactor is marked once, and stays marked through every step after it.)
+type RedMarked<S extends St> =
+  SameT<S['iRedIn'], Normalized<S['out']>> extends true
+    ? true
+    : [Extract<S['has'], KeptRedMark | AddedExecMark>] extends [never]
+      ? false
+      : true;
+type KeptRedMark = '~composed redactResponse unsafe';
+type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
@@ -3265,7 +3329,7 @@ type StateMessageOne<S extends St, All> = FirstStr<
     >,
     DepMsg<'etag', EtagNeed<S['meta']>, BeforeExec<S>, S['has'], Ctb<S>, All>,
     DepMsg<'execute', S['iExec'], BeforeExec<S>, S['has'], Ctb<S>, All>,
-    RedInRaw<S>,
+    RedInMsg<S>,
     DepMsg<
       'redactResponse',
       S['iRedCtx'],
