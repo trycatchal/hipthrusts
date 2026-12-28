@@ -258,8 +258,11 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
     // (each is an object whose status and headers the adapters can't read,
     // so it was ignored: a Cache-Control: no-store it meant to set dropped)
     const refused: Array<[string, () => object]> = [
-      ['a Promise', () => Promise.resolve({ status: 201 })],
-      ['a plain object', () => ({ then: (r: (v: unknown) => void) => r({}) })],
+      ['a Promise or other thenable', () => Promise.resolve({ status: 201 })],
+      [
+        'a Promise or other thenable',
+        () => ({ then: (r: (v: unknown) => void) => r({}) }),
+      ],
       ['a Map', () => new Map([['status', 201]])],
       ['a Set', () => new Set()],
       ['a WeakMap', () => new WeakMap()],
@@ -273,6 +276,7 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
       ['a BigInt', () => Object(BigInt(1))],
       ['an ArrayBuffer', () => new ArrayBuffer(1)],
       ['a Float64Array', () => new Float64Array(1)],
+      ['a Uint8Array', () => new Uint8Array(1)],
       ['a DataView', () => new DataView(new ArrayBuffer(1))],
       ['a Map', () => foreign('new Map()')],
       // (a Map whose prototype was replaced: still a Map by its slot)
