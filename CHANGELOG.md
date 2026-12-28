@@ -300,8 +300,8 @@ The full list of error sentences, with what each means, is in
 ### Security
 
 - **A redactor kept from a pipe whose `execute` was replaced no longer
-  compiles when the new `execute` returns more** (types only; 1.4.0 has
-  the same hole). Such a redactor is typed from the old `execute`'s
+  compiles when the new `execute` returns more or a different type**
+  (types only; 1.4.0 has the same hole). Such a redactor is typed from the old `execute`'s
   result, so an omit-style one, `(u) => { const { secret, ...rest } = u;
   return rest; }`, passed on whatever else the new one returned: `const {
   execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {

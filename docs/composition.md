@@ -754,7 +754,7 @@ the `etag`), an adapter refuses it (`a pipe whose execute was replaced
 by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer`
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
-response is the last one's: if it returns more than the first one, a
+response is the last one's: if it returns a different type or a new key, a
 redactor inferred from the first one's result is an error, `redactResponse was
 composed with an earlier execute's result, and the execute added after
 it returns more (token); leave redactResponse out and add it again after
