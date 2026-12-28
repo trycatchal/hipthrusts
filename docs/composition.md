@@ -753,8 +753,11 @@ by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWi
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
 response is the last one's), and a second authorizer must pass as well
-as the pipe's. To replace a stage, as the spread meant, leave it out
-first: `const { execute: _old, ...rest } = pipe`, then
+as the pipe's. A `responseMeta` isn't a stage, and is replaced:
+`HTPipeWithInfer(pipe, { responseMeta })` answers with the new one alone
+(the pipe's `status` and `headers` aren't merged into it). To replace a
+stage, as the spread meant, leave it out first: `const { execute: _old,
+...rest } = pipe`, then
 `HTPipeWithInfer(rest, { execute: (c) => … })`, which types the new
 stage from the rest and checks the rest against it (see
 [adapters.md](./adapters.md#http-response-metadata)). Leaving a stage

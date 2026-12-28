@@ -886,7 +886,11 @@ Types:
     `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`,
     so reading from it is an error that says what to do. After an error at
     the call, its result says so where it is used, rather than what its
-    inline stages lack once tsc types it without them.
+    inline stages lack once tsc types it without them. As in `HTPipe`, a
+    later argument's stages are added to the earlier ones', and its
+    `responseMeta` replaces theirs: `HTPipeWithInfer(pipe, { responseMeta
+    })` answers with the new one alone (the pipe's `status` and `headers`
+    aren't merged into it).
   - `stagesAfter(pipe, { … })` (new) types the stages written after `pipe`
     from it and returns them unchanged, a fragment with declared types:
     `HTPipe(pipe, stagesAfter(pipe, { … }))`. It checks nothing `HTPipe`
