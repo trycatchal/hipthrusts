@@ -63,7 +63,9 @@ Shared agent skills are packages managed by
 lists them and chooses which skills agents see. The packages are checked out
 as submodules under `skill-solidly/packages/` (never edit those), and
 `skill-solidly sync` writes the wrappers in `.claude/skills/` and
-`.agents/skills/`. Run `skill-solidly sync --frozen` to fetch them. Open PRs
+`.agents/skills/`, and the vendored workflows `skill-solidly.yml` maps
+(`.github/workflows/review-loop-claude-review.yml`): never edit those by
+hand either. Run `skill-solidly sync --frozen` to fetch them. Open PRs
 with the `file-pr` skill, which starts the review loop; handle review rounds
 with `review-round`.
 
