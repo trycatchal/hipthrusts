@@ -101,8 +101,10 @@ interface FinishTpl<P, L, F, G, E, R, CP, CL, CF, CT, CE, CR, CU, FC> {
   execute?: Slot<CE, E>;
   redactResponse?: RedactSlot<CU, CR, R>;
   // (NoInfer: an annotated responseMeta's context is checked against the
-  // final context, and infers nothing into the stages' returns)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta);
+  // final context, and infers nothing into the stages' returns. What it
+  // is or returns is checked by the handler's sentence, RespMetaValMsg:
+  // any object, or any return, here.)
+  responseMeta?: { [key: string]: unknown } | ((ctx: NoInfer<FC>) => unknown);
 }
 // The handler's type, for HTPipe's state: inferred from this conditional's
 // true branch (a naked type parameter, so a union-typed handler is inferred
@@ -153,8 +155,8 @@ type FailedCallMsg =
   "this finishPipe call has a type error (reported at the call), so its handler can't be checked here";
 
 // A responseMeta that is neither a ResponseMeta nor a function returning
-// one (in some member of a union handler). It is reported at the property,
-// where the handler is checked against the template; the result is then
+// one (in some member of a union handler). It is reported at the call (the
+// handler's sentence, or tsc's mismatch against the template); the result is then
 // FailedCallMsg's error, not HTPipe's result with the bad responseMeta
 // (which the adapter would reject again, in tsc's raw text).
 type BadMeta<T> = T extends unknown

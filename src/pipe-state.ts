@@ -26,7 +26,7 @@ import type {
   ReturnsPromiseLike,
   UNSAFE_SLICES,
 } from './types.js';
-import type { HasResponseMeta, ResponseMeta } from './http-adapter.js';
+import type { HasResponseMeta } from './http-adapter.js';
 
 // ---- the state ------------------------------------------------------------
 // A positional interface, so hovers and errors print it as
@@ -875,6 +875,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
       NonFnStageMsg<T>,
       ArityMsg<T>,
       CtxParamMsg<T>,
+      RespMetaValMsg<MetaVal<T>>,
       EtagRetMsg<T>,
       AuthRetMsg<T>,
       Extra,
@@ -3229,6 +3230,7 @@ type StateMessageOne<S extends St, All> = FirstStr<
       Ctb<S>,
       All
     >,
+    RespMetaValMsg<MetaVal<S['meta']>>,
     RespMetaMsg<S, All>,
   ]
 >;
@@ -3255,6 +3257,90 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
           : M
       : never
   : never;
+// A static responseMeta, or what a functional one returns, is the
+// response's metadata: a status (a number) and headers (header names to
+// string values). The adapters read nothing else, so another key (a
+// misspelt `header`) would be dropped without a word; the stage slots take
+// any value, so that this sentence, rather than tsc's mismatch against the
+// template, reports it. (A value typed Function or any, and a function
+// whose return type is any, opt out.)
+export type RespMetaValMsg<V> =
+  IsAny<V> extends true
+    ? never
+    : unknown extends V
+      ? never
+      : [Exclude<V, undefined>] extends [never]
+        ? never
+        : [Exclude<V, undefined>] extends [Fn]
+          ? Exclude<V, undefined> extends (...a: any[]) => infer R
+            ? OneOf<MetaEach<R, true>> & string
+            : never
+          : [Exclude<V, undefined>] extends [Callable]
+            ? never
+            : OneOf<MetaEach<Exclude<V, undefined>, false>> & string;
+// The responseMeta value of a fragment's (or a state's meta) type.
+export type MetaVal<T> = 'responseMeta' extends keyof T
+  ? T['responseMeta' & keyof T]
+  : never;
+// (Per member: `flag ? { status: 201 } : {}` is checked member by member.
+// F: the value is what a function returns.)
+type MetaEach<R, F extends boolean> = R extends unknown
+  ? IsAny<R> extends true
+    ? never
+    : [R] extends [PromiseLike<any>]
+      ? F extends true
+        ? "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
+        : MetaNotObj<R, F>
+      : PlainObj<R> extends true
+        ? FirstStr<
+            [MetaExtraMsg<R, F>, MetaStatusMsg<R, F>, MetaHeadersMsg<R, F>]
+          >
+        : MetaNotObj<R, F>
+  : never;
+type MetaNotObj<
+  R,
+  F extends boolean,
+> = `responseMeta ${F extends true ? 'returns' : 'is'} ${TName<R>}, but it must be an object with an optional status (a number) and optional headers (header names to string values)`;
+type MetaExtraMsg<R, F extends boolean> = string extends keyof R
+  ? never
+  : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
+    ? [K] extends [never]
+      ? never
+      : OneOf<K> extends infer K1 extends string | number
+        ? `responseMeta ${F extends true ? 'returns' : 'has'} a key ${K1}, which the adapters don't read (they read status and headers)${MetaHint<`${K1}`>}`
+        : never
+    : never;
+type MetaHint<K extends string> =
+  Lowercase<K> extends `head${string}`
+    ? '; did you mean headers?'
+    : Lowercase<K> extends `stat${string}` | 'code'
+      ? '; did you mean status?'
+      : '';
+type MetaStatusMsg<R, F extends boolean> = 'status' extends keyof R
+  ? [R['status' & keyof R]] extends [number | undefined]
+    ? never
+    : IsAny<R['status' & keyof R]> extends true
+      ? never
+      : `responseMeta ${F extends true ? 'returns a status that is' : 'has status'} ${TName<R['status' & keyof R]>}, but a status must be a number (the HTTP status code)`
+  : never;
+type MetaHeadersMsg<R, F extends boolean> = 'headers' extends keyof R
+  ? Exclude<R['headers' & keyof R], undefined> extends infer H
+    ? IsAny<H> extends true
+      ? never
+      : [H] extends [Record<string, string>]
+        ? never
+        : PlainObj<H> extends true
+          ? BadHeader<H> extends infer K extends string
+            ? `responseMeta ${F extends true ? 'returns a header' : 'has a header'} ${[K] extends [never] ? 'whose value' : `${K}, whose value`} is ${[K] extends [never] ? 'not a string' : TName<H[K & keyof H]>}, but a header value must be a string`
+            : never
+          : `responseMeta ${F extends true ? 'returns headers that are' : 'has headers'} ${TName<H>}, but headers must be an object of header names to string values`
+    : never
+  : never;
+type BadHeader<H> = OneOf<
+  {
+    [K in keyof H & string]-?: [H[K]] extends [string] ? never : K;
+  }[keyof H & string]
+>;
 // (A responseMeta after an execute typed any: every key of the context may
 // be one execute's result replaced, so the refusal names execute, not the
 // key's type.)
@@ -3654,7 +3740,7 @@ export interface Tpl<
   // (a context typed { title?: number } has no key in common with a member
   // of the final context without it); the adapters check its context
   // against the whole pipe's final context, and what it returns.)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
+  responseMeta?: ((ctx: NoInfer<FC>) => unknown) | Callable | NotAStage;
 }
 // ---- define*Handler / defineTrpcProcedure -------------------------------
 // A define function is HTPipeWithInfer with one argument, the whole
@@ -3758,7 +3844,7 @@ export interface DefineTpl<
   execute?: Slot<CE, E>;
   redactResponse?: RedactSlot<CU, CR, R>;
   // (as Tpl's)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
+  responseMeta?: ((ctx: NoInfer<FC>) => unknown) | Callable | NotAStage;
 }
 // What a define function reports at its call besides CallErr's problems:
 // what StateMessage reports of the handler (once CallErr reports nothing,
