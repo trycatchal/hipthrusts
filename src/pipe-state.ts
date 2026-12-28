@@ -3824,32 +3824,43 @@ export interface Tpl<
 // first overload's, with X, and NoTypeArgs: Name is the function's name,
 // for its sentences.)
 // (NoTypeArgs: 1.4.0's define functions took type arguments,
-// `defineExpressHandler<In, Safe>(…)`; given any, the first is checked
-// against this parameter's constraint, the sentence (TS2344 names it), and
-// the handler's parameter is any, so that the stale arguments, which
-// would type the handler, add no misleading error of their own.)
+// `defineExpressHandler<In, Safe>(…)`; given any, the handler's parameter
+// is only the sentence, with every stage taking any, so that the stale
+// arguments, which would type the handler, add no misleading error of
+// their own, and an unannotated stage no TS7006. (Not a constraint on
+// NoTypeArgs, whose TS2344 fails the call's resolution, which leaves
+// every unannotated parameter untyped.))
 // prettier-ignore
 export interface DefineFn<Raw, Canon, Name extends string = 'the define function'> {
   <
-    NoTypeArgs extends DefineTypeArgsMsg<Name> = DefineTypeArgsMsg<Name>,
+    NoTypeArgs = DefineTypeArgsMsg<Name>,
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
     X1 = never,
     S1 = Init,
-    CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
-    CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
-    FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
+    CP1 = NoArgs<NoTypeArgs, Name, CPreAt<S1, A1, Z1>, any>, CL1 = NoArgs<NoTypeArgs, Name, CLoadAt<S1, A1, Z1, P1>, any>, CF1 = NoArgs<NoTypeArgs, Name, CFinalAt<S1, A1, Z1, P1, L1>, any>,
+    CE1 = NoArgs<NoTypeArgs, Name, CExecAt<S1, A1, Z1, P1, L1, F1>, any>, CR1 = CE1, CU1 = NoArgs<NoTypeArgs, Name, CUnsafeAt<S1, E1>, any>, CT1 = CE1,
+    FC1 = NoArgs<NoTypeArgs, Name, MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>, any>,
   >(
-    this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
-    handler: TypeArgsGiven<NoTypeArgs, Name> & DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
-  ): DefinedPipe<T1, Name>;
+    this: NoArgs<NoTypeArgs, Name, CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>>,
+    handler: TypeArgsGiven<NoTypeArgs, Name> & NoArgs<NoTypeArgs, Name, DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1>> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+  ): NoArgs<NoTypeArgs, Name, DefinedPipe<T1, Name>, BrokenPipe<StaleResultMsg<Name>>>;
 }
 type DefineTypeArgsMsg<Name extends string> =
-  `hipthrusts: ${Name} takes no type arguments: remove them and annotate the stages instead`;
+  `${Name} takes no type arguments: remove them (the define function types the stages)`;
 type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
   DefineTypeArgsMsg<Name>,
 ]
   ? unknown
-  : any;
+  : HipError<DefineTypeArgsMsg<Name>>;
+// Y without type arguments, else N (the stale arguments would type T1,
+// the handler's own type, which then mismatches it).
+type NoArgs<NoTypeArgs, Name extends string, Y, N = unknown> = [
+  NoTypeArgs,
+] extends [DefineTypeArgsMsg<Name>]
+  ? Y
+  : N;
+type StaleResultMsg<Name extends string> =
+  `this ${Name} call was given type arguments (reported at the call), so its result can't be checked here`;
 // CallErr, but an inline stage's sentence (InlineMsg) is a define call's
 // own: a define function types every stage, and a stage it can't type is
 // one whose context depends on a type parameter (a define call in a
