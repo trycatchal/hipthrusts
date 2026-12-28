@@ -805,9 +805,10 @@ from an `execute` that returns `any` (`JSON.parse`, an untyped
 `.json()`) is checked too: such a pipe can't keep it across a replaced
 or added `execute`, even one that returns `any` again, so leave it out
 and add it again. A redactor whose
-parameter is annotated, `(u: any)` included, or has a default
-(`(u = fallback) => …`, whose parameter type gains `| undefined`) isn't
-checked: see [lifecycle.md](./lifecycle.md). A kept `responseMeta` gets
+parameter is annotated, `(u: any)` over a typed result included, or has
+a default (`(u = fallback) => …`, whose parameter type gains
+`| undefined`) isn't checked (`(u: any)` over an `any` result can't be
+told apart from an inferred one, and is checked like one): see [lifecycle.md](./lifecycle.md). A kept `responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,

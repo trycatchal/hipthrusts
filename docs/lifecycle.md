@@ -263,7 +263,8 @@ narrower or another shape, is an error (leave the redactor out and add
 it again with, or after, the new `execute`). That includes a redactor
 inferred from an `execute` that returns `any` (`JSON.parse`): such a
 pipe can't keep it across a new `execute`. It doesn't catch a redactor
-whose parameter is annotated, `(u: any)` included, or has a default
+whose parameter is annotated, `(u: any)` over a typed result included
+(over an `any` result it is checked like an inferred one), or has a default
 (`(u = fallback) => …`, whose parameter type gains `| undefined`), when
 the redactor is omit-style. That annotated omit-style redactor is the one to avoid: for
 anything security-relevant, write a pick-style redactor, which sends

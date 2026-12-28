@@ -114,7 +114,8 @@ it, but …`, `… and the new execute returns more (…); …` or `… returns 
 different type; …`: leave it out and add it again, as an omit-style one
 annotated with what it removes would pass the new keys on; one inferred
 from an `execute` that returns `any` is checked too, and one annotated,
-`(u: any)` included, or with a default parameter isn't).
+`(u: any)` over a typed result included, or with a default parameter
+isn't; `(u: any)` over an `any` result is checked like an inferred one).
 To replace the first `extractAmbient`, `extractInputs` or
 `sanitizeInputs`, give it to the adapter's define function, which types
 its parameter (the raw request, the canonical inputs) and checks the

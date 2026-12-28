@@ -183,7 +183,9 @@ Types (each closes a hole; see **Changed**):
   with unsafe.…, as the old execute returned it, but …` (also for a new
   shape: `… unsafe as an array, as the old execute returned it, but
   execute returns an object; …`). A redactor whose parameter is
-  annotated, `(u: any)` included, or has a default isn't checked. Leave
+  annotated, `(u: any)` over a typed result included, or has a default
+  isn't checked (`(u: any)` over an `any` result can't be told apart
+  from an inferred one, and is checked like one). Leave
   it out too and add it again with the new `execute`: `const { execute: _e,
   redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
   redactResponse: (u) => … })`. A functional `responseMeta` typed from the
@@ -356,8 +358,10 @@ The full list of error sentences, with what each means, is in
   `any` (`JSON.parse`, an untyped `.json()`) is checked too: such a pipe
   can't keep it across a replaced or added `execute`, even one that
   returns `any` again; leave it out and add it again. A redactor whose parameter
-  is annotated, `(u: any)` included, or has a default (`(u = fallback)
-  => …`, whose parameter type gains `| undefined`) isn't checked: an
+  is annotated, `(u: any)` over a typed result included, or has a default
+  (`(u = fallback) => …`, whose parameter type gains `| undefined`) isn't
+  checked (`(u: any)` over an `any` result is checked like an inferred
+  one, which it can't be told apart from): an
   annotated omit-style one still passes new keys on, so write a
   pick-style one.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
