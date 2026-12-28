@@ -500,8 +500,9 @@ Types (each closes a hole; see [Changed](#changed)):
   `hipthrusts/types`).
 - `HTPipeWithInfer` and `stagesAfter`, and the types `ContextAt` and
   `UnsafeAt`, from `hipthrusts` (see **Changed**: three entry points).
-  `HTPipeWithInfer` is the same function as `HTPipe`. Its type is the
-  exported `HTPipeWithInferFn` interface.
+  At run time `HTPipeWithInfer` does what `HTPipe` does, naming itself in
+  the argument checks' errors. Its type is the exported
+  `HTPipeWithInferFn` interface.
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
