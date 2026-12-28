@@ -409,7 +409,7 @@ function assertNotError(value: object, name: string): void {
 // spread would lose something (a class instance with methods or getters, a
 // Date): its keys are spread into the context, which keeps only an
 // object's own keys, not its class's getters and methods (see
-// spreadKeepsEverything). An instance whose data is all own fields passes.
+// spreadKeepsEverything). An instance whose data is all own, enumerable fields passes.
 export function assertAuthorizationContribution(
   value: object,
   stage: 'preAuthorize' | 'finalAuthorize' | undefined
@@ -473,7 +473,7 @@ export function describeValue(value: unknown): string {
     }
     const tag = Object.prototype.toString.call(value).slice(8, -1);
     if (tag !== 'Object') {
-      return /^[AEIOU]/.test(tag) ? `an ${tag}` : `a ${tag}`;
+      return /^[AEIO]/.test(tag) ? `an ${tag}` : `a ${tag}`;
     }
     if (isPlainObject(value)) {
       return 'a plain object';
@@ -542,7 +542,7 @@ function isRealmObjectPrototype(proto: unknown): boolean {
 }
 
 // Whether spreading `value` keeps everything it holds: a plain object (see
-// isPlainObject), or an instance whose data is all own fields, such as
+// isPlainObject), or an instance whose data is all own, enumerable fields, such as
 // `class Bag { constructor(public post: Post) {} }`: no prototype in its
 // chain, below an Object.prototype or null, has an own key other than
 // `constructor`, and (for an instance) every own key is enumerable. A
@@ -598,7 +598,7 @@ export type SpreadStageName =
   | 'finalAuthorize';
 
 // A stage result that is spread must be a plain object (or an instance
-// whose data is all own fields, see spreadKeepsEverything), or falsy where
+// whose data is all own, enumerable fields, see spreadKeepsEverything), or falsy where
 // the lifecycle takes falsy as "nothing" (callers pass only those it does).
 // Anything else loses what it holds when spread: a class instance's
 // getters and methods, a Date's or Map's contents, an array's shape, a
@@ -762,8 +762,16 @@ export function assertFragment(
           Array.isArray(stage) ||
           isUnreadableMeta(stage))
       ) {
+        let kind = describeValue(stage);
+        try {
+          if (thenOf(stage)) {
+            kind = 'a Promise or other thenable';
+          }
+        } catch {
+          // (a throwing `then` getter: describe it as it is)
+        }
         throw new TypeError(
-          `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
+          `hipthrusts: ${what}'s responseMeta is ${kind}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
         );
       }
       continue;
