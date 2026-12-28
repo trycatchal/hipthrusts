@@ -253,8 +253,12 @@ with only the key it removes (`u: { secret: string }`) takes a wider
 result without an error, and the new keys are sent. hipthrusts catches
 this when the redactor's parameter was inferred from the `execute` it
 was composed with, and that `execute` is then replaced or another is
-added after it; not when the parameter is annotated and the redactor
-omit-style. That annotated omit-style redactor is the one to avoid: for
+added after it: the new `execute` must return the old one's type, or
+that type with a top-level `null` / `undefined` removed (`T | null` →
+`T`), and any other result, wider, narrower or another shape, is an
+error (leave the redactor out and add it again with, or after, the new
+`execute`). It doesn't when the parameter is annotated (or typed
+`any`) and the redactor omit-style. That annotated omit-style redactor is the one to avoid: for
 anything security-relevant, write a pick-style redactor, which sends
 only the keys it names: `(u) => ({ id: u.id, name: u.name })`.
 

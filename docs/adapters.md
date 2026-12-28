@@ -104,11 +104,13 @@ functional `responseMeta` or a stage that read its keys, left out and
 added again with it, `const { execute: _e, redactResponse: _r, ...rest }
 = ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
 … })`, or, all but the redactor, annotated with what they read (a kept
-redactor gets
+inferred redactor accepts only a result of the old one's type, or that
+type without a top-level `null` / `undefined`, as with `orFail` above;
+any other result, wider, narrower or another shape, gets
 `redactResponse was composed with unsafe.…, as the old execute returned
-it, but …` or `… and the new execute returns more (…); …`: leave it out
-and add it again, as an omit-style one annotated with what it removes
-would pass the new keys on).
+it, but …`, `… and the new execute returns more (…); …` or `… returns a
+different type; …`: leave it out and add it again, as an omit-style one
+annotated with what it removes would pass the new keys on).
 To replace the first `extractAmbient`, `extractInputs` or
 `sanitizeInputs`, give it to the adapter's define function, which types
 its parameter (the raw request, the canonical inputs) and checks the

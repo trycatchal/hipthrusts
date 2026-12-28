@@ -754,8 +754,9 @@ the `etag`), an adapter refuses it (`a pipe whose execute was replaced
 by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer`
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
-response is the last one's: if it returns a different type or a new key, a
-redactor inferred from the first one's result is an error, `redactResponse was
+response is the last one's: unless it returns the first one's type, or
+that type with a top-level `null` / `undefined` removed, a redactor
+inferred from the first one's result is an error, `redactResponse was
 composed with an earlier execute's result, and the execute added after
 it returns more (token); leave redactResponse out and add it again after
 the new execute`), and a second authorizer must pass as well
@@ -776,13 +777,20 @@ the old one, an inferred `redactResponse` or functional `responseMeta` or
 a stage that read its keys, left out and added again with it (`const {
 execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
 { execute, redactResponse: (u) => … })`), or, all but the redactor,
-annotated with what they read; otherwise the kept redactor gets
-`redactResponse was composed with
-unsafe.n, as the old execute returned it, but …` (or, for a new result
-with a key, at any depth (through arrays and union results), the old
-one lacks, which an omit-style redactor would pass on, `… and the new execute returns more (token);
-leave it out too and add it again with the new execute`; a narrower
-result, `T` for `T | null`, is fine), and a kept `responseMeta`
+annotated with what they read. A kept inferred redactor accepts only a
+new result of the old one's type, or that type with a top-level `null` /
+`undefined` removed (`findById()` → `findById().orFail()`, `T | null` →
+`T`). Any other change, wider, narrower (also deep down: a nested
+`string | null` → `string`, a literal for a `string`, fewer keys) or a
+different array, tuple or union shape, is an error, and the fix is
+always to leave it out and add it again with the new `execute`:
+`redactResponse was composed with unsafe.n, as the old execute returned
+it, but …`, `… and the new execute returns more (token); leave it out
+too and add it again with the new execute` (a new key, which an
+omit-style redactor would pass on), `… returns an object with an index
+signature; …` or `… returns a different type; …` (a redactor whose
+parameter is annotated, or typed `any`, isn't checked: see
+[lifecycle.md](./lifecycle.md)). A kept `responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
