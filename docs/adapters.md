@@ -98,21 +98,25 @@ The rest is checked again from its stages' types against the new stage.
 Leaving a stage kind out removes every stage of that kind the pipe
 composed, a shared base fragment's included: leaving out
 `finalAuthorize` drops the base's ownership check too. A replacement
-that returns less than the old one also needs the stages typed from the
-old one, an inferred `redactResponse` or a stage that read its keys, left
-out and added again with it, `const { execute: _e, redactResponse: _r,
-...rest } = ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse:
-(t) => … })`, or annotated with what they read (a kept redactor gets
+that returns something else than the old one, less or more, also needs
+the stages typed from the old one, an inferred `redactResponse` or
+functional `responseMeta` or a stage that read its keys, left out and
+added again with it, `const { execute: _e, redactResponse: _r, ...rest }
+= ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
+… })`, or annotated with what they read (a kept redactor gets
 `redactResponse was composed with unsafe.…, as the old execute returned
-it, but …`). To replace the first `extractAmbient`, `extractInputs` or
+it, but …`, or `… and the new execute returns more (…); …`, as an
+omit-style one would pass the new keys on). To replace the first `extractAmbient`, `extractInputs` or
 `sanitizeInputs`, give it to the adapter's define function, which types
 its parameter (the raw request, the canonical inputs) and checks the
 rest against it: `const { sanitizeInputs: _s, ...rest } = ThingPipe;
 defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`
 (`HTPipeWithInfer` doesn't know the adapter's types, and leaves the
-parameter `unknown`).
+parameter `unknown`; `defineTrpcProcedure` types tRPC's input `unknown`
+too, so annotate it there, and leave out a `responseMeta` the pipe has).
 (A spread that keeps the pipe's stages, `{ ...pipe }` or `{ ...pipe,
-responseMeta }`, is still the pipe; a functional `responseMeta` written
+responseMeta }`, over a pipe that has a `responseMeta` too, is still the
+pipe, with the new `responseMeta` checked; a functional `responseMeta` written
 in the adapter call needs its context annotated, as the adapter doesn't
 type it: write `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` to
 have it typed.)
@@ -120,9 +124,9 @@ have it typed.)
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
 of the final context, returning one; either is checked: `status` must be
 a number, `headers` an object of string values, and no other key is
-allowed (`responseMeta has a key header, which the adapters don't read
-(they read status and headers); did you mean headers?`), as the adapters
-would drop it. tRPC has no `responseMeta` — procedures return values,
+allowed (`responseMeta has a key header, which the adapters don't read:
+they read only status and headers; did you mean headers?`), as the
+adapters would drop it. tRPC has no `responseMeta` — procedures return values,
 not HTTP responses: `defineTrpcProcedure` refuses one, and
 `toTrpcProcedure` ignores the one a pipe shared with the HTTP adapters
 carries.
