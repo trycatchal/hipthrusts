@@ -14,7 +14,8 @@ but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
 vulnerability. It also closes a leak 1.4.0's types allowed: a redactor
 that removes a key and passes the rest, kept when `execute` was replaced
-by one returning more keys, let the new keys through. The release also hardens nearby runtime checks, narrows the
+by one returning more keys (or with an `execute` added after it), let the
+new keys through. The release also hardens nearby runtime checks, narrows the
 `mongoose` peer range to `>=8 <10`, hardens the HTTP adapters' error
 path, and re-types `HTPipe`, `finishPipe`, the adapters and the
 `define*Handler` helpers (types only) with checks that match what the
