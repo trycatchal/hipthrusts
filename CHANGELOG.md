@@ -101,7 +101,9 @@ Runtime (no compile error unless noted):
   their arguments when called**: one that is `null` or `undefined`, a key
   that is neither a stage nor `responseMeta`, a stage that isn't a
   function (`null` included; `undefined` is no stage), or a `responseMeta`
-  that is neither an object nor a function (an array included) throws a
+  that is neither an object nor a function (an array included) or that
+  the adapters can't read a `status` and `headers` from (a thenable, a
+  `Map`, a `Set`, a `Date`, a boxed primitive, a typed array) throws a
   `TypeError` naming the argument and the key (and the closest stage, for
   a misspelt key; for an adapter option such as `finally`, that it goes
   in the adapter's second argument). The types already refuse each of
@@ -166,7 +168,8 @@ Types (each closes a hole; see **Changed**):
   which runs only the new `execute` and checks the rest against it (a
   `redactResponse` or functional `responseMeta` typed from the old
   `execute`'s result is an error if the new one returns something else,
-  more included: replace it the same way, or annotate it). Leaving a stage kind out removes every stage of that kind
+  more included: replace it the same way, or annotate it). Leaving a
+  stage kind out removes every stage of that kind
   the pipe composed, a shared base fragment's included. To replace the
   first `extractAmbient`, `extractInputs` or `sanitizeInputs`, give it to
   the adapter's define function, which types its parameter:
@@ -263,7 +266,8 @@ Types (each closes a hole; see **Changed**):
   takes no type arguments: …`): remove them (the define function types
   the stages; for `defineTrpcProcedure`, which types tRPC's input
   `unknown`, also annotate the stage that reads it). `<any>` and
-  `<never>` are type arguments too. `defineTrpcProcedure` refuses a `responseMeta` (`tRPC has
+  `<never>` are type arguments too. `defineTrpcProcedure` refuses a
+  `responseMeta` (`tRPC has
   no responseMeta: …`): remove it (`toTrpcProcedure` ignores the one a
   pipe shared with the HTTP adapters carries).
 - [ ] **An adapter option written in a fragment** (`finally`, `onError`,
