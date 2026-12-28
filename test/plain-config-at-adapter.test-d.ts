@@ -53,7 +53,7 @@ type PlainFor<D extends string> =
 type Plain =
   "hipthrusts: pass a pipe to the adapter, not an object: wrap it in the adapter's define function (defineExpressHandler({ … }) for Express), or in HTPipe({ … }) if its stages are annotated";
 type Replaced<K extends string> =
-  `hipthrusts: a pipe whose ${K} was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${K} }) would add a second one; leave it out: const { ${K}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${K} })`;
+  `hipthrusts: a pipe whose ${K} was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${K} }) would add a second one; leave it out: const { ${K}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${K} })`;
 type Untyped<D extends string> =
   `hipthrusts: a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as ${D}({ … }); add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)`;
 
@@ -90,7 +90,7 @@ describe('an adapter given an object that is not a pipe', () => {
     const added = { ...Pipe, etag: () => 'v1' };
     expectTypeOf<
       Msg<typeof added>
-    >().toEqualTypeOf<'hipthrusts: a pipe given etag by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { etag: … }), and compose two pipes with HTPipe(a, b)'>();
+    >().toEqualTypeOf<'hipthrusts: a pipe given etag by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { etag: … }); if it came from another pipe spread into this one, compose the two with HTPipe(a, b), not a spread'>();
     const assigned = Object.assign({}, Pipe, { execute: () => ({ ok: 2 }) });
     expectTypeOf<Msg<typeof assigned>>().toEqualTypeOf<Replaced<'execute'>>();
     const { execute: _execute, ...withoutExecute } = Pipe;

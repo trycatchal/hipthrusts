@@ -1204,8 +1204,11 @@ const EXPECT = {
               'preAuthorize reads ctx.ambient.tenant as string, but the stages before preAuthorize provide it as number',
             sanitizeInputs:
               'finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number',
-            execute:
-              'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
+            // (a redactor kept from the pipe was typed as the old execute
+            // returned, which a replaced execute doesn't)
+            execute: overShape(shape)
+              ? 'redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add it again with the new execute, or annotate its parameter with only what it reads'
+              : 'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
             redactResponse:
               'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
           }[k],

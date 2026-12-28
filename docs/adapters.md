@@ -55,8 +55,8 @@ written by hand (a literal, a declared config) is a type error, `pass a
 pipe to the adapter, not an object: …`: wrap it in the adapter's
 `define*Handler({ … })` (or in `HTPipe(config)` if its stages are
 annotated). So is a pipe whose stages a spread, `Object.assign` or
-destructuring changed (`a pipe whose execute was replaced by a spread is
-no longer checked as a pipe: …`). An `HTPipeWithInfer` argument adds its
+destructuring changed (`a pipe whose execute was replaced by a spread or
+Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer` argument adds its
 stages to the pipe's rather than replacing them (`HTPipeWithInfer(pipe,
 { execute })` runs both `execute` stages, and a second authorizer must
 pass as well as the first), so to replace a stage, leave it out first:
@@ -87,6 +87,22 @@ export const renameThing = toExpressHandler(
 ```
 
 The rest is checked again from its stages' types against the new stage.
+Leaving a stage kind out removes every stage of that kind the pipe
+composed, a shared base fragment's included: leaving out
+`finalAuthorize` drops the base's ownership check too. A replacement
+that returns less than the old one also needs the stages typed from the
+old one, an inferred `redactResponse` or a stage that read its keys, left
+out and added again with it, `const { execute: _e, redactResponse: _r,
+...rest } = ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse:
+(t) => … })`, or annotated with what they read (a kept redactor gets
+`redactResponse was composed with unsafe.…, as the old execute returned
+it, but …`). To replace the first `extractAmbient`, `extractInputs` or
+`sanitizeInputs`, give it to the adapter's define function, which types
+its parameter (the raw request, the canonical inputs) and checks the
+rest against it: `const { sanitizeInputs: _s, ...rest } = ThingPipe;
+defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`
+(`HTPipeWithInfer` doesn't know the adapter's types, and leaves the
+parameter `unknown`).
 (A spread that keeps the pipe's stages, `{ ...pipe }` or `{ ...pipe,
 responseMeta }`, is still the pipe; a functional `responseMeta` written
 in the adapter call needs its context annotated, as the adapter doesn't
@@ -94,8 +110,14 @@ type it: write `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` to
 have it typed.)
 
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
-of the final context. tRPC has no `responseMeta` — procedures return
-values, not HTTP responses.
+of the final context, returning one; either is checked: `status` must be
+a number, `headers` an object of string values, and no other key is
+allowed (`responseMeta has a key header, which the adapters don't read
+(they read status and headers); did you mean headers?`), as the adapters
+would drop it. tRPC has no `responseMeta` — procedures return values,
+not HTTP responses: `defineTrpcProcedure` refuses one, and
+`toTrpcProcedure` ignores the one a pipe shared with the HTTP adapters
+carries.
 
 A functional `responseMeta`'s context is the one `execute` got, with
 `execute`'s result spread over it, then `response`, the redacted
@@ -399,7 +421,12 @@ post-response options that make sense without an HTTP response:
 `finally`, `scheduleAfterResponse`, and `onError` — which here sees only
 post-response failures (`phase: 'defer' | 'finally'`); lifecycle errors
 propagate to tRPC as before. `ctx.defer` tasks run after the procedure
-resolves successfully. There is no `etag` stage and no `responseMeta`.
+resolves successfully. There is no `etag` stage and no `responseMeta`
+(a shared pipe's is ignored). These options go in the adapter's second
+argument, not in the pipe: a fragment key named `onError`, `finally`,
+`afterResponse` or another adapter option is an error (`finally is an
+adapter option, not a stage: pass it as the adapter's second argument,
+as toExpressHandler(pipe, { finally })`).
 
 Note the input shape: tRPC procedures have a single `input` value rather
 than the HTTP `{ params, body, query, headers }` shape, so

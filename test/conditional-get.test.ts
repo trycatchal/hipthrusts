@@ -580,7 +580,9 @@ describe('Fastify adapter conditional GET', () => {
 describe('tRPC ignores the etag stage', () => {
   it('never runs it and always executes', async () => {
     const { handler, etag, execute } = conditionalHandler();
-    const procedure = toTrpcProcedure(defineTrpcProcedure(handler));
+    // (tRPC has no responseMeta: defineTrpcProcedure refuses one)
+    const { responseMeta: _, ...procedureHandler } = handler;
+    const procedure = toTrpcProcedure(defineTrpcProcedure(procedureHandler));
     expect(await procedure({ ctx: {}, input: {} })).toEqual({ cube: 'big' });
     expect(etag).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();

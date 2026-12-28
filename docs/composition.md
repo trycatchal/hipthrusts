@@ -438,12 +438,13 @@ below for where it is checked.
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
+| a `responseMeta` that isn't response metadata, static or as a function's result (`responseMeta has a key header, which the adapters don't read (they read status and headers); did you mean headers?`, `responseMeta returns a status that is string, but a status must be a number (the HTTP status code)`, a header value that isn't a string, a Promise); an adapter option written as a fragment's key (`finally is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { finally })`) | at the call (spread over a pipe at an adapter: where the pipe is used) |
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
 | an unannotated stage parameter (`HTPipe` only) | at the call |
-| an object given to an adapter that isn't a pipe: a hand-written config (`pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), …`, naming the adapter's define function), a pipe whose stages a spread, `Object.assign` or destructuring changed (`a pipe whose execute was replaced by a spread is no longer checked as a pipe: …`, `a pipe given etag by a spread …`, `a pipe with its execute stage left out …`), an object written in the adapter call with an unannotated parameter (`a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: …`) | where the pipe is used (the adapter's argument) |
-| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included; type arguments given to it (`defineExpressHandler takes no type arguments: remove them and annotate the stages instead`, TS2344); in a generic function, an unannotated stage reading a value typed by the type parameter (`a stage of this defineTrpcProcedure call reads a value typed by a type parameter, …`) | at the call |
+| an object given to an adapter that isn't a pipe: a hand-written config (`pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), …`, naming the adapter's define function), a pipe whose stages a spread, `Object.assign` or destructuring changed (`a pipe whose execute was replaced by a spread or Object.assign is no longer checked as a pipe: …`, `a pipe given etag by a spread …`, `a pipe with its execute stage left out …`), an object written in the adapter call with an unannotated parameter (`a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: …`) | where the pipe is used (the adapter's argument) |
+| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included; type arguments given to it (`defineExpressHandler takes no type arguments: remove them (the define function types the stages)`, the call's only error); a `responseMeta` given to `defineTrpcProcedure` (`tRPC has no responseMeta: …`); in a generic function, an unannotated stage reading a value typed by the type parameter (`a stage of this defineTrpcProcedure call reads a value typed by a type parameter, …`) | at the call |
 | an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
@@ -492,7 +493,7 @@ The sentences:
 | `loadResources's context parameter is not typed as an object, but the lifecycle always calls loadResources with the context object` | e.g. `(n: number) => …` (also for `preAuthorize`, `finalAuthorize`, `etag`, `execute`, and `redactResponse`'s second parameter) |
 | `loadResources's context parameter is typed never, but the lifecycle always calls loadResources with the context object` | e.g. `(n: never) => …` (also for the same stages) |
 | `etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined` | an `etag` stage whose result can't be an entity-tag (`etag reads ctx.principal, but no stage that runs before etag provides it` and the other stage checks apply to `etag` too; it gets `execute`'s context) |
-| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a pipe result whose required stage a spread or `Object.assign` replaced with one that may be undefined, piped again (`HTPipe({ ...pipe, preAuthorize: flag ? f : undefined })`; an adapter refuses such a pipe as it is: `pass a pipe to the adapter, not an object: …`) |
+| `the handler's preAuthorize stage may be undefined (a handler needs …)` | a pipe result whose required stage a spread or `Object.assign` replaced with one that may be undefined, piped again (`HTPipe({ ...pipe, preAuthorize: flag ? f : undefined })`; an adapter refuses such a pipe as it is: `a pipe whose preAuthorize was replaced by a spread or Object.assign is no longer checked as a pipe: …`) |
 | `argument 3 is typed never, so it is not a fragment` | an `HTPipe` argument typed `never` (e.g. an intersection of contradictory types) |
 | `argument 3 is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }` | a stage function passed as an argument, which the lifecycle would never call |
 | `argument 3 is an array, not a fragment (an object of stages); pass each fragment as its own argument` | an array of fragments as one argument |
@@ -748,7 +749,7 @@ refuses it; compose them with `HTPipe(a, b)`. Once its stages are
 changed afterwards (`{ ...pipe, execute }`, `Object.assign`, an
 intersection type, a stage left out by destructuring, over any stage or
 the `etag`), an adapter refuses it (`a pipe whose execute was replaced
-by a spread is no longer checked as a pipe: …`). An `HTPipeWithInfer`
+by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer`
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
 response is the last one's), and a second authorizer must pass as well
@@ -756,7 +757,25 @@ as the pipe's. To replace a stage, as the spread meant, leave it out
 first: `const { execute: _old, ...rest } = pipe`, then
 `HTPipeWithInfer(rest, { execute: (c) => … })`, which types the new
 stage from the rest and checks the rest against it (see
-[adapters.md](./adapters.md#http-response-metadata)). Piped again
+[adapters.md](./adapters.md#http-response-metadata)). Leaving a stage
+kind out removes every stage of that kind the pipe composed, including
+ones from a shared base fragment: `const { finalAuthorize: _, ...rest }`
+drops the base's ownership check too, so add it back in the new
+`finalAuthorize`. A replacement that returns less than the old one
+(an `execute` with fewer keys) also needs the stages typed from the old
+one, an inferred `redactResponse` or a stage that read its keys, left out
+and added again with it (`const { execute: _e, redactResponse: _r,
+...rest } = pipe; HTPipeWithInfer(rest, { execute, redactResponse: (u) =>
+… })`), or annotated with what they read; otherwise the kept redactor
+gets `redactResponse was composed with unsafe.n, as the old execute
+returned it, but …`. A new first `extractAmbient`, `extractInputs` or
+`sanitizeInputs` reads the adapter's raw request or canonical inputs,
+which `HTPipeWithInfer` doesn't know (an unannotated parameter is
+`unknown` there): give it to the adapter's define function, which types
+it and checks the rest against it, `const { sanitizeInputs: _, ...rest }
+= pipe; defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`, or
+annotate its parameter with the adapter's exported type
+(`ExpressRawInputs`). Piped again
 (`HTPipe({ ...pipe, execute })`), it's checked from the stage types it
 then has, so a stage written there must have a declared type.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new

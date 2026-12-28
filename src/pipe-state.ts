@@ -26,7 +26,7 @@ import type {
   ReturnsPromiseLike,
   UNSAFE_SLICES,
 } from './types.js';
-import type { HasResponseMeta, ResponseMeta } from './http-adapter.js';
+import type { HasResponseMeta } from './http-adapter.js';
 
 // ---- the state ------------------------------------------------------------
 // A positional interface, so hovers and errors print it as
@@ -875,6 +875,7 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
       NonFnStageMsg<T>,
       ArityMsg<T>,
       CtxParamMsg<T>,
+      RespMetaValMsg<MetaVal<T>>,
       EtagRetMsg<T>,
       AuthRetMsg<T>,
       Extra,
@@ -1384,7 +1385,23 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'loadResources', S['iLoad'], BeforeLoad<S>>
   | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
-  | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>;
+  | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
+  | KeptRed<T, S>;
+// (A redactor kept from the pipe whose unsafe parameter is the pipe's
+// execute result, as an inferred one's is; see RedInMsg. One annotated
+// with less reads what it declares.)
+type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
+  ? 'redactResponse' extends keyof PipeResult<S>
+    ? [T['redactResponse' & keyof T], PipeResult<S>['redactResponse']] extends [
+        PipeResult<S>['redactResponse'],
+        T['redactResponse' & keyof T],
+      ]
+      ? SameT<S['iRedIn'], S['out']> extends true
+        ? KeptRedMark
+        : never
+      : never
+    : never
+  : never;
 // The keys stage K was composed with (its need, minus what the pipe left
 // unmet), if T's K is still the pipe's.
 type Kept<T, S extends St, K extends string, Need, Before> = K extends keyof T
@@ -1531,7 +1548,12 @@ type OptionalKeyOf<T> = {
   [K in keyof T]-?: {} extends Pick<T, K> ? K : never;
 }[keyof T];
 type HttpConfigMsg =
-  "this config's type makes extractAmbient, extractInputs, loadResources and etag optional, as HttpHandlerConfig does, and hipthrusts doesn't compose a stage that may be missing: drop the HttpHandlerConfig annotation, and let the define function type the stages";
+  `${HttpConfigWhy}: drop the HttpHandlerConfig annotation, and annotate the stages`;
+type HttpConfigWhy =
+  "this config's type makes extractAmbient, extractInputs, loadResources and etag optional, as HttpHandlerConfig does, and hipthrusts doesn't compose a stage that may be missing";
+// (At a define call, which types the stages.)
+type DefineHttpConfigMsg<Name extends string> =
+  `${HttpConfigWhy}: drop the HttpHandlerConfig annotation, and let ${Name} type the stages`;
 // The keys the refusals look at: the stages, and a functional responseMeta
 // (the adapters call it with the final context, so it is a stage too).
 type RefusedKeys = CalledKeys | 'responseMeta';
@@ -1818,12 +1840,26 @@ export type UnknownKeys<T> = keyof {
 type UnknownKeyMsg<T> = [UnknownKeys<T>] extends [never]
   ? never
   : OneOf<UnknownKeys<T>> extends infer K extends string
-    ? `${K} is not a stage or responseMeta, so it would be ignored; ${[
-        Closest<K>,
-      ] extends [never]
-        ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
-        : `did you mean ${Closest<K>}?`}`
+    ? K extends AdapterOptionKey
+      ? AdapterOptionMsg<K>
+      : `${K} is not a stage or responseMeta, so it would be ignored; ${[
+          Closest<K>,
+        ] extends [never]
+          ? 'check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
+          : `did you mean ${Closest<K>}?`}`
     : never;
+// The adapters' options (their second argument), which a fragment can't
+// hold: the lifecycle never reads them from the pipe.
+type AdapterOptionKey =
+  | 'onError'
+  | 'afterResponse'
+  | 'finally'
+  | 'scheduleAfterResponse'
+  | 'delegateErrors'
+  | 'allowMalformedBody'
+  | 'gatherContext';
+type AdapterOptionMsg<K extends string> =
+  `${K} is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { ${K} })`;
 // The stage key (or responseMeta) a misspelt key K was most likely meant
 // to be: the one it equals ignoring case, `_`, `-` and s for z
 // (finalAuthorise), else the one it shares the longest prefix with, of at
@@ -3014,8 +3050,21 @@ type SomeHas<
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign, a stage left out), ";
 
-// The first redactor's `unsafe` input must accept the execute output.
-type RedInMsg<S extends St> =
+// The first redactor's `unsafe` input must accept the execute output. A
+// redactor kept from a pipe whose execute was replaced (left out, then
+// added again) was typed from the old execute's result, not what it reads:
+// the sentence says so, and how to type it from the new one.
+type RedInMsg<S extends St> = KeptRedMark extends S['has']
+  ? RedInRaw<S> extends infer M extends string
+    ? M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
+      ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
+      : M
+    : never
+  : RedInRaw<S>;
+type KeptRedMark = '~composed redactResponse unsafe';
+type KeptRedFix =
+  'leave it out too and add it again with the new execute, or annotate its parameter with only what it reads';
+type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
     : In<'execute', S['has']> extends false
@@ -3229,6 +3278,7 @@ type StateMessageOne<S extends St, All> = FirstStr<
       Ctb<S>,
       All
     >,
+    RespMetaValMsg<MetaVal<S['meta']>>,
     RespMetaMsg<S, All>,
   ]
 >;
@@ -3255,6 +3305,90 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
           : M
       : never
   : never;
+// A static responseMeta, or what a functional one returns, is the
+// response's metadata: a status (a number) and headers (header names to
+// string values). The adapters read nothing else, so another key (a
+// misspelt `header`) would be dropped without a word; the stage slots take
+// any value, so that this sentence, rather than tsc's mismatch against the
+// template, reports it. (A value typed Function or any, and a function
+// whose return type is any, opt out.)
+export type RespMetaValMsg<V> =
+  IsAny<V> extends true
+    ? never
+    : unknown extends V
+      ? never
+      : [Exclude<V, undefined>] extends [never]
+        ? never
+        : [Exclude<V, undefined>] extends [Fn]
+          ? Exclude<V, undefined> extends (...a: any[]) => infer R
+            ? OneOf<MetaEach<R, true>> & string
+            : never
+          : [Exclude<V, undefined>] extends [Callable]
+            ? never
+            : OneOf<MetaEach<Exclude<V, undefined>, false>> & string;
+// The responseMeta value of a fragment's (or a state's meta) type.
+export type MetaVal<T> = 'responseMeta' extends keyof T
+  ? T['responseMeta' & keyof T]
+  : never;
+// (Per member: `flag ? { status: 201 } : {}` is checked member by member.
+// F: the value is what a function returns.)
+type MetaEach<R, F extends boolean> = R extends unknown
+  ? IsAny<R> extends true
+    ? never
+    : [R] extends [PromiseLike<any>]
+      ? F extends true
+        ? "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
+        : MetaNotObj<R, F>
+      : PlainObj<R> extends true
+        ? FirstStr<
+            [MetaExtraMsg<R, F>, MetaStatusMsg<R, F>, MetaHeadersMsg<R, F>]
+          >
+        : MetaNotObj<R, F>
+  : never;
+type MetaNotObj<
+  R,
+  F extends boolean,
+> = `responseMeta ${F extends true ? 'returns' : 'is'} ${TName<R>}, but it must be an object with an optional status (a number) and optional headers (header names to string values)`;
+type MetaExtraMsg<R, F extends boolean> = string extends keyof R
+  ? never
+  : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
+    ? [K] extends [never]
+      ? never
+      : OneOf<K> extends infer K1 extends string | number
+        ? `responseMeta ${F extends true ? 'returns' : 'has'} a key ${K1}, which the adapters don't read (they read status and headers)${MetaHint<`${K1}`>}`
+        : never
+    : never;
+type MetaHint<K extends string> =
+  Lowercase<K> extends `head${string}`
+    ? '; did you mean headers?'
+    : Lowercase<K> extends `stat${string}` | 'code'
+      ? '; did you mean status?'
+      : '';
+type MetaStatusMsg<R, F extends boolean> = 'status' extends keyof R
+  ? [R['status' & keyof R]] extends [number | undefined]
+    ? never
+    : IsAny<R['status' & keyof R]> extends true
+      ? never
+      : `responseMeta ${F extends true ? 'returns a status that is' : 'has status'} ${TName<R['status' & keyof R]>}, but a status must be a number (the HTTP status code)`
+  : never;
+type MetaHeadersMsg<R, F extends boolean> = 'headers' extends keyof R
+  ? Exclude<R['headers' & keyof R], undefined> extends infer H
+    ? IsAny<H> extends true
+      ? never
+      : [H] extends [Record<string, string>]
+        ? never
+        : PlainObj<H> extends true
+          ? BadHeader<H> extends infer K extends string
+            ? `responseMeta ${F extends true ? 'returns a header' : 'has a header'} ${[K] extends [never] ? 'whose value' : `${K}, whose value`} is ${[K] extends [never] ? 'not a string' : TName<H[K & keyof H]>}, but a header value must be a string`
+            : never
+          : `responseMeta ${F extends true ? 'returns headers that are' : 'has headers'} ${TName<H>}, but headers must be an object of header names to string values`
+    : never
+  : never;
+type BadHeader<H> = OneOf<
+  {
+    [K in keyof H & string]-?: [H[K]] extends [string] ? never : K;
+  }[keyof H & string]
+>;
 // (A responseMeta after an execute typed any: every key of the context may
 // be one execute's result replaced, so the refusal names execute, not the
 // key's type.)
@@ -3372,8 +3506,8 @@ type ChangedPipeMsg<T, S extends St, Ad> = [Ad] extends [never]
     : StageChangeMsg<T, S, Ad>;
 type StageChangeMsg<T, S extends St, Ad> = FirstStr<
   [
-    LeftOutMsg<Exclude<keyof PipeResult<S> & CalledKeys, keyof T>>,
-    SwappedMsg<SwappedKeys<T, S>>,
+    LeftOutMsg<Exclude<keyof PipeResult<S> & CalledKeys, keyof T>, Ad>,
+    SwappedMsg<SwappedKeys<T, S>, Ad>,
     AddedMsg<Exclude<keyof T & CalledKeys, keyof PipeResult<S>>>,
     PlainConfigMsg<Ad>,
   ]
@@ -3385,20 +3519,37 @@ type SwappedKeys<T, S extends St> = {
       : K
     : never;
 }[keyof T & CalledKeys];
-type LeftOutMsg<K> = [K] extends [never]
+// (A new extractAmbient, extractInputs or sanitizeInputs is the first of
+// its kind, whose parameter is the adapter's raw request or canonical
+// inputs: HTPipeWithInfer doesn't know them, and leaves an unannotated
+// one unknown, but the adapter's define function types it, and checks the
+// rest's stages against it as HTPipeWithInfer would.)
+type LeftOutMsg<K, Ad> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
+    ? O extends FirstOfKind
+      ? `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new ${O} with ${DefWith<Ad, `{ ...rest, ${O}: (…) => … }`>}, which types its parameter`
+      : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
     : never;
-type SwappedMsg<K> = [K] extends [never]
+type SwappedMsg<K, Ad> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe whose ${O} was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${O} })`
+    ? O extends FirstOfKind
+      ? `a pipe whose ${O} was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; ${DefWith<Ad, `{ ...rest, ${O} }`>}`
+      : `a pipe whose ${O} was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${O} })`
     : never;
+type FirstOfKind = 'extractAmbient' | 'extractInputs' | 'sanitizeInputs';
+// The adapter's define function called with A.
+type DefWith<Ad, A extends string> =
+  IsAny<Ad> extends true
+    ? `the adapter's define function (defineExpressHandler(${A}) for Express)`
+    : Ad extends string
+      ? `${Ad}(${A})`
+      : `the adapter's define function (defineExpressHandler(${A}) for Express)`;
 type AddedMsg<K> = [K] extends [never]
   ? never
   : OneOf<K> extends infer O extends string
-    ? `a pipe given ${O} by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { ${O}: … }), and compose two pipes with HTPipe(a, b)`
+    ? `a pipe given ${O} by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { ${O}: … }); if it came from another pipe spread into this one, compose the two with HTPipe(a, b), not a spread`
     : never;
 // A hand-written config: its refused stages, else what HTPipe(config)
 // would report, the same checks with the same sentences (the per-stage
@@ -3449,7 +3600,14 @@ type UntypedLiteral<U, Ad> = [Ad] extends [never]
     : unknown extends U
       ? true
       : false;
+// (tRPC has no responseMeta: its sentence doesn't suggest adding one.)
 type UntypedLiteralMsg<Ad> =
+  IsAny<Ad> extends true
+    ? UntypedHttpMsg<Ad>
+    : [Ad] extends ['defineTrpcProcedure']
+      ? "a stage in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as defineTrpcProcedure({ … }); add a stage to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)"
+      : UntypedHttpMsg<Ad>;
+type UntypedHttpMsg<Ad> =
   `a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as ${DefCall<Ad>}; add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)`;
 // The `this` of every entry point that takes a handler. A `never` argument
 // satisfies any constraint, HipAdapterGate's and ConfigDepsMet's included
@@ -3492,24 +3650,22 @@ export type HipGate<E, TConf, Shape, Def = true> = [
 // unannotated stage of a refused literal (`toExpressHandler({ …,
 // execute: (c) => … })`) adds no error of its own (TS7006) to the
 // sentence.
+// (Written out here, not as named interfaces, so that tsc's message
+// doesn't print internal names after the sentence.)
 type GateError<M extends string> = M extends unknown
-  ? HipError<M> & RefusedStages & AnyKeys
+  ? HipError<M> & {
+      extractAmbient?(raw: any): unknown;
+      extractInputs?(canonical: any): unknown;
+      sanitizeInputs?(unsafeInputs: any): unknown;
+      preAuthorize?(context: any): unknown;
+      loadResources?(context: any): unknown;
+      finalAuthorize?(context: any): unknown;
+      etag?(context: any): unknown;
+      execute?(context: any): unknown;
+      redactResponse?(unsafe: any, context: any): unknown;
+      responseMeta?: unknown;
+    } & { readonly [key: string]: unknown }
   : never;
-interface AnyKeys {
-  readonly [key: string]: unknown;
-}
-interface RefusedStages {
-  extractAmbient?(raw: any): unknown;
-  extractInputs?(canonical: any): unknown;
-  sanitizeInputs?(unsafeInputs: any): unknown;
-  preAuthorize?(context: any): unknown;
-  loadResources?(context: any): unknown;
-  finalAuthorize?(context: any): unknown;
-  etag?(context: any): unknown;
-  execute?(context: any): unknown;
-  redactResponse?(unsafe: any, context: any): unknown;
-  responseMeta?: unknown;
-}
 // The adapter's shape without its stages and responseMeta, which the
 // pipe's own checks cover.
 type GateShape<Shape> = Omit<Shape, AllStageKeys | 'etag' | 'responseMeta'>;
@@ -3654,7 +3810,7 @@ export interface Tpl<
   // (a context typed { title?: number } has no key in common with a member
   // of the final context without it); the adapters check its context
   // against the whole pipe's final context, and what it returns.)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
+  responseMeta?: ((ctx: NoInfer<FC>) => unknown) | Callable | NotAStage;
 }
 // ---- define*Handler / defineTrpcProcedure -------------------------------
 // A define function is HTPipeWithInfer with one argument, the whole
@@ -3671,32 +3827,43 @@ export interface Tpl<
 // first overload's, with X, and NoTypeArgs: Name is the function's name,
 // for its sentences.)
 // (NoTypeArgs: 1.4.0's define functions took type arguments,
-// `defineExpressHandler<In, Safe>(…)`; given any, the first is checked
-// against this parameter's constraint, the sentence (TS2344 names it), and
-// the handler's parameter is any, so that the stale arguments, which
-// would type the handler, add no misleading error of their own.)
+// `defineExpressHandler<In, Safe>(…)`; given any, the handler's parameter
+// is only the sentence, with every stage taking any, so that the stale
+// arguments, which would type the handler, add no misleading error of
+// their own, and an unannotated stage no TS7006. (Not a constraint on
+// NoTypeArgs, whose TS2344 fails the call's resolution, which leaves
+// every unannotated parameter untyped.))
 // prettier-ignore
 export interface DefineFn<Raw, Canon, Name extends string = 'the define function'> {
   <
-    NoTypeArgs extends DefineTypeArgsMsg<Name> = DefineTypeArgsMsg<Name>,
+    NoTypeArgs = DefineTypeArgsMsg<Name>,
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
     X1 = never,
     S1 = Init,
-    CP1 = CPreAt<S1, A1, Z1>, CL1 = CLoadAt<S1, A1, Z1, P1>, CF1 = CFinalAt<S1, A1, Z1, P1, L1>,
-    CE1 = CExecAt<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAt<S1, E1>, CT1 = CE1,
-    FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
+    CP1 = NoArgs<NoTypeArgs, Name, CPreAt<S1, A1, Z1>, any>, CL1 = NoArgs<NoTypeArgs, Name, CLoadAt<S1, A1, Z1, P1>, any>, CF1 = NoArgs<NoTypeArgs, Name, CFinalAt<S1, A1, Z1, P1, L1>, any>,
+    CE1 = NoArgs<NoTypeArgs, Name, CExecAt<S1, A1, Z1, P1, L1, F1>, any>, CR1 = CE1, CU1 = NoArgs<NoTypeArgs, Name, CUnsafeAt<S1, E1>, any>, CT1 = CE1,
+    FC1 = NoArgs<NoTypeArgs, Name, MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>, any>,
   >(
-    this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
-    handler: TypeArgsGiven<NoTypeArgs, Name> & DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
-  ): DefinedPipe<T1, Name>;
+    this: NoArgs<NoTypeArgs, Name, CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>>,
+    handler: TypeArgsGiven<NoTypeArgs, Name> & NoArgs<NoTypeArgs, Name, DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1>> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+  ): NoArgs<NoTypeArgs, Name, DefinedPipe<T1, Name>, BrokenPipe<StaleResultMsg<Name>>>;
 }
 type DefineTypeArgsMsg<Name extends string> =
-  `hipthrusts: ${Name} takes no type arguments: remove them and annotate the stages instead`;
+  `${Name} takes no type arguments: remove them (the define function types the stages)`;
 type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
   DefineTypeArgsMsg<Name>,
 ]
   ? unknown
-  : any;
+  : HipError<DefineTypeArgsMsg<Name>>;
+// Y without type arguments, else N (the stale arguments would type T1,
+// the handler's own type, which then mismatches it).
+type NoArgs<NoTypeArgs, Name extends string, Y, N = unknown> = [
+  NoTypeArgs,
+] extends [DefineTypeArgsMsg<Name>]
+  ? Y
+  : N;
+type StaleResultMsg<Name extends string> =
+  `this ${Name} call was given type arguments (reported at the call), so its result can't be checked here`;
 // CallErr, but an inline stage's sentence (InlineMsg) is a define call's
 // own: a define function types every stage, and a stage it can't type is
 // one whose context depends on a type parameter (a define call in a
@@ -3704,15 +3871,23 @@ type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
 // can't infer through. (Annotating the stages that read those values
 // works.)
 type DefineCallErr<S, T, X, Name extends string> = Report<
-  Ok<
-    T,
-    IsUnion<T> extends true ? never : DefineP<CallProblem<S, T, 1, X>, Name>
-  >,
-  DefineP<CallProblem<S, T, 1, X>, Name>
+  Ok<T, IsUnion<T> extends true ? never : DefineQ<S, T, X, Name>>,
+  DefineQ<S, T, X, Name>
 >;
+type DefineQ<S, T, X, Name extends string> = Name extends 'defineTrpcProcedure'
+  ? 'responseMeta' extends keyof T
+    ? TrpcMetaMsg
+    : DefineP<CallProblem<S, T, 1, X>, Name>
+  : DefineP<CallProblem<S, T, 1, X>, Name>;
+// (toTrpcProcedure still takes a pipe shared with the HTTP adapters that
+// has one, and ignores it.)
+type TrpcMetaMsg =
+  'tRPC has no responseMeta: a procedure returns its value, with no status or headers to set; remove responseMeta from this defineTrpcProcedure call';
 type DefineP<P, Name extends string> = P extends InlineMsg
   ? DefineGenericMsg<Name>
-  : P;
+  : P extends HttpConfigMsg
+    ? DefineHttpConfigMsg<Name>
+    : P;
 type DefineGenericMsg<Name extends string> =
   `a stage of this ${Name} call reads a value typed by a type parameter, which ${Name} can't infer through: annotate the stages that read it, as execute: (c: { inputs: T }) => …`;
 // A define call's result. When the call fails, tsc types the result again
@@ -3758,7 +3933,7 @@ export interface DefineTpl<
   execute?: Slot<CE, E>;
   redactResponse?: RedactSlot<CU, CR, R>;
   // (as Tpl's)
-  responseMeta?: ResponseMeta | ((ctx: NoInfer<FC>) => ResponseMeta) | Callable;
+  responseMeta?: ((ctx: NoInfer<FC>) => unknown) | Callable | NotAStage;
 }
 // What a define function reports at its call besides CallErr's problems:
 // what StateMessage reports of the handler (once CallErr reports nothing,

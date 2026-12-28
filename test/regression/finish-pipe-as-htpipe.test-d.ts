@@ -165,9 +165,9 @@ describe('finishPipe as HTPipe', () => {
   });
 
   it("checks responseMeta's return", () => {
+    // @ts-expect-error - responseMeta returns a status that is string, but a status must be a number (the HTTP status code)
     finishPipe(HTPipe(front, { finalAuthorize: () => true }), {
       ...Ok,
-      // @ts-expect-error - TS2322 Type '() => { status: string; }' is not assignable to type 'ResponseMeta | ((ctx: NoInfer<
       responseMeta: () => ({ status: '201' }),
     });
     expectTypeOf<{ status: 201 }>().toExtend<ResponseMeta>();

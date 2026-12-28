@@ -67,21 +67,21 @@ describe('a handler typed any', () => {
 });
 
 describe('a responseMeta of the wrong type', () => {
-  it('is reported at the property, and the adapter says the call failed', () => {
+  it('is reported at the call, and the adapter says the call failed', () => {
     // (before this change: the adapter also printed tsc's raw "Types of
     // property 'responseMeta' are incompatible")
     // main: an error too (TS2322), at the property only
+    // @ts-expect-error - responseMeta has status string, but a status must be a number (the HTTP status code)
     const r1 = finishPipe(front, {
       finalAuthorize: () => true,
       ...Ok,
-      // @ts-expect-error - TS2322 Type 'string' is not assignable to type 'number'.
       responseMeta: { status: '201' },
     });
     expectTypeOf<Msg<typeof r1>>().toEqualTypeOf<typeof FailedCall>();
+    // @ts-expect-error - responseMeta returns a status that is string, but a status must be a number (the HTTP status code)
     const r2 = finishPipe(front, {
       finalAuthorize: () => true,
       ...Ok,
-      // @ts-expect-error - TS2322 Type '() => { status: string; }' is not assignable
       responseMeta: () => ({ status: '201' }),
     });
     expectTypeOf<Msg<typeof r2>>().toEqualTypeOf<typeof FailedCall>();

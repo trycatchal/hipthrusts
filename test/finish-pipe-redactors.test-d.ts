@@ -255,9 +255,9 @@ describe("item 1: a functional responseMeta's ctx is the final context", () => {
   });
 
   it('a functional responseMeta must return ResponseMeta', () => {
+    // @ts-expect-error - responseMeta returns a status that is 'created', but a status must be a number (the HTTP status code)
     finishPipe(Pipe, {
       execute: () => ({ n: 1 }),
-      // @ts-expect-error - status must be a number
       responseMeta: () => ({ status: 'created' }),
     });
   });
