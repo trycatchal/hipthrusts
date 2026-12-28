@@ -618,11 +618,15 @@ export function LoadScopedTo<TKey extends string>(
 // backward compatibility.
 // (Overloads, so that each form types the rows by their key: an options
 // bag without a docsKey would otherwise infer TKey as string, and the
-// pipe refuses an execute whose context has an index signature.)
+// pipe refuses an execute whose context has an index signature. The first
+// takes options with no docsKey or docsKey 'scopedDocs', which includes a
+// value typed with the plain `FindScopedOptions`; any other docsKey must
+// be set in the options' type, since a `FindScopedOptions<'things'>`
+// whose docsKey may be missing may store under either key.)
 export function FindScoped(
   Model: ModelWithFind,
   extraFilter?: object,
-  options?: FindScopedOptions<never>
+  options?: FindScopedOptions<'scopedDocs'>
 ): FindScopedFragment<'scopedDocs'>;
 export function FindScoped<TKey extends string>(
   Model: ModelWithFind,

@@ -7,6 +7,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 import { HTPipe, HTPipeWithInfer, LoadResources } from '../src/index.js';
 import type { HipAdapterGate } from '../src/index.js';
 import { FindScoped, htMongooseFactory } from '../src/mongoose.js';
+import type { FindScopedOptions } from '../src/mongoose.js';
 import { toExpressHandler } from '../src/express.js';
 
 type Msg<T> =
@@ -133,5 +134,52 @@ describe('FindScoped types its rows by their key in every form', () => {
     expectTypeOf<Msg<typeof pipe>>().not.toEqualTypeOf<'ok'>();
     // @ts-expect-error - the rows are under scopedDocs, not things
     toExpressHandler(pipe);
+  });
+
+  it('an options value typed FindScopedOptions: scopedDocs', () => {
+    const opts: FindScopedOptions = { sort: { createdAt: -1 }, limit: 100 };
+    expectTypeOf(FindScoped(ThingModel, undefined, opts).execute)
+      .parameter(0)
+      .toEqualTypeOf<Record<'scopedDocs', any[]>>();
+    const pipe = HTPipeWithInfer(
+      Head,
+      WithTenantScope,
+      FindScoped(ThingModel, undefined, opts),
+      {
+        finalAuthorize: (c) => c.scopedDocs.length < 1000,
+        redactResponse: (rows: unknown) => ({ rows }),
+      }
+    );
+    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
+    toExpressHandler(pipe);
+  });
+
+  it('a helper forwarding a FindScopedOptions: scopedDocs', () => {
+    const listThings = (opts: FindScopedOptions) =>
+      FindScoped(ThingModel, undefined, opts);
+    const pipe = HTPipe(Head, WithTenantScope, listThings({ limit: 10 }), {
+      finalAuthorize: (c: { scopedDocs: any[] }) => c.scopedDocs.length < 1000,
+      redactResponse: (rows: unknown) => ({ rows }),
+    });
+    expectTypeOf<Msg<typeof pipe>>().toEqualTypeOf<'ok'>();
+    toExpressHandler(pipe);
+  });
+
+  it('a FindScopedOptions<K> whose docsKey is set: K', () => {
+    const opts: FindScopedOptions<'things'> & { docsKey: 'things' } = {
+      docsKey: 'things',
+      limit: 1,
+    };
+    expectTypeOf(FindScoped(ThingModel, undefined, opts).execute)
+      .parameter(0)
+      .toEqualTypeOf<Record<'things', any[]>>();
+  });
+
+  it('a FindScopedOptions<K> whose docsKey may be missing is refused', () => {
+    // (it may store under scopedDocs or under things: neither key can be
+    // typed as set)
+    const opts: FindScopedOptions<'things'> = { limit: 1 };
+    // @ts-expect-error - No overload matches this call
+    FindScoped(ThingModel, undefined, opts);
   });
 });
