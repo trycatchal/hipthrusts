@@ -1,8 +1,9 @@
 // The README's, docs/composition.md's and docs/adapters.md's main examples compile under the
 // test config (strict), with realistic model types: a mongoose-like
-// ThingModel whose findById(...).exec() is Promise<Thing | null>. Each
-// ```ts block is taken from the markdown as it is, its 'hipthrusts'
-// imports pointed at src, and type-checked with the compiler API; the
+// ThingModel whose findById(...).exec() and findByIdAndUpdate(...).exec()
+// are Promise<Thing | null>, as mongoose's are. Each ```ts block is
+// taken from the markdown as it is, its 'hipthrusts' imports pointed at
+// src, and type-checked with the compiler API; the
 // names a block uses without declaring them (app, ThingModel, the shared
 // fragments) come from a prelude, and from composition.md's own blocks
 // that define them.
@@ -22,10 +23,18 @@ import { htZodFactory } from '../../src/zod.js';
 export { toNextHandler } from '../../src/next.js';
 export { toExpressHandler } from '../../src/express.js';
 export type Thing = { _id: string; id: string; name: string; ownerId: string; save(): Promise<Thing> };
-type Query<T> = { exec(): Promise<T>; lean(): { exec(): Promise<T> } };
+type Query<T> = {
+  exec(): Promise<T>;
+  lean(): { exec(): Promise<T> };
+  orFail(err?: Error | (() => Error)): Query<NonNullable<T>>;
+};
 export declare const ThingModel: {
   findById(id: string): Query<Thing | null>;
-  findByIdAndUpdate(id: string, update: { name: string }): Promise<Thing>;
+  findByIdAndUpdate(
+    id: string,
+    update: { name: string },
+    options?: { returnDocument?: 'before' | 'after' }
+  ): Query<Thing | null>;
   create(doc: { name: string }): Promise<Thing>;
   find(filter: {}, projection: {}): { lean(): Promise<Thing[]> };
 };
