@@ -6,6 +6,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HTPipeWithInfer } from '../src/index.js';
 import { toExpressHandler } from '../src/express.js';
+import { z } from 'zod';
+import { htZodFactory } from '../src/zod.js';
 
 function fakeRes(): any {
   return {
@@ -150,8 +152,8 @@ describe('replacing a stage of a pipe', () => {
 // the new result is one the redactor can take, not which keys it sends:
 // an allowlist redactor and an omit-style one take the same parameter
 // type. So an omit-style redactor sends whatever else the new execute
-// returns, and an allowlist one sends only what it names. The docs say to write redactors
-// as allowlists for this reason.
+// returns, and an allowlist one sends only what it names. The docs say to
+// write redactors as allowlists for this reason.
 describe('a redactor kept across a new execute sends what it is written to send', () => {
   const San = {
     sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
@@ -239,5 +241,93 @@ describe('a redactor kept across a new execute sends what it is written to send'
       HTPipeWithInfer(pickRed, { execute: resetUser })
     );
     expect((await run(pick)).body).toEqual({ id: 'u1', name: 'Ann' });
+  });
+});
+
+// A kept redactor refused for a replaced execute: the fix is to leave the
+// old execute AND the redactor out, then add both. Leaving out only the
+// redactor compiles too, but the old execute comes back: HTPipeWithInfer
+// adds stages, so it runs first, and its side effects happen silently.
+describe('the fix for a kept redactor across a replaced execute', () => {
+  const San = {
+    sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  };
+  function make() {
+    const oldExecute = vi.fn(() => ({ n: 1, m: 'old' }));
+    const pipe = HTPipeWithInfer(San, {
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: oldExecute,
+      redactResponse: (u) => ({ m: u.m }),
+    });
+    return { pipe, oldExecute };
+  }
+  it('leaving out execute and redactResponse runs only the new execute', async () => {
+    const { pipe, oldExecute } = make();
+    const { execute: _e, redactResponse: _r, ...rest } = pipe;
+    const newExecute = vi.fn(() => ({ m: 'new' }));
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, {
+        execute: newExecute,
+        redactResponse: (u) => ({ m: u.m }),
+      })
+    );
+    expect((await run(handler)).body).toEqual({ m: 'new' });
+    expect(oldExecute).not.toHaveBeenCalled();
+    expect(newExecute).toHaveBeenCalledTimes(1);
+  });
+  it('leaving out only redactResponse runs the old execute first', async () => {
+    const { pipe, oldExecute } = make();
+    const { redactResponse: _r, ...rest } = pipe;
+    const newExecute = vi.fn(() => ({ m: 'new' }));
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, {
+        execute: newExecute,
+        redactResponse: (u) => ({ m: u.m }),
+      })
+    );
+    // (the response is the new execute's, so nothing shows it)
+    expect((await run(handler)).body).toEqual({ m: 'new' });
+    expect(oldExecute).toHaveBeenCalledTimes(1);
+    expect(newExecute).toHaveBeenCalledTimes(1);
+    expect(oldExecute.mock.invocationCallOrder[0]).toBeLessThan(
+      newExecute.mock.invocationCallOrder[0]!
+    );
+  });
+});
+
+// The recommended allowlist redactor, kept across a new execute: a plain
+// z.object drops the key the new execute adds.
+describe('RedactResponseWithZod kept across a new execute', () => {
+  const { RedactResponseWithZod } = htZodFactory();
+  const UserResp = z.object({ id: z.string(), name: z.string() });
+  const San = {
+    sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+  };
+  const pipe = () =>
+    HTPipeWithInfer(
+      San,
+      { preAuthorize: () => true, finalAuthorize: () => true },
+      { execute: () => ({ id: 'u1', name: 'Ann', passwordHash: 'h' }) },
+      RedactResponseWithZod(UserResp)
+    );
+  const resetUser = () => ({
+    id: 'u1',
+    name: 'Ann',
+    passwordHash: 'h',
+    resetToken: 't',
+  });
+  it('drops resetToken after a replaced execute', async () => {
+    const { execute: _e, ...rest } = pipe();
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, { execute: resetUser })
+    );
+    expect((await run(handler)).body).toEqual({ id: 'u1', name: 'Ann' });
+  });
+  it('drops resetToken after an added execute', async () => {
+    const handler = toExpressHandler(
+      HTPipeWithInfer(pipe(), { execute: resetUser })
+    );
+    expect((await run(handler)).body).toEqual({ id: 'u1', name: 'Ann' });
   });
 });

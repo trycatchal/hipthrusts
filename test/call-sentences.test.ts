@@ -848,10 +848,40 @@ const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ 
 const { execute: _, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ m: 'b' }), redactResponse: (u) => u }));
 toExpressHandler(HTPipeWithInfer(P, { execute: () => ({ m: 'b' }), redactResponse: (u) => u }));`,
-  keptRedactorSameCallFixed: `import { toExpressHandler } from '../../src/express.js';
+  keptRedactorReplacedFixed: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }), redactResponse: (u) => ({ m: u.m }) });
+const { execute: _e, redactResponse: _r, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ m: 'b' }) }, { redactResponse: (u) => ({ m: u.m }) }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ m: 'b' }), redactResponse: (u) => ({ m: u.m }) }));`,
+  keptRedactorAddedFixed: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }), redactResponse: (u) => ({ m: u.m }) });
 const { redactResponse: _r, ...rest } = P;
 toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ m: 'b' }), redactResponse: (u) => ({ m: u.m }) }));`,
+  keptRedactorOneCall: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }), redactResponse: (u) => ({ m: u.m }) }, { execute: () => ({ m: 'b' }) }));`,
+  keptRedactorOneCallFixed: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }) }, { execute: () => ({ m: 'b' }), redactResponse: (u) => ({ m: u.m }) }));`,
+  keptRedactorSamePrint: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ f: (x: string) => x }), redactResponse: (u) => ({ f: u.f }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ f: (x: number) => x }) }));`,
+  keptRedactorSamePrintTop: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => new Map<string, string>(), redactResponse: (u) => u.size });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => new Map<string, number>() }));`,
+  keptRedactorSamePrintFn: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => (x: string) => x, redactResponse: (u) => u('a') });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => (x: number) => x }));`,
+  keptRedactorNotEvery: `import { toExpressHandler } from '../../src/express.js';
+declare const r: { n: number; m: string } | { m: string };
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }), redactResponse: (u) => ({ m: u.m, n: u.n }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => r }));`,
+  keptRedactorLong: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ account: { profile: { billing: { status: 'active' as 'active' | 'suspended' | 'pending_verification' | 'cancelled' } } } }), redactResponse: (u) => ({ s: u.account.profile.billing.status }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ account: { profile: { billing: { status: 'trialing' as 'trialing' | 'past_due_awaiting_payment' | 'incomplete_expired' } } } }) }));`,
   keptRedactorReplaceThenAdd: `import { toExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ n: 1, m: 'a' }), redactResponse: (u) => ({ m: u.m }) });
 const { execute: _, ...rest } = P;
@@ -1514,12 +1544,13 @@ describe('a redactor kept across a replaced or added execute', () => {
   // docs say to write redactors as allowlists. See
   // test/redactor-kept-across-execute.test-d.ts and
   // test/replace-stage-runtime.test.ts.)
-  // (A kept redactor's sentence says it came with the pipe, and to leave it
-  // out and add one after the new execute: one wording whether execute was
-  // replaced or added. It names no key the redactor "reads": an omit-style
-  // one never mentions it.)
+  // (A kept redactor's sentence says it was typed for an earlier execute,
+  // and to leave it out and add one after the new execute: one wording
+  // whether execute was replaced or added, in one call or several. It
+  // names no key the redactor "reads": an omit-style one never mentions
+  // it. It shows no code: how to leave it out depends on the path.)
   const kept = (rest: string) =>
-    `the pipe's redactResponse is typed for an earlier execute's result${rest}; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute`;
+    `redactResponse is typed for an earlier execute's result${rest}; leave that redactResponse out and add an allowlist one after the new execute`;
   it('is refused when the new result lacks a key it reads', () => {
     expect(report('keptRedactor')).toEqual({
       sentences: [
@@ -1586,9 +1617,58 @@ describe('a redactor kept across a replaced or added execute', () => {
       ],
       codes: [],
     });
-    // the fix, followed literally, compiles in both
-    expect(errors.get('keptRedactorSameCallFixed')).toEqual([]);
+    // the fix compiles on each path: replaced (leaving out the old
+    // execute too, so it doesn't come back and run first), added, and
+    // after a replace then an add
+    expect(errors.get('keptRedactorReplacedFixed')).toEqual([]);
+    expect(errors.get('keptRedactorAddedFixed')).toEqual([]);
     expect(errors.get('keptRedactorReplaceThenAddFixed')).toEqual([]);
+  });
+  it('says the same in one call with two executes, where the fix is to move the redactor', () => {
+    expect(report('keptRedactorOneCall')).toEqual({
+      sentences: [
+        kept(' with unsafe.n, but the execute result has no such key'),
+      ],
+      codes: [],
+    });
+    expect(errors.get('keptRedactorOneCallFixed')).toEqual([]);
+  });
+  it('says every variant with the same head and fix', () => {
+    expect(report('keptRedactorNotEvery')).toEqual({
+      sentences: [kept(' with unsafe.n, but not every execute result has it')],
+      codes: [],
+    });
+    // (two types with the same short name, at a key and at the top)
+    expect(report('keptRedactorSamePrint')).toEqual({
+      sentences: [
+        kept(
+          " with unsafe.f, but execute returns it with a type that isn't assignable to that one"
+        ),
+      ],
+      codes: [],
+    });
+    expect(report('keptRedactorSamePrintTop')).toEqual({
+      sentences: [
+        kept(
+          " with unsafe.set, but execute returns it with a type that isn't assignable to that one"
+        ),
+      ],
+      codes: [],
+    });
+    expect(report('keptRedactorSamePrintFn')).toEqual({
+      sentences: [
+        kept(
+          ", but execute returns a value whose type isn't assignable to its parameter"
+        ),
+      ],
+      codes: [],
+    });
+    // (a 4-level path and two long status enums: tsc prints about 300
+    // characters of the type, so the fix is cut; realistic ones fit)
+    expect(errors.get('keptRedactorLong')).toHaveLength(1);
+    expect(errors.get('keptRedactorLong')!.join('')).toContain(
+      "redactResponse is typed for an earlier execute's result with unsafe.account.profile.billing.status as 'active' | 'suspended' | 'pending_verification' | 'cancelled', but execute returns it as"
+    );
   });
   it('says the plain sentence for a fresh redactor, or a kept one annotated with another type', () => {
     const plain =

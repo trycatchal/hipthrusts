@@ -2241,13 +2241,25 @@ export type Str<K> = K extends string | number ? `${K}` : 'symbol';
 // assignable from what is provided; when the two short names are the same
 // (two object types, say), naming them would say nothing, so the sentence
 // says the types don't fit instead.
-type AsBoth<Reads extends string, N, Gives extends string, P> =
+type AsBoth<
+  Reads extends string,
+  N,
+  Gives extends string,
+  P,
+  To extends string = 'the one read there',
+> =
   SameName<N, P> extends true
-    ? `${Reads}, but ${Gives} it with a type that isn't assignable to the one read there`
+    ? `${Reads}, but ${Gives} it with a type that isn't assignable to ${To}`
     : `${Reads} as ${TName<N>}, but ${Gives} it as ${TName<P>}`;
-type TakesBoth<Takes extends string, N, Gives extends string, P> =
+type TakesBoth<
+  Takes extends string,
+  N,
+  Gives extends string,
+  P,
+  To extends string = 'the one it takes',
+> =
   SameName<N, P> extends true
-    ? `${Takes}, but ${Gives} a value whose type isn't assignable to the one it takes`
+    ? `${Takes}, but ${Gives} a value whose type isn't assignable to ${To}`
     : `${Takes} as ${TName<N>}, but ${Gives} ${TName<P>}`;
 type SameName<N, P> = [TName<N>] extends [TName<P>]
   ? [TName<P>] extends [TName<N>]
@@ -3087,15 +3099,15 @@ type Changed =
 // redactor kept from a pipe whose execute was replaced (left out, then
 // added again), or one an execute is added after, is checked the same way:
 // the new result must be assignable to its parameter, extra keys included.
-// The sentence then says it came with the pipe, and to leave it out and add
-// one after the new execute, as an allowlist. (One annotated with exactly
-// the old result's type can't be told from an inferred one, so it is
-// marked too.)
+// The sentence then says it was typed for an earlier execute, and to leave
+// it out and add one after the new execute, as an allowlist. (No code: the
+// way to leave it out depends on the path, and leaving out a replaced
+// execute matters too. One annotated with exactly the old result's type
+// can't be told from an inferred one, so it is marked too.)
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
-  ? `${RedInRaw<S, true>}; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute`
+  ? `${RedInRaw<S, true>}; leave that redactResponse out and add an allowlist one after the new execute`
   : RedInRaw<S, false>;
-type KeptRedHead =
-  "the pipe's redactResponse is typed for an earlier execute's result";
+type KeptRedHead = "redactResponse is typed for an earlier execute's result";
 // (Was the redactor's unsafe parameter inferred from the execute result?
 // Its type is then the result's, normalised for a union of objects. A
 // redactor is marked once, and stays marked through every step after it.)
@@ -3138,7 +3150,8 @@ type RedInRaw<S extends St, K extends boolean> =
                           `${RedReads<K>} ${Path}`,
                           N,
                           'execute returns',
-                          P
+                          P,
+                          K extends true ? 'that one' : 'the one read there'
                         >
                       : E extends [
                             'index',
@@ -3154,7 +3167,8 @@ type RedInRaw<S extends St, K extends boolean> =
                       : 'redactResponse takes unsafe',
                     S['iRedIn'],
                     'execute returns',
-                    Unfit<S['out'], S['iRedIn']>
+                    Unfit<S['out'], S['iRedIn']>,
+                    K extends true ? 'its parameter' : 'the one it takes'
                   >;
 
 type RedReads<K> = K extends true

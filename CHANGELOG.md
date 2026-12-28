@@ -145,9 +145,13 @@ Types (each closes a hole; see [Changed](#changed)):
   checked as in 1.4.0: the new result may have more keys, which an
   omit-style redactor sends, so write redactors as allowlists
   ([lifecycle.md](./docs/lifecycle.md#write-redactors-as-allowlists)); on
-  `the pipe's redactResponse is typed for an earlier execute's result …`,
-  leave it out (`const { redactResponse: _r, ...rest } = pipe`) and add an
-  allowlist one after the new `execute`. A new first extractor or
+  `redactResponse is typed for an earlier execute's result …; leave that
+  redactResponse out and add an allowlist one after the new execute`, do
+  so per path: after a replaced `execute`, `const { execute: _e,
+  redactResponse: _r, ...rest } = pipe` (keep `execute: _e`, or the old
+  `execute` comes back and runs first); after an added one, `const {
+  redactResponse: _r, ...rest } = pipe`; in one call with two `execute`s,
+  move the redactor after the last. A new first extractor or
   `sanitizeInputs`: `defineExpressHandler({ ...rest, sanitizeInputs: (i) =>
   … })`. A stage the pipe lacks:
   `HTPipeWithInfer(pipe, { etag })`; an unannotated functional

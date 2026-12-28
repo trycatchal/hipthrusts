@@ -1205,10 +1205,10 @@ const EXPECT = {
             sanitizeInputs:
               'finalAuthorize reads ctx.inputs.id as string, but the stages before finalAuthorize provide it as number',
             // (a redactor kept from the pipe is checked against a replaced
-            // execute as against any other; the sentence says it came with
-            // the pipe)
+            // execute as against any other; the sentence says it was typed
+            // for an earlier execute)
             execute: overShape(shape)
-              ? "the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute"
+              ? "redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave that redactResponse out and add an allowlist one after the new execute"
               : 'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
             redactResponse:
               'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
