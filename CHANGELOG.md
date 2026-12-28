@@ -96,7 +96,8 @@ Runtime (no compile error unless noted):
   or `extractInputs`'s, and the handler `extractInputs` an adapter merges
   over its canonical inputs. A class instance with methods or getters (an
   ORM document), a `Date`, a `Map`, an array or a string is a `500` naming
-  the stage. Return `{ doc }` rather than `doc`. (`execute`'s result is
+  the stage, except that a handler `extractInputs`'s array or primitive
+  fails as bad inputs (`422`), as in 1.4.0. Return `{ doc }` rather than `doc`. (`execute`'s result is
   the response and isn't checked.)
 - [ ] **`HTPipe`, `HTPipeWithInfer`, `finishPipe` and every adapter check
   their arguments when called**: one that is `null` or `undefined`, a key
@@ -866,9 +867,14 @@ Runtime:
   returned as the whole result), a `Date`, a `Map`, an array or a truthy
   string lost what it held there: a class's getters, a `Map`'s entries,
   an array's shape, a string turned into `"0"`, `"1"`, … keys. Each is
-  now a `500` whose reason names the stage; a falsy result is still
-  "nothing", and a class instance whose data is all own, enumerable
-  fields, or a plain object from another realm, is spread as before. The
+  now a `500` whose reason names the stage, with one exception: a handler
+  `extractInputs` that returns a JSON-shaped non-object, an array or a
+  primitive (as `extractInputs: ({ body }) => body` passes a client's `[1]`
+  or `"x"` through), fails as bad inputs (`422`, `onError` kind
+  `badInputs`), as in 1.4.0; a class instance, a `Map` or a `Date` there
+  is a `500`. A falsy result is still "nothing", and a class instance
+  whose data is all own, enumerable fields, or a plain object from
+  another realm, is spread as before. The
   types accept each of these (they give the context the result's keys,
   which the spread doesn't), so they compile and are a `500`. `execute`'s
   result isn't checked: it is the response, and a class instance is
