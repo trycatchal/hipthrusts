@@ -253,12 +253,18 @@ with only the key it removes (`u: { secret: string }`) takes a wider
 result without an error, and the new keys are sent. hipthrusts catches
 this when the redactor's parameter was inferred from the `execute` it
 was composed with, and that `execute` is then replaced or another is
-added after it: the new `execute` must return the old one's type, or
-that type with a top-level `null` / `undefined` removed (`T | null` →
-`T`), and any other result, wider, narrower or another shape, is an
-error (leave the redactor out and add it again with, or after, the new
-`execute`). It doesn't when the parameter is annotated (or typed
-`any`) and the redactor omit-style. That annotated omit-style redactor is the one to avoid: for
+added after it: the new `execute` must return the old one's type (as
+TypeScript sees it: a `readonly` modifier, or `b?:` for `b: … |
+undefined`, counts as different), or that type with its top-level
+`null`, `undefined` or both removed (`T | null` → `T`), still compared
+with the original type after such a step, and any other result, wider,
+narrower or another shape, is an error (leave the redactor out and add
+it again with, or after, the new `execute`). That includes a redactor
+inferred from an `execute` that returns `any` (`JSON.parse`): such a
+pipe can't keep it across a new `execute`. It doesn't catch a redactor
+whose parameter is annotated, `(u: any)` included, or has a default
+(`(u = fallback) => …`, whose parameter type gains `| undefined`), when
+the redactor is omit-style. That annotated omit-style redactor is the one to avoid: for
 anything security-relevant, write a pick-style redactor, which sends
 only the keys it names: `(u) => ({ id: u.id, name: u.name })`.
 

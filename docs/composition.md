@@ -516,7 +516,7 @@ The sentences:
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
-| `redactResponse was composed with the old execute's result, and the new execute returns more (token); leave it out too and add it again with the new execute` (`… returns a different type; …`, `… returns an object with an index signature; …`) | a redactor inferred from a pipe's `execute`, kept when that `execute` was left out and replaced, and the new one returns anything but the old one's type or that type with a top-level `null` / `undefined` removed (see "Spreads and overrides" below) |
+| `redactResponse was composed with the old execute's result, and the new execute returns more (token); leave it out too and add it again with the new execute` (`… returns a different type; …`, `… returns an object with an index signature; …`) | a redactor inferred from a pipe's `execute`, kept when that `execute` was left out and replaced, and the new one returns anything but the old one's type or that type with its top-level `null`, `undefined` or both removed (see "Spreads and overrides" below) |
 | `redactResponse was composed with an earlier execute's result, and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute` (and the same `a different type` / `an object with an index signature` forms) | the same for an `execute` added after such a redactor (`HTPipeWithInfer(pipe, { execute })`), whose result is the one redacted |
 | `redactResponse was composed with unsafe.n, as the old execute returned it, but …` / `… as an earlier execute returned it, but …` | the kept (or earlier-composed) redactor reads a key the new result has with another type, or lacks: leave it out and add it again with (or after) the new `execute` |
 | `HipReservedContextKey<"loadResources", "defer", "hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it">` | a `define*Handler` stage returns the reserved `defer` |
@@ -758,7 +758,7 @@ by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWi
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
 response is the last one's: unless it returns the first one's type, or
-that type with a top-level `null` / `undefined` removed, a redactor
+that type with its top-level `null`, `undefined` or both removed, a redactor
 inferred from the first one's result is an error, `redactResponse was
 composed with an earlier execute's result, and the execute added after
 it returns more (token); leave redactResponse out and add it again after
@@ -781,9 +781,13 @@ a stage that read its keys, left out and added again with it (`const {
 execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
 { execute, redactResponse: (u) => … })`), or, all but the redactor,
 annotated with what they read. A kept inferred redactor accepts only a
-new result of the old one's type, or that type with a top-level `null` /
-`undefined` removed (`findById()` → `findById().orFail()`, `T | null` →
-`T`). Any other change, wider, narrower (also deep down: a nested
+new result of the old one's type, or that type with its top-level
+`null`, `undefined` or both removed (`findById()` →
+`findById().orFail()`, `T | null` → `T`, `T | null | undefined` →
+`T | null`); after such a step, a later replaced or added `execute` is
+still compared with the type the redactor was written for. "The same
+type" is as TypeScript sees it: a `readonly` modifier, or
+`{ b?: string }` for `{ b: string | undefined }`, counts as different. Any other change, wider, narrower (also deep down: a nested
 `string | null` → `string`, a literal for a `string`, fewer keys) or a
 different array, tuple or union shape, is an error, and the fix is
 always to leave it out and add it again with the new `execute`:
@@ -791,9 +795,13 @@ always to leave it out and add it again with the new `execute`:
 it, but …`, `… and the new execute returns more (token); leave it out
 too and add it again with the new execute` (a new key, which an
 omit-style redactor would pass on), `… returns an object with an index
-signature; …` or `… returns a different type; …` (a redactor whose
-parameter is annotated, or typed `any`, isn't checked: see
-[lifecycle.md](./lifecycle.md)). A kept `responseMeta` gets
+signature; …` or `… returns a different type; …`. A redactor inferred
+from an `execute` that returns `any` (`JSON.parse`, an untyped
+`.json()`) is checked too: such a pipe can't keep it across a replaced
+or added `execute`, so leave it out and add it again. A redactor whose
+parameter is annotated, `(u: any)` included, or has a default
+(`(u = fallback) => …`, whose parameter type gains `| undefined`) isn't
+checked: see [lifecycle.md](./lifecycle.md). A kept `responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
