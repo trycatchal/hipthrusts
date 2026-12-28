@@ -118,17 +118,18 @@ export function isHasRedactResponse<TContextIn, TContextOut>(
 }
 
 // An authorization stage passes by returning `true` or an object whose
-// spread loses nothing (a plain object, or a class instance whose data is
-// all own, enumerable fields; see spreadKeepsEverything), which also
-// contributes its keys to the shared context. A falsy value
-// (false, null, undefined, '', 0, 0n, NaN) denies. An empty object `{}`
-// PASSES — it just contributes nothing.
+// spread loses nothing (a plain object whose own keys are all enumerable,
+// or a class instance whose data is all own, enumerable fields; see
+// spreadKeepsEverything), which also contributes its keys to the shared
+// context. A falsy value (false, null, undefined, '', 0, 0n, NaN) denies.
+// An empty object `{}` PASSES — it just contributes nothing.
 // Anything else is a bug in the stage, and throws HipInternal (500): a
 // Promise (preAuthorize is synchronous, so an `async` preAuthorize would
 // otherwise pass even when it resolves to false), an iterable (array, Map,
 // Set, generator, effect value), an Error, any other object whose spread
-// would lose something (a class instance with methods or getters, a Date;
-// see spreadKeepsEverything), and a truthy value that isn't an
+// would lose something (an object with a non-enumerable own key, a class
+// instance with methods or getters, a Date; see spreadKeepsEverything),
+// and a truthy value that isn't an
 // object (a string, a number, a function), which used to deny. `stage`
 // only names the stage in that error.
 export function authorizationPassed<TAuthOut extends boolean | object>(

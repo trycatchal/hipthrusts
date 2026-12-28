@@ -430,7 +430,7 @@ export function assertAuthorizationContribution(
   assertNotError(value, name);
   if (!spreadKeepsEverything(value)) {
     throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-      reason: `hipthrusts: ${name} returned ${describeValue(value)}, not a plain object; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own keys (not a class's getters and methods), so return true, false, or a plain object of context keys, such as { key: value }`,
+      reason: `hipthrusts: ${name} returned ${describeValue(value)}${spreadLoss(value, "an authorization stage's object into the context")}, so return true, false, or a plain object of context keys, such as { key: value }`,
     });
   }
 }
@@ -451,9 +451,11 @@ export function assertAuthorizationResult(
 }
 
 // What a value is, for a sentence: "undefined", "a string", "an array",
-// "a Date", "an instance of Doc". Reads only the value's prototype chain,
-// its tag and its prototype's own `constructor` descriptor, so none of the
-// value's getters or methods runs (a Proxy's traps may); never throws.
+// "a Date", "an instance of Doc", "an object with a non-enumerable own key
+// (doc)". Reads only the value's prototype chain, its tag, its prototype's
+// own `constructor` descriptor and, for a plain object, its own keys'
+// descriptors, so none of the value's getters or methods runs (a Proxy's
+// traps may); never throws.
 export function describeValue(value: unknown): string {
   if (value === null) {
     return 'null';
@@ -567,27 +569,63 @@ export function spreadKeepsEverything(value: unknown): boolean {
     if (Array.isArray(value)) {
       return false;
     }
-    let proto: unknown = Object.getPrototypeOf(value);
-    while (
-      proto !== null &&
-      proto !== Object.prototype &&
-      !isRealmObjectPrototype(proto)
-    ) {
-      const keys = Reflect.ownKeys(proto as object);
-      if (keys.some((key) => key !== 'constructor')) {
-        return false;
-      }
-      proto = Object.getPrototypeOf(proto);
-    }
     // A spread copies only enumerable own keys, so a non-enumerable own
     // key (Object.defineProperty(this, 'post', { value }), or the same on
     // a plain object) would be dropped.
-    return Reflect.ownKeys(value).every(
-      (key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable
-    );
+    return prototypesHoldOnlyData(value) && hiddenOwnKey(value) === undefined;
   } catch {
     return false;
   }
+}
+
+// Whether no prototype in `value`'s chain, below an Object.prototype or
+// null, has an own key other than `constructor`. May throw (a Proxy trap).
+function prototypesHoldOnlyData(value: object): boolean {
+  let proto: unknown = Object.getPrototypeOf(value);
+  while (
+    proto !== null &&
+    proto !== Object.prototype &&
+    !isRealmObjectPrototype(proto)
+  ) {
+    const keys = Reflect.ownKeys(proto as object);
+    if (keys.some((key) => key !== 'constructor')) {
+      return false;
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return true;
+}
+
+// The first own key (a symbol's too) of `value` that isn't enumerable, or
+// undefined. Reads descriptors only. May throw (a Proxy trap).
+function hiddenOwnKey(value: object): PropertyKey | undefined {
+  return Reflect.ownKeys(value).find(
+    (key) => !Object.getOwnPropertyDescriptor(value, key)?.enumerable
+  );
+}
+
+// The middle of the sentence for a result spreadKeepsEverything refused:
+// what the spread would drop. When the value holds only data and is
+// refused for a non-enumerable own key, it names that key; otherwise the
+// value isn't a plain object (a class's getters and methods, a Date's
+// contents, …). Never throws.
+function spreadLoss(value: unknown, spreads: string): string {
+  let hidden: PropertyKey | undefined;
+  try {
+    hidden =
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.prototype.toString.call(value) === '[object Object]' &&
+      prototypesHoldOnlyData(value)
+        ? hiddenOwnKey(value)
+        : undefined;
+  } catch {
+    hidden = undefined;
+  }
+  return hidden === undefined
+    ? `, not a plain object; the lifecycle spreads ${spreads}, which keeps only an object's own enumerable keys (not a class's getters and methods)`
+    : `; the lifecycle spreads ${spreads}, which keeps only an object's own enumerable keys and would drop its non-enumerable own key ${String(hidden)}`;
 }
 
 // The stages whose result the lifecycle (or a composed stage) spreads into
@@ -601,12 +639,13 @@ export type SpreadStageName =
   | 'loadResources'
   | 'finalAuthorize';
 
-// A stage result that is spread must be a plain object (or an instance
-// whose data is all own, enumerable fields, see spreadKeepsEverything), or falsy where
-// the lifecycle takes falsy as "nothing" (callers pass only those it does).
-// Anything else loses what it holds when spread: a class instance's
-// getters and methods, a Date's or Map's contents, an array's shape, a
-// string's characters turned into keys. So it fails the request with a
+// A stage result that is spread must be a plain object whose own keys are
+// all enumerable (or an instance whose data is all own, enumerable fields;
+// see spreadKeepsEverything), or falsy where the lifecycle takes falsy as
+// "nothing" (callers pass only those it does).
+// Anything else loses what it holds when spread: a non-enumerable own key,
+// a class instance's getters and methods, a Date's or Map's contents, an
+// array's shape, a string's characters turned into keys. So it fails the request with a
 // 500 instead of running the later stages without what the types say they
 // get.
 export function assertSpreadContribution(
@@ -617,7 +656,7 @@ export function assertSpreadContribution(
     return;
   }
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-    reason: `hipthrusts: ${stage} returned ${describeValue(value)}, not a plain object; the lifecycle spreads ${stage}'s result into ${SPREAD_INTO[stage]}, which keeps only an object's own keys (not a class's getters and methods), so return a plain object, such as { key: value }, or a falsy value for nothing`,
+    reason: `hipthrusts: ${stage} returned ${describeValue(value)}${spreadLoss(value, `${stage}'s result into ${SPREAD_INTO[stage]}`)}, so return a plain object, such as { key: value }, or a falsy value for nothing`,
   });
 }
 // The check for an extractInputs result that is spread into the canonical

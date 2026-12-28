@@ -422,7 +422,7 @@ describe('an authorization result that is neither true, falsy nor a plain object
         finalAuthorize: () => new Session('u'),
       })
     ).toBe(
-      "hipthrusts: finalAuthorize returned an instance of Session, not a plain object; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own keys (not a class's getters and methods), so return true, false, or a plain object of context keys, such as { key: value }"
+      "hipthrusts: finalAuthorize returned an instance of Session, not a plain object; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own enumerable keys (not a class's getters and methods), so return true, false, or a plain object of context keys, such as { key: value }"
     );
   });
 
@@ -475,28 +475,40 @@ describe('an authorization result that is neither true, falsy nor a plain object
         ...Full,
         finalAuthorize: () => new HiddenBag({ id: 'p1' }),
       })
-    ).toMatch('hipthrusts: finalAuthorize returned an instance of HiddenBag');
+    ).toBe(
+      "hipthrusts: finalAuthorize returned an instance of HiddenBag; the lifecycle spreads an authorization stage's object into the context, which keeps only an object's own enumerable keys and would drop its non-enumerable own key post, so return true, false, or a plain object of context keys, such as { key: value }"
+    );
     expect(
       await internalReason({
         ...Full,
         loadResources: () => new HiddenBag({ id: 'p1' }),
       })
-    ).toMatch('hipthrusts: loadResources returned an instance of HiddenBag');
+    ).toBe(
+      "hipthrusts: loadResources returned an instance of HiddenBag; the lifecycle spreads loadResources's result into the context, which keeps only an object's own enumerable keys and would drop its non-enumerable own key post, so return a plain object, such as { key: value }, or a falsy value for nothing"
+    );
   });
 
   it('a plain object with a non-enumerable own key is a 500 too: the spread would drop it', async () => {
     const hidden = () =>
       Object.defineProperty({}, 'doc', { value: { id: 'd1' } });
     for (const stage of ['loadResources', 'finalAuthorize'] as const) {
-      expect(await internalReason({ ...Full, [stage]: hidden })).toMatch(
-        `hipthrusts: ${stage} returned an object with a non-enumerable own key (doc), not a plain object`
+      const reason = await internalReason({ ...Full, [stage]: hidden });
+      expect(reason).toMatch(
+        `hipthrusts: ${stage} returned an object with a non-enumerable own key (doc); the lifecycle spreads `
+      );
+      expect(reason).toMatch(
+        "which keeps only an object's own enumerable keys and would drop its non-enumerable own key doc, so return "
       );
       const nullProto = () =>
         Object.defineProperty(Object.create(null), Symbol.for('t'), {
           value: 1,
         });
-      expect(await internalReason({ ...Full, [stage]: nullProto })).toMatch(
-        `hipthrusts: ${stage} returned an object with a non-enumerable own key (Symbol(t))`
+      const symReason = await internalReason({ ...Full, [stage]: nullProto });
+      expect(symReason).toMatch(
+        `hipthrusts: ${stage} returned an object with a non-enumerable own key (Symbol(t)); the lifecycle spreads `
+      );
+      expect(symReason).toMatch(
+        'would drop its non-enumerable own key Symbol(t), so return '
       );
     }
   });
@@ -541,7 +553,7 @@ describe('a stage result the lifecycle spreads must be a plain object or falsy',
       expect(
         await internalReason({ ...Full, loadResources: async () => result() })
       ).toBe(
-        `hipthrusts: loadResources returned ${described}, not a plain object; the lifecycle spreads loadResources's result into the context, which keeps only an object's own keys (not a class's getters and methods), so return a plain object, such as { key: value }, or a falsy value for nothing`
+        `hipthrusts: loadResources returned ${described}, not a plain object; the lifecycle spreads loadResources's result into the context, which keeps only an object's own enumerable keys (not a class's getters and methods), so return a plain object, such as { key: value }, or a falsy value for nothing`
       );
     });
     it(`a composed loadResources, extractAmbient or extractInputs returning ${name}`, async () => {
