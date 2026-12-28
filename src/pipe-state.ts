@@ -1386,7 +1386,22 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
   | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
-  | KeptRed<T, S>;
+  | KeptRed<T, S>
+  | KeptMeta<T, S>;
+// (A functional responseMeta kept from the pipe: an inferred one's context
+// is the whole final context, so it is marked with the keys it was composed
+// with, and those the old execute's result gave it, for RespMetaMsg.)
+type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
+  never,
+]
+  ? never
+  : Need<P0<GetM<S['meta'], 'responseMeta'>>> extends infer N
+    ?
+        | Kept<T, S, 'responseMeta', N, FinalCtx<S>>
+        | (Kept<T, S, 'responseMeta', N, FinalCtx<S>> extends never
+            ? never
+            : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
+    : never;
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is; see RedInMsg. One annotated
 // with less reads what it declares.)
@@ -3319,9 +3334,20 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
         ? never
         : IsAny<Awaited<PipeExec<S>>> extends true
           ? AnyExecMsg<Need<P0<GetM<S['meta'], 'responseMeta'>>>, M>
-          : M
+          : KeptMetaMsg<M, S['has']>
       : never
   : never;
+// (A responseMeta kept from a pipe whose execute was replaced, composed with
+// a key of the old execute's result: it may not read it, so the sentence
+// says how it was typed, and how to type it from the new execute.)
+type KeptMetaMsg<
+  M extends string,
+  Has,
+> = M extends `responseMeta was composed with ctx.${infer P} in its context, but ${string}`
+  ? `~composed responseMeta exec: ${P extends `${infer H}.${string}` ? H : P}` extends Has
+    ? `responseMeta was composed with ctx.${P}, as the old execute returned it, but the new execute doesn't return it; leave responseMeta out too and add it again with the new execute, or annotate its parameter with only what it reads`
+    : M
+  : M;
 // A static responseMeta, or what a functional one returns, is the
 // response's metadata: a status (a number) and headers (header names to
 // string values). The adapters read nothing else, so another key (a

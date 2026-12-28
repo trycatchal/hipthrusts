@@ -541,6 +541,18 @@ toExpressHandler(HTPipeWithInfer(same, { execute: () => ({ pub: 'b', secret: 't'
 const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _d, redactResponse: _dr, ...restD } = D;
 toExpressHandler(defineExpressHandler({ ...restD, execute: () => ({ pub: 'a', secret: 's', token: 't' }), redactResponse: (u) => ({ pub: u.pub }) }));`,
+  keptMeta: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx) => ({ headers: { 'x-p': ctx.pub } }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }) }));`,
+  keptMetaRewrite: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx) => ({ headers: { 'x-p': ctx.pub } }) });
+const { execute: _e, responseMeta: _m, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }), responseMeta: (ctx) => ({ headers: { 'x-p': ctx.pub } }) }));`,
+  keptMetaAnnotated: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u: { pub: string }) => ({ pub: u.pub }), responseMeta: (ctx: { pub: string }) => ({ headers: { 'x-p': ctx.pub } }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'b' }) }));`,
   early_trpc_meta: `import { toTrpcProcedure } from '../../src/trpc.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u, responseMeta: { status: 201 } });
 const { sanitizeInputs: _s, ...rest } = P;
@@ -1031,6 +1043,21 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
     expect(errors.get('keptRedactorWider')).toHaveLength(4);
     // leaving it out and adding it again compiles, as does the same type
     expect(errors.get('keptRedactorWiderRewrite')).toEqual([]);
+  });
+});
+
+describe('a functional responseMeta kept from a pipe whose execute was replaced', () => {
+  it('says it was composed with the old result, not that it reads the key', () => {
+    // (it said "responseMeta reads ctx.secret", which it never reads)
+    expect(report('keptMeta')).toEqual({
+      sentences: [
+        "responseMeta was composed with ctx.secret, as the old execute returned it, but the new execute doesn't return it; leave responseMeta out too and add it again with the new execute, or annotate its parameter with only what it reads",
+      ],
+      codes: [],
+    });
+    // both rewrites compile
+    expect(errors.get('keptMetaRewrite')).toEqual([]);
+    expect(errors.get('keptMetaAnnotated')).toEqual([]);
   });
 });
 
