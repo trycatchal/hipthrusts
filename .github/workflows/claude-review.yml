@@ -1,4 +1,7 @@
 # From heyhoomin/skills: skills/review-loop/templates/consumer-claude-review.yml.
+# The reviewer job itself is vendored by skill-solidly (skill-solidly.yml's
+# workflows): `skill-solidly sync` writes review-loop-claude-review.yml from
+# review-loop's template at the pinned commit.
 #
 # The review loop's Claude reviewer. It runs when a PR comment starts with
 # `@claude /pr-review` (the filing agent posts one per round with the
@@ -11,10 +14,6 @@
 #
 # Needs the CLAUDE_CODE_OAUTH_TOKEN secret. If you also run a general `@claude`
 # workflow, make it skip comments that start with `@claude /pr-review`.
-#
-# Pin the reusable workflow to the same heyhoomin/skills commit as your
-# checkout of it (checkouts["heyhoomin/skills"].sha in
-# skill-solidly/resolved.json).
 
 name: Claude PR Review
 
@@ -45,8 +44,7 @@ jobs:
       actions: read
       checks: read
       statuses: read
-      id-token: write # lets the review post as the Claude GitHub App
-    uses: heyhoomin/skills/.github/workflows/claude-review.yml@6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88
+    uses: ./.github/workflows/review-loop-claude-review.yml # written by skill-solidly sync
     with:
       pr: ${{ github.event.issue.number || inputs.pr }}
       round: ${{ inputs.round }}

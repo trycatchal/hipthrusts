@@ -1,7 +1,7 @@
 name: Agent skills
 
 # Checks that the agent-skill packages (skill-solidly.yml, skill-solidly/,
-# and the generated wrappers) agree with each other: run `skill-solidly sync`
+# the generated wrappers and the vendored workflows) agree with each other: run `skill-solidly sync`
 # locally and commit the result to fix a failure.
 
 on:
@@ -12,12 +12,14 @@ on:
       - .gitmodules
       - .claude/skills/**
       - .agents/skills/**
+      - .github/workflows/review-loop-claude-review.yml
       - AGENTS.md
   push:
     branches: [main]
     paths:
       - skill-solidly.yml
       - skill-solidly/**
+      - .github/workflows/review-loop-claude-review.yml
 
 permissions:
   contents: read
@@ -32,6 +34,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: heyhoomin/skill-solidly@fc7f7528a02225a5aa926799d3fb0b92cc3a568f
+      - uses: heyhoomin/skill-solidly@46bf3a8f989ae4cf25e3a73bb9a82294fd615d51
         with:
           check: "true"

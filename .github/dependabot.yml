@@ -1,6 +1,11 @@
 # Keeps the workflows' pinned actions current. The heyhoomin pins move with
-# `skill-solidly sync` (claude-review.yml must match skill-solidly/resolved.json),
-# so Dependabot leaves them alone.
+# `skill-solidly sync`, so Dependabot leaves them alone. The actions in the
+# vendored review job (review-loop-claude-review.yml) come from review-loop's
+# template too. When a Dependabot PR also edits that file, revert just that
+# file's change in the PR (the drift check fails until you do) rather than
+# closing it, which would drop the bump for the other workflows too; the
+# vendored file picks the bump up from a heyhoomin/skills bump plus
+# `skill-solidly sync`.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -2,8 +2,12 @@
   "version": 1,
   "checkouts": {
     "heyhoomin/skills": {
-      "sha": "6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88",
+      "sha": "bf303c320c288b0b577b6d4a928eebf785e2f44c",
       "path": "skill-solidly/packages/heyhoomin-skills",
+      "requested": [
+        "bf303c320c288b0b577b6d4a928eebf785e2f44c",
+        "main"
+      ],
       "requestedBy": [
         "(consumer) file-pr",
         "(consumer) review-loop",
@@ -14,6 +18,9 @@
     "mattpocock/skills": {
       "sha": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
       "path": "skill-solidly/packages/mattpocock-skills",
+      "requested": [
+        "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+      ],
       "requestedBy": [
         "file-pr.pr_body (default)",
         "reviewer-claude.code_review (default)"
@@ -22,6 +29,9 @@
     "michael-denyer/pstack-claude": {
       "sha": "ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c",
       "path": "skill-solidly/packages/michael-denyer-pstack-claude",
+      "requested": [
+        "ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c"
+      ],
       "requestedBy": [
         "review-loop.triage_reference (default)"
       ]
@@ -31,7 +41,7 @@
     "file-pr": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/file-pr",
-      "sha": "6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88",
+      "sha": "bf303c320c288b0b577b6d4a928eebf785e2f44c",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/file-pr",
       "manifest": "package",
       "requestedBy": [
@@ -41,7 +51,7 @@
     "review-loop": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/review-loop",
-      "sha": "6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88",
+      "sha": "bf303c320c288b0b577b6d4a928eebf785e2f44c",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/review-loop",
       "manifest": "package",
       "requestedBy": [
@@ -62,7 +72,7 @@
     "gh-pr": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/gh-pr",
-      "sha": "6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88",
+      "sha": "bf303c320c288b0b577b6d4a928eebf785e2f44c",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/gh-pr",
       "manifest": "package",
       "requestedBy": [
@@ -72,7 +82,7 @@
     "reviewer-claude": {
       "repo": "heyhoomin/skills",
       "subdir": "skills/reviewer-claude",
-      "sha": "6604cdeeff5c9c04d319f8fbf69dc3c4f82e3e88",
+      "sha": "bf303c320c288b0b577b6d4a928eebf785e2f44c",
       "path": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude",
       "manifest": "package",
       "requestedBy": [
@@ -111,10 +121,17 @@
         "codex",
         "coderabbit"
       ],
+      "first_round_only": [
+        "coderabbit"
+      ],
+      "defer_nits_from_round": 3,
       "claude_reviewer": {
         "skill": "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude"
       },
       "extra_patterns": null,
+      "followup_filer": null,
+      "micro_criteria": null,
+      "merge_skill": null,
       "triage_reference": {
         "file": "skill-solidly/packages/michael-denyer-pstack-claude/plugins/pstack/skills/poteto-mode/references/bugbot-triage.md"
       }
@@ -141,8 +158,13 @@
       "issue_tracker": "shared setting",
       "round_cap": "default",
       "reviewers": "consumer argument",
+      "first_round_only": "default",
+      "defer_nits_from_round": "default",
       "claude_reviewer": "default",
       "extra_patterns": "default",
+      "followup_filer": "default",
+      "micro_criteria": "default",
+      "merge_skill": "default",
       "triage_reference": "default"
     },
     "mattpocock-skills": {},
@@ -153,6 +175,13 @@
     "pstack-claude": {}
   },
   "context": {},
+  "workflows": {
+    ".github/workflows/review-loop-claude-review.yml": {
+      "package": "review-loop",
+      "workflow": "claude-review",
+      "template": "skill-solidly/packages/heyhoomin-skills/skills/review-loop/workflows/claude-review.yml"
+    }
+  },
   "dirs": {
     "heyhoomin/skills": "skill-solidly/packages/heyhoomin-skills",
     "mattpocock/skills": "skill-solidly/packages/mattpocock-skills",
