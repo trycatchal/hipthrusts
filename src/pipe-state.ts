@@ -2195,11 +2195,13 @@ interface StageFns<S extends St> {
     ...context: Arg<S['iRedCtx']>
   ) => S['resp'];
 }
-// (A pipe's execute whose result is typed any carries this optional,
-// type-only key, so that one spread from the pipe can be told apart from a
-// new execute of the same function type, which hasn't it: a kept redactor
-// inferred from the result is accepted only with the pipe's own execute.
-// See KeptRed.)
+// (See KeptRed for how it's used.)
+/**
+ * A type-only mark on a pipe's own `execute` whose result is typed `any`:
+ * it tells that `execute`, spread from the pipe, apart from a new one of
+ * the same function type, so a `redactResponse` inferred from the `any`
+ * result is kept only with the pipe's own `execute`. Never set at runtime.
+ */
 export interface AnyExec {
   readonly '~hipthrusts pipe execute'?: true;
 }
@@ -3173,7 +3175,9 @@ type KeptRedSentence<
         : `${Lead} more (${OneOf<Exclude<K, '~index'>> & string}); ${Fix}`
       : never;
 // (The new result is the old one, as the redactor's parameter has it: the
-// same type, or the same without a top-level null, undefined, or both.)
+// same type, or the same without a top-level null, undefined, or both.
+// The IsAny<Out> branch is defensive: RedInMsg handles an any iRedIn first,
+// and SameT of a non-any type with any is false anyway.)
 type KeptRedFits<RedIn, Out> =
   IsAny<Out> extends true ? false : FitsSame<RedIn, Normalized<Out>>;
 type FitsSame<RedIn, Out> =

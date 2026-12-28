@@ -1,5 +1,5 @@
 // REFUSED CASES from test/call-sentences.test.ts (round 28's narrowing,
-// refused in round 32).
+// refused in round 32; and the round 34 and 36 cases below).
 // Valid, safe code that the kept-redactor rule rejects, kept in the form it
 // had while it was supported (no @ts-expect-error for the refusals), so
 // that support can be revived. Reviving support should make the marked
@@ -161,8 +161,9 @@ toExpressHandler(HTPipeWithInfer(restJ, { execute: () => JSON.parse(json) })); /
 toExpressHandler(HTPipeWithInfer(J, { execute: () => anyv })); // refused: kept-redactor
 
 // Round 36: an intersection and the object type it makes, through an
-// array too, and back. They are the same type, and were accepted only in
-// round 34 (by mapping both over their keys); that mapping also made a
+// array too, and back. They are structurally the same, and were accepted
+// in round 34 (by mapping both over their keys; 1.4.0's unchecked
+// `{ ...pipe, execute }` compiled them too); that mapping also made a
 // class with private or protected members the plain type of its public
 // keys, which a spread redactor sent, so they count as different types
 // again.

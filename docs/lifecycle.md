@@ -255,7 +255,7 @@ this when the redactor's parameter was inferred from the `execute` it
 was composed with, and that `execute` is then replaced or another is
 added after it: the new `execute` must return the old one's type (as
 TypeScript sees it: an intersection and the object it makes, a class
-with `private` members and a plain object, a `readonly` modifier, or
+with `private` or `protected` members and a plain object, a `readonly` modifier, or
 `b?:` for `b: … | undefined`, count as different), or that type with its top-level
 `null`, `undefined` or both removed (`T | null` → `T`), still compared
 with the original type after such a step, and any other result, wider,

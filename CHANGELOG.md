@@ -169,8 +169,8 @@ Types (each closes a hole; see **Changed**):
   which runs only the new `execute` and checks the rest against it. A
   `redactResponse` inferred from the old `execute`'s result is now an
   error unless the new one returns the same type (as TypeScript sees it:
-  an intersection vs the object it makes, a class with `private` members
-  vs a plain object, `readonly`, and `b?:` vs `b: … | undefined` count as
+  an intersection vs the object it makes, a class with `private` or
+  `protected` members vs a plain object, `readonly`, and `b?:` vs `b: … | undefined` count as
   different), or
   the same with its top-level `null`, `undefined` or both removed
   (`T | null` → `T`), still compared with the original type after such a
@@ -367,8 +367,13 @@ The full list of error sentences, with what each means, is in
   annotated omit-style one still passes new keys on, so write a
   pick-style one. Over an `any` result, a new `execute` that carries the
   pipe's own `execute` type (another such pipe's `execute`, a function
-  annotated `typeof pipe.execute`, or one merged in with `Object.assign`)
-  can't be told apart from the kept one, so it isn't checked either.
+  annotated `typeof pipe.execute` or typed from a `Pick` of the pipe,
+  an identity wrapper around one) can't be told apart from the kept one
+  when it is spread into the pipe, merged in with `Object.assign` or
+  given to a define function (`{ ...rest, execute: other.execute }`), so
+  it isn't checked there; given in a separate argument
+  (`HTPipeWithInfer(rest, { execute })`) it is. A wrapper around the
+  pipe's own `execute` that doesn't keep its type counts as a new one.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
@@ -608,7 +613,9 @@ The full list of error sentences, with what each means, is in
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
-  `HTPipeState`, `PipeResult`, `UncheckedPipe`,
+  `HTPipeState`, `PipeResult`, `UncheckedPipe`, `HipStagesAfter`,
+  `AnyExec` (a type-only mark on a pipe's own `execute` whose result is
+  typed `any`; it is never set at runtime),
   `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
   and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'

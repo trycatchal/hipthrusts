@@ -812,9 +812,14 @@ a default (`(u = fallback) => …`, whose parameter type gains
 told apart from an inferred one, and is checked like one): see
 [lifecycle.md](./lifecycle.md). Over an `any` result, a new `execute`
 that carries the pipe's own `execute` type (another such pipe's
-`execute`, a function annotated `typeof pipe.execute`, or one merged in
-with `Object.assign`) can't be told apart from the kept one, so it isn't
-checked either. A kept `responseMeta` gets
+`execute`, a function annotated `typeof pipe.execute` or typed from a
+`Pick` of the pipe, an identity wrapper around one) can't be told apart
+from the kept one when it is spread into the pipe, merged in with
+`Object.assign` or given to a define function
+(`{ ...rest, execute: other.execute }`), so it isn't checked there;
+given in a separate argument (`HTPipeWithInfer(rest, { execute })`) it
+is. A wrapper around the pipe's own `execute` that doesn't keep its type
+counts as a new one. A kept `responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
