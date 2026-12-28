@@ -47,7 +47,10 @@ export const REFUSALS = [
   // (an adapter given a hand-written config or a `{ ...pipe, stage }`
   // spread, on a target whose adapters take only pipes and define*Handler
   // results; the sentence varies with how the spread changed the pipe)
-  ['plain-config', /hipthrusts: (pass a pipe to |a pipe [^"]*? is no longer checked as a pipe|a stage or responseMeta in this adapter call has an unannotated parameter)/],
+  [
+    'plain-config',
+    /hipthrusts: (pass a pipe to |a pipe [^"]*? is no longer checked as a pipe|a stage or responseMeta in this adapter call has an unannotated parameter)/,
+  ],
   // (not a hipthrusts sentence: tsc can't infer a *FromTo projector's
   // context from TContextIn[TWhereToLook], so an annotated parameter is
   // refused, on every target)
