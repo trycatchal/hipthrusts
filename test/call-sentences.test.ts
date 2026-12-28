@@ -76,6 +76,33 @@ toExpressHandler({
   execute: (c) => ({ id: c.inputs.id }),
   redactResponse: (u: { id: string }) => u,
 });`,
+  plainExpress: `import { toExpressHandler } from '../../src/express.js';
+toExpressHandler({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  plainExpressFactory: `import { makeExpressHandlerFactory } from '../../src/express.js';
+makeExpressHandlerFactory({})({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  plainHono: `import { toHonoHandler, makeHonoHandlerFactory } from '../../src/hono.js';
+toHonoHandler({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });
+makeHonoHandlerFactory({})({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  plainFastify: `import { toFastifyHandler, makeFastifyHandlerFactory } from '../../src/fastify.js';
+toFastifyHandler({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });
+makeFastifyHandlerFactory({})({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  plainNext: `import { toNextHandler, makeNextHandlerFactory } from '../../src/next.js';
+toNextHandler({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });
+makeNextHandlerFactory({})({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  plainTrpc: `import { toTrpcProcedure } from '../../src/trpc.js';
+toTrpcProcedure({ sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => 1, redactResponse: (u: number) => u });`,
+  spreadMetaUnannotated: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+toExpressHandler({ ...P, responseMeta: (ctx) => ({ headers: { 'x-id': ctx.inputs.id } }) });`,
+  spreadMetaRewrite: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+toExpressHandler(HTPipeWithInfer(P, { responseMeta: (ctx) => ({ headers: { 'x-id': ctx.inputs.id } }) }));`,
+  spreadExecUnannotated: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+toExpressHandler({ ...P, execute: (c) => c.inputs.id.length });`,
+  spreadExecAnnotated: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
+toExpressHandler({ ...P, execute: (c: { inputs: { id: string } }) => c.inputs.id.length });`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
 };
@@ -240,8 +267,54 @@ describe('an inline stage refused at an HTPipeWithInfer call, at the adapter', (
   });
 });
 
-const PLAIN =
-  "pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })";
+const plain = (define: string) =>
+  `pass a pipe to the adapter, not an object: wrap it in ${define}({ … }), or in HTPipe({ … }) if its stages are annotated`;
+const PLAIN = plain('defineExpressHandler');
+const untyped = (define: string) =>
+  `a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as ${define}({ … }); add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)`;
+
+describe("each adapter's sentence for a config", () => {
+  it('names its own define function (and so does its factory)', () => {
+    // (every adapter named defineExpressHandler, which toTrpcProcedure's
+    // caller could follow to a handler that compiles and answers a 500)
+    for (const [name, define] of [
+      ['plainExpress', 'defineExpressHandler'],
+      ['plainExpressFactory', 'defineExpressHandler'],
+      ['plainHono', 'defineHonoHandler'],
+      ['plainFastify', 'defineFastifyHandler'],
+      ['plainNext', 'defineNextHandler'],
+      ['plainTrpc', 'defineTrpcProcedure'],
+    ] as const)
+      expect(report(name), name).toEqual({
+        sentences: [plain(define)],
+        codes: [],
+      });
+  });
+});
+
+describe('a pipe spread in the adapter call', () => {
+  it('with an unannotated responseMeta, says the adapter does not type it', () => {
+    // (it said "pass a pipe to the adapter, not an object", of a pipe)
+    expect(report('spreadMetaUnannotated')).toEqual({
+      sentences: [untyped('defineExpressHandler')],
+      codes: ['TS7006'],
+    });
+    // and the rewrite it names compiles, with ctx typed
+    expect(errors.get('spreadMetaRewrite')).toEqual([]);
+  });
+  it('with a stage replaced, says how to replace it', () => {
+    expect(report('spreadExecUnannotated')).toEqual({
+      sentences: [untyped('defineExpressHandler')],
+      codes: [],
+    });
+    expect(report('spreadExecAnnotated')).toEqual({
+      sentences: [
+        'a pipe whose execute was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { execute }) would add a second one; leave it out: const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })',
+      ],
+      codes: [],
+    });
+  });
+});
 
 describe('a hand-written literal at an adapter', () => {
   it('is refused at the argument, not as an excess first key', () => {
@@ -276,7 +349,7 @@ describe('a define*Handler stage that returns the reserved defer', () => {
 describe('an unannotated stage of a hand-written literal', () => {
   it('gets the sentence that says to wrap the object, and no error of its own', () => {
     expect(report('handUnannotated')).toEqual({
-      sentences: [PLAIN],
+      sentences: [untyped('defineExpressHandler')],
       codes: [],
     });
   });

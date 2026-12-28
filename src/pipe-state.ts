@@ -2994,7 +2994,7 @@ type SomeHas<
       : false
     : never;
 type Changed =
-  "after the pipe's stages were changed (a spread override, Object.assign), ";
+  "after the pipe's stages were changed (a spread override, Object.assign, a stage left out), ";
 
 // The first redactor's `unsafe` input must accept the execute output.
 type RedInMsg<S extends St> =
@@ -3318,24 +3318,70 @@ type MemberMsgUnmarked<T, All, Ad> =
           : never
         : [Ad] extends [never]
           ? HandMsg<T>
-          : PlainConfigMsg;
+          : PlainConfigMsg<Ad>;
 // An adapter takes a pipe (an HTPipe, HTPipeWithInfer or finishPipe
 // result, or a define function's), not an object written or put together
 // by hand: each of those is typed by the pipe's own checks. A pipe whose
 // stages were changed afterwards (a spread override, Object.assign, a
-// stage left out by destructuring) is refused too; adding responseMeta by
-// a spread is not a change of its stages. (The sentence names no adapter:
-// a generic wrapper's HipAdapterGate<T, Shape> must be the adapter's own
-// constraint.)
-type PlainConfigMsg =
-  "pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })";
+// stage left out by destructuring) is refused too, with its own sentence
+// (ChangedPipeMsg); adding responseMeta by a spread is not a change of its
+// stages. (Ad: the adapter's define function's name, which the sentence
+// names; any, a generic wrapper's HipAdapterGate<T, Shape>, names none, so
+// that the wrapper's constraint still satisfies the adapter's.)
+type PlainConfigMsg<Ad> =
+  `pass a pipe to the adapter, not an object: wrap it in ${DefCall<Ad>}, or in HTPipe({ … }) if its stages are annotated`;
+type DefCall<Ad> =
+  IsAny<Ad> extends true
+    ? NeutralDefCall
+    : Ad extends string
+      ? `${Ad}({ … })`
+      : NeutralDefCall;
+type NeutralDefCall =
+  "the adapter's define function (defineExpressHandler({ … }) for Express)";
+// A pipe whose stages a spread, Object.assign or destructuring changed: the
+// first stage left out, replaced or added, and the rewrite that does what
+// the change meant. (An HTPipeWithInfer argument ADDS its stages to the
+// pipe's: a second execute runs too, a second authorizer must pass too;
+// to replace a stage, leave it out of the pipe first. The rest is then
+// checked from its stages' types, which keep what each was composed
+// with.)
 type ChangedPipeMsg<T, S extends St, Ad> = [Ad] extends [never]
   ? never
   : [T] extends [PipeResult<S>]
     ? SameStages<T, S> extends true
       ? never
-      : PlainConfigMsg
-    : PlainConfigMsg;
+      : StageChangeMsg<T, S, Ad>
+    : StageChangeMsg<T, S, Ad>;
+type StageChangeMsg<T, S extends St, Ad> = FirstStr<
+  [
+    LeftOutMsg<Exclude<keyof PipeResult<S> & CalledKeys, keyof T>>,
+    SwappedMsg<SwappedKeys<T, S>>,
+    AddedMsg<Exclude<keyof T & CalledKeys, keyof PipeResult<S>>>,
+    PlainConfigMsg<Ad>,
+  ]
+>;
+type SwappedKeys<T, S extends St> = {
+  [K in keyof T & CalledKeys]: K extends keyof PipeResult<S>
+    ? SameT<T[K], PipeResult<S>[K]> extends true
+      ? never
+      : K
+    : never;
+}[keyof T & CalledKeys];
+type LeftOutMsg<K> = [K] extends [never]
+  ? never
+  : OneOf<K> extends infer O extends string
+    ? `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
+    : never;
+type SwappedMsg<K> = [K] extends [never]
+  ? never
+  : OneOf<K> extends infer O extends string
+    ? `a pipe whose ${O} was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { ${O} }) would add a second one; leave it out: const { ${O}: _, ...rest } = pipe; HTPipeWithInfer(rest, { ${O} })`
+    : never;
+type AddedMsg<K> = [K] extends [never]
+  ? never
+  : OneOf<K> extends infer O extends string
+    ? `a pipe given ${O} by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { ${O}: … }), and compose two pipes with HTPipe(a, b)`
+    : never;
 // A hand-written config: its refused stages, else what HTPipe(config)
 // would report, the same checks with the same sentences (the per-stage
 // deps-met checks in HipGate remain, for a config whose state can't be
@@ -3367,8 +3413,26 @@ type PipeStates<T> = T extends HipPipeState<any> ? StateOf<T> : never;
 // itself would make the adapters' `TConf extends HipAdapterGate<TConf, …>`
 // constraint circular.)
 type GateMsg<TConf, Ad = never> = [TConf] extends [infer U]
-  ? OneOf<MemberMsg<U, PipeStates<U>, Ad>>
+  ? UntypedLiteral<U, Ad> extends true
+    ? UntypedLiteralMsg<Ad>
+    : OneOf<MemberMsg<U, PipeStates<U>, Ad>>
   : never;
+// An adapter's TConf is unknown while tsc infers an object literal written
+// in the call that has a stage or responseMeta with an unannotated
+// parameter (no type parameter infers from it), and the call's error is
+// the sentence for that TConf: so it covers a config written there and a
+// pipe spread there with a stage or a functional responseMeta (whose
+// context the adapter can't type: only an entry point that composes
+// stages, a define function or HTPipeWithInfer, types one).
+type UntypedLiteral<U, Ad> = [Ad] extends [never]
+  ? false
+  : IsAny<U> extends true
+    ? false
+    : unknown extends U
+      ? true
+      : false;
+type UntypedLiteralMsg<Ad> =
+  `a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as ${DefCall<Ad>}; add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)`;
 // The `this` of every entry point that takes a handler. A `never` argument
 // satisfies any constraint, HipAdapterGate's and ConfigDepsMet's included
 // (whatever they compute), so the entry points reject it through their
@@ -3384,18 +3448,21 @@ type NeverHandlerMsg =
 // PlainConfigMsg). `Shape` when the pipe is valid, else ONLY the sentence
 // object (so tsc's message is the sentence). Generic wrappers that forward
 // a TConf with the same constraint still compile.
-export type HipAdapterGate<TConf, Shape> = HipGate<
+export type HipAdapterGate<TConf, Shape, Def = any> = HipGate<
   HipError<UncheckedMsg>,
   TConf,
-  Shape
+  Shape,
+  Def
 >;
 // (E is the unchecked sentence's object, passed in so that when the check
 // can't be resolved, inside a generic function, tsc's message, which names
 // this alias with its type arguments, shows the sentence.)
-export type HipGate<E, TConf, Shape> = [Settled<TConf, true>] extends ['ok']
-  ? [GateMsg<TConf, true>] extends [never]
+export type HipGate<E, TConf, Shape, Def = true> = [
+  Settled<TConf, Def>,
+] extends ['ok']
+  ? [GateMsg<TConf, Def>] extends [never]
     ? GateShape<Shape> & HipPipeState<any>
-    : GateError<GateMsg<TConf, true>>
+    : GateError<GateMsg<TConf, Def> & string>
   : E;
 // The sentence's object, which also takes any other key: tsc's
 // excess-property check would otherwise report an object literal given to

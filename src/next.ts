@@ -71,7 +71,11 @@ export const defineNextHandler: DefineFn<NextRaw, HttpRawInputs> = ((
 ) => config) as never;
 
 export function toNextHandler<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineNextHandler'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,
@@ -227,7 +231,11 @@ async function scheduleAfterResponse(
 // Per-call options merge OVER the defaults.
 export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
   return function toNextHandlerWithDefaults<
-    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineNextHandler'
+    >,
   >(
     this: NotNever<TConf>,
     handlingStrategy: TConf,

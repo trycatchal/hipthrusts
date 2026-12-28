@@ -57,7 +57,11 @@ export interface TrpcProcedureOptions {
 }
 
 export function toTrpcProcedure<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape,
+    'defineTrpcProcedure'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,

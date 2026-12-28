@@ -61,7 +61,11 @@ export const defineHonoHandler: DefineFn<HonoRaw, HttpRawInputs> = ((
 ) => config) as never;
 
 export function toHonoHandler<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineHonoHandler'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,
@@ -197,7 +201,11 @@ function honoHeaders(headers: Record<string, unknown>): Record<string, string> {
 // the defaults.
 export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
   return function toHonoHandlerWithDefaults<
-    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineHonoHandler'
+    >,
   >(
     this: NotNever<TConf>,
     handlingStrategy: TConf,

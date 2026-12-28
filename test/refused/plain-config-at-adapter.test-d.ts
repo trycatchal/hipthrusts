@@ -8,12 +8,20 @@
 // take only HTPipe, HTPipeWithInfer and finishPipe results, and
 // define*Handler / defineTrpcProcedure results, which are pipes.
 //
-// The cases below are valid code (1.4.0 compiles them). The refusal
-// rejects each with its sentence, "hipthrusts: pass a pipe to the adapter,
-// not an object: …". The rewrite: wrap the config in the adapter's define
-// function, defineExpressHandler({ … }) (or in HTPipe(config) if its
-// stages are annotated); override a stage with HTPipeWithInfer(pipe,
-// { stage: … }), which types it from the pipe before it.
+// The cases below are valid code (they allow and deny as written; 1.4.0
+// compiles them, except the `loadResources: (): { principal: boolean } |
+// {}` one, whose `principal?` read 1.4.0's per-stage checks rejected as
+// unmet). The refusal rejects each with its sentence: "hipthrusts: pass a
+// pipe to the adapter, not an object: …" for a config, "a pipe whose …
+// was replaced by a spread is no longer checked as a pipe: …" for a
+// changed pipe, and "a stage or responseMeta in this adapter call has an
+// unannotated parameter …" for a literal with an unannotated stage. The
+// rewrite: wrap the config in the adapter's define function,
+// defineExpressHandler({ … }) (or in HTPipe(config) if its stages are
+// annotated); replace a stage of a pipe by leaving it out and adding the
+// new one, const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest,
+// { execute: … }) (an HTPipeWithInfer argument adds a stage: given the
+// pipe itself, both would run).
 //
 // Also here: a define*Handler result adapted inside a generic function
 // whose type parameter its checks depend on, which 1.4.0 compiled, as its

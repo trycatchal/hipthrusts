@@ -68,11 +68,13 @@ const REFUSALS = {
   'non-stage-key':
     /hipthrusts: \w+ is not a stage or responseMeta, so it would be ignored/,
   // an object given to an adapter that is not a pipe: a config written
-  // as a literal or declared, a pipe with a stage replaced by a spread or
-  // Object.assign (1.5.0; it replaced unannotated-hand, of round 18, the
-  // refusal of an unannotated stage in such a config that reads a key)
+  // as a literal or declared, a pipe with a stage replaced, added or left
+  // out by a spread, Object.assign or destructuring, and an object written
+  // in the adapter call with an unannotated parameter (1.5.0; it replaced
+  // unannotated-hand, of round 18, the refusal of an unannotated stage in
+  // such a config that reads a key)
   'plain-config-at-adapter':
-    /hipthrusts: pass a pipe to the adapter, not an object: wrap it in the adapter's define function/,
+    /hipthrusts: (?:pass a pipe to the adapter, not an object: wrap it in |a pipe (?:whose \w+ was replaced|given \w+) by a spread is no longer checked as a pipe|a pipe with its \w+ stage left out is no longer checked as a pipe|a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type)/,
 };
 // What a refusal causes elsewhere in its statement, allowed on a line whose
 // marker names that refusal and adds `+follow-on`: once a call fails, its
@@ -127,7 +129,11 @@ const SAMPLES = {
     'hipthrusts: note is not a stage or responseMeta, so it would be ignored',
   ],
   'plain-config-at-adapter': [
-    "hipthrusts: pass a pipe to the adapter, not an object: wrap it in the adapter's define function, as defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated; override a stage with HTPipeWithInfer(pipe, { stage: … })",
+    'hipthrusts: pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated',
+    'hipthrusts: a pipe whose finalAuthorize was replaced by a spread is no longer checked as a pipe: HTPipeWithInfer(pipe, { finalAuthorize }) would add a second one; leave it out: const { finalAuthorize: _, ...rest } = pipe; HTPipeWithInfer(rest, { finalAuthorize })',
+    'hipthrusts: a pipe given finalAuthorize by a spread is no longer checked as a pipe: add the stage with HTPipeWithInfer(pipe, { finalAuthorize: … }), and compose two pipes with HTPipe(a, b)',
+    'hipthrusts: a pipe with its finalAuthorize stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { finalAuthorize: … }) to give it a new finalAuthorize',
+    "hipthrusts: a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as defineExpressHandler({ … }); add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)",
   ],
 };
 {
@@ -136,7 +142,7 @@ const SAMPLES = {
     .join('\n');
   // (the sample's text between its filled-in parts)
   const FILLED =
-    /\b(?:preAuthorize|finalAuthorize|note|ambient\.user|provides it|2|boolean|null \| undefined|undefined)\b/;
+    /\b(?:preAuthorize|finalAuthorize|note|ambient\.user|provides it|2|boolean|null \| undefined|undefined)\b|defineExpressHandler\(\{ … \}\)/;
   const bad = [];
   for (const id of Object.keys(REFUSALS)) {
     if (!SAMPLES[id]) bad.push(`${id}: no sample sentence`);

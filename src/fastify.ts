@@ -54,7 +54,11 @@ export const defineFastifyHandler: DefineFn<FastifyRaw, HttpRawInputs> = ((
 ) => config) as never;
 
 export function toFastifyHandler<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineFastifyHandler'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,
@@ -592,7 +596,11 @@ function ownReplySerializer(
 // the defaults.
 export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
   return function toFastifyHandlerWithDefaults<
-    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineFastifyHandler'
+    >,
   >(
     this: NotNever<TConf>,
     handlingStrategy: TConf,

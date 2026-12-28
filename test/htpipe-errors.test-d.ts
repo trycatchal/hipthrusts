@@ -555,7 +555,7 @@ describe('a pipe result whose stages were changed afterwards', () => {
     const overridden = { ...finished, preAuthorize: () => true };
     expectTypeOf<
       PipedMsg<typeof overridden>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it">();
     const piped = HTPipe(withTenant, {
       finalAuthorize: (_c: { tenant: string }) => true,
       ...Exec,
@@ -564,11 +564,11 @@ describe('a pipe result whose stages were changed afterwards', () => {
     const assigned = Object.assign({}, piped, { preAuthorize: () => true });
     expectTypeOf<
       PipedMsg<typeof assigned>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it">();
     // re-piped
     expectTypeOf<
       Msg<ReturnType<typeof HTPipe<[typeof assigned]>>>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it">();
+    >().toEqualTypeOf<"hipthrusts: finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it">();
   });
 
   it('a stage the override adds, or a key the pipe never provided: the stage reads it', () => {

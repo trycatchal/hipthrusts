@@ -1,0 +1,88 @@
+// Replacing a stage of a pipe (what 1.4.0's `{ ...pipe, execute }` did):
+// leave the stage out by destructuring, then add the new one with
+// HTPipeWithInfer. Only the new stage runs. (HTPipeWithInfer(pipe, { … })
+// ADDS a stage: the pipe's own execute runs too, and a second authorizer
+// must pass as well as the pipe's, which this file shows for contrast.)
+import { describe, expect, it, vi } from 'vitest';
+import { HTPipeWithInfer } from '../src/index.js';
+import { toExpressHandler } from '../src/express.js';
+
+function fakeRes(): any {
+  return {
+    statusCode: 200,
+    body: undefined as any,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(b: any) {
+      this.body = b;
+      return this;
+    },
+    setHeader() {},
+  };
+}
+const req = (id: string): any => ({
+  params: { id },
+  query: {},
+  body: {},
+  headers: {},
+});
+async function run(handler: ReturnType<typeof toExpressHandler>, id = 'a') {
+  const res = fakeRes();
+  await handler(req(id), res, () => {});
+  return res;
+}
+
+function makePipe() {
+  const oldExecute = vi.fn(() => ({ who: 'old' }));
+  const pipe = HTPipeWithInfer(
+    {
+      sanitizeInputs: (u: { params: { id: string } }) => ({ id: u.params.id }),
+    },
+    {
+      preAuthorize: () => true,
+      finalAuthorize: (c) => c.inputs.id === 'a',
+      execute: oldExecute,
+      redactResponse: (u) => ({ who: u.who }),
+    }
+  );
+  return { pipe, oldExecute };
+}
+
+describe('replacing a stage of a pipe', () => {
+  it('runs only the new execute', async () => {
+    const { pipe, oldExecute } = makePipe();
+    const { execute: _old, ...rest } = pipe;
+    const newExecute = vi.fn(() => ({ who: 'new' }));
+    const res = await run(
+      toExpressHandler(HTPipeWithInfer(rest, { execute: newExecute }))
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ who: 'new' });
+    expect(newExecute).toHaveBeenCalledTimes(1);
+    expect(oldExecute).not.toHaveBeenCalled();
+  });
+  it('runs only the new authorizer, so a looser one passes', async () => {
+    const { pipe } = makePipe();
+    const { finalAuthorize: _old, ...rest } = pipe;
+    const handler = toExpressHandler(
+      HTPipeWithInfer(rest, { finalAuthorize: (c) => c.inputs.id !== '' })
+    );
+    expect((await run(handler, 'b')).statusCode).toBe(200);
+  });
+  it('(for contrast: an HTPipeWithInfer argument adds a stage)', async () => {
+    const { pipe, oldExecute } = makePipe();
+    const res = await run(
+      toExpressHandler(
+        HTPipeWithInfer(pipe, { execute: () => ({ who: 'new' }) })
+      )
+    );
+    expect(res.body).toEqual({ who: 'new' });
+    expect(oldExecute).toHaveBeenCalledTimes(1);
+    const added = toExpressHandler(
+      HTPipeWithInfer(pipe, { finalAuthorize: (c) => c.inputs.id !== '' })
+    );
+    expect((await run(added, 'b')).statusCode).toBe(403);
+  });
+});
