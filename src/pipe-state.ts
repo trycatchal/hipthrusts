@@ -3535,7 +3535,14 @@ type UntypedLiteral<U, Ad> = [Ad] extends [never]
     : unknown extends U
       ? true
       : false;
+// (tRPC has no responseMeta: its sentence doesn't suggest adding one.)
 type UntypedLiteralMsg<Ad> =
+  IsAny<Ad> extends true
+    ? UntypedHttpMsg<Ad>
+    : [Ad] extends ['defineTrpcProcedure']
+      ? "a stage in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as defineTrpcProcedure({ … }); add a stage to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)"
+      : UntypedHttpMsg<Ad>;
+type UntypedHttpMsg<Ad> =
   `a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: write a config as ${DefCall<Ad>}; add a stage or responseMeta to a pipe with HTPipeWithInfer(pipe, { … }) (to replace a stage, leave it out first)`;
 // The `this` of every entry point that takes a handler. A `never` argument
 // satisfies any constraint, HipAdapterGate's and ConfigDepsMet's included
@@ -3790,12 +3797,18 @@ type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
 // can't infer through. (Annotating the stages that read those values
 // works.)
 type DefineCallErr<S, T, X, Name extends string> = Report<
-  Ok<
-    T,
-    IsUnion<T> extends true ? never : DefineP<CallProblem<S, T, 1, X>, Name>
-  >,
-  DefineP<CallProblem<S, T, 1, X>, Name>
+  Ok<T, IsUnion<T> extends true ? never : DefineQ<S, T, X, Name>>,
+  DefineQ<S, T, X, Name>
 >;
+type DefineQ<S, T, X, Name extends string> = Name extends 'defineTrpcProcedure'
+  ? 'responseMeta' extends keyof T
+    ? TrpcMetaMsg
+    : DefineP<CallProblem<S, T, 1, X>, Name>
+  : DefineP<CallProblem<S, T, 1, X>, Name>;
+// (toTrpcProcedure still takes a pipe shared with the HTTP adapters that
+// has one, and ignores it.)
+type TrpcMetaMsg =
+  'tRPC has no responseMeta: a procedure returns its value, with no status or headers to set; remove responseMeta from this defineTrpcProcedure call';
 type DefineP<P, Name extends string> = P extends InlineMsg
   ? DefineGenericMsg<Name>
   : P;
