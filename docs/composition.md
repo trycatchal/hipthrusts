@@ -267,7 +267,7 @@ export const GET = toNextHandler(HTPipeWithInfer(Pipe, {
   }),                                          //   principal, inputs, ambient…
   finalAuthorize: (ctx) => ctx.thing?.ownerId === ctx.principal.id,
   execute:        (ctx) => ctx.thing,
-  redactResponse: (unsafe) => unsafe,
+  redactResponse: (t) => t && { id: String(t._id), name: t.name },
 }), { gatherContext });
 
 // the same stages, named, for HTPipe
@@ -467,6 +467,8 @@ The sentences:
 | `preAuthorize reads ctx.user.org, but the preAuthorize before it provides no such key` | an earlier stage of the same kind returns `user` without `org` (reported at the call) |
 | `the preAuthorize stages declare context types that contradict each other, so no context satisfies them all` | e.g. `{ kind: 'a' }` and `{ kind: 'b' }` |
 | `redactResponse reads unsafe.body, but the execute result has no such key` / `redactResponse reads unsafe.title as string, but execute returns it as number` / `redactResponse takes unsafe as string, but execute returns number` | the first redactor can't take `execute`'s output (`… reads unsafe.body, but not every execute result has it`: only some members of a union-typed result have the key) |
+| `redactResponse was composed with unsafe.body, as the old execute returned it, but the execute result has no such key; leave it out too and add one for the new execute's result, written as an allowlist` (and the `… unsafe.title as string, as the old execute returned it, but execute returns it as number; …` / `… unsafe as string, …, but execute returns number; …` forms) | the same, for a redactor kept from the pipe whose execute was left out and added again: its parameter was inferred from the old execute's result, so it may name a key the redactor never mentions (an omit-style `({ passwordHash: _p, ...safe }) => safe`). Leave it out too and add a new one, as an allowlist: `const { execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute, redactResponse: (u) => ({ id: u.id }) })` |
+| `redactResponse was composed with unsafe.body, as an earlier execute returned it, but the execute result has no such key; leave redactResponse out and add one after the new execute, written as an allowlist` (and the `… as …` / `takes …` forms) | the same, for an execute added after a pipe that has an execute and a redactor (`HTPipeWithInfer(pipe, { execute })`). Leave the pipe's redactor out and add one after the new execute, as an allowlist (or replace the execute: `const { execute: _e, redactResponse: _r, ...rest } = pipe`, as in the row above) |
 | `redactResponse takes unsafe, but execute returns a value whose type isn't assignable to the one it takes` | the first redactor's parameter doesn't fit `execute`'s output, and the two types would print the same, e.g. `lean()` rows (whose `_id` is an `ObjectId`) and a redactor annotated `(rows: { _id: string; name: string }[]) => …`. Drop the annotation and let the redactor be inferred, or make the types agree |
 | `redactResponse takes unsafe as number, but the redactResponse before it returns string` (and the `reads …` forms) | a chained redactor can't take the previous one's output |
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
@@ -787,16 +789,22 @@ returned also needs the stages typed from the old one, an inferred
 `redactResponse` or functional `responseMeta` or a stage that read its
 keys, left out and added again with it (`const { execute: _e,
 redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
-redactResponse: (u) => … })`), or annotated with what they read. A kept redactor is checked against
-the new result as any redactor is: a result that lacks a key it reads,
-or types one differently, is an error (`redactResponse reads
-unsafe.name, but the execute result has no such key`), and a result
-with more keys compiles. A redactor that removes keys and sends the
-rest then sends those keys too: write redactors as allowlists (see
+redactResponse: (u) => … })`), or annotated with what they read. A kept
+redactor is checked against the new result as any redactor is: a result
+with more keys compiles, and one that lacks a key the redactor's
+parameter has, or types one differently, is an error that names the old
+execute (`redactResponse was composed with unsafe.name, as the old
+execute returned it, but the execute result has no such key; leave it
+out too and add one for the new execute's result, written as an
+allowlist`), even when the redactor never mentions the key, as an
+omit-style one inferred from the old result doesn't. An execute added
+after the pipe's gets `… as an earlier execute returned it, …; leave
+redactResponse out and add one after the new execute, written as an
+allowlist`. A redactor that removes keys and sends the rest also sends
+the new result's extra keys: write redactors as allowlists (see
 [lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). A kept
-`responseMeta` gets
-`responseMeta was composed with ctx.secret, as the old execute returned
-it, …`. A new first `extractAmbient`, `extractInputs` or
+`responseMeta` gets `responseMeta was composed with ctx.secret, as the
+old execute returned it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
 which `HTPipeWithInfer` doesn't know (an unannotated parameter is
 `unknown` there): give it to the adapter's define function, which types
@@ -827,9 +835,9 @@ so the checks read it as before. A stage that a spread or
 required stage replaced by one that may be undefined gets `the handler's
 finalAuthorize stage may be undefined (…)`).
 
-For a security-relevant redactor, prefer the pick style
-(`(u) => ({ id: u.id, name: u.name })`) to the omit style: see
-[lifecycle.md](./lifecycle.md) on `redactResponse`.
+For a security-relevant redactor, write an allowlist
+(`(u) => ({ id: u.id, name: u.name })`) rather than the omit style: see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists).
 
 An **adapter takes only a pipe**: an `HTPipe`, `HTPipeWithInfer` or
 `finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`

@@ -141,9 +141,13 @@ Types (each closes a hole; see [Changed](#changed)):
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`.
   On `responseMeta was composed with …`, leave a functional
   `responseMeta` out too and add it again with the new `execute`, or
-  annotate it. A new first
-  extractor or `sanitizeInputs`: `defineExpressHandler({ ...rest,
-  sanitizeInputs: (i) => … })`. A stage the pipe lacks:
+  annotate it. A redactor kept across a replaced or added `execute` is
+  checked as in 1.4.0: the new result may have more keys, which an
+  omit-style redactor sends, so write redactors as allowlists
+  ([lifecycle.md](./docs/lifecycle.md#write-redactors-as-allowlists)); on
+  `redactResponse was composed with …`, leave it out too and add one for
+  the new result. A new first extractor or `sanitizeInputs`:
+  `defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`. A stage the pipe lacks:
   `HTPipeWithInfer(pipe, { etag })`; an unannotated functional
   `responseMeta`: `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })`.
   ("Spreads and overrides" in

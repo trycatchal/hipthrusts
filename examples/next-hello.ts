@@ -28,7 +28,10 @@ const greet = toNextHandler(
       message: `Hello, ${ctx.inputs.name}!`,
       requestedBy: ctx.ambient.principal ?? 'anonymous',
     }),
-    redactResponse: (u: { message: string; requestedBy: string }) => u,
+    redactResponse: (u: { message: string; requestedBy: string }) => ({
+      message: u.message,
+      requestedBy: u.requestedBy,
+    }),
   }),
   {
     // e.g. read the signed-in user from Clerk/your auth before the lifecycle.

@@ -259,7 +259,7 @@ Say a shared pipe loads a user and hides the password hash:
 const GetUser = HTPipeWithInfer(WithUser, {
   execute: (ctx) => db.users.get(ctx.inputs.id),
   redactResponse: (u) => {
-    const { passwordHash, ...safe } = u; // sends every other key
+    const { passwordHash: _, ...safe } = u; // sends every other key
     return safe;
   },
 });
@@ -278,8 +278,8 @@ const ResetPassword = HTPipeWithInfer(rest, {
 This compiles, and the response carries the `resetToken`. The same
 thing happens to `GetUser` itself when someone adds a column to the
 users table. The types can't catch it: a redactor that picks keys and
-one that removes them have the same type, and a result with more keys
-fits either one.
+one that removes them take the same parameter type, and a result with
+more keys fits it.
 
 So list what goes out, and new keys stay out:
 
