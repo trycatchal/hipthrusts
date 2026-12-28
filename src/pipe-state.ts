@@ -1385,7 +1385,23 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'loadResources', S['iLoad'], BeforeLoad<S>>
   | Kept<T, S, 'finalAuthorize', S['iFinal'], BeforeFinal<S>>
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
-  | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>;
+  | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
+  | KeptRed<T, S>;
+// (A redactor kept from the pipe whose unsafe parameter is the pipe's
+// execute result, as an inferred one's is; see RedInMsg. One annotated
+// with less reads what it declares.)
+type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
+  ? 'redactResponse' extends keyof PipeResult<S>
+    ? [T['redactResponse' & keyof T], PipeResult<S>['redactResponse']] extends [
+        PipeResult<S>['redactResponse'],
+        T['redactResponse' & keyof T],
+      ]
+      ? SameT<S['iRedIn'], S['out']> extends true
+        ? KeptRedMark
+        : never
+      : never
+    : never
+  : never;
 // The keys stage K was composed with (its need, minus what the pipe left
 // unmet), if T's K is still the pipe's.
 type Kept<T, S extends St, K extends string, Need, Before> = K extends keyof T
@@ -3029,8 +3045,21 @@ type SomeHas<
 type Changed =
   "after the pipe's stages were changed (a spread override, Object.assign, a stage left out), ";
 
-// The first redactor's `unsafe` input must accept the execute output.
-type RedInMsg<S extends St> =
+// The first redactor's `unsafe` input must accept the execute output. A
+// redactor kept from a pipe whose execute was replaced (left out, then
+// added again) was typed from the old execute's result, not what it reads:
+// the sentence says so, and how to type it from the new one.
+type RedInMsg<S extends St> = KeptRedMark extends S['has']
+  ? RedInRaw<S> extends infer M extends string
+    ? M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
+      ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
+      : M
+    : never
+  : RedInRaw<S>;
+type KeptRedMark = '~composed redactResponse unsafe';
+type KeptRedFix =
+  'leave it out too and add it again with the new execute, or annotate its parameter with only what it reads';
+type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
     : In<'execute', S['has']> extends false
