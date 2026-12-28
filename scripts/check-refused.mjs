@@ -144,6 +144,8 @@ const SAMPLES = {
   'kept-redactor': [
     "hipthrusts: redactResponse was composed with the old execute's result, and the new execute returns a different type; leave it out too and add it again with the new execute",
     "hipthrusts: redactResponse was composed with an earlier execute's result, and the execute added after it returns a different type; leave redactResponse out and add it again after the new execute",
+    "hipthrusts: redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute",
+    "hipthrusts: redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute",
   ],
 };
 {

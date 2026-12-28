@@ -3117,20 +3117,27 @@ type Changed =
 // result lacks or types differently, else "a different type". (No
 // "annotate its parameter": an omit-style redactor annotated with what it
 // removes passes the rest on.)
+// (A redactor inferred from a result typed any is typed any: nothing says
+// what the new result must be, so the sentence says that, not "a
+// different type", which a new result typed any too isn't.)
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
-  ? KeptRedSentence<
-      S,
-      "redactResponse was composed with the old execute's result, and the new execute returns",
-      'as the old execute returned it',
-      KeptRedReAdd
-    >
-  : AddedExecMark extends S['has']
-    ? KeptRedSentence<
+  ? IsAny<S['iRedIn']> extends true
+    ? "redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute"
+    : KeptRedSentence<
         S,
-        "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
-        'as an earlier execute returned it',
-        'leave redactResponse out and add it again after the new execute'
+        "redactResponse was composed with the old execute's result, and the new execute returns",
+        'as the old execute returned it',
+        KeptRedReAdd
       >
+  : AddedExecMark extends S['has']
+    ? IsAny<S['iRedIn']> extends true
+      ? "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute"
+      : KeptRedSentence<
+          S,
+          "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
+          'as an earlier execute returned it',
+          'leave redactResponse out and add it again after the new execute'
+        >
     : RedInRaw<S>;
 type KeptRedSentence<
   S extends St,

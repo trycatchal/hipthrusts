@@ -646,6 +646,18 @@ toExpressHandler(defineExpressHandler({ ...rjd, execute: () => ({ pub: 'a', secr
 declare const s: string;
 const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
 toExpressHandler(HTPipeWithInfer(J, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));`,
+  keptRedactorAnyToAny: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const s: string;
+const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+const { execute: _j, ...rj } = J;
+toExpressHandler(HTPipeWithInfer(rj, { execute: () => JSON.parse(s) }));
+const JD = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+const { execute: _jd, ...rjd } = JD;
+defineExpressHandler({ ...rjd, execute: () => JSON.parse(s) });`,
+  keptRedactorAnyToAnyAdded: `import { toExpressHandler } from '../../src/express.js';
+declare const s: string;
+const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
+toExpressHandler(HTPipeWithInfer(J, { execute: () => JSON.parse(s) }));`,
   keptRedactorAnyOk: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
 declare const s: string;
 const J = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => JSON.parse(s), redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
@@ -1636,6 +1648,10 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
     `redactResponse was composed with the old execute's result, and the new execute returns ${k}; leave it out too and add it again with the new execute`;
   const moreAdded = (k: string) =>
     `redactResponse was composed with an earlier execute's result, and the execute added after it returns ${k}; leave redactResponse out and add it again after the new execute`;
+  const anyReplaced =
+    "redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute";
+  const anyAdded =
+    "redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; leave redactResponse out and add it again after the new execute";
   it('stays marked after a step that removed a top-level null', () => {
     // (a second replacement, an added execute and a third replacement
     // after `execute: () => found!`, and a replacement after a spread that
@@ -1657,13 +1673,25 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
     // (a redactor inferred from `JSON.parse(s)` is typed any: it wasn't
     // marked, so after the execute was replaced any execute compiled, and
     // an omit-style redactor passed the new keys on)
+    // (its sentence said "the new execute returns a different type",
+    // which a new execute typed any too doesn't)
     expect(report('keptRedactorAnyResult')).toEqual({
-      sentences: [more('a different type')],
+      sentences: [anyReplaced],
       codes: [],
     });
     expect(errors.get('keptRedactorAnyResult')).toHaveLength(4);
     expect(report('keptRedactorAnyResultAdded')).toEqual({
-      sentences: [moreAdded('a different type')],
+      sentences: [anyAdded],
+      codes: [],
+    });
+    // any to any: replaced, on the define route, and added
+    expect(report('keptRedactorAnyToAny')).toEqual({
+      sentences: [anyReplaced],
+      codes: [],
+    });
+    expect(errors.get('keptRedactorAnyToAny')).toHaveLength(2);
+    expect(report('keptRedactorAnyToAnyAdded')).toEqual({
+      sentences: [anyAdded],
       codes: [],
     });
     // the pipe itself, a stage other than execute replaced, and a redactor
