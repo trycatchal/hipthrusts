@@ -1,4 +1,4 @@
-# skill-solidly:generated from review-loop's workflow "claude-review" (heyhoomin/skills@bf303c320c28:workflows/claude-review.yml).
+# skill-solidly:generated from review-loop's workflow "claude-review" (heyhoomin/skills@d19f23c1a57a:workflows/claude-review.yml).
 # Don't edit this file: change skill-solidly.yml (or the package) and run "skill-solidly sync".
 name: Claude PR Review (reviewer job)
 
@@ -172,22 +172,27 @@ jobs:
       - name: Find the review loop's helper
         run: test -f "$HELPER/pr-review.mjs" || { echo "::error::$HELPER/pr-review.mjs is missing"; exit 1; }
 
-      # The reviewer skill (claude_reviewer) and the skill it wraps (code_review),
-      # as resolved.json binds them. A missing code review skill doesn't stop the review:
-      # the reviewer skill runs its own subagents without it.
+      # The reviewer skill (claude_reviewer), the finder it calls (finder) and
+      # the code review skill the finder wraps (code_review), as resolved.json
+      # binds them. Another reviewer may have no finder, and another finder no
+      # code_review: those placeholders are then empty. A missing code review
+      # skill doesn't stop the review: the finder runs its own passes without it.
       - name: Read the reviewer's bindings
         id: bindings
         env:
           REVIEWER: "skill-solidly/packages/heyhoomin-skills/skills/reviewer-claude"
-          # The default reviewer's own code review skill; another reviewer may have none.
+          FINDER: "skill-solidly/packages/heyhoomin-skills/skills/review-find"
           CODE_REVIEW: "skill-solidly/packages/mattpocock-skills/skills/engineering/code-review"
         run: |
           test -f "$REVIEWER/SKILL.md" || { echo "::error::claude_reviewer ($REVIEWER) has no SKILL.md"; exit 1; }
+          if [ -n "$FINDER" ] && [ ! -f "$FINDER/SKILL.md" ]; then
+            echo "::error::finder ($FINDER) has no SKILL.md"; exit 1
+          fi
           code_review="$CODE_REVIEW"
           if [ -z "$code_review" ] || [ ! -f "$code_review/SKILL.md" ]; then
             echo "::warning::code_review (${code_review:-none}) is not checked out; the review runs without it"; code_review=""
           fi
-          { echo "reviewer=$REVIEWER"; echo "code_review=$code_review"; } >> "$GITHUB_OUTPUT"
+          { echo "reviewer=$REVIEWER"; echo "finder=$FINDER"; echo "code_review=$code_review"; } >> "$GITHUB_OUTPUT"
 
       - name: Checkout the PR head as data, under pr/
         uses: actions/checkout@v5
@@ -222,16 +227,21 @@ jobs:
             extra="$extra --$name $value"
           done
           echo "extra=$extra" >> "$GITHUB_OUTPUT"
-          # Read-only tools, and GitHub only through the helper's read commands
-          # and its claude-* commands (see the comment on claude_args below).
+          # Read-only tools, and GitHub only through the helper's read commands.
+          # The reviewer posts nothing itself: the step after it posts the
+          # review from its final message (see "Post the reviewer's review").
           # git only through the helper's `git` command, never as raw
           # `git -C pr ...`: git log, show and diff take --output=<file>, which
           # would let a PR's commit message overwrite the trusted helper or
           # pr/.git/config. The helper checks every option against an
           # allow-list (lib.mjs reviewerGitRefusal).
           h="node $HELPER/pr-review.mjs"
-          allowed="Read,Glob,Grep,Agent"
-          for cmd in git info state collect claude-review claude-reply; do allowed="$allowed,Bash($h $cmd:*)"; done
+          # Subagents: the reviewer's finder passes and refute pass each run in
+          # one. Claude Code has named that tool "Task" and "Agent" in different
+          # versions (2.1.345, the action's at the time of writing, says Task),
+          # and dontAsk refuses a tool the list doesn't name, so name both.
+          allowed="Read,Glob,Grep,Agent,Task"
+          for cmd in git info state collect; do allowed="$allowed,Bash($h $cmd:*)"; done
           echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
           echo "denied=Edit,Write,NotebookEdit,Read(./.git/**),Read(./pr/.git/**),Read(//proc/**),Read(~/.claude/.credentials.json),Read(~/.claude.json)" >> "$GITHUB_OUTPUT"
 
@@ -258,16 +268,19 @@ jobs:
             Round: ${{ steps.trigger.outputs.round }}
             Trigger comment id: ${{ steps.trigger.outputs.id || 'none (run by hand)' }}
             Helper command: node ${{ env.HELPER }}/pr-review.mjs
+            Finder skill: ${{ steps.bindings.outputs.finder || 'none (this reviewer has no finder param)' }}
             Code review skill: ${{ steps.bindings.outputs.code_review || 'none (not checked out)' }}
             The PR's code is checked out under pr/ with full history: run git on it as
             `node ${{ env.HELPER }}/pr-review.mjs git <log|show|diff|merge-base|rev-parse> ...`
             (it runs in pr/ and refuses options that aren't read-only), and read its
             files under pr/. Never run anything from pr/.
+            You post nothing yourself: end your turn with the review in one
+            ```pr-review block, as the skill's step 4 says; the next step posts it.
           # Read-only tools, git only through pr-review.mjs's checked `git`
-          # command, and GitHub only through its read commands and its claude-* commands, which post COMMENT reviews and
-          # reply only in Claude's own threads (lib.mjs checkClaudeReview,
-          # assertClaudeThread). Resolving a thread needs more than this
-          # token's pull-requests: write, so the filing agent resolves them.
+          # command, and GitHub only through its read commands. The model has
+          # no write command: it ends its turn with a ```pr-review block, and
+          # the next step posts it. Passing the review inside a Bash command
+          # failed whenever an escape went wrong (dontAsk refused the command).
           # No gh api, no Edit or Write: the reviewer reports; the filing agent
           # changes code.
           # dontAsk: the action's default is auto mode, where a call no allow
@@ -284,6 +297,33 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "${{ steps.args.outputs.allowed }}"
             --disallowedTools "${{ steps.args.outputs.denied }}"
+
+      # The reviewer's final message holds its review and thread replies in a
+      # ```pr-review block. This trusted step posts them, with the checks the
+      # helper applies (lib.mjs checkClaudeReview: a COMMENT review with this
+      # round's result marker; assertClaudeThread: replies only in Claude's own
+      # threads). Resolving a thread needs more than this token's
+      # pull-requests: write, so the filing agent resolves them. If the block
+      # is missing or invalid this step fails, and the guard below posts the
+      # failed result.
+      - name: Post the reviewer's review
+        if: always() && steps.trigger.outputs.round != '' && steps.review.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          ROUND: ${{ steps.trigger.outputs.round }}
+          TRIGGER: ${{ steps.trigger.outputs.id }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          out=$(node "$HELPER/pr-review.mjs" claude-post --repo "$GITHUB_REPOSITORY" --pr "$PR" --round "$ROUND" \
+            ${TRIGGER:+--trigger "$TRIGGER"} --execution-file "${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}")
+          echo "$out"
+          # A reply claude-post refused (not a Claude thread, say) doesn't stop
+          # the review, whose result marker ends the round. Show it on the run.
+          OUT="$out" node -e '
+            for (const r of JSON.parse(process.env.OUT).replies ?? [])
+              if (r.error) console.log(`::warning::reply to comment ${r.to} not posted: ${String(r.error).replace(/[\r\n]+/g, " ")}`);
+          '
 
       # Silent-green guard: the filing agent waits for a result marker, so a
       # run that ends without one must say so on the PR and fail red, not
