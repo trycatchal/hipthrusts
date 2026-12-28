@@ -220,12 +220,12 @@ app.get('/things/:id', toExpressHandler(HTPipe({
 })));
 ```
 
-The adapter still checks the stages against each other (`finalAuthorize`
+`HTPipe` still checks the stages against each other (`finalAuthorize`
 reading `ctx.thing` that no stage before it provides is a compile
-error), but it doesn't infer the stages of an object written by hand:
-each one declares the context it reads. (An unannotated one is an error
-that says to annotate it, or to build the handler with `HTPipeWithInfer`
-or `defineExpressHandler`, which infer them.)
+error), but it doesn't infer them: each one declares the context it
+reads. (An unannotated one is an error that says to annotate it, or to
+build the handler with `HTPipeWithInfer` or `defineExpressHandler`,
+which infer them.)
 
 ## Philosophy
 

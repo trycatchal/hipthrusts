@@ -95,11 +95,14 @@ terminates a Node process by default. Now:
 - A Promise-returning `preAuthorize` is a compile error on every
   authoring path (a hand-written config, every `define*Handler` helper,
   `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe`,
-  `HTPipeWithInfer`, `stagesAfter` and `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
-  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`; for an
-  `HTPipe` or `finishPipe` result it reads `hipthrusts: preAuthorize must
-  be synchronous (the lifecycle does not await it), but a preAuthorize
-  stage returns a Promise; move async checks to finalAuthorize`. The types
+  `HTPipeWithInfer`, `stagesAfter` and `finishPipe`). It reads
+  `hipthrusts: preAuthorize must be synchronous (the lifecycle does not
+  await it), but a preAuthorize stage returns a Promise; move async checks
+  to finalAuthorize` (at a `define*Handler` call, and where a pipe is
+  used); through `PreAuthorize(…)` and its variants it names
+  `SyncAuthorizeResult`, and a hand-written config given to an adapter is
+  refused as every hand-written config is (`pass a pipe to the adapter,
+  not an object: …`). The types
   can't see a Promise that was erased first: an `any` return, a generic
   type parameter, or a return type widened to `boolean | object`. The
   runtime check below covers those.

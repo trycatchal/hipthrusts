@@ -137,7 +137,11 @@ Types (each closes a hole; see **Changed**):
   (ctx) => … })`, which types `ctx` from the pipe.
 - [ ] **A `define*Handler` result adapted inside a generic function**
   whose type parameter its checks depend on is refused: return it, and
-  adapt it where it's called.
+  adapt it where it's called. A define call inside a generic function
+  whose stages return values typed by the type parameter (`sanitizeInputs:
+  (i) => parse(i)`, `parse: (u: unknown) => T`) is an error where a later
+  stage reads them unannotated: annotate those stages,
+  `execute: (c: { inputs: T }) => …`.
 - [ ] **A stage that returns `inputs` or `ambient`** replaces
   `ctx.inputs` / `ctx.ambient` for the stages after it: return
   `{ inputs: { ...ctx.inputs, … } }`, or return what it adds under a key
@@ -186,6 +190,14 @@ Types (each closes a hole; see **Changed**):
 - [ ] **A `SanitizeInputsSlices` after a whole-object sanitizer**: the
   earlier output's other keys are gone from `ctx.inputs`; chain slice
   sanitizers after slice sanitizers, or put the whole-object one last.
+- [ ] **A config typed with `HttpHandlerConfig<…>`** (from
+  `hipthrusts/http-adapter`, now deprecated) doesn't compile: the type
+  makes `extractAmbient`, `extractInputs`, `loadResources` and `etag`
+  optional, and a stage that may be undefined is refused (`this config's
+  type makes extractAmbient, extractInputs, loadResources and etag
+  optional, as HttpHandlerConfig does, …`). Drop the annotation and write
+  the config in the adapter's define function, `defineExpressHandler({ …
+  })`, which types its stages.
 - [ ] **A `define*Handler` / `defineTrpcProcedure` config** is checked as
   `HTPipeWithInfer(config)` is, at the call: the items above apply to it
   (a stage that returns `defer`, a stage that reads a key no stage before
@@ -195,7 +207,9 @@ Types (each closes a hole; see **Changed**):
   Rename the key; return it from a stage that runs before the one that
   reads it (`finalAuthorize` may return what `execute` reads), or add the
   stage; or fix the read. The helpers no longer take type arguments
-  (`defineExpressHandler<In, Safe>(…)`): annotate the stages instead.
+  (`defineExpressHandler<In, Safe>(…)` is an error, `defineExpressHandler
+  takes no type arguments: …`): remove them and annotate the stages
+  instead.
 - [ ] **`finishPipe(pipe, handler)`** is checked as `HTPipe(pipe,
   handler)` is, so the items above apply to its handler (a handler typed
   as a union is refused), and it is deprecated: use
@@ -518,18 +532,22 @@ Runtime:
   including its Maps of plain objects, are now stripped even when the
   global `strict` is `'throw'`; a `Schema` instance built under that
   global keeps `'throw'`.
-- **BREAKING: a Promise-returning `preAuthorize` is a compile error.** Adapters
-  reject it through `PreAuthorizeDepsMet`. So do `defineExpressHandler`,
-  `defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler` and
-  `defineTrpcProcedure`, at the call. `PreAuthorize(…)` and
-  `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject
-  it too, as does `finishPipe` for the trailing handler's preAuthorize
-  or the pipe's own. The error names the new exported marker type
-  `HipPreAuthorizeMustBeSync` (for an `HTPipe` or `finishPipe` result,
-  the adapter reports it as a sentence; see below), except through
-  `PreAuthorize(…)` and its
-  `From` / `To` / `FromTo` variants, where it says the Promise is not
-  assignable to `SyncAuthorizeResult`. (That constraint also rejects an
+- **BREAKING: a Promise-returning `preAuthorize` is a compile error.** A
+  pipe with one (an `HTPipe`, `HTPipeWithInfer` or `finishPipe` result) is
+  refused where it is used, an adapter's argument included, with the
+  sentence `preAuthorize must be synchronous (the lifecycle does not await
+  it), but a preAuthorize stage returns a Promise; move async checks to
+  finalAuthorize`. `defineExpressHandler`, `defineHonoHandler`,
+  `defineFastifyHandler`, `defineNextHandler` and `defineTrpcProcedure`
+  report the same sentence at the call. A hand-written config given to an
+  adapter is refused as every hand-written config is (`pass a pipe to the
+  adapter, not an object: …`); given to a core entry point it gets the
+  sentence, and one typed with an index signature the exported marker
+  type `HipPreAuthorizeMustBeSync`. `PreAuthorize(…)` and
+  `PreAuthorizeFrom` / `PreAuthorizeTo` / `PreAuthorizeFromTo` reject it
+  too, as does `finishPipe` for the trailing handler's preAuthorize or
+  the pipe's own; through `PreAuthorize(…)` and its variants the error
+  says the Promise is not assignable to `SyncAuthorizeResult`. (That constraint also rejects an
   object type whose `then` member isn't `undefined`.) A projector whose
   return type is a generic type parameter, or is widened to `object` /
   `boolean | object` (e.g. a `const check: (ctx) => boolean | object =
@@ -1188,9 +1206,19 @@ Types:
   that no stage provides, `ctx.ambient` (even an optional key of it) with
   no `extractAmbient`, and an annotated `responseMeta` that reads any key
   after an `execute` typed `any`. The helpers no longer take type
-  arguments, and a result adapted inside a generic function whose type
-  parameter its checks depend on is refused, as such an `HTPipe` result
-  is: return it, and adapt it where it's called.
+  arguments (given any, the call says `defineExpressHandler takes no
+  type arguments: remove them and annotate the stages instead`), and a
+  result adapted inside a generic function whose type parameter its
+  checks depend on is refused, as such an `HTPipe` result is: return it,
+  and adapt it where it's called. Inside a generic function, a define
+  call can't infer through a value its type parameter types (a
+  sanitizer returning `parse(i)`, `parse: (u: unknown) => T`): a stage
+  that reads it unannotated is an error, `a stage of this
+  defineTrpcProcedure call reads a value typed by a type parameter, …`;
+  annotate the stages that read it (`execute: (c: { inputs: T }) =>
+  c.inputs`). A define call that fails makes its result say so where it
+  is adapted (`this defineExpressHandler call has a type error (reported
+  at the call), …`).
 - **Other type differences.** A stage function on an `HTPipe` result that
   requires nothing takes an optional argument (`(context?: {}) => …`)
   where a zero-parameter stage used to stay `() => …`. A result's
@@ -1262,6 +1290,9 @@ Types:
 - `FinishPipeHandler` and `FinishedPipe` (they keep their meaning and
   1.4.0's type parameters), and `HipTrailingDepNotMet` (`finishPipe` no
   longer returns it).
+- `HttpHandlerConfig` (from `hipthrusts/http-adapter`): a config typed
+  with it doesn't compile (see the checklist); write the config in the
+  adapter's define function instead.
 
 ### Fixed
 
