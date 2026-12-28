@@ -779,8 +779,8 @@ execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
 annotated with what they read; otherwise the kept redactor gets
 `redactResponse was composed with
 unsafe.n, as the old execute returned it, but …` (or, for a new result
-with a key, at any depth, the old one lacks, which an omit-style
-redactor would pass on, `… and the new execute returns more (token);
+with a key, at any depth (through arrays and union results), the old
+one lacks, which an omit-style redactor would pass on, `… and the new execute returns more (token);
 leave it out too and add it again with the new execute`; a narrower
 result, `T` for `T | null`, is fine), and a kept `responseMeta`
 `responseMeta was composed with ctx.secret, as the old execute returned

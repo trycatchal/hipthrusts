@@ -167,8 +167,8 @@ Types (each closes a hole; see **Changed**):
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`,
   which runs only the new `execute` and checks the rest against it (a
   `redactResponse` or functional `responseMeta` typed from the old
-  `execute`'s result is an error if the new one returns something else,
-  more included: replace it the same way; a `responseMeta` may instead
+  `execute`'s result is an error if the new one returns a different type
+  or a new key: replace it the same way; a `responseMeta` may instead
   be annotated with what it reads). Leaving a stage kind out removes
   every stage of that kind
   the pipe composed, a shared base fragment's included. To replace the
@@ -184,6 +184,17 @@ Types (each closes a hole; see **Changed**):
   functional `responseMeta` written in the adapter call is an error (the
   adapter doesn't type it): write `HTPipeWithInfer(pipe, { responseMeta:
   (ctx) => … })`, which types `ctx` from the pipe.
+- [ ] **An `execute` added after an inferred redactor** that returns a
+  different type or a new key is an error, though 1.4.0 compiled it and a
+  pick-style redactor sent only what it named:
+  ```ts
+  const Q = finishPipe(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => ({ pub: u.pub }) });
+  toExpressHandler(HTPipe(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+  // "… and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute"
+  ```
+  Leave the redactor out and add it again after the new `execute`:
+  `const { redactResponse: _r, ...rest } = Q; HTPipeWithInfer(rest, {
+  execute, redactResponse: (u) => ({ pub: u.pub }) })`.
 - [ ] **A `define*Handler` result adapted inside a generic function**
   whose type parameter its checks depend on is refused: return it, and
   adapt it where it's called. A define call inside a generic function
@@ -296,9 +307,9 @@ The full list of error sentences, with what each means, is in
   execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
   execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
   ...rest, execute })`) compiled and sent the `token`. The new result must
-  now be assignable to the old one, with no key (at any depth) the old
-  one lacks, else `redactResponse was composed with the old execute's
-  result, and the new execute returns more (token); …`: leave
+  now be assignable to the old one, with no key (at any depth, through
+  arrays and union results) the old one lacks, else `redactResponse was
+  composed with the old execute's result, and the new execute returns more (token); …`: leave
   `redactResponse` out too and add it again with the new `execute`. The
   same goes for an `execute` added after such a redactor,
   `HTPipeWithInfer(pipe, { execute })`, whose result is the one redacted:
