@@ -3835,7 +3835,10 @@ export interface Tpl<
 // arguments, which would type the handler, add no misleading error of
 // their own, and an unannotated stage no TS7006. (Not a constraint on
 // NoTypeArgs, whose TS2344 fails the call's resolution, which leaves
-// every unannotated parameter untyped.))
+// every unannotated parameter untyped.) The first extractor's and
+// sanitizer's parameters take any too: typed as the raw request and the
+// canonical inputs, they would fail where the stale arguments typed them.
+// `<any>` and `<never>` count as type arguments.)
 // prettier-ignore
 export interface DefineFn<Raw, Canon, Name extends string = 'the define function'> {
   <
@@ -3848,23 +3851,32 @@ export interface DefineFn<Raw, Canon, Name extends string = 'the define function
     FC1 = NoArgs<NoTypeArgs, Name, MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>, any>,
   >(
     this: NoArgs<NoTypeArgs, Name, CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>>,
-    handler: TypeArgsGiven<NoTypeArgs, Name> & NoArgs<NoTypeArgs, Name, DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1>> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+    handler: TypeArgsGiven<NoTypeArgs, Name> & NoArgs<NoTypeArgs, Name, DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1>> & DefineTpl<NoArgs<NoTypeArgs, Name, Raw, any>, NoArgs<NoTypeArgs, Name, Canon, any>, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
   ): NoArgs<NoTypeArgs, Name, DefinedPipe<T1, Name>, BrokenPipe<StaleResultMsg<Name>>>;
 }
-type DefineTypeArgsMsg<Name extends string> =
-  `${Name} takes no type arguments: remove them (the define function types the stages)`;
-type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
-  DefineTypeArgsMsg<Name>,
-]
-  ? unknown
-  : HipError<DefineTypeArgsMsg<Name>>;
+// (defineTrpcProcedure types tRPC's input unknown: the stage that read it
+// through a type argument needs an annotation.)
+type DefineTypeArgsMsg<Name extends string> = Name extends 'defineTrpcProcedure'
+  ? `${Name} takes no type arguments: remove them, and annotate the parameter of the stage that reads the input with the input's type (tRPC's input is unknown)`
+  : `${Name} takes no type arguments: remove them (the define function types the stages)`;
+type TypeArgsGiven<NoTypeArgs, Name extends string> =
+  NoTypeArgsGiven<NoTypeArgs, Name> extends true
+    ? unknown
+    : HipError<DefineTypeArgsMsg<Name>>;
 // Y without type arguments, else N (the stale arguments would type T1,
 // the handler's own type, which then mismatches it).
-type NoArgs<NoTypeArgs, Name extends string, Y, N = unknown> = [
-  NoTypeArgs,
-] extends [DefineTypeArgsMsg<Name>]
-  ? Y
-  : N;
+type NoArgs<NoTypeArgs, Name extends string, Y, N = unknown> =
+  NoTypeArgsGiven<NoTypeArgs, Name> extends true ? Y : N;
+// (Whether NoTypeArgs is its default: `<any>` and `<never>` are assignable
+// to it, but are type arguments too.)
+type NoTypeArgsGiven<NoTypeArgs, Name extends string> =
+  IsAny<NoTypeArgs> extends true
+    ? false
+    : [NoTypeArgs] extends [never]
+      ? false
+      : [NoTypeArgs] extends [DefineTypeArgsMsg<Name>]
+        ? true
+        : false;
 type StaleResultMsg<Name extends string> =
   `this ${Name} call was given type arguments (reported at the call), so its result can't be checked here`;
 // CallErr, but an inline stage's sentence (InlineMsg) is a define call's

@@ -471,6 +471,29 @@ const d = defineExpressHandler({
 toExpressHandler({ ...d, extractAmbient: (raw: { req: { ip?: string } }) => ({ ip: String(raw.req.ip) }) });
 const { extractAmbient: _a, ...rest } = d;
 toExpressHandler(defineExpressHandler({ ...rest, extractAmbient: (raw) => ({ ip: String(raw.req.ips[0]) }) }));`,
+  defineTypeArgsExtract: `import { defineExpressHandler } from '../../src/express.js';
+type In = { params: { id: string } };
+defineExpressHandler<In>({
+  extractAmbient: (r) => ({ ip: r.ip }),
+  extractInputs: (r) => ({ id: r.params.id }),
+  sanitizeInputs: (i) => ({ id: i.id }),
+  preAuthorize: () => true,
+  finalAuthorize: () => true,
+  execute: () => 1,
+  redactResponse: (u) => u,
+});`,
+  defineTypeArgsAny: `import { defineExpressHandler } from '../../src/express.js';
+import { defineHonoHandler } from '../../src/hono.js';
+const cfg = {
+  sanitizeInputs: (u: { query: { q: string } }) => ({ q: u.query.q }),
+  preAuthorize: () => true,
+  finalAuthorize: () => true,
+  execute: () => 1,
+  redactResponse: (u: number) => u,
+};
+defineExpressHandler<any>(cfg);
+defineExpressHandler<any, any>(cfg);
+defineHonoHandler<never>(cfg);`,
   metaNotObject: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => 1, redactResponse: (u) => u });
 HTPipeWithInfer(P, { responseMeta: 'x' });
 HTPipeWithInfer(P, { responseMeta: [201] });
@@ -770,7 +793,9 @@ describe('a define call that fails', () => {
 
 describe('a define call given type arguments (1.4.0 style)', () => {
   const sentence = (fn: string) =>
-    `hipthrusts: ${fn} takes no type arguments: remove them (the define function types the stages)`;
+    fn === 'defineTrpcProcedure'
+      ? `hipthrusts: ${fn} takes no type arguments: remove them, and annotate the parameter of the stage that reads the input with the input's type (tRPC's input is unknown)`
+      : `hipthrusts: ${fn} takes no type arguments: remove them (the define function types the stages)`;
   it('says so, and nothing else', () => {
     // (it said "params is not a stage …", "argument 1 is typed {} …", or
     // "id is not a stage …", with TS2339s; then, as TS2344, it added a
@@ -780,6 +805,10 @@ describe('a define call given type arguments (1.4.0 style)', () => {
       ['defineTypeArgsEmpty', 'defineHonoHandler'],
       ['defineTypeArgsTrpc', 'defineTrpcProcedure'],
       ['defineTypeArgsUnannotated', 'defineExpressHandler'],
+      // (the first extractor's and sanitizer's parameters were typed as the
+      // raw request and canonical inputs: "Property 'id' does not exist on
+      // type 'ExpressRawInputs'")
+      ['defineTypeArgsExtract', 'defineExpressHandler'],
     ] as const) {
       const all = errors.get(name)!;
       expect(all, name).toHaveLength(1);
@@ -797,6 +826,14 @@ describe('a define call given type arguments (1.4.0 style)', () => {
     expect(all).toHaveLength(2);
     expect(all[0]).toContain(sentence('defineFastifyHandler'));
     expect(all[1]).toContain(sentence('defineNextHandler'));
+  });
+  it('says so for <any> and <never> too', () => {
+    // (they matched the type parameter's default, and compiled)
+    const all = errors.get('defineTypeArgsAny')!;
+    expect(all).toHaveLength(3);
+    expect(all[0]).toContain(sentence('defineExpressHandler'));
+    expect(all[1]).toContain(sentence('defineExpressHandler'));
+    expect(all[2]).toContain(sentence('defineHonoHandler'));
   });
 });
 
