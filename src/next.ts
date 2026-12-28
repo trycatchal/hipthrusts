@@ -66,12 +66,18 @@ function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
 // defineExpressHandler does (see DefineFn), with an unannotated
 // extractAmbient given the raw NextRaw and an unannotated extractInputs (or
 // sanitizeInputs) the canonical { params, query, body, headers }.
-export const defineNextHandler: DefineFn<NextRaw, HttpRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineNextHandler: DefineFn<
+  NextRaw,
+  HttpRawInputs,
+  'defineNextHandler'
+> = ((config: unknown) => config) as never;
 
 export function toNextHandler<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineNextHandler'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,
@@ -227,7 +233,11 @@ async function scheduleAfterResponse(
 // Per-call options merge OVER the defaults.
 export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
   return function toNextHandlerWithDefaults<
-    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineNextHandler'
+    >,
   >(
     this: NotNever<TConf>,
     handlingStrategy: TConf,

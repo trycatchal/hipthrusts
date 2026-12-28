@@ -65,9 +65,11 @@ export interface HipExpressHandlerOptions extends HttpAdapterOptions {
 // extractInputs (or, without one, sanitizeInputs) the canonical
 // { params, query, body, headers }. The result is a pipe. (At run time,
 // the object itself.)
-export const defineExpressHandler: DefineFn<ExpressRaw, ExpressRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineExpressHandler: DefineFn<
+  ExpressRaw,
+  ExpressRawInputs,
+  'defineExpressHandler'
+> = ((config: unknown) => config) as never;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.
 function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
@@ -80,7 +82,11 @@ function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
 }
 
 export function toExpressHandler<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineExpressHandler'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,
@@ -299,7 +305,11 @@ const SENT_BY_STAGE =
 // the defaults.
 export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
   return function toExpressHandlerWithDefaults<
-    TConf extends HipAdapterGate<TConf, OptionalStagesShape & HasResponseMeta>,
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineExpressHandler'
+    >,
   >(
     this: NotNever<TConf>,
     handlingStrategy: TConf,

@@ -442,8 +442,8 @@ below for where it is checked.
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
 | an unannotated stage parameter (`HTPipe` only) | at the call |
-| an object given to an adapter that isn't a pipe (a hand-written config, a pipe with a stage replaced by a spread or `Object.assign`): `pass a pipe to the adapter, not an object: …` | where the pipe is used (the adapter's argument) |
-| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included | at the call |
+| an object given to an adapter that isn't a pipe: a hand-written config (`pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), …`, naming the adapter's define function), a pipe whose stages a spread, `Object.assign` or destructuring changed (`a pipe whose execute was replaced by a spread is no longer checked as a pipe: …`, `a pipe given etag by a spread …`, `a pipe with its execute stage left out …`), an object written in the adapter call with an unannotated parameter (`a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: …`) | where the pipe is used (the adapter's argument) |
+| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included; type arguments given to it (`defineExpressHandler takes no type arguments: remove them and annotate the stages instead`, TS2344); in a generic function, an unannotated stage reading a value typed by the type parameter (`a stage of this defineTrpcProcedure call reads a value typed by a type parameter, …`) | at the call |
 | an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
@@ -507,14 +507,14 @@ The sentences:
 | `HTPipe is given an array spread (...fragments), whose fragments the types can't check; pass each fragment as its own argument, or spread a tuple` | an array spread (`HTPipeWithInfer`: TS2556 says the same, with fewer than 17 separate arguments) |
 | `a stage in this HTPipe call has an unannotated parameter, and HTPipe doesn't infer stage types: annotate it, (c: { … }) => …, write those stages with stagesAfter(pipe, { … }), which types them from the pipe before them, or call HTPipeWithInfer, which infers them` | an `HTPipe` argument with an inline stage whose parameter has no type (see "Three entry points") |
 | `argument 2's type is unknown: it is typed unknown, or (in an HTPipe call with an error) it has a stage with an unannotated parameter, which HTPipe doesn't type; pass a fragment whose stages have declared types` | where the result of such a call is used |
-| `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this HTPipeWithInfer call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
+| `this HTPipe call has a type error (reported at the call), so its result can't be checked here` / `this HTPipeWithInfer call has a type error (reported at the call), so its result can't be checked here` / `this defineExpressHandler call has a type error (reported at the call), so its result can't be checked here` / `this stagesAfter call has a type error (reported at the call), so its stages can't be checked here` | where the result of a call TypeScript couldn't type is used |
 | `the handler may be undefined` | the adapter's argument may be `undefined` (or `null`) |
 | `this handler is a stagesAfter result, or spreads one, which holds only the stages written after its pipe; compose it after its pipe with HTPipe, not by spreading it into an object: HTPipe(pipe, stagesAfter(pipe, { … }))` | a `stagesAfter` result (or a spread of one, also next to its pipe's stages: `{ ...pipe, ...stages }`) given to an adapter (`argument 1 is a stagesAfter result, …` as `HTPipe`'s first argument) |
 | `stagesAfter's first argument is 5, not a pipe or fragment (an object of stages); pass the pipe the stages run after` | `stagesAfter` given something other than a pipe or fragment first (a function, an array, a primitive, `undefined`; another `stagesAfter` result is named as such) |
 | `this handler can't be checked: a fragment's type is any, or a check depends on a type parameter; give the fragment a type, or adapt the pipe where its types are concrete (a generic function can return the pipe instead)` | see "Generic helpers" below |
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |
-| `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
+| `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
 | `HipReservedContextKey<"loadResources", "defer", "hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it">` | a `define*Handler` stage returns the reserved `defer` |
 
 What counts as provided matches the runtime: a stage sees only what the
@@ -737,14 +737,26 @@ endpoints, and a declared fragment adds about 2,800 to an `HTPipe` call
 whatever its position.
 
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
-spread (`{ ...pipe }`, `{ ...a, ...b }`), including the problems reported
-at its `HTPipe` call, and so does a spread or `Object.assign` that only
-adds or changes a key that isn't a stage (`{ ...pipe, responseMeta }`):
-an adapter takes it. Once its stages are changed afterwards
-(`{ ...pipe, execute }`, `Object.assign`, an intersection type, over any
-stage or the `etag`), an adapter refuses it (`pass a pipe to the
-adapter, not an object: …`); write `HTPipeWithInfer(pipe, { execute: (c)
-=> … })`, which types the stage from the pipe before it. Piped again
+spread (`{ ...pipe }`), including the problems reported at its `HTPipe`
+call, and so does a spread or `Object.assign` that only adds or changes
+a key that isn't a stage (`{ ...pipe, responseMeta }`): an adapter takes
+it. (A functional `responseMeta` there needs its context annotated: an
+adapter doesn't type an unannotated one written in its call, and says
+so; `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` types it.) A
+spread of two pipes (`{ ...a, ...b }`) is not a pipe: an adapter
+refuses it; compose them with `HTPipe(a, b)`. Once its stages are
+changed afterwards (`{ ...pipe, execute }`, `Object.assign`, an
+intersection type, a stage left out by destructuring, over any stage or
+the `etag`), an adapter refuses it (`a pipe whose execute was replaced
+by a spread is no longer checked as a pipe: …`). An `HTPipeWithInfer`
+argument **adds** its stages to the pipe's, it doesn't replace them:
+`HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
+response is the last one's), and a second authorizer must pass as well
+as the pipe's. To replace a stage, as the spread meant, leave it out
+first: `const { execute: _old, ...rest } = pipe`, then
+`HTPipeWithInfer(rest, { execute: (c) => … })`, which types the new
+stage from the rest and checks the rest against it (see
+[adapters.md](./adapters.md#http-response-metadata)). Piped again
 (`HTPipe({ ...pipe, execute })`), it's checked from the stage types it
 then has, so a stage written there must have a declared type.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new

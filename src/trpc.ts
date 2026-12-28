@@ -39,9 +39,11 @@ function trpcBaselineExtractInputs<TInput>(
 // chains AFTER the adapter baseline (which hands through the parsed
 // `input`). There is no responseMeta here: tRPC procedures return their
 // value directly.
-export const defineTrpcProcedure: DefineFn<TrpcRaw, unknown> = ((
-  config: unknown
-) => config) as never;
+export const defineTrpcProcedure: DefineFn<
+  TrpcRaw,
+  unknown,
+  'defineTrpcProcedure'
+> = ((config: unknown) => config) as never;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only
 // the post-response ones apply. ctx.defer tasks run after the procedure
@@ -57,7 +59,11 @@ export interface TrpcProcedureOptions {
 }
 
 export function toTrpcProcedure<
-  TConf extends HipAdapterGate<TConf, OptionalStagesShape>,
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape,
+    'defineTrpcProcedure'
+  >,
 >(
   this: NotNever<TConf>,
   handlingStrategy: TConf,

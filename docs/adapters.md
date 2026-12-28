@@ -51,13 +51,47 @@ adapter's `define*Handler` helper, which types them.
 
 An adapter takes a pipe: an `HTPipe`, `HTPipeWithInfer` or `finishPipe`
 result, or a `define*Handler` / `defineTrpcProcedure` result. An object
-written by hand (a literal, a declared config, a pipe with a stage
-replaced by a spread or `Object.assign`) is a type error, `pass a pipe
-to the adapter, not an object: …`: wrap it in the adapter's
+written by hand (a literal, a declared config) is a type error, `pass a
+pipe to the adapter, not an object: …`: wrap it in the adapter's
 `define*Handler({ … })` (or in `HTPipe(config)` if its stages are
-annotated), and override a stage of a pipe with `HTPipeWithInfer(pipe,
-{ stage: … })`. (A spread that keeps the pipe's stages, `{ ...pipe }`
-or `{ ...pipe, responseMeta }`, is still the pipe.)
+annotated). So is a pipe whose stages a spread, `Object.assign` or
+destructuring changed (`a pipe whose execute was replaced by a spread is
+no longer checked as a pipe: …`). An `HTPipeWithInfer` argument adds its
+stages to the pipe's rather than replacing them (`HTPipeWithInfer(pipe,
+{ execute })` runs both `execute` stages, and a second authorizer must
+pass as well as the first), so to replace a stage, leave it out first:
+
+```ts
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toExpressHandler } from 'hipthrusts/express';
+
+const ThingPipe = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  loadResources:  async (ctx) => ({
+    thing: await ThingModel.findById(ctx.inputs.id).exec(),
+  }),
+  finalAuthorize: (ctx) => ctx.thing !== null,
+  execute:        (ctx) => ctx.thing!,
+  redactResponse: (t) => ({ id: t.id, name: t.name }),
+});
+
+// the same endpoint, with its execute replaced (not added to)
+const { execute: _old, ...rest } = ThingPipe;
+export const renameThing = toExpressHandler(
+  HTPipeWithInfer(rest, {
+    execute: (ctx) =>
+      ThingModel.findByIdAndUpdate(ctx.thing!.id, { name: 'renamed' }),
+  })
+);
+```
+
+The rest is checked again from its stages' types against the new stage.
+(A spread that keeps the pipe's stages, `{ ...pipe }` or `{ ...pipe,
+responseMeta }`, is still the pipe; a functional `responseMeta` written
+in the adapter call needs its context annotated, as the adapter doesn't
+type it: write `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` to
+have it typed.)
 
 `responseMeta` can be a static object (`{ status: 201 }`) or a function
 of the final context. tRPC has no `responseMeta` — procedures return

@@ -498,6 +498,13 @@ export function safeInvokeAfterResponse(
 // Generic HTTP handler config, parameterized by the framework raw type so each
 // adapter supplies its own shape for extractAmbient/extractInputs. Everything
 // from sanitizeInputs onward is framework-independent.
+/**
+ * @deprecated Since 1.5.0 a config typed with it doesn't compile: an adapter
+ * takes only a pipe, and its optional stage keys are stages that may be
+ * undefined, which hipthrusts doesn't compose. Drop the annotation and write
+ * the config in the adapter's define function (`defineExpressHandler({ … })`),
+ * which types its stages.
+ */
 export type HttpHandlerConfig<
   TRaw,
   TInputs = HttpRawInputs,

@@ -207,7 +207,14 @@ export const d = ${rewrite('toExpressHandler(defineExpressHandler({ … }))', '.
 export const h = toExpressHandler(${rewrite('HTPipe({ … })', '...San, preAuthorize: (c: Ctx) => c.inputs.org !== "", finalAuthorize: () => true, execute: () => ({ ok: 1 }), redactResponse: (u: { ok: number }) => u')});
 const base = HTPipe(San, Pre, Tail);
 const execute = (c: Ctx) => ({ ok: c.inputs.org.length });
-export const o = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, { execute })').replace('pipe', 'base')});`,
+export const o = (() => {
+  ${rewrite('const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })').replace('= pipe', '= base').replace('HTPipeWithInfer(', 'return toExpressHandler(HTPipeWithInfer(')});
+})();
+const etag = () => 'v1';
+export const e = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, { etag })').replace('pipe', 'base')});
+const responseMeta = (ctx: { inputs: { org: string } }) => ({ headers: { 'x-org': ctx.inputs.org } });
+export const m = toExpressHandler({ ...base, responseMeta });
+export const n = toExpressHandler(${rewrite('HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })', "({ headers: { 'x-org': ctx.inputs.org } })").replace('(pipe', '(base')});`,
 };
 
 const EXAMPLES = {
@@ -263,6 +270,10 @@ export const R = toNextHandler(
   'adapters.md: Hono': block(ADAPTERS, 'toHonoHandler(HTPipeWithInfer'),
   'adapters.md: Fastify': block(ADAPTERS, 'toFastifyHandler(HTPipeWithInfer'),
   'adapters.md: Next.js': block(ADAPTERS, 'export const GET = toNextHandler('),
+  'adapters.md: replacing a stage of a pipe': block(
+    ADAPTERS,
+    'const { execute: _old, ...rest } = ThingPipe'
+  ),
   'adapters.md: Defining handlers away from the route': block(
     ADAPTERS,
     'export const getThing = defineExpressHandler'
