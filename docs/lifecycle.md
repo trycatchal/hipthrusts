@@ -246,6 +246,17 @@ redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
   ctx.canSeeEmails ? unsafe.rows : unsafe.rows.map(({ email, ...rest }) => rest),
 ```
 
+An omit-style redactor (`const { secret, ...rest } = u; return rest`)
+sends every key it doesn't remove, including keys a later or replaced
+`execute` adds. TypeScript's object types are open, so one annotated
+with only the key it removes (`u: { secret: string }`) takes a wider
+result without an error, and the new keys are sent. hipthrusts catches
+this only when the redactor's parameter was inferred from the `execute`
+it was composed with, and that `execute` is then replaced (not when
+another `execute` is added after it). For anything security-relevant,
+write a pick-style redactor, which sends only the keys it names:
+`(u) => ({ id: u.id, name: u.name })`.
+
 ### Post-response work: `ctx.defer`
 
 Some work belongs *after* the response: an audit-log write, a cache

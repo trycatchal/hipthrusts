@@ -808,6 +808,10 @@ so the checks read it as before. A stage that a spread or
 required stage replaced by one that may be undefined gets `the handler's
 finalAuthorize stage may be undefined (…)`).
 
+For a security-relevant redactor, prefer the pick style
+(`(u) => ({ id: u.id, name: u.name })`) to the omit style: see
+[lifecycle.md](./lifecycle.md) on `redactResponse`.
+
 An **adapter takes only a pipe**: an `HTPipe`, `HTPipeWithInfer` or
 `finishPipe` result, or a `define*Handler` / `defineTrpcProcedure`
 result. A **hand-written** config (an object written as a literal or
