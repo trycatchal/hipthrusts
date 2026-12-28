@@ -1108,6 +1108,15 @@ Types:
     archived }`); a single-key call is typed as before. (1.4.0 accepted
     the `ExtractInputsTo` / `ExtractInputsFromTo` and `RedactResponseTo` /
     `RedactResponseFromTo` forms.);
+  - the same for hipthrusts/mongoose's `LoadManyTo`, `LoadOneTo`,
+    `LoadByIdRequiredTo`, `LoadDocByIdRequiredTo`, `LoadScopedTo` and
+    `FindScoped` (`(k: 'blockedByOrg' | 'blockedByUser') => LoadOneTo(Block,
+    k, spec)` let `(c: { blockedByOrg: Block | null }) => !c.blockedByOrg`
+    pass a request whose block was stored under `blockedByUser`): a
+    union-typed key no longer types the result as holding every key. A
+    `FindScoped` called with one is refused, since its own `execute` reads
+    every key; use `LoadScopedTo` and an `execute` that reads each key
+    optional. (1.4.0 has the same hole.);
   - a `preAuthorize`, `loadResources` or `finalAuthorize` result typed with
     a template-literal pattern key (`` Record<`flag_${string}`, boolean>
     ``, or a `*To` helper's result for a key typed `` `flag_${string}` ``),

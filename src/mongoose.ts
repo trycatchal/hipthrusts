@@ -325,6 +325,15 @@ function resolveIdSpec(
 // passes deps-met.
 export type LeanDocOf<TRaw> = TRaw & { _id: Types.ObjectId };
 
+// The type of the object a keyed loader below returns: its value under the
+// key it stores under. A loader stores under the one key it is given, so a
+// key typed as a union ('a' | 'b') gives a union of one-key objects, not one
+// object with every key; a later stage that reads a key must then handle its
+// absence. (StoredAt in index.ts, for these helpers.)
+type StoredAt<TKey extends string, TValue> = TKey extends string
+  ? Record<TKey, TValue>
+  : never;
+
 // ---------------------------------------------------------------------------
 // Everyday loader fragments. All PascalCase + stage-prefixed, matching the
 // core fragment-factory convention.
@@ -342,14 +351,14 @@ export function LoadManyTo<
 ): {
   loadResources: (
     context: SpecReq<TSpec>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw>[]>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw>[]>>;
 };
 export function LoadManyTo<TRaw, TKey extends string, TCtx extends object>(
   Model: Model<TRaw>,
   key: TKey,
   filterSelector: (context: TCtx) => Record<string, unknown>
 ): {
-  loadResources: (context: TCtx) => Promise<Record<TKey, LeanDocOf<TRaw>[]>>;
+  loadResources: (context: TCtx) => Promise<StoredAt<TKey, LeanDocOf<TRaw>[]>>;
 };
 export function LoadManyTo(
   Model: any,
@@ -382,7 +391,7 @@ export function LoadOneTo<
 ): {
   loadResources: (
     context: SpecReq<TSpec>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw> | null>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw> | null>>;
 };
 export function LoadOneTo<TRaw, TKey extends string, TCtx extends object>(
   Model: Model<TRaw>,
@@ -391,7 +400,7 @@ export function LoadOneTo<TRaw, TKey extends string, TCtx extends object>(
 ): {
   loadResources: (
     context: TCtx
-  ) => Promise<Record<TKey, LeanDocOf<TRaw> | null>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw> | null>>;
 };
 export function LoadOneTo(
   Model: any,
@@ -430,7 +439,7 @@ export function LoadByIdRequiredTo<
 ): {
   loadResources: (
     context: CtxRefReqBase<TPath>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw>>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw>>>;
 };
 export function LoadByIdRequiredTo<
   TRaw,
@@ -442,7 +451,7 @@ export function LoadByIdRequiredTo<
   idSelector: (context: TCtx) => unknown,
   notFoundMessage?: string
 ): {
-  loadResources: (context: TCtx) => Promise<Record<TKey, LeanDocOf<TRaw>>>;
+  loadResources: (context: TCtx) => Promise<StoredAt<TKey, LeanDocOf<TRaw>>>;
 };
 export function LoadByIdRequiredTo(
   Model: any,
@@ -477,7 +486,7 @@ export function LoadDocByIdRequiredTo<
 ): {
   loadResources: (
     context: CtxRefReqBase<TPath>
-  ) => Promise<Record<TKey, HydratedDocument<TRaw>>>;
+  ) => Promise<StoredAt<TKey, HydratedDocument<TRaw>>>;
 };
 export function LoadDocByIdRequiredTo<
   TRaw,
@@ -491,7 +500,7 @@ export function LoadDocByIdRequiredTo<
 ): {
   loadResources: (
     context: TCtx
-  ) => Promise<Record<TKey, HydratedDocument<TRaw>>>;
+  ) => Promise<StoredAt<TKey, HydratedDocument<TRaw>>>;
 };
 export function LoadDocByIdRequiredTo(
   Model: any,
@@ -604,7 +613,7 @@ export function LoadScopedTo<TKey extends string>(
         composeScopedFilter(context.queryScope, extraFilter),
         options
       ),
-    } as Record<TKey, any[]>;
+    } as StoredAt<TKey, any[]>;
   });
 }
 
@@ -649,8 +658,14 @@ export function FindScoped<TKey extends string>(
   };
 }
 
+// (loadResources stores the rows under the one key it is given, so a key
+// typed as a union gives a union of one-key results. execute's context
+// stays one object type, as the pipe requires, and reads every member of
+// the union as set: no result provides them all, so the pipe refuses a
+// FindScoped called with a union-typed key. LoadScopedTo, with an execute
+// that reads each key optional, serves that case.)
 type FindScopedFragment<TKey extends string> = {
-  loadResources: (context: HasQueryScope) => Promise<Record<TKey, any[]>>;
+  loadResources: (context: HasQueryScope) => Promise<StoredAt<TKey, any[]>>;
   execute: (context: Record<TKey, any[]>) => any[];
 };
 
