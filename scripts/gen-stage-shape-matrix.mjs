@@ -1207,7 +1207,7 @@ const EXPECT = {
             // (a redactor kept from the pipe was typed as the old execute
             // returned, which a replaced execute doesn't)
             execute: overShape(shape)
-              ? 'redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add it again with the new execute, or annotate its parameter with only what it reads'
+              ? 'redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add it again with the new execute'
               : 'redactResponse reads unsafe.ok as boolean, but execute returns it as string',
             redactResponse:
               'redactResponse reads unsafe.ok as boolean, but the redactResponse before it returns it as string',
