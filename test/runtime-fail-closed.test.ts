@@ -254,6 +254,47 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
     }
   });
 
+  it('throw for a static responseMeta that is a thenable or a slotted built-in', () => {
+    // (each is an object whose status and headers the adapters can't read,
+    // so it was ignored: a Cache-Control: no-store it meant to set dropped)
+    const refused: Array<[string, () => object]> = [
+      ['a Promise', () => Promise.resolve({ status: 201 })],
+      ['a plain object', () => ({ then: (r: (v: unknown) => void) => r({}) })],
+      ['a Map', () => new Map([['status', 201]])],
+      ['a Set', () => new Set()],
+      ['a WeakMap', () => new WeakMap()],
+      ['a WeakSet', () => new WeakSet()],
+      ['a Date', () => new Date(0)],
+      ['a RegExp', () => /x/],
+      ['a Number', () => new Number(5)],
+      ['a String', () => new String('no-store')],
+      ['a Boolean', () => new Boolean(true)],
+      ['a Symbol', () => Object(Symbol('s'))],
+      ['a BigInt', () => Object(BigInt(1))],
+      ['an ArrayBuffer', () => new ArrayBuffer(1)],
+      ['a Float64Array', () => new Float64Array(1)],
+      ['a DataView', () => new DataView(new ArrayBuffer(1))],
+      ['a Map', () => foreign('new Map()')],
+      // (a Map whose prototype was replaced: still a Map by its slot)
+      [
+        'a plain object',
+        () => Object.setPrototypeOf(new Map(), Object.prototype),
+      ],
+    ];
+    for (const [described, meta] of refused) {
+      expect(() => pipeOf(Full, { responseMeta: meta() })).toThrow(
+        new TypeError(
+          `hipthrusts: HTPipe's argument 2's responseMeta is ${described}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
+        )
+      );
+      expect(() =>
+        toExpressHandler(loose({ ...Full, responseMeta: meta() }))
+      ).toThrow(`toExpressHandler's handler's responseMeta is ${described};`);
+    }
+    // (a function's result isn't checked here: it runs per request)
+    expect(() => pipeOf(Full, { responseMeta: () => new Map() })).not.toThrow();
+  });
+
   it('accept fragments, stages set to undefined, and both responseMeta forms', async () => {
     const pipe = HTPipe(
       Full,
@@ -714,6 +755,18 @@ describe("execute's result is the response, and isn't checked", () => {
 
 describe('a static responseMeta that is not plain answers as written', () => {
   const metas: Array<[string, () => object]> = [
+    [
+      'a plain object',
+      () => ({ status: 201, headers: { 'x-meta': 'getter' } }),
+    ],
+    [
+      'a class instance with own fields',
+      () =>
+        new (class {
+          status = 201;
+          headers = { 'x-meta': 'getter' };
+        })(),
+    ],
     ['a class instance with getters', () => new MetaWithGetters()],
     [
       'an object with a prototype of defaults',

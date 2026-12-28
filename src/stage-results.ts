@@ -651,17 +651,71 @@ const ADAPTER_OPTION_KEYS: ReadonlyMap<string, string> = new Map([
   ['gatherContext', 'toNextHandler'],
 ]);
 
+// The built-ins whose data lives in internal slots, each with a method or
+// getter of its own prototype that throws a TypeError for any value
+// without that slot (whatever its realm or prototype, a Proxy included) and
+// runs none of the value's code.
+const SLOT_BRAND_CHECKS: ReadonlyArray<(value: object) => unknown> = [
+  (value) => Map.prototype.has.call(value, undefined),
+  (value) => Set.prototype.has.call(value, undefined),
+  (value) => WeakMap.prototype.has.call(value, {}),
+  (value) => WeakSet.prototype.has.call(value, {}),
+  (value) => Date.prototype.getTime.call(value),
+  (value) =>
+    Object.getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get?.call(
+      value
+    ),
+  (value) => Number.prototype.valueOf.call(value),
+  (value) => String.prototype.valueOf.call(value),
+  (value) => Boolean.prototype.valueOf.call(value),
+  (value) => Symbol.prototype.valueOf.call(value),
+  (value) => BigInt.prototype.valueOf.call(value),
+  (value) =>
+    Object.getOwnPropertyDescriptor(
+      ArrayBuffer.prototype,
+      'byteLength'
+    )?.get?.call(value),
+];
+
+// Whether a static responseMeta is something the adapters can't read a
+// status and headers from, though it is an object: a thenable (a Promise:
+// the adapters don't await a static responseMeta), or a built-in whose
+// data is in internal slots (a Map, a Set, a WeakMap, a WeakSet, a Date, a
+// RegExp, a boxed primitive such as new Number(5), an ArrayBuffer or a view
+// of one), whose own properties are empty. Each would be ignored, so a
+// header it was meant to carry (a Cache-Control: no-store) would be dropped.
+// A plain object, a class instance (its getters included) and an
+// Object.create(defaults) are read as before. Reading `then` can run a
+// getter or a Proxy trap; one that throws means "not a thenable".
+function isUnreadableMeta(value: object): boolean {
+  try {
+    if (thenOf(value) || isPromiseBrand?.(value) || ArrayBuffer.isView(value)) {
+      return true;
+    }
+  } catch {
+    // (a throwing `then` getter: not a thenable; the adapters' read decides)
+  }
+  return SLOT_BRAND_CHECKS.some((check) => {
+    try {
+      check(value);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // The run-time half of HTPipe's per-argument check, for plain-JS callers
 // and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
 // "toExpressHandler's handler") must be an object whose own keys are
 // stages or responseMeta, with each stage a function (or undefined, which
 // is no stage, as the types take it) and responseMeta an object that isn't
-// an array, or a function. Anything else would be dropped or
-// ignored at run time, the checks it was meant to add included, so it
-// throws a TypeError when the pipe is built. `whole` is set where `what`
-// is a whole pipe or handler (an adapter's, finishPipe's pipe), which is
-// undefined mostly through a missing export or an import cycle, not a
-// fragment chosen away.
+// an array (nor one isUnreadableMeta refuses), or a function. Anything
+// else would be dropped or ignored at run time, the checks it was meant to
+// add included, so it throws a TypeError when the pipe is built. `whole`
+// is set where `what` is a whole pipe or handler (an adapter's,
+// finishPipe's pipe), which is undefined mostly through a missing export
+// or an import cycle, not a fragment chosen away.
 export function assertFragment(
   value: unknown,
   what: string,
@@ -703,7 +757,10 @@ export function assertFragment(
       if (
         stage !== undefined &&
         typeof stage !== 'function' &&
-        (stage === null || typeof stage !== 'object' || Array.isArray(stage))
+        (stage === null ||
+          typeof stage !== 'object' ||
+          Array.isArray(stage) ||
+          isUnreadableMeta(stage))
       ) {
         throw new TypeError(
           `hipthrusts: ${what}'s responseMeta is ${describeValue(stage)}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
