@@ -461,6 +461,18 @@ type PartMarks<S extends St, G extends St> =
   | (Both<S, G, 'finalAuthorize'> extends true
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
+// (An execute added after a redactor that was composed with an earlier
+// execute's result, as an inferred one is; see RedInMsg.)
+type AddedExec<S extends St, G extends St> =
+  In<'execute', G['has']> extends true
+    ? In<'execute', S['has']> extends true
+      ? In<'redactResponse', S['has']> extends true
+        ? SameT<S['iRedIn'], S['out']> extends true
+          ? AddedExecMark
+          : never
+        : never
+      : never
+    : never;
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -1192,7 +1204,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G>;
+  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1390,17 +1402,23 @@ type ComposedMarks<T, S extends St> =
   | KeptMeta<T, S>;
 // (A functional responseMeta kept from the pipe: an inferred one's context
 // is the whole final context, so it is marked with the keys it was composed
-// with, and those the old execute's result gave it, for RespMetaMsg.)
+// with, and those the old execute's result gave it, for RespMetaMsg. One
+// annotated with less reads what it declares.)
 type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
   never,
 ]
   ? never
-  : Need<P0<GetM<S['meta'], 'responseMeta'>>> extends infer N
-    ?
-        | Kept<T, S, 'responseMeta', N, FinalCtx<S>>
-        | (Kept<T, S, 'responseMeta', N, FinalCtx<S>> extends never
-            ? never
-            : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
+  : [P0<GetM<S['meta'], 'responseMeta'>>, FinalCtx<S>] extends [
+        FinalCtx<S>,
+        P0<GetM<S['meta'], 'responseMeta'>>,
+      ]
+    ? Need<P0<GetM<S['meta'], 'responseMeta'>>> extends infer N
+      ?
+          | Kept<T, S, 'responseMeta', N, FinalCtx<S>>
+          | (Kept<T, S, 'responseMeta', N, FinalCtx<S>> extends never
+              ? never
+              : `~composed responseMeta exec: ${Str<keyof N & keyof ExecKeys<S>>}`)
+      : never
     : never;
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is; see RedInMsg. One annotated
@@ -3071,31 +3089,105 @@ type Changed =
 // the sentence says so, and how to type it from the new one.
 // A kept redactor must also get nothing more than it was composed with: an
 // omit-style one (`({ secret, ...rest }) => rest`) passes on whatever else
-// the new execute returns, so the new result must be the old one's type.
+// the new execute returns, so the new result must be assignable to the old
+// one, with no key (at any depth) the old one lacks. So must the result of
+// an execute added after a redactor composed with an earlier execute's
+// result (the last execute's result is the one redacted).
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
   ? RedInRaw<S> extends infer M extends string
     ? [M] extends [never]
-      ? KeptWiderMsg<S['iRedIn'], S['out']>
+      ? KeptWiderMsg<
+          S['iRedIn'],
+          S['out'],
+          "redactResponse was composed with the old execute's result, and the new execute returns",
+          KeptRedReAdd
+        >
       : M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
         ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
         : M
     : never
-  : RedInRaw<S>;
-type KeptWiderMsg<In, Out> =
+  : AddedExecMark extends S['has']
+    ? RedInRaw<S> extends infer M extends string
+      ? [M] extends [never]
+        ? KeptWiderMsg<
+            S['iRedIn'],
+            S['out'],
+            "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
+            'leave redactResponse out and add it again after the new execute'
+          >
+        : M
+      : never
+    : RedInRaw<S>;
+type KeptWiderMsg<In, Out, Lead extends string, Fix extends string> =
   IsAny<Out> extends true
     ? never
-    : [[Out], [In]] extends [[In], [Out]]
-      ? [KeysOfAny<Out>] extends [KeysOfAny<In>]
+    : [Out] extends [In]
+      ? NewKey<In, Out> extends infer K
+        ? [K] extends [never]
+          ? never
+          : `${Lead} ${'~index' extends K ? 'an object with an index signature' : `more (${OneOf<K> & string})`}; ${Fix}`
+        : never
+      : `${Lead} a different type; ${Fix}`;
+// The path of a key Out has (at any depth, through arrays) that In lacks,
+// or '~index' for an index signature in Out where In has none. (Four levels
+// deep, and not into a type both share.)
+type NewKey<In, Out, D extends 0[] = []> = D['length'] extends 4
+  ? never
+  : Out extends unknown
+    ? PlainObj<Out> extends true
+      ? string extends KeysOfAny<In>
         ? never
-        : KeptWider<In, Out>
-      : KeptWider<In, Out>;
-type KeptWider<In, Out> =
-  Exclude<KeysOfAny<Out>, KeysOfAny<In> | symbol> extends infer K
-    ? `redactResponse was composed with the old execute's result, and the new execute returns ${[K] extends [never] ? 'a different type' : `more (${Str<OneOf<K>>})`}; ${KeptRedFix}`
+        : string extends keyof Out
+          ? '~index'
+          : number extends keyof Out
+            ? number extends KeysOfAny<In>
+              ? never
+              : '~index'
+            : Exclude<keyof Out, KeysOfAny<In> | symbol> extends infer K
+              ? [K] extends [never]
+                ? {
+                    [P in keyof Out & (string | number)]-?: NewKeyAt<
+                      P,
+                      In extends unknown
+                        ? P extends keyof In
+                          ? In[P]
+                          : never
+                        : never,
+                      Out[P],
+                      D
+                    >;
+                  }[keyof Out & (string | number)]
+                : Str<K>
+              : never
+      : never
     : never;
+type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
+  SameT<I, O> extends true
+    ? never
+    : IsAny<I> extends true
+      ? never
+      : unknown extends I
+        ? never
+        : (
+              O extends readonly (infer E)[]
+                ? NewKey<
+                    I extends readonly (infer F)[] ? F : never,
+                    E,
+                    [...D, 0]
+                  >
+                : NewKey<I, O, [...D, 0]>
+            ) extends infer K extends string
+          ? K extends '~index'
+            ? K
+            : `${P}.${K}`
+          : never;
 type KeptRedMark = '~composed redactResponse unsafe';
+type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type KeptRedFix =
-  'leave it out too and add it again with the new execute, or annotate its parameter with only what it reads';
+  `${KeptRedReAdd}, or annotate its parameter with only what it reads`;
+// (Not the annotation for one that gets more: an omit-style redactor
+// annotated with what it removes would pass the rest on.)
+type KeptRedReAdd = 'leave it out too and add it again with the new execute';
 type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
@@ -3347,7 +3439,12 @@ type KeptMetaMsg<
   ? `~composed responseMeta exec: ${P extends `${infer H}.${string}` ? H : P}` extends Has
     ? `responseMeta was composed with ctx.${P}, as the old execute returned it, but the new execute doesn't return it; leave responseMeta out too and add it again with the new execute, or annotate its parameter with only what it reads`
     : M
-  : M;
+  : M extends `responseMeta was composed with ctx.${infer P} ${string}`
+    ? `~composed responseMeta exec: ${TopKey<P extends `${infer Q},` ? Q : P>}` extends Has
+      ? `${M}; leave responseMeta out too and add it again with the new execute`
+      : M
+    : M;
+type TopKey<P extends string> = P extends `${infer H}.${string}` ? H : P;
 // A static responseMeta, or what a functional one returns, is the
 // response's metadata: a status (a number) and headers (header names to
 // string values). The adapters read nothing else, so another key (a
@@ -3387,24 +3484,43 @@ type MetaCheck<R, F extends boolean> =
   IsAny<R> extends true
     ? never
     : [R] extends [PromiseLike<any>]
-      ? MetaNotObjMsg
-      : [R] extends [ResponseMetaShape]
-        ? MetaExtraMsg<R, F>
-        : PlainObj<R> extends true
-          ? FirstStr<[MetaExtraMsg<R, F>, MetaStatusMsg<R>, MetaHeadersMsg<R>]>
-          : MetaNotObjMsg;
+      ? F extends true
+        ? "responseMeta returns a Promise, which the adapters don't await; return { status, headers } synchronously (compute what it needs in an earlier stage)"
+        : MetaNotObjMsg
+      : F extends true
+        ? unknown extends R
+          ? MetaNotObjMsg
+          : undefined extends R
+            ? MetaUndefMsg
+            : void extends R
+              ? MetaUndefMsg
+              : MetaObjCheck<R, F>
+        : MetaObjCheck<R, F>;
+type MetaUndefMsg =
+  'responseMeta returns undefined, but it must be an object with an optional status (a number) and optional headers (header names to string values)';
+type MetaObjCheck<R, F extends boolean> = [R] extends [ResponseMetaShape]
+  ? MetaExtraMsg<R, F>
+  : PlainObj<R> extends true
+    ? FirstStr<[MetaExtraMsg<R, F>, MetaStatusMsg<R>, MetaHeadersMsg<R>]>
+    : MetaNotObjMsg;
 type ResponseMetaShape = { status?: number; headers?: Record<string, string> };
 type MetaNotObjMsg =
   'responseMeta must be an object ({ status, headers }) or a function of the context that returns one';
+// (An index signature may hold any key: header names put at the top level
+// would be dropped, so it is refused too.)
 type MetaExtraMsg<R, F extends boolean> = string extends keyof R
-  ? never
-  : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
-    ? [K] extends [never]
-      ? never
-      : Str<OneOf<K>> extends infer K1 extends string
-        ? `responseMeta ${F extends true ? 'returns an object with' : 'has'} a key ${K1}, which the adapters don't read: they read only status and headers${MetaHint<K1>}`
-        : never
-    : never;
+  ? MetaIndexMsg<F>
+  : number extends keyof R
+    ? MetaIndexMsg<F>
+    : Exclude<keyof R, 'status' | 'headers' | symbol> extends infer K
+      ? [K] extends [never]
+        ? never
+        : Str<OneOf<K>> extends infer K1 extends string
+          ? `responseMeta ${F extends true ? 'returns an object with' : 'has'} a key ${K1}, which the adapters don't read: they read only status and headers${MetaHint<K1>}`
+          : never
+      : never;
+type MetaIndexMsg<F extends boolean> =
+  `responseMeta ${F extends true ? 'returns an object with' : 'has'} an index signature, so it may hold keys the adapters don't read: they read only status and headers; put header names under headers`;
 type MetaHint<K extends string> =
   Lowercase<K> extends `head${string}`
     ? '; did you mean headers?'
@@ -3588,7 +3704,7 @@ type LeftOutMsg<K, Ad, M> = [K] extends [never]
   : OneOf<K> extends infer O extends string
     ? O extends FirstOfKind
       ? [Ad] extends ['defineTrpcProcedure']
-        ? `a pipe with its ${O} stage left out is no longer checked as a pipe: ${M extends true ? 'leave responseMeta out too and give it a new one with an annotated parameter' : "give it a new one with an annotated parameter (tRPC's input is unknown)"}: defineTrpcProcedure({ ...rest, ${O}: (${O extends 'extractAmbient' ? 'raw: Raw' : 'i: Input'}) => … })`
+        ? `a pipe with its ${O} stage left out is no longer checked as a pipe: ${M extends true ? `leave responseMeta out too and give it a new ${O} with an annotated parameter` : "give it a new one with an annotated parameter (tRPC's input is unknown)"}: defineTrpcProcedure({ ...rest, ${O}: (${O extends 'extractAmbient' ? 'raw: Raw' : 'i: Input'}) => … })`
         : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or give it a new ${O} with ${DefWith<Ad, `{ ...rest, ${O}: (…) => … }`>}, which types its parameter`
       : `a pipe with its ${O} stage left out is no longer checked as a pipe: pipe the rest again, HTPipeWithInfer(rest), or HTPipeWithInfer(rest, { ${O}: … }) to give it a new ${O}`
     : never;
