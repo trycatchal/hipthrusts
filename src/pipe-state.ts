@@ -467,7 +467,7 @@ type AddedExec<S extends St, G extends St> =
   In<'execute', G['has']> extends true
     ? In<'execute', S['has']> extends true
       ? In<'redactResponse', S['has']> extends true
-        ? TypedFrom<S['iRedIn'], S['out']> extends true
+        ? RedMarked<S> extends true
           ? AddedExecMark
           : never
         : never
@@ -1423,14 +1423,29 @@ type KeptMeta<T, S extends St> = [GetM<S['meta'], 'responseMeta'>] extends [
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is; see RedInMsg. One annotated
 // with less reads what it declares.)
+// (Kept: the same function type as the pipe's, so that a new redactor
+// whose parameter is typed otherwise, such as any, isn't taken for it.
+// Not marked when the execute is kept too and returns any: the result is
+// then the one it was composed with.)
 type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
   ? 'redactResponse' extends keyof PipeResult<S>
-    ? [T['redactResponse' & keyof T], PipeResult<S>['redactResponse']] extends [
-        PipeResult<S>['redactResponse'],
+    ? SameT<
         T['redactResponse' & keyof T],
-      ]
-      ? TypedFrom<S['iRedIn'], S['out']> extends true
-        ? KeptRedMark
+        PipeResult<S>['redactResponse']
+      > extends true
+      ? RedMarked<S> extends true
+        ? IsAny<S['out']> extends true
+          ? 'execute' extends keyof T
+            ? 'execute' extends keyof PipeResult<S>
+              ? SameT<
+                  T['execute' & keyof T],
+                  PipeResult<S>['execute']
+                > extends true
+                ? never
+                : KeptRedMark
+              : KeptRedMark
+            : KeptRedMark
+          : KeptRedMark
         : never
       : never
     : never
@@ -3089,7 +3104,9 @@ type Changed =
 // the sentence says so, and how to type it from the new one.
 // A kept redactor whose parameter was inferred is accepted only with a new
 // execute that returns the old one's type, or that type without a
-// top-level null or undefined (`findById()` made `findById().orFail()`):
+// top-level null, undefined or both (`findById()` made
+// `findById().orFail()`), compared after every accepted step with the type
+// it was inferred from:
 // an omit-style one (`({ secret, ...rest }) => rest`) passes on whatever
 // else the new execute returns, and a narrower type (a literal, a member of
 // a union) may be a different shape the redactor wasn't written for. So
@@ -3137,13 +3154,36 @@ type KeptRedSentence<
         : `${Lead} more (${OneOf<Exclude<K, '~index'>> & string}); ${Fix}`
       : never;
 // (The new result is the old one, as the redactor's parameter has it: the
-// same type, or the same without a top-level null or undefined.)
+// same type, or the same without a top-level null, undefined, or both.)
 type KeptRedFits<RedIn, Out> =
   IsAny<Out> extends true
     ? false
-    : SameT<RedIn, Normalized<Out>> extends true
+    : FitsSame<RedIn, Normalized<Out>> extends true
       ? true
-      : SameT<Exclude<RedIn, null | undefined>, Normalized<Out>>;
+      : FitsSame<FlatDeep<RedIn>, FlatDeep<Normalized<Out>>>;
+type FitsSame<RedIn, Out> =
+  SameT<RedIn, Out> extends true
+    ? true
+    : SameT<Exclude<RedIn, null | undefined>, Out> extends true
+      ? true
+      : SameT<Exclude<RedIn, null>, Out> extends true
+        ? true
+        : SameT<Exclude<RedIn, undefined>, Out>;
+// (Then the same, once intersections are written out as one object type,
+// through objects, arrays and unions, so that `{ a: string } & { b: string }`
+// and `{ a: string; b: string }` are the same type. Modifiers are kept:
+// readonly and an optional key stay what they were.)
+type FlatDeep<T, D extends 0[] = []> = D['length'] extends 5
+  ? T
+  : T extends unknown
+    ? IsAny<T> extends true
+      ? T
+      : T extends Fn
+        ? T
+        : T extends object
+          ? { [K in keyof T]: FlatDeep<T[K], [...D, 0]> }
+          : T
+    : never;
 // For the sentence: the path of a key Out has (through arrays and tuples,
 // four levels down at most) that no member of In has where In has an
 // object, or '~index' for an index signature in Out where In has none.
@@ -3208,11 +3248,20 @@ type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
           : never;
 // (Was the redactor's unsafe parameter inferred from the execute result?
 // Its type is then the result's, normalised for a union of objects (each
-// member gets the others' keys as optional undefined). Not one typed any,
-// nor one annotated with another type, such as a pick-style one with
-// fewer keys.)
-type TypedFrom<RedIn, Out> =
-  IsAny<RedIn> extends true ? false : SameT<RedIn, Normalized<Out>>;
+// member gets the others' keys as optional undefined). Not one annotated
+// with another type, such as a pick-style one with fewer keys, or any over
+// a typed result. One inferred from a result typed any is any.)
+type TypedFrom<RedIn, Out> = SameT<RedIn, Normalized<Out>>;
+// (A redactor is marked once, and stays marked through every step accepted
+// after it: an accepted new result, such as one without a top-level null,
+// is no longer the type it was typed for, and a later one is compared with
+// that type, the redactor's parameter.)
+type RedMarked<S extends St> =
+  TypedFrom<S['iRedIn'], S['out']> extends true
+    ? true
+    : [Extract<S['has'], KeptRedMark | AddedExecMark>] extends [never]
+      ? false
+      : true;
 type KeptRedMark = '~composed redactResponse unsafe';
 type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type KeptRedReAdd = 'leave it out too and add it again with the new execute';

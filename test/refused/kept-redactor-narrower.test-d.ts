@@ -90,3 +90,70 @@ const B1 = HTPipeWithInfer(r3, {
   execute: () => ({ kind: 'b' as const, secret: 's' }),
 });
 toExpressHandler(B1); // refused: kept-redactor
+
+// Round 34: not narrower, but not the same type either (an intersection
+// written out as one object type is accepted). Readonly made mutable and
+// back, and an optional key made `| undefined` and back (accepted before
+// round 32).
+declare const ro: { readonly a: string; secret: string };
+declare const rw: { a: string; secret: string };
+const RO = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => ro,
+  redactResponse: (u) => {
+    const { secret: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _ro, ...restRO } = RO;
+toExpressHandler(HTPipeWithInfer(restRO, { execute: () => rw })); // refused: kept-redactor
+const RW = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => rw,
+  redactResponse: (u) => {
+    const { secret: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _rw, ...restRW } = RW;
+toExpressHandler(HTPipeWithInfer(restRW, { execute: () => ro })); // refused: kept-redactor
+declare const bu: { b: string | undefined; s: string };
+declare const bo: { b?: string; s: string };
+const BU = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => bu,
+  redactResponse: (u) => {
+    const { s: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _bu, ...restBU } = BU;
+toExpressHandler(HTPipeWithInfer(restBU, { execute: () => bo })); // refused: kept-redactor
+const BO = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => bo,
+  redactResponse: (u) => {
+    const { s: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _bo, ...restBO } = BO;
+toExpressHandler(HTPipeWithInfer(restBO, { execute: () => bu })); // refused: kept-redactor
+
+// Round 34: a redactor inferred from a result typed any is typed any, and
+// is kept only with the execute it was composed with: a new execute that
+// returns any too is refused (round 33 accepted it; one returning a typed
+// result, which an omit-style redactor passed on whole, is refused in
+// test/call-sentences.test.ts).
+declare const json: string;
+const J = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => JSON.parse(json),
+  redactResponse: (u) => {
+    const { secret: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _j, ...restJ } = J;
+toExpressHandler(HTPipeWithInfer(restJ, { execute: () => JSON.parse(json) })); // refused: kept-redactor
+toExpressHandler(HTPipeWithInfer(J, { execute: () => anyv })); // refused: kept-redactor
