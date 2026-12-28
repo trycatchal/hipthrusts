@@ -1,0 +1,9 @@
+[submodule "skill-solidly/packages/heyhoomin-skills"]
+	path = skill-solidly/packages/heyhoomin-skills
+	url = https://github.com/heyhoomin/skills.git
+[submodule "skill-solidly/packages/mattpocock-skills"]
+	path = skill-solidly/packages/mattpocock-skills
+	url = https://github.com/mattpocock/skills.git
+[submodule "skill-solidly/packages/michael-denyer-pstack-claude"]
+	path = skill-solidly/packages/michael-denyer-pstack-claude
+	url = https://github.com/michael-denyer/pstack-claude.git
