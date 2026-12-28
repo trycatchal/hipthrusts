@@ -106,7 +106,8 @@ added again with it, `const { execute: _e, redactResponse: _r, ...rest }
 … })`, or annotated with what they read (a kept redactor gets
 `redactResponse was composed with unsafe.…, as the old execute returned
 it, but …`, or `… and the new execute returns more (…); …`, as an
-omit-style one would pass the new keys on). To replace the first `extractAmbient`, `extractInputs` or
+omit-style one would pass the new keys on: leave that one out and add it
+again, as an annotation naming what it removes would pass them on too). To replace the first `extractAmbient`, `extractInputs` or
 `sanitizeInputs`, give it to the adapter's define function, which types
 its parameter (the raw request, the canonical inputs) and checks the
 rest against it: `const { sanitizeInputs: _s, ...rest } = ThingPipe;

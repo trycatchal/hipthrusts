@@ -438,7 +438,7 @@ below for where it is checked.
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
-| a `responseMeta` that isn't response metadata, static or as a function's result (`responseMeta has a key header, which the adapters don't read: they read only status and headers; did you mean headers?`, `responseMeta's status must be a number (the HTTP status code)`, `responseMeta's headers must be a plain object of header names to string values`, `responseMeta must be an object ({ status, headers }) or a function of the context that returns one` for a string, an array, `null` or a Promise; each member of a union is checked as what it is); an adapter option written as a fragment's key (`finally is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { finally })`) | at the call (spread over a pipe at an adapter: where the pipe is used) |
+| a `responseMeta` that isn't response metadata, static or as a function's result (`responseMeta has a key header, which the adapters don't read: they read only status and headers; did you mean headers?`, `responseMeta's status must be a number (the HTTP status code)`, `responseMeta's headers must be a plain object of header names to string values`, `responseMeta must be an object ({ status, headers }) or a function of the context that returns one` for a string, an array or `null`; `responseMeta has an index signature, so it may hold keys the adapters don't read: …` for a `Record<string, string>`; `responseMeta returns a Promise, which the adapters don't await; …` and `responseMeta returns undefined, but it must be an object …` for a function; each member of a union is checked as what it is); an adapter option written as a fragment's key (`finally is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { finally })`) | at the call (spread over a pipe at an adapter: where the pipe is used) |
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
@@ -753,7 +753,11 @@ the `etag`), an adapter refuses it (`a pipe whose execute was replaced
 by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer`
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
-response is the last one's), and a second authorizer must pass as well
+response is the last one's: if it returns more than the first one, a
+redactor inferred from the first one's result is an error, `redactResponse was
+composed with an earlier execute's result, and the execute added after
+it returns more (token); leave redactResponse out and add it again after
+the new execute`), and a second authorizer must pass as well
 as the pipe's. A `responseMeta` isn't a stage, and is replaced:
 `HTPipeWithInfer(pipe, { responseMeta })` answers with the new one alone
 (the pipe's `status` and `headers` aren't merged into it). To replace a
@@ -773,8 +777,10 @@ execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
 { execute, redactResponse: (u) => … })`), or annotated with what they
 read; otherwise the kept redactor gets `redactResponse was composed with
 unsafe.n, as the old execute returned it, but …` (or, for a new result
-with more keys, which an omit-style redactor would pass on, `… and the
-new execute returns more (token); …`), and a kept `responseMeta`
+with a key, at any depth, the old one lacks, which an omit-style
+redactor would pass on, `… and the new execute returns more (token);
+leave it out too and add it again with the new execute`; a narrower
+result, `T` for `T | null`, is fine), and a kept `responseMeta`
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,

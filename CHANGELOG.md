@@ -166,7 +166,8 @@ Types (each closes a hole; see **Changed**):
   which runs only the new `execute` and checks the rest against it (a
   `redactResponse` or functional `responseMeta` typed from the old
   `execute`'s result is an error if the new one returns something else,
-  more included: replace it the same way, or annotate it). Leaving a stage kind out removes every stage of that kind
+  more included: replace it the same way; a `responseMeta` may instead
+  be annotated with what it reads). Leaving a stage kind out removes every stage of that kind
   the pipe composed, a shared base fragment's included. To replace the
   first `extractAmbient`, `extractInputs` or `sanitizeInputs`, give it to
   the adapter's define function, which types its parameter:
@@ -232,7 +233,10 @@ Types (each closes a hole; see **Changed**):
   was assignable, so a declared `const META = { status: 201, note:
   'created' }`, or `() => buildMeta(201)` returning `{ status, headers,
   cacheSeconds }`, compiled): drop the key, or return `{ status, headers
-  }` picked from it.
+  }` picked from it. So is one typed with an index signature (a
+  `Record<string, string>` of header names, whose headers the adapters
+  dropped), `responseMeta has an index signature, …`: put them under
+  `headers`.
 - [ ] **An array spread into `HTPipe`** (`HTPipe(a, ...rest)`): pass each
   fragment as its own argument, or spread a tuple.
 - [ ] **A `*To` / `*FromTo` helper called with a key typed as a union or a
@@ -288,9 +292,14 @@ The full list of error sentences, with what each means, is in
   execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
   execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
   ...rest, execute })`) compiled and sent the `token`. The new result must
-  now be the old one's type, else `redactResponse was composed with the
-  old execute's result, and the new execute returns more (token); …`:
-  leave `redactResponse` out too and add it again with the new `execute`.
+  now be assignable to the old one, with no key (at any depth) the old
+  one lacks, else `redactResponse was composed with the old execute's
+  result, and the new execute returns more (token); …`: leave
+  `redactResponse` out too and add it again with the new `execute`. The
+  same goes for an `execute` added after such a redactor,
+  `HTPipeWithInfer(pipe, { execute })`, whose result is the one redacted:
+  `redactResponse was composed with an earlier execute's result, and the
+  execute added after it returns more (token); …`.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
