@@ -8,7 +8,7 @@ import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import {
   assertFragment,
   assertNotThenable,
-  assertSpreadContribution,
+  assertExtractedInputs,
 } from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
@@ -92,7 +92,7 @@ export function toTrpcProcedure(
           additions !== null &&
           typeof additions === 'object'
         ) {
-          assertSpreadContribution(additions, 'extractInputs');
+          assertExtractedInputs(additions);
           return { ...(canonical as object), ...(additions as object) };
         }
         // For non-object inputs, the handler's extractInputs fully owns the result.

@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 import {
   executeHipthrustable,
   finishPipe,
+  HipBadInputs,
   HipInternal,
   HTPipe,
   HTPipeWithInfer,
@@ -514,10 +515,24 @@ describe('a stage result the lifecycle spreads must be a plain object or falsy',
         expect(await internalReason(two('extractAmbient', result))).toMatch(
           `hipthrusts: extractAmbient returned ${described}, not a plain object`
         );
-        // (an input stage's throw is a 422, but this is no input problem)
-        expect(await internalReason(two('extractInputs', result))).toMatch(
-          `hipthrusts: extractInputs returned ${described}, not a plain object`
-        );
+        if (described === 'an array' || described === 'a string') {
+          // A JSON-shaped value: a handler that hands the body through lets
+          // the client pick it, so it's the client's bad input (422), with
+          // the sentence kept server-side as the cause.
+          const { error } = await runCore(two('extractInputs', result));
+          expect(error).toBeInstanceOf(HipBadInputs);
+          expect((error as HipBadInputs).message).toBe(
+            'User input sanitization failure'
+          );
+          expect(((error as Error).cause as Error).message).toMatch(
+            `hipthrusts: extractInputs returned ${described}, not a plain object`
+          );
+        } else {
+          // (an input stage's throw is a 422, but this is no input problem)
+          expect(await internalReason(two('extractInputs', result))).toMatch(
+            `hipthrusts: extractInputs returned ${described}, not a plain object`
+          );
+        }
       }
     });
   }

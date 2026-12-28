@@ -9,7 +9,7 @@ import {
 import {
   assertFragment,
   assertNotThenable,
-  assertSpreadContribution,
+  assertExtractedInputs,
 } from './stage-results.js';
 import {
   hipErrorToBody,
@@ -109,7 +109,7 @@ export function toExpressHandler(
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
-        assertSpreadContribution(extracted, 'extractInputs');
+        assertExtractedInputs(extracted);
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }

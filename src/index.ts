@@ -23,6 +23,7 @@ import {
 import {
   assertFragment,
   assertNotThenable,
+  assertExtractedInputs,
   assertSpreadContribution,
   assertStoredValueNotPromise,
   projectedAuthorizationPassed,
@@ -1653,7 +1654,7 @@ function assemble(objs: any[]): any {
             extractInputs: (context: any) => {
               const leftResult = left.extractInputs(context);
               assertNotThenable(leftResult, 'extractInputs');
-              assertSpreadContribution(leftResult, 'extractInputs');
+              assertExtractedInputs(leftResult);
               const leftOut = leftResult || {};
               const rightIn = {
                 ...context,
@@ -1661,7 +1662,7 @@ function assemble(objs: any[]): any {
               };
               const rightResult = right.extractInputs(rightIn);
               assertNotThenable(rightResult, 'extractInputs');
-              assertSpreadContribution(rightResult, 'extractInputs');
+              assertExtractedInputs(rightResult);
               const rightOut = rightResult || {};
               return {
                 ...(leftOut as {}),

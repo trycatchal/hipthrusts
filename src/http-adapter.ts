@@ -10,7 +10,7 @@ import {
 } from './core.js';
 import {
   assertFragment,
-  assertSpreadContribution,
+  assertExtractedInputs,
   assertNotThenable,
   markPromiseRejectionHandled,
 } from './stage-results.js';
@@ -583,7 +583,7 @@ export function composeHttpHipthrustable<TRaw>(
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
-        assertSpreadContribution(extracted, 'extractInputs');
+        assertExtractedInputs(extracted);
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }

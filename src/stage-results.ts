@@ -1,5 +1,5 @@
 // Runtime checks on what a stage returned. Internal: not an entry point.
-import { HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import { HipBadInputs, HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
 
 // The stages the lifecycle calls WITHOUT awaiting them.
 export type SyncStageName =
@@ -615,6 +615,32 @@ export function assertSpreadContribution(
   throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
     reason: `hipthrusts: ${stage} returned ${describeValue(value)}, not a plain object; the lifecycle spreads ${stage}'s result into ${SPREAD_INTO[stage]}, which keeps only an object's own keys (not a class's getters and methods), so return a plain object, such as { key: value }, or a falsy value for nothing`,
   });
+}
+// The check for an extractInputs result that is spread into the canonical
+// inputs (an adapter's composed extractInputs, or HTPipe's chained one). A
+// handler such as `extractInputs: ({ body }) => body` hands the client's
+// value through, so the client picks its shape: a JSON array or a string,
+// number or boolean is the client's bad input, not an app bug, and fails as
+// bad inputs (422, with the same body as a sanitizeInputs failure; the
+// reason is kept as the error's cause, server-side). Anything else that a
+// spread would lose (a class instance, a Map, a Date, a function) can't come
+// from a JSON body, so it stays an app bug (500), as assertSpreadContribution
+// has it. A falsy result is "nothing", as before.
+export function assertExtractedInputs(value: unknown): void {
+  if (
+    value &&
+    (Array.isArray(value) ||
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean')
+  ) {
+    throw new HipBadInputs('User input sanitization failure', undefined, {
+      cause: new TypeError(
+        `hipthrusts: extractInputs returned ${describeValue(value)}, not a plain object, so the request's inputs are not of the shape the handler takes (a handler that returns the request body as its inputs lets the client pick that shape)`
+      ),
+    });
+  }
+  assertSpreadContribution(value, 'extractInputs');
 }
 const SPREAD_INTO: Record<SpreadStageName, string> = {
   extractAmbient: "the next extractAmbient's input and the merged ambient",
