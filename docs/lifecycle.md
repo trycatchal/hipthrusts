@@ -20,7 +20,7 @@ flowchart TD
     LR["<b>loadResources</b> · optional, async<br/>fetch the resource the request is about"]
     FA{"<b>finalAuthorize</b> · required, async<br/>ownership check with the resource in hand"}
     EX["<b>execute</b> · required, async<br/>the actual work"]
-    RR["<b>redactResponse</b> · required, sync<br/>strip fields the caller may not see"]
+    RR["<b>redactResponse</b> · required, sync<br/>send only the fields the caller may see"]
 
     RESP(["Safe response"])
     DENY(["HipForbidden → 403"])
@@ -57,7 +57,7 @@ returned.
 | `finalAuthorize`  | yes  | async  | everything so far              | ownership/permission check with the resource in hand       |
 | `etag`            | no   | async  | everything so far              | HTTP GET/HEAD only: a version tag → `304` on a match       |
 | `execute`         | yes  | async  | everything so far              | the actual work (mutate, compute, save)                    |
-| `redactResponse`  | yes  | sync   | unsafe response, final context | strip secrets/internal fields before sending               |
+| `redactResponse`  | yes  | sync   | unsafe response, final context | send only the fields the caller may see                    |
 
 `extractAmbient`'s output lives at `ctx.ambient`. `sanitizeInputs`'s output
 lives at `ctx.inputs`. Outputs from `preAuthorize` / `loadResources` /
@@ -294,9 +294,12 @@ HTPipeWithInfer(WithUser, RedactResponseWithZod(UserResp), { execute: … });
 ```
 
 A schema that keeps unknown keys (`.passthrough()`, `.loose()` or
-`z.looseObject`, `.catchall(…)`, `z.record`) is not an allowlist. A
-response that doesn't match the schema is a `500` at run time, not a
-compile error.
+`z.looseObject`, `.catchall(…)`, `z.record`) is not an allowlist, and
+neither is a field typed `z.any()`, `z.unknown()` or `z.json()`: it
+passes a whole sub-object through, whatever keys it has. A response that
+doesn't match the schema is a `500` at run time, not a compile error,
+and so is an extra key under `.strict()` or `z.strictObject`, which a
+plain `z.object` would drop.
 
 Or pick the keys by hand:
 

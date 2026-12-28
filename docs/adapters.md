@@ -579,7 +579,7 @@ export const getThing = defineExpressHandler({
   preAuthorize:    (ctx)    => !!ctx.ambient.user,
   finalAuthorize:  ()       => true,
   execute:         (ctx)    => ({ id: ctx.inputs.id }),
-  redactResponse:  (t)      => t,
+  redactResponse:  (t)      => ({ id: t.id }),
 });
 
 // elsewhere:

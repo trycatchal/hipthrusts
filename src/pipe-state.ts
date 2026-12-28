@@ -468,7 +468,7 @@ type AddedExec<S extends St, G extends St> =
     ? In<'execute', S['has']> extends true
       ? In<'redactResponse', S['has']> extends true
         ? RedMarked<S> extends true
-          ? AddedExecMark
+          ? KeptRedMark
           : never
         : never
       : never
@@ -3087,44 +3087,26 @@ type Changed =
 // redactor kept from a pipe whose execute was replaced (left out, then
 // added again), or one an execute is added after, is checked the same way:
 // the new result must be assignable to its parameter, extra keys included.
-// The sentence then says what the redactor was composed with, and that a
-// new one should be written for the new result, as an allowlist.
-type RedInMsg<S extends St> =
-  RedInRaw<S> extends infer M extends string
-    ? KeptRedMark extends S['has']
-      ? KeptRedSay<
-          M,
-          'as the old execute returned it',
-          "leave it out too and add one for the new execute's result, written as an allowlist"
-        >
-      : AddedExecMark extends S['has']
-        ? KeptRedSay<
-            M,
-            'as an earlier execute returned it',
-            'leave redactResponse out and add one after the new execute, written as an allowlist'
-          >
-        : M
-    : never;
-// (The index-signature sentence's own fix, "declare it", is dropped.)
-type KeptRedSay<
-  M extends string,
-  As extends string,
-  Fix extends string,
-> = M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
-  ? `redactResponse was composed with ${P}, ${As}, but ${R extends `${infer R0}; declare ${string}` ? R0 : R}; ${Fix}`
-  : M;
+// The sentence then says it came with the pipe, and to leave it out and add
+// one after the new execute, as an allowlist. (One annotated with exactly
+// the old result's type can't be told from an inferred one, so it is
+// marked too.)
+type RedInMsg<S extends St> = KeptRedMark extends S['has']
+  ? `${RedInRaw<S, true>}; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute`
+  : RedInRaw<S, false>;
+type KeptRedHead =
+  "the pipe's redactResponse is typed for an earlier execute's result";
 // (Was the redactor's unsafe parameter inferred from the execute result?
 // Its type is then the result's, normalised for a union of objects. A
 // redactor is marked once, and stays marked through every step after it.)
 type RedMarked<S extends St> =
   SameT<S['iRedIn'], Normalized<S['out']>> extends true
     ? true
-    : [Extract<S['has'], KeptRedMark | AddedExecMark>] extends [never]
+    : [Extract<S['has'], KeptRedMark>] extends [never]
       ? false
       : true;
 type KeptRedMark = '~composed redactResponse unsafe';
-type AddedExecMark = '~composed redactResponse unsafe, execute added';
-type RedInRaw<S extends St> =
+type RedInRaw<S extends St, K extends boolean> =
   In<'redactResponse', S['has']> extends false
     ? never
     : In<'execute', S['has']> extends false
@@ -3143,9 +3125,9 @@ type RedInRaw<S extends St> =
                 ? Explain<S['iRedIn'], S['out'], 'unsafe'> extends infer E
                   ? E extends ['missing', infer Path extends string]
                     ? [Extract<S['out'], S['iRedIn']>] extends [never]
-                      ? `redactResponse reads ${Path}, but the execute result has no such key`
+                      ? `${RedReads<K>} ${Path}, but the execute result has no such key`
                       : // (a union result some of whose members fit)
-                        `redactResponse reads ${Path}, but not every execute result has it`
+                        `${RedReads<K>} ${Path}, but not every execute result has it`
                     : E extends [
                           'type',
                           infer Path extends string,
@@ -3153,7 +3135,7 @@ type RedInRaw<S extends St> =
                           infer P,
                         ]
                       ? AsBoth<
-                          `redactResponse reads ${Path}`,
+                          `${RedReads<K>} ${Path}`,
                           N,
                           'execute returns',
                           P
@@ -3163,15 +3145,21 @@ type RedInRaw<S extends St> =
                             infer Path extends string,
                             infer Key extends string,
                           ]
-                        ? `redactResponse reads ${Path}.${Key}, but execute returns a type with an index signature, which may not have it; declare ${Key} in execute's result`
+                        ? `${RedReads<K>} ${Path}.${Key}, but execute returns a type with an index signature, which may not have it${K extends true ? '' : `; declare ${Key} in execute's result`}`
                         : never
                   : never
                 : TakesBoth<
-                    'redactResponse takes unsafe',
+                    K extends true
+                      ? KeptRedHead
+                      : 'redactResponse takes unsafe',
                     S['iRedIn'],
                     'execute returns',
                     Unfit<S['out'], S['iRedIn']>
                   >;
+
+type RedReads<K> = K extends true
+  ? `${KeptRedHead} with`
+  : 'redactResponse reads';
 
 type FirstMissing<
   Has extends string,

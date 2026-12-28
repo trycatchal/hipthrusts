@@ -467,8 +467,7 @@ The sentences:
 | `preAuthorize reads ctx.user.org, but the preAuthorize before it provides no such key` | an earlier stage of the same kind returns `user` without `org` (reported at the call) |
 | `the preAuthorize stages declare context types that contradict each other, so no context satisfies them all` | e.g. `{ kind: 'a' }` and `{ kind: 'b' }` |
 | `redactResponse reads unsafe.body, but the execute result has no such key` / `redactResponse reads unsafe.title as string, but execute returns it as number` / `redactResponse takes unsafe as string, but execute returns number` | the first redactor can't take `execute`'s output (`… reads unsafe.body, but not every execute result has it`: only some members of a union-typed result have the key) |
-| `redactResponse was composed with unsafe.body, as the old execute returned it, but the execute result has no such key; leave it out too and add one for the new execute's result, written as an allowlist` (and the `… unsafe.title as string, as the old execute returned it, but execute returns it as number; …` / `… unsafe as string, …, but execute returns number; …` forms) | the same, for a redactor kept from the pipe whose execute was left out and added again: its parameter was inferred from the old execute's result, so it may name a key the redactor never mentions (an omit-style `({ passwordHash: _p, ...safe }) => safe`). Leave it out too and add a new one, as an allowlist: `const { execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute, redactResponse: (u) => ({ id: u.id }) })` |
-| `redactResponse was composed with unsafe.body, as an earlier execute returned it, but the execute result has no such key; leave redactResponse out and add one after the new execute, written as an allowlist` (and the `… as …` / `takes …` forms) | the same, for an execute added after a pipe that has an execute and a redactor (`HTPipeWithInfer(pipe, { execute })`). Leave the pipe's redactor out and add one after the new execute, as an allowlist (or replace the execute: `const { execute: _e, redactResponse: _r, ...rest } = pipe`, as in the row above) |
+| `the pipe's redactResponse is typed for an earlier execute's result with unsafe.body, but the execute result has no such key; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute` (and the `… result with unsafe.title as string, but execute returns it as number; …` / `… result as string, but execute returns number; …` forms) | the same, for a redactor kept from the pipe across a replaced execute (left out and added again) or an added one (`HTPipeWithInfer(pipe, { execute })`): its parameter was inferred from an earlier execute's result, so it may have a key the redactor never mentions (an omit-style `({ passwordHash: _p, ...safe }) => safe`). Leave it out and add one after the new execute, as an allowlist: `const { redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute, redactResponse: (u) => ({ id: u.id }) })` (with `execute: _e` in the destructuring too, the new execute replaces the pipe's instead of running after it) |
 | `redactResponse takes unsafe, but execute returns a value whose type isn't assignable to the one it takes` | the first redactor's parameter doesn't fit `execute`'s output, and the two types would print the same, e.g. `lean()` rows (whose `_id` is an `ObjectId`) and a redactor annotated `(rows: { _id: string; name: string }[]) => …`. Drop the annotation and let the redactor be inferred, or make the types agree |
 | `redactResponse takes unsafe as number, but the redactResponse before it returns string` (and the `reads …` forms) | a chained redactor can't take the previous one's output |
 | `sanitizeInputs reads unsafeInputs.slug, but the sanitizeInputs before it returns no such key` (and the `… as …` / `takes …` forms) | a chained sanitizer can't take the previous one's output |
@@ -792,16 +791,16 @@ redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
 redactResponse: (u) => … })`), or annotated with what they read. A kept
 redactor is checked against the new result as any redactor is: a result
 with more keys compiles, and one that lacks a key the redactor's
-parameter has, or types one differently, is an error that names the old
-execute (`redactResponse was composed with unsafe.name, as the old
-execute returned it, but the execute result has no such key; leave it
-out too and add one for the new execute's result, written as an
-allowlist`), even when the redactor never mentions the key, as an
-omit-style one inferred from the old result doesn't. An execute added
-after the pipe's gets `… as an earlier execute returned it, …; leave
-redactResponse out and add one after the new execute, written as an
-allowlist`. A redactor that removes keys and sends the rest also sends
-the new result's extra keys: write redactors as allowlists (see
+parameter has, or types one differently, is an error. The redactor's
+parameter was inferred from the old result, so it may have the key even
+when the redactor never mentions it, as an omit-style one doesn't. The
+sentence says it is typed for an earlier result, whether the execute was
+replaced or added after the pipe's (`the pipe's redactResponse is typed
+for an earlier execute's result with unsafe.name, but the execute result
+has no such key; leave it out (const { redactResponse: _r, ...rest } =
+pipe) and add an allowlist one after the new execute`). A redactor that
+removes keys and sends the rest also sends the new result's extra keys:
+write redactors as allowlists (see
 [lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). A kept
 `responseMeta` gets `responseMeta was composed with ctx.secret, as the
 old execute returned it, …`. A new first `extractAmbient`, `extractInputs` or

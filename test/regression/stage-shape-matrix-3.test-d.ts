@@ -690,37 +690,37 @@ const mkNext = makeNextHandlerFactory({});
 // express/execute/spread/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe({ ...good, execute: v<((c: { inputs: { id: string } }) => { ok: string })>() })); }
 
 // express/execute/assign/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe(Object.assign({}, good, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }))); }
 
 // express/execute/assign-over/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }))); }
 
 // express/execute/and-type/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe(v<typeof goodAll & { execute: ((c: { inputs: { id: string } }) => { ok: string }) }>())); }
 
 // express/execute/assign-repipe/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe(Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }))); }
 
 // express/execute/assign-spread/out-type
 // main: an error too
 // prettier-ignore
-// @ts-expect-error - redactResponse was composed with unsafe.ok as boolean, as the old execute returned it, but execute returns it as string; leave it out too and add one for the new execute's result, written as an allowlist
+// @ts-expect-error - the pipe's redactResponse is typed for an earlier execute's result with unsafe.ok as boolean, but execute returns it as string; leave it out (const { redactResponse: _r, ...rest } = pipe) and add an allowlist one after the new execute
 { toExpressHandler(HTPipe({ ...Object.assign({}, goodAll, { execute: v<((c: { inputs: { id: string } }) => { ok: string })>() }) })); }
 
 // express/execute/repipe/out-type

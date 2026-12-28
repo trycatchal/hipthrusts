@@ -148,9 +148,9 @@ describe('replacing a stage of a pipe', () => {
 
 // What a redactor does with keys a new execute adds. The types check that
 // the new result is one the redactor can take, not which keys it sends:
-// an allowlist redactor and an omit-style one have the same type. So an
-// omit-style redactor sends whatever else the new execute returns, and an
-// allowlist one sends only what it names. The docs say to write redactors
+// an allowlist redactor and an omit-style one take the same parameter
+// type. So an omit-style redactor sends whatever else the new execute
+// returns, and an allowlist one sends only what it names. The docs say to write redactors
 // as allowlists for this reason.
 describe('a redactor kept across a new execute sends what it is written to send', () => {
   const San = {
