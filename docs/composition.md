@@ -753,8 +753,11 @@ by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWi
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
 response is the last one's), and a second authorizer must pass as well
-as the pipe's. To replace a stage, as the spread meant, leave it out
-first: `const { execute: _old, ...rest } = pipe`, then
+as the pipe's. A `responseMeta` isn't a stage, and is replaced:
+`HTPipeWithInfer(pipe, { responseMeta })` answers with the new one alone
+(the pipe's `status` and `headers` aren't merged into it). To replace a
+stage, as the spread meant, leave it out first: `const { execute: _old,
+...rest } = pipe`, then
 `HTPipeWithInfer(rest, { execute: (c) => … })`, which types the new
 stage from the rest and checks the rest against it (see
 [adapters.md](./adapters.md#http-response-metadata)). Leaving a stage
@@ -886,12 +889,11 @@ without what it declares; avoid them in security-relevant stages:
   included, but the lifecycle spreads the result, which copies only its
   own enumerable keys. A stage that contributes a class instance whose
   prototype has getters, methods or other members is a `500` (the spread
-  would lose them; an instance whose data is all own fields passes), but
-  `execute`'s result
-  is the response and isn't checked: a functional `responseMeta` that
-  reads a getter of an `execute` result that is a class instance (an ORM
-  document) reads `undefined`. Read it through `ctx.response`, or return
-  a plain object from `execute`.
+  would lose them; an instance whose data is all own, enumerable fields
+  passes), but `execute`'s result is the response and isn't checked: a
+  functional `responseMeta` that reads a getter of an `execute` result
+  that is a class instance (an ORM document) reads `undefined`. Read it
+  through `ctx.response`, or return a plain object from `execute`.
 - **Unions read as one type.** TypeScript types `flag ? a : b` as `a`'s
   type when `b`'s is a subtype of it, so the other member isn't seen
   (`flag ? withETag : Pipe` is `Pipe`). And the checks read a union whose

@@ -62,7 +62,7 @@ stages to the pipe's rather than replacing them (`HTPipeWithInfer(pipe,
 pass as well as the first), so to replace a stage, leave it out first:
 
 ```ts
-import { HTPipeWithInfer } from 'hipthrusts';
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
 const ThingPipe = HTPipeWithInfer({
@@ -77,11 +77,19 @@ const ThingPipe = HTPipeWithInfer({
 });
 
 // the same endpoint, with its execute replaced (not added to)
+// (orFail: the thing deleted since loadResources is a 404, and the
+// result isn't null, so the kept redactResponse still applies)
 const { execute: _old, ...rest } = ThingPipe;
 export const renameThing = toExpressHandler(
   HTPipeWithInfer(rest, {
     execute: (ctx) =>
-      ThingModel.findByIdAndUpdate(ctx.thing!.id, { name: 'renamed' }),
+      ThingModel.findByIdAndUpdate(
+        ctx.thing!.id,
+        { name: 'renamed' },
+        { returnDocument: 'after' }
+      )
+        .orFail(() => new HipNotFound())
+        .exec(),
   })
 );
 ```
@@ -396,7 +404,7 @@ async request context (e.g. the auth principal) into the raw envelope.
 The same handler config works with tRPC; only the adapter changes:
 
 ```ts
-import { HTPipeWithInfer } from 'hipthrusts';
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
 import { toTrpcProcedure } from 'hipthrusts/trpc';
 
 export const updateThing = t.procedure
@@ -407,7 +415,11 @@ export const updateThing = t.procedure
     preAuthorize:    (ctx) => !!ctx.ambient.user,
     finalAuthorize:  ()    => true,
     execute:         async (ctx) =>
-      ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
+      ThingModel.findByIdAndUpdate(
+        ctx.inputs.id,
+        { name: ctx.inputs.name },
+        { returnDocument: 'after' }
+      ).orFail(() => new HipNotFound()).exec(),
     redactResponse:  (t)   => ({ id: t.id, name: t.name }),
   })));
 ```
@@ -471,7 +483,7 @@ if you need it (e.g. cookies, session middleware values).
 
 ```ts
 import Fastify from 'fastify';
-import { HTPipeWithInfer } from 'hipthrusts';
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
 import { toFastifyHandler, type FastifyRaw } from 'hipthrusts/fastify';
 
 const app = Fastify();
@@ -490,7 +502,11 @@ app.put('/things/:id', toFastifyHandler(HTPipeWithInfer({
   preAuthorize:    (ctx) => !!ctx.ambient.user,
   finalAuthorize:  () => true,
   execute:         async (ctx) =>
-    ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
+    ThingModel.findByIdAndUpdate(
+      ctx.inputs.id,
+      { name: ctx.inputs.name },
+      { returnDocument: 'after' }
+    ).orFail(() => new HipNotFound()).exec(),
   redactResponse:  (t) => ({ id: t.id, name: t.name }),
 })));
 ```
