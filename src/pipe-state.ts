@@ -3156,11 +3156,7 @@ type KeptRedSentence<
 // (The new result is the old one, as the redactor's parameter has it: the
 // same type, or the same without a top-level null, undefined, or both.)
 type KeptRedFits<RedIn, Out> =
-  IsAny<Out> extends true
-    ? false
-    : FitsSame<RedIn, Normalized<Out>> extends true
-      ? true
-      : FitsSame<FlatDeep<RedIn>, FlatDeep<Normalized<Out>>>;
+  IsAny<Out> extends true ? false : FitsSame<RedIn, Normalized<Out>>;
 type FitsSame<RedIn, Out> =
   SameT<RedIn, Out> extends true
     ? true
@@ -3169,21 +3165,10 @@ type FitsSame<RedIn, Out> =
       : SameT<Exclude<RedIn, null>, Out> extends true
         ? true
         : SameT<Exclude<RedIn, undefined>, Out>;
-// (Then the same, once intersections are written out as one object type,
-// through objects, arrays and unions, so that `{ a: string } & { b: string }`
-// and `{ a: string; b: string }` are the same type. Modifiers are kept:
-// readonly and an optional key stay what they were.)
-type FlatDeep<T, D extends 0[] = []> = D['length'] extends 5
-  ? T
-  : T extends unknown
-    ? IsAny<T> extends true
-      ? T
-      : T extends Fn
-        ? T
-        : T extends object
-          ? { [K in keyof T]: FlatDeep<T[K], [...D, 0]> }
-          : T
-    : never;
+// (No flattening of intersections: `{ a: string } & { b: string }` and
+// `{ a: string; b: string }` count as different types. A mapped flattening
+// drops a class's private and protected members, which a spread redactor
+// sends: round 35.)
 // For the sentence: the path of a key Out has (through arrays and tuples,
 // four levels down at most) that no member of In has where In has an
 // object, or '~index' for an index signature in Out where In has none.

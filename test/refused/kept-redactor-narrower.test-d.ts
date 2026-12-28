@@ -157,3 +157,42 @@ const J = HTPipeWithInfer(Base, {
 const { execute: _j, ...restJ } = J;
 toExpressHandler(HTPipeWithInfer(restJ, { execute: () => JSON.parse(json) })); // refused: kept-redactor
 toExpressHandler(HTPipeWithInfer(J, { execute: () => anyv })); // refused: kept-redactor
+
+// Round 36: an intersection and the object type it makes, through an
+// array too, and back. They are the same type, and were accepted only in
+// round 34 (by mapping both over their keys); that mapping also made a
+// class with private or protected members the plain type of its public
+// keys, which a spread redactor sent, so they count as different types
+// again.
+declare const flat: {
+  a: string;
+  secret: string;
+  list: { id: number; b: string }[];
+} | null;
+declare const inter: { a: string } & {
+  secret: string;
+  list: ({ id: number } & { b: string })[];
+};
+const X = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => flat,
+  redactResponse: (u) => {
+    if (!u) return null;
+    const { secret: _s, ...r } = u;
+    return r;
+  },
+});
+const { execute: _x, ...rx } = X;
+toExpressHandler(HTPipeWithInfer(rx, { execute: () => inter })); // refused: kept-redactor
+toExpressHandler(HTPipeWithInfer(X, { execute: () => inter })); // refused: kept-redactor
+const Y = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => inter,
+  redactResponse: (u) => {
+    const { secret: _s, ...r } = u;
+    return r;
+  },
+});
+const { execute: _y, ...ry } = Y;
+toExpressHandler(HTPipeWithInfer(ry, { execute: () => flat! })); // refused: kept-redactor
+toExpressHandler(HTPipeWithInfer(Y, { execute: () => flat! })); // refused: kept-redactor

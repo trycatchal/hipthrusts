@@ -690,17 +690,24 @@ const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.i
 const { execute: _d, ...rd } = D;
 toExpressHandler(defineExpressHandler({ ...rd, execute: () => un }));
 toExpressHandler(defineExpressHandler({ ...rd, execute: () => uu }));`,
-  keptRedactorIntersection: `import { toExpressHandler } from '../../src/express.js';
-declare const flat: { a: string; secret: string; list: { id: number; b: string }[] } | null;
-declare const inter: { a: string } & { secret: string; list: ({ id: number } & { b: string })[] };
-const X = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => flat, redactResponse: (u) => { if (!u) return null; const { secret: _s, ...r } = u; return r; } });
-const { execute: _x, ...rx } = X;
-toExpressHandler(HTPipeWithInfer(rx, { execute: () => inter }));
-toExpressHandler(HTPipeWithInfer(X, { execute: () => inter }));
-const Y = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => inter, redactResponse: (u) => { const { secret: _s, ...r } = u; return r; } });
-const { execute: _y, ...ry } = Y;
-toExpressHandler(HTPipeWithInfer(ry, { execute: () => flat! }));
-toExpressHandler(HTPipeWithInfer(Y, { execute: () => flat! }));`,
+  keptRedactorClass: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+class User { private passwordHash = 'h'; constructor(public name: string) {} }
+class Member { protected passwordHash = 'h'; constructor(public name: string) {} }
+declare const plain: { name: string };
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => plain, redactResponse: (u) => ({ ...u }) });
+const { execute: _e, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => new User('a') }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => new Member('a') }));
+toExpressHandler(HTPipeWithInfer(P, { execute: () => new User('a') }));
+toExpressHandler(HTPipeWithInfer(P, { execute: () => new Member('a') }));
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => plain, redactResponse: (u) => ({ ...u }) });
+const { execute: _d, ...rd } = D;
+defineExpressHandler({ ...rd, execute: () => new User('a') });
+declare const dtos: { list: { name: string }[] };
+const L = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => dtos, redactResponse: (u) => ({ ...u }) });
+const { execute: _l, ...rl } = L;
+toExpressHandler(HTPipeWithInfer(rl, { execute: () => ({ list: [new User('a')] }) }));
+toExpressHandler(HTPipeWithInfer(L, { execute: () => ({ list: [new User('a')] }) }));`,
   keptRedactorIntersectionMore: `import { toExpressHandler } from '../../src/express.js';
 declare const flat: { a: string; secret: string; list: { id: number; b: string }[] } | null;
 declare const interTok: { a: string } & { secret: string; token: string; list: ({ id: number } & { b: string })[] };
@@ -1672,10 +1679,19 @@ describe('a kept or earlier-composed redactor after an accepted step', () => {
   it('accepts the old result without a top-level null, undefined, or both', () => {
     expect(errors.get('keptRedactorNullAndUndefined')).toEqual([]);
   });
-  it('accepts an intersection written out as one object type, and back', () => {
-    // (they are the same type; readonly and optional keys stay refused:
-    // see test/refused/kept-redactor-narrower.test-d.ts)
-    expect(errors.get('keptRedactorIntersection')).toEqual([]);
+  it('refuses a class with the same public keys, whose private or protected members a spread redactor sends', () => {
+    // (round 34 counted an intersection and the object it makes as the
+    // same type by mapping both over their keys, which drops private and
+    // protected members: these compiled and sent passwordHash. That
+    // acceptance is refused again: see
+    // test/refused/kept-redactor-narrower.test-d.ts)
+    expect(report('keptRedactorClass')).toEqual({
+      sentences: [more('a different type'), moreAdded('a different type')],
+      codes: [],
+    });
+    // replaced and added, private and protected, the define route, and in
+    // an array
+    expect(errors.get('keptRedactorClass')).toHaveLength(7);
     expect(report('keptRedactorIntersectionMore')).toEqual({
       sentences: [more('more (token)')],
       codes: [],
