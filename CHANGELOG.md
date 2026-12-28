@@ -365,7 +365,10 @@ The full list of error sentences, with what each means, is in
   checked (`(u: any)` over an `any` result is checked like an inferred
   one, which it can't be told apart from): an
   annotated omit-style one still passes new keys on, so write a
-  pick-style one.
+  pick-style one. Over an `any` result, a new `execute` of exactly the
+  old one's function type (both `(c?: {}) => any`) given in a full
+  spread, `{ ...pipe, execute: other }`, can't be told apart from the
+  kept one, so it isn't checked either.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
