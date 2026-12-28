@@ -438,13 +438,13 @@ below for where it is checked.
 | --- | --- |
 | a chained `sanitizeInputs` or `redactResponse` can't take the previous one's output | at the call |
 | an earlier stage of the same kind provides a key with an incompatible type, or lacks a nested key the stage reads | at the call |
-| a `responseMeta` that isn't response metadata, static or as a function's result (`responseMeta has a key header, which the adapters don't read (they read status and headers); did you mean headers?`, `responseMeta returns a status that is string, but a status must be a number (the HTTP status code)`, a header value that isn't a string, a Promise); an adapter option written as a fragment's key (`finally is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { finally })`) | at the call (spread over a pipe at an adapter: where the pipe is used) |
+| a `responseMeta` that isn't response metadata, static or as a function's result (`responseMeta has a key header, which the adapters don't read: they read only status and headers; did you mean headers?`, `responseMeta's status must be a number (the HTTP status code)`, `responseMeta's headers must be a plain object of header names to string values`, `responseMeta must be an object ({ status, headers }) or a function of the context that returns one` for a string, an array, `null` or a Promise; each member of a union is checked as what it is); an adapter option written as a fragment's key (`finally is an adapter option, not a stage: pass it as the adapter's second argument, as toExpressHandler(pipe, { finally })`) | at the call (spread over a pipe at an adapter: where the pipe is used) |
 | a stage typed `never`, or as a non-function (`{ preAuthorize: 5 }`); a stage that requires more arguments than the lifecycle passes it; a context parameter typed as a non-object (`(n: number) => …`) or with an index signature (unless its values are `any`); an `etag` that returns something other than an entity-tag; a fragment typed with an index signature | at the call |
 | an argument that isn't a fragment (a function, an array, a primitive, one that may be `undefined` / `null`, one typed `{}`, a key that is neither a stage nor `responseMeta`); a shape `HTPipe` refuses (see "Refused shapes") | at the call |
 | an argument typed `never`; a union-typed argument | at the call (on the `HTPipe` name; a union-typed argument also on the argument) |
 | an unannotated stage parameter (`HTPipe` only) | at the call |
 | an object given to an adapter that isn't a pipe: a hand-written config (`pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), …`, naming the adapter's define function), a pipe whose stages a spread, `Object.assign` or destructuring changed (`a pipe whose execute was replaced by a spread or Object.assign is no longer checked as a pipe: …`, `a pipe given etag by a spread …`, `a pipe with its execute stage left out …`), an object written in the adapter call with an unannotated parameter (`a stage or responseMeta in this adapter call has an unannotated parameter, which an adapter doesn't type: …`) | where the pipe is used (the adapter's argument) |
-| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included; type arguments given to it (`defineExpressHandler takes no type arguments: remove them (the define function types the stages)`, the call's only error); a `responseMeta` given to `defineTrpcProcedure` (`tRPC has no responseMeta: …`); in a generic function, an unannotated stage reading a value typed by the type parameter (`a stage of this defineTrpcProcedure call reads a value typed by a type parameter, …`) | at the call |
+| a `define*Handler` config's problems, the ones `HTPipeWithInfer` reports where the pipe is used included; type arguments given to it (`defineExpressHandler takes no type arguments: remove them (the define function types the stages)`, the call's only error, `<any>` included; `defineTrpcProcedure`'s says to annotate the stage that reads the input, which it types `unknown`); a `responseMeta` given to `defineTrpcProcedure` (`tRPC has no responseMeta: …`); in a generic function, an unannotated stage reading a value typed by the type parameter (`a stage of this defineTrpcProcedure call reads a value typed by a type parameter, …`) | at the call |
 | an array spread | at the call (`HTPipeWithInfer`: TS2556) |
 | a missing stage; a key nothing before the stage provides (including a key only a *later* stage of the same kind provides) | where the pipe is used |
 | a key provided with an incompatible type by an earlier stage of another kind (a later fragment's stage may provide it again); the first `redactResponse` vs `execute`'s output (a later `execute` replaces it) | where the pipe is used |
@@ -740,8 +740,9 @@ whatever its position.
 **Spreads and overrides.** An `HTPipe` result keeps its checks through a
 spread (`{ ...pipe }`), including the problems reported at its `HTPipe`
 call, and so does a spread or `Object.assign` that only adds or changes
-a key that isn't a stage (`{ ...pipe, responseMeta }`): an adapter takes
-it. (A functional `responseMeta` there needs its context annotated: an
+a key that isn't a stage (`{ ...pipe, responseMeta }`, over a pipe that
+has a `responseMeta` too): an adapter takes it, and checks the new
+`responseMeta`. (A functional `responseMeta` there needs its context annotated: an
 adapter doesn't type an unannotated one written in its call, and says
 so; `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` types it.) A
 spread of two pipes (`{ ...a, ...b }`) is not a pipe: an adapter
@@ -761,21 +762,29 @@ stage from the rest and checks the rest against it (see
 kind out removes every stage of that kind the pipe composed, including
 ones from a shared base fragment: `const { finalAuthorize: _, ...rest }`
 drops the base's ownership check too, so add it back in the new
-`finalAuthorize`. A replacement that returns less than the old one
-(an `execute` with fewer keys) also needs the stages typed from the old
-one, an inferred `redactResponse` or a stage that read its keys, left out
-and added again with it (`const { execute: _e, redactResponse: _r,
-...rest } = pipe; HTPipeWithInfer(rest, { execute, redactResponse: (u) =>
-… })`), or annotated with what they read; otherwise the kept redactor
-gets `redactResponse was composed with unsafe.n, as the old execute
-returned it, but …`. A new first `extractAmbient`, `extractInputs` or
+`finalAuthorize`. A replacement that returns something else than the old one
+(an `execute` with fewer keys, or more) also needs the stages typed from
+the old one, an inferred `redactResponse` or functional `responseMeta` or
+a stage that read its keys, left out and added again with it (`const {
+execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
+{ execute, redactResponse: (u) => … })`), or annotated with what they
+read; otherwise the kept redactor gets `redactResponse was composed with
+unsafe.n, as the old execute returned it, but …` (or, for a new result
+with more keys, which an omit-style redactor would pass on, `… and the
+new execute returns more (token); …`), and a kept `responseMeta`
+`responseMeta was composed with ctx.secret, as the old execute returned
+it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,
 which `HTPipeWithInfer` doesn't know (an unannotated parameter is
 `unknown` there): give it to the adapter's define function, which types
 it and checks the rest against it, `const { sanitizeInputs: _, ...rest }
 = pipe; defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`, or
 annotate its parameter with the adapter's exported type
-(`ExpressRawInputs`). Piped again
+(`ExpressRawInputs`). (`defineTrpcProcedure` types tRPC's input
+`unknown`, so annotate it there, and leave out a `responseMeta` the pipe
+has, which it refuses: `const { sanitizeInputs: _s, responseMeta: _m,
+...rest } = pipe; defineTrpcProcedure({ ...rest, sanitizeInputs: (i:
+Input) => … })`.) Piped again
 (`HTPipe({ ...pipe, execute })`), it's checked from the stage types it
 then has, so a stage written there must have a declared type.
 (`Object.assign` types a replaced stage as the pipe's stage *and* the new

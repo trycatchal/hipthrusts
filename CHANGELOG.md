@@ -164,16 +164,19 @@ Types (each closes a hole; see **Changed**):
   what `{ ...pipe, execute }` did, leave the stage out first:
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`,
   which runs only the new `execute` and checks the rest against it (a
-  `redactResponse` typed from the old `execute`'s result is an error if
-  the new one returns something else: replace it the same way, or
-  annotate it). Leaving a stage kind out removes every stage of that kind
+  `redactResponse` or functional `responseMeta` typed from the old
+  `execute`'s result is an error if the new one returns something else,
+  more included: replace it the same way, or annotate it). Leaving a stage kind out removes every stage of that kind
   the pipe composed, a shared base fragment's included. To replace the
   first `extractAmbient`, `extractInputs` or `sanitizeInputs`, give it to
   the adapter's define function, which types its parameter:
-  `defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`. Add a
+  `defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`
+  (`defineTrpcProcedure` types tRPC's input `unknown`: annotate it, and
+  leave out a `responseMeta` the pipe has). Add a
   stage the pipe doesn't have with `HTPipeWithInfer(pipe, { etag })`.
   `{ ...pipe }` and `{ ...pipe, responseMeta }` (static, or a function
-  whose context is annotated) are still the pipe; an unannotated
+  whose context is annotated; over a pipe that has one too) are still the
+  pipe, with the new `responseMeta` checked; an unannotated
   functional `responseMeta` written in the adapter call is an error (the
   adapter doesn't type it): write `HTPipeWithInfer(pipe, { responseMeta:
   (ctx) => … })`, which types `ctx` from the pipe.
@@ -251,7 +254,9 @@ Types (each closes a hole; see **Changed**):
   stage; or fix the read. The helpers no longer take type arguments
   (`defineExpressHandler<In, Safe>(…)` is an error, `defineExpressHandler
   takes no type arguments: …`): remove them (the define function types
-  the stages). `defineTrpcProcedure` refuses a `responseMeta` (`tRPC has
+  the stages; for `defineTrpcProcedure`, which types tRPC's input
+  `unknown`, also annotate the stage that reads it). `<any>` and
+  `<never>` are type arguments too. `defineTrpcProcedure` refuses a `responseMeta` (`tRPC has
   no responseMeta: …`): remove it (`toTrpcProcedure` ignores the one a
   pipe shared with the HTTP adapters carries).
 - [ ] **An adapter option written in a fragment** (`finally`, `onError`,
@@ -268,6 +273,17 @@ The full list of error sentences, with what each means, is in
 
 ### Security
 
+- **A redactor kept from a pipe whose `execute` was replaced no longer
+  compiles when the new `execute` returns more** (types only; 1.4.0 has
+  the same hole). Such a redactor is typed from the old `execute`'s
+  result, so an omit-style one, `(u) => { const { secret, ...rest } = u;
+  return rest; }`, passed on whatever else the new one returned: `const {
+  execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
+  execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
+  ...rest, execute })`) compiled and sent the `token`. The new result must
+  now be the old one's type, else `redactResponse was composed with the
+  old execute's result, and the new execute returns more (token); …`:
+  leave `redactResponse` out too and add it again with the new `execute`.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
@@ -947,7 +963,8 @@ Types:
   ...rest } = pipe; HTPipeWithInfer(rest, { execute })` (an
   `HTPipeWithInfer` argument adds a stage, it doesn't replace the pipe's).
   A spread that keeps the pipe's stages (`{ ...pipe }`, `{ ...pipe,
-  responseMeta }`) is still the pipe.
+  responseMeta }`, over a pipe with a `responseMeta` or without) is still
+  the pipe.
   1.4.0 checked such a config per stage with the `HipDepNotMet` /
   `HipReservedContextKey` markers and typed an unannotated stage's
   parameter `any`, so nothing it read was checked: `toExpressHandler({
@@ -1267,9 +1284,9 @@ Types:
   that no stage provides, `ctx.ambient` (even an optional key of it) with
   no `extractAmbient`, and an annotated `responseMeta` that reads any key
   after an `execute` typed `any`. The helpers no longer take type
-  arguments (given any, the call says `defineExpressHandler takes no
-  type arguments: remove them (the define function types the stages)`,
-  its only error), and a
+  arguments (given any, `<any>` included, the call says
+  `defineExpressHandler takes no type arguments: remove them (the define
+  function types the stages)`, its only error), and a
   result adapted inside a generic function whose type parameter its
   checks depend on is refused, as such an `HTPipe` result is: return it,
   and adapt it where it's called. Inside a generic function, a define
@@ -1338,9 +1355,9 @@ Types:
   `define*Handler` call, a spread over a pipe at an adapter), static or as
   what a function returns, with a sentence naming the key: `status` must
   be a number, `headers` an object of string values, and any other key is
-  refused (`responseMeta has a key header, which the adapters don't read
-  (they read status and headers); did you mean headers?`), as is a
-  Promise. 1.4.0's adapters checked the value against `ResponseMeta`,
+  refused (`responseMeta has a key header, which the adapters don't read:
+  they read only status and headers; did you mean headers?`), as is a
+  value that isn't an object (a Promise, an array, `null`). 1.4.0's adapters checked the value against `ResponseMeta`,
   which refused a wrong `status` or header type but not another key; the
   adapters drop such a key, and the `Cache-Control` a misspelt `header`
   held with it.
