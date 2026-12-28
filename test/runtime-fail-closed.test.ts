@@ -263,6 +263,9 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
         'a Promise or other thenable',
         () => ({ then: (r: (v: unknown) => void) => r({}) }),
       ],
+      // (a real Promise whose `then` an own property shadows: still a
+      // Promise by its brand)
+      ['a Promise', () => Object.assign(Promise.resolve({}), { then: 1 })],
       ['a Map', () => new Map([['status', 201]])],
       ['a Set', () => new Set()],
       ['a WeakMap', () => new WeakMap()],
