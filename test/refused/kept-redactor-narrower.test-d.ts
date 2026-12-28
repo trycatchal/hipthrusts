@@ -90,3 +90,21 @@ const B1 = HTPipeWithInfer(r3, {
   execute: () => ({ kind: 'b' as const, secret: 's' }),
 });
 toExpressHandler(B1); // refused: kept-redactor
+
+// Round 34: a redactor inferred from a result typed any is typed any, and
+// is kept only with the execute it was composed with: a new execute that
+// returns any too is refused (round 33 accepted it; one returning a typed
+// result, which an omit-style redactor passed on whole, is refused in
+// test/call-sentences.test.ts).
+declare const json: string;
+const J = HTPipeWithInfer(Base, {
+  finalAuthorize: () => true,
+  execute: () => JSON.parse(json),
+  redactResponse: (u) => {
+    const { secret: _s, ...rest } = u;
+    return rest;
+  },
+});
+const { execute: _j, ...restJ } = J;
+toExpressHandler(HTPipeWithInfer(restJ, { execute: () => JSON.parse(json) })); // refused: kept-redactor
+toExpressHandler(HTPipeWithInfer(J, { execute: () => anyv })); // refused: kept-redactor
