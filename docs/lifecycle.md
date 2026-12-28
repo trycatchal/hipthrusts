@@ -251,11 +251,12 @@ sends every key it doesn't remove, including keys a later or replaced
 `execute` adds. TypeScript's object types are open, so one annotated
 with only the key it removes (`u: { secret: string }`) takes a wider
 result without an error, and the new keys are sent. hipthrusts catches
-this only when the redactor's parameter was inferred from the `execute`
-it was composed with, and that `execute` is then replaced (not when
-another `execute` is added after it). For anything security-relevant,
-write a pick-style redactor, which sends only the keys it names:
-`(u) => ({ id: u.id, name: u.name })`.
+this when the redactor's parameter was inferred from the `execute` it
+was composed with, and that `execute` is then replaced or another is
+added after it; not when the parameter is annotated and the redactor
+omit-style. That annotated omit-style redactor is the one to avoid: for
+anything security-relevant, write a pick-style redactor, which sends
+only the keys it names: `(u) => ({ id: u.id, name: u.name })`.
 
 ### Post-response work: `ctx.defer`
 
