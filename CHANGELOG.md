@@ -24,13 +24,27 @@ runtime (passes a request it should deny, reads `undefined`, answers a
 a minor release rather than a major one, although many items below are
 marked **BREAKING**: each turns such code into an error, at compile time
 or at run time. Where a check can't tell the unsafe form from a safe
-one, it refuses both, and correct code written that way breaks too: an
-adapter now takes only a pipe, because a config written by hand was
-typed loosely enough to compile a stage that read a key nothing
-provides, so a correct hand-written config needs wrapping in its
-adapter's `define*Handler`; and the `mongoose` peer range drops 5–7,
-whose internals the `hipthrusts/mongoose` fail-closed checks can't rely
-on. Each such item has a mechanical rewrite. The checklist below lists
+one, it refuses both, and correct code written that way breaks too:
+
+- an adapter now takes only a pipe, because a config written by hand was
+  typed loosely enough to compile a stage that read a key nothing
+  provides, so a correct hand-written config needs wrapping in its
+  adapter's `define*Handler`;
+- a fragment with a key that isn't a stage or `responseMeta` (a
+  `description` kept next to the stages) is a compile error and a
+  run-time `TypeError`, because the same check catches a misspelt stage,
+  which 1.4.0 silently ignored;
+- the `define*Handler` helpers take no type arguments, and a stage of a
+  `define*Handler` call inside a generic function that reads a value typed
+  by the type parameter needs an annotation;
+- a config annotated with the (now deprecated) `HttpHandlerConfig` type
+  needs the annotation dropped;
+- Hono now sends a `Content-Type` set in `responseMeta` (as Express and
+  Next.js do), where 1.4.0 sent `application/json`;
+- and the `mongoose` peer range drops 5–7, whose internals the
+  `hipthrusts/mongoose` fail-closed checks can't rely on.
+
+Each such item has a mechanical rewrite. The checklist below lists
 them with their rewrites; the sections after it give the details. If you
 are on mongoose 5, 6 or 7 and can't upgrade to 8 yet, pin
 `hipthrusts@~1.4` (1.4.x keeps the old peer range).

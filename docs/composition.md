@@ -865,8 +865,10 @@ without what it declares; avoid them in security-relevant stages:
 - **A class instance's getters and methods.** The types give a context
   the keys of a stage's result type, a class's getters and methods
   included, but the lifecycle spreads the result, which copies only its
-  own enumerable keys. A stage that contributes a class instance is a
-  `500` (a contribution must be a plain object), but `execute`'s result
+  own enumerable keys. A stage that contributes a class instance whose
+  prototype has getters, methods or other members is a `500` (the spread
+  would lose them; an instance whose data is all own fields passes), but
+  `execute`'s result
   is the response and isn't checked: a functional `responseMeta` that
   reads a getter of an `execute` result that is a class instance (an ORM
   document) reads `undefined`. Read it through `ctx.response`, or return
