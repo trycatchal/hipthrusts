@@ -168,14 +168,21 @@ Types (each closes a hole; see **Changed**):
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`,
   which runs only the new `execute` and checks the rest against it. A
   `redactResponse` inferred from the old `execute`'s result is now an
-  error unless the new one returns the same type, or the same with a
-  top-level `null` / `undefined` removed (`T | null` → `T`): 1.4.0
-  compiled a new `execute` that returned more keys, fewer, a narrower
-  type (a nested `string | null` → `string`) or another shape under it,
-  and this is now `redactResponse was composed with the old execute's
+  error unless the new one returns the same type (as TypeScript sees it:
+  `readonly` and `b?:` vs `b: … | undefined` count as different), or
+  the same with its top-level `null`, `undefined` or both removed
+  (`T | null` → `T`), still compared with the original type after such a
+  step: 1.4.0 compiled a new `execute` that returned more keys, fewer, a
+  narrower type (a nested `string | null` → `string`) or another shape
+  under it, and any new `execute` under a redactor inferred from an
+  `execute` that returns `any` (`JSON.parse`, an untyped `.json()`),
+  and each is now `redactResponse was composed with the old execute's
   result, and the new execute returns …` or `redactResponse was composed
-  with unsafe.…, as the old execute returned it, but …`. Leave it out too
-  and add it again with the new `execute`: `const { execute: _e,
+  with unsafe.…, as the old execute returned it, but …` (also for a new
+  shape: `… unsafe as an array, as the old execute returned it, but
+  execute returns an object; …`). A redactor whose parameter is
+  annotated, `(u: any)` included, or has a default isn't checked. Leave
+  it out too and add it again with the new `execute`: `const { execute: _e,
   redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
   redactResponse: (u) => … })`. A functional `responseMeta` typed from the
   old result that the new one doesn't fit is an error too: replace it the
@@ -196,9 +203,12 @@ Types (each closes a hole; see **Changed**):
   (ctx) => … })`, which types `ctx` from the pipe.
 - [ ] **An `execute` added after an inferred redactor** is an error
   unless it returns the same type as the earlier `execute`, or the same
-  with a top-level `null` / `undefined` removed. 1.4.0 compiled one that
-  returned more keys, fewer, a narrower type or another shape (and a
-  pick-style redactor sent only what it named):
+  with its top-level `null`, `undefined` or both removed (the same rules
+  as the item above). 1.4.0 compiled one that returned more keys, fewer,
+  a narrower type or another shape, and any `execute` added after a
+  redactor inferred from an `execute` that returns `any` (`JSON.parse`),
+  which is now refused too (a pick-style redactor sent only what it
+  named):
   ```ts
   const Q = finishPipe(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => ({ pub: u.pub }) });
   toExpressHandler(HTPipe(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
@@ -313,16 +323,16 @@ The full list of error sentences, with what each means, is in
 
 - **A redactor kept from a pipe whose `execute` was replaced no longer
   compiles unless the new `execute` returns the same type** (or the same
-  without a top-level `null` / `undefined`; types only; 1.4.0 has the
-  same hole). Such a redactor is typed from the old `execute`'s
+  without its top-level `null`, `undefined` or both; types only; 1.4.0
+  has the same hole). Such a redactor is typed from the old `execute`'s
   result, so an omit-style one, `(u) => { const { secret, ...rest } = u;
   return rest; }`, passed on whatever else the new one returned: `const {
   execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
   execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
   ...rest, execute })`) compiled and sent the `token`. The new result must
-  now be the old one's type, or that type with a top-level `null` /
-  `undefined` removed (`findById()` → `findById().orFail()`, `T | null`
-  → `T`). Any other change is an error: a wider result, a narrower one
+  now be the old one's type, or that type with its top-level `null`,
+  `undefined` or both removed (`findById()` → `findById().orFail()`,
+  `T | null` → `T`, `T | null | undefined` → `T | null`). Any other change is an error: a wider result, a narrower one
   (also deep down: a nested `string | null` → `string`, a literal for a
   `string`, fewer keys), or a different array, tuple or union shape,
   `redactResponse was composed with the old execute's result, and the new
@@ -332,8 +342,17 @@ The full list of error sentences, with what each means, is in
   a redactor, `HTPipeWithInfer(pipe, { execute })`, whose result is the
   one redacted: `redactResponse was composed with an earlier execute's
   result, and the execute added after it returns more (token); …`; leave
-  the redactor out and add it again after the new `execute`. A redactor
-  whose parameter is annotated, or typed `any`, isn't checked: an
+  the redactor out and add it again after the new `execute`. The check
+  holds through a chain: after an accepted `T | null` → `T`, a later
+  replaced or added `execute` is still compared with the type the
+  redactor was written for. "The same type" is the same as TypeScript
+  sees it: a `readonly` modifier, or `{ b?: string }` for `{ b: string |
+  undefined }`, counts as different. A redactor inferred from an
+  `execute` that returns `any` (`JSON.parse`, an untyped `.json()`) is
+  checked too: such a pipe can't keep it across a replaced or added
+  `execute`; leave it out and add it again. A redactor whose parameter
+  is annotated, `(u: any)` included, or has a default (`(u = fallback)
+  => …`, whose parameter type gains `| undefined`) isn't checked: an
   annotated omit-style one still passes new keys on, so write a
   pick-style one.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
