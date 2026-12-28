@@ -18,6 +18,7 @@ const dir = path.join(root, 'test', '__docs_examples__');
 
 const PRELUDE = `
 import { z } from 'zod';
+import type { Types } from 'mongoose';
 export { z };
 import { htZodFactory } from '../../src/zod.js';
 export { toNextHandler } from '../../src/next.js';
@@ -36,7 +37,10 @@ export declare const ThingModel: {
     options?: { returnDocument?: 'before' | 'after' }
   ): Query<Thing | null>;
   create(doc: { name: string }): Promise<Thing>;
-  find(filter: {}, projection: {}): { lean(): Promise<Thing[]> };
+  // lean() gives plain objects whose _id is an ObjectId, as mongoose's does.
+  find(filter: {}, projection: {}): {
+    lean(): Promise<{ _id: Types.ObjectId; id: string; name: string; ownerId: string }[]>;
+  };
 };
 type Router = { get(path: string, h: unknown): void; put(path: string, h: unknown): void };
 export declare const app: Router;
