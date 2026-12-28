@@ -56,9 +56,11 @@ function honoBaselineExtractInputs(raw: HonoRaw): HttpRawInputs {
 // defineExpressHandler does (see DefineFn), with an unannotated
 // extractAmbient given the raw HonoRaw and an unannotated extractInputs (or
 // sanitizeInputs) the canonical { params, query, body, headers }.
-export const defineHonoHandler: DefineFn<HonoRaw, HttpRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineHonoHandler: DefineFn<
+  HonoRaw,
+  HttpRawInputs,
+  'defineHonoHandler'
+> = ((config: unknown) => config) as never;
 
 export function toHonoHandler<
   TConf extends HipAdapterGate<

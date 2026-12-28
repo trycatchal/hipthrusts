@@ -1513,7 +1513,25 @@ type ArgRefused<T, N extends number, I> =
       ? never
       : string extends keyof T
         ? never // (an index signature: IndexFragMsg's)
-        : StagesRefused<T, keyof T & RefusedKeys, I>;
+        : HttpConfigShaped<T> extends true
+          ? HttpConfigMsg
+          : StagesRefused<T, keyof T & RefusedKeys, I>;
+// A config typed with the exported HttpHandlerConfig (deprecated) has every
+// optional stage key a stage that may be undefined, written or not: the
+// sentence names the annotation, not a key the user never wrote.
+type HttpConfigShaped<T> = [
+  Exclude<
+    'extractAmbient' | 'extractInputs' | 'loadResources' | 'etag',
+    OptionalKeyOf<T>
+  >,
+] extends [never]
+  ? true
+  : false;
+type OptionalKeyOf<T> = {
+  [K in keyof T]-?: {} extends Pick<T, K> ? K : never;
+}[keyof T];
+type HttpConfigMsg =
+  "this config's type makes extractAmbient, extractInputs, loadResources and etag optional, as HttpHandlerConfig does, and hipthrusts doesn't compose a stage that may be missing: drop the HttpHandlerConfig annotation, and let the define function type the stages";
 // The keys the refusals look at: the stages, and a functional responseMeta
 // (the adapters call it with the final context, so it is a stage too).
 type RefusedKeys = CalledKeys | 'responseMeta';
@@ -3650,10 +3668,17 @@ export interface Tpl<
 // at the call, as the argument is the whole handler. The result is a pipe,
 // which every adapter takes.
 // (The define functions' type; the parameters are HTPipeWithInferFn's
-// first overload's, with X.)
+// first overload's, with X, and NoTypeArgs: Name is the function's name,
+// for its sentences.)
+// (NoTypeArgs: 1.4.0's define functions took type arguments,
+// `defineExpressHandler<In, Safe>(…)`; given any, the first is checked
+// against this parameter's constraint, the sentence (TS2344 names it), and
+// the handler's parameter is any, so that the stale arguments, which
+// would type the handler, add no misleading error of their own.)
 // prettier-ignore
-export interface DefineFn<Raw, Canon> {
+export interface DefineFn<Raw, Canon, Name extends string = 'the define function'> {
   <
+    NoTypeArgs extends DefineTypeArgsMsg<Name> = DefineTypeArgsMsg<Name>,
     T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
     X1 = never,
     S1 = Init,
@@ -3662,9 +3687,42 @@ export interface DefineFn<Raw, Canon> {
     FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
   >(
     this: CallThis<S1, T1, 1, [A1, Z1, P1, L1, F1], [T1]>,
-    handler: CallErr<S1, T1, 1, [A1, Z1, P1, L1, F1]> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
-  ): InferredPipe<[T1], readonly unknown[]>;
+    handler: TypeArgsGiven<NoTypeArgs, Name> & DefineCallErr<S1, T1, [A1, Z1, P1, L1, F1], Name> & DefineErr<S1, T1, [A1, Z1, P1, L1, F1]> & T1 & UnknownKeysOf<T1> & DefineTpl<Raw, Canon, X1, A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1>
+  ): DefinedPipe<T1, Name>;
 }
+type DefineTypeArgsMsg<Name extends string> =
+  `hipthrusts: ${Name} takes no type arguments: remove them and annotate the stages instead`;
+type TypeArgsGiven<NoTypeArgs, Name extends string> = [NoTypeArgs] extends [
+  DefineTypeArgsMsg<Name>,
+]
+  ? unknown
+  : any;
+// CallErr, but an inline stage's sentence (InlineMsg) is a define call's
+// own: a define function types every stage, and a stage it can't type is
+// one whose context depends on a type parameter (a define call in a
+// generic function whose stages return values typed by it), which tsc
+// can't infer through. (Annotating the stages that read those values
+// works.)
+type DefineCallErr<S, T, X, Name extends string> = Report<
+  Ok<
+    T,
+    IsUnion<T> extends true ? never : DefineP<CallProblem<S, T, 1, X>, Name>
+  >,
+  DefineP<CallProblem<S, T, 1, X>, Name>
+>;
+type DefineP<P, Name extends string> = P extends InlineMsg
+  ? DefineGenericMsg<Name>
+  : P;
+type DefineGenericMsg<Name extends string> =
+  `a stage of this ${Name} call reads a value typed by a type parameter, which ${Name} can't infer through: annotate the stages that read it, as execute: (c: { inputs: T }) => …`;
+// A define call's result. When the call fails, tsc types the result again
+// without the handler (it has a stage with an unannotated parameter), so
+// T1 is Uninferred: the result is then only the mark, whose sentence says
+// the define call failed (HTPipeWithInfer's would name HTPipeWithInfer).
+type DefinedPipe<T1, Name extends string> =
+  SameT<T1, Uninferred> extends true
+    ? BrokenPipe<`this ${Name} call has a type error (reported at the call), so its result can't be checked here`>
+    : InferredPipe<[T1], readonly unknown[]>;
 // The template a define function's handler is typed by: Tpl's, with the
 // adapter's raw request and canonical inputs for the first extractor and
 // sanitizer (see DefineFn). (Its own interface, rather than Tpl with

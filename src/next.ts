@@ -66,9 +66,11 @@ function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
 // defineExpressHandler does (see DefineFn), with an unannotated
 // extractAmbient given the raw NextRaw and an unannotated extractInputs (or
 // sanitizeInputs) the canonical { params, query, body, headers }.
-export const defineNextHandler: DefineFn<NextRaw, HttpRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineNextHandler: DefineFn<
+  NextRaw,
+  HttpRawInputs,
+  'defineNextHandler'
+> = ((config: unknown) => config) as never;
 
 export function toNextHandler<
   TConf extends HipAdapterGate<

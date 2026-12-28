@@ -49,9 +49,11 @@ function fastifyBaselineExtractInputs(raw: FastifyRaw): HttpRawInputs {
 // defineExpressHandler does (see DefineFn), with an unannotated
 // extractAmbient given the raw FastifyRaw and an unannotated extractInputs (or
 // sanitizeInputs) the canonical { params, query, body, headers }.
-export const defineFastifyHandler: DefineFn<FastifyRaw, HttpRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineFastifyHandler: DefineFn<
+  FastifyRaw,
+  HttpRawInputs,
+  'defineFastifyHandler'
+> = ((config: unknown) => config) as never;
 
 export function toFastifyHandler<
   TConf extends HipAdapterGate<

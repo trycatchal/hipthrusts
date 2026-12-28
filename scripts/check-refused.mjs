@@ -86,7 +86,7 @@ const REFUSALS = {
 // refusal's own error must be in the same
 // statement.
 const FOLLOW_ON =
-  /^TS70(?:06|31) |^TS2578 |^TS2339 |^TS2344 Type 'false' does not satisfy the constraint 'true'|hipthrusts: this finishPipe call has a type error \(reported at the call\), so its handler can't be checked here|hipthrusts: this HTPipeWithInfer call has a type error \(reported at the call\), so its result can't be checked here/;
+  /^TS70(?:06|31) |^TS2578 |^TS2339 |^TS2344 Type 'false' does not satisfy the constraint 'true'|hipthrusts: this finishPipe call has a type error \(reported at the call\), so its handler can't be checked here|hipthrusts: this (?:HTPipeWithInfer|define\w+) call has a type error \(reported at the call\), so its result can't be checked here/;
 const MARKER = /\/\/ refused: ([\w-]+)( \+follow-on)?\s*$/;
 
 // Each pattern must match its own sentences, as src writes them, and no

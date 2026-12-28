@@ -65,9 +65,11 @@ export interface HipExpressHandlerOptions extends HttpAdapterOptions {
 // extractInputs (or, without one, sanitizeInputs) the canonical
 // { params, query, body, headers }. The result is a pipe. (At run time,
 // the object itself.)
-export const defineExpressHandler: DefineFn<ExpressRaw, ExpressRawInputs> = ((
-  config: unknown
-) => config) as never;
+export const defineExpressHandler: DefineFn<
+  ExpressRaw,
+  ExpressRawInputs,
+  'defineExpressHandler'
+> = ((config: unknown) => config) as never;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.
 function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
