@@ -41,7 +41,7 @@ describe('non-fragment HTPipe arguments', () => {
       })
     ).toThrow(
       new TypeError(
-        'hipthrusts: HTPipe\'s argument 3 has the key "finalAuthorise", which is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
+        'hipthrusts: HTPipe\'s argument 3 has the key "finalAuthorise", which is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?'
       )
     );
   });

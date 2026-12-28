@@ -4,21 +4,26 @@
 //   TypeError for an argument that isn't a fragment: null or undefined, a
 //   key that is neither a stage nor responseMeta, a stage that isn't a
 //   function (undefined is no stage, as the types take it), a
-//   responseMeta that is neither an object nor a function;
+//   responseMeta that is neither a plain object nor a function;
 // - an authorization stage passes only with true or a plain object, and
 //   denies with a falsy value; anything else is a 500: a truthy string or
-//   number (which denied), a function, a class instance or a Date (which
-//   passed, with their keys spread into the context);
+//   number or a function (which denied), a class instance with methods or
+//   getters, or a Date (which passed, with their own keys spread into the
+//   context);
 // - a stage result the lifecycle spreads (a loader's, a chained
 //   extractor's, the handler extractInputs an adapter composes with its
 //   baseline) must be a plain object or falsy, else a 500 naming the stage:
 //   spreading a class instance keeps only its own keys, not its getters.
+// "Plain" includes a null-prototype object, one from another realm (a vm
+// context) and a class instance whose data is all own fields (its
+// prototypes hold nothing but `constructor`), whose spread loses nothing.
 // execute's result is the response, and isn't checked.
 import express from 'express';
 import fastify from 'fastify';
 import { Hono } from 'hono';
 import { NextRequest } from 'next/server';
 import type { AddressInfo } from 'node:net';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   executeHipthrustable,
@@ -26,6 +31,7 @@ import {
   HipInternal,
   HTPipe,
   HTPipeWithInfer,
+  UNSAFE_SLICES,
   withDefaultImplementations,
 } from '../src/index.js';
 import { toExpressHandler } from '../src/express.js';
@@ -83,6 +89,23 @@ class Session {
     return 'admin';
   }
 }
+// (all of their data is own fields: spreading one loses nothing)
+class Bag {
+  constructor(public post: { id: string }) {}
+}
+class Sess {
+  constructor(public id = 's') {}
+}
+class SubSess extends Sess {}
+// (a method on the prototype: spreading one loses it)
+class Doc {
+  constructor(public id: string) {}
+  save() {
+    return this.id;
+  }
+}
+// a plain object made in another realm
+const foreign = (source: string): object => vm.runInNewContext(source);
 
 describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
   it('throw for a null or undefined argument, naming it', () => {
@@ -105,11 +128,36 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
     expect(() =>
       pipeOf(Full, { finalAuthorise: () => false, responseMeta: {} })
     ).toThrow(
-      'hipthrusts: HTPipe\'s argument 2 has the key "finalAuthorise", which is not a stage or responseMeta, so it would be ignored; check its spelling'
+      new TypeError(
+        'hipthrusts: HTPipe\'s argument 2 has the key "finalAuthorise", which is not a stage or responseMeta, so it would be ignored; did you mean finalAuthorize?'
+      )
     );
     expect(() => inferOf(Full, { note: 'x' })).toThrow(
-      'HTPipeWithInfer\'s argument 2 has the key "note"'
+      new TypeError(
+        'hipthrusts: HTPipeWithInfer\'s argument 2 has the key "note", which is not a stage or responseMeta, so it would be ignored; check its spelling (the stages: extractAmbient, extractInputs, sanitizeInputs, preAuthorize, loadResources, finalAuthorize, etag, execute, redactResponse), or keep other data outside the stages: { note, handler }'
+      )
     );
+  });
+
+  it("suggest the closest stage, by the types' rule", () => {
+    const suggested: Array<[string, string | undefined]> = [
+      ['loadResource', 'loadResources'],
+      ['Execute', 'execute'],
+      ['pre_authorize', 'preAuthorize'],
+      ['execut', 'execute'],
+      ['responsemeta', 'responseMeta'],
+      ['sanitise', 'sanitizeInputs'],
+      // (shares only "exec", under 5 letters: no guess)
+      ['exectue', undefined],
+      ['etags', undefined],
+    ];
+    for (const [key, closest] of suggested) {
+      expect(() => pipeOf(Full, { [key]: () => true })).toThrow(
+        closest
+          ? `which is not a stage or responseMeta, so it would be ignored; did you mean ${closest}?`
+          : 'which is not a stage or responseMeta, so it would be ignored; check its spelling'
+      );
+    }
   });
 
   it('throw for a stage that is not a function', () => {
@@ -131,11 +179,37 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
 
   it('throw for a responseMeta that is neither an object nor a function', () => {
     expect(() => pipeOf(Full, { responseMeta: 201 })).toThrow(
-      "hipthrusts: HTPipe's argument 2's responseMeta is a number; responseMeta is an object ({ status, headers }) or a function of the final context that returns one"
+      "hipthrusts: HTPipe's argument 2's responseMeta is a number; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one"
     );
     expect(() => pipeOf(Full, { responseMeta: null })).toThrow(
-      'responseMeta is null; responseMeta is an object'
+      'responseMeta is null; responseMeta is a plain object'
     );
+  });
+
+  it('throw for a responseMeta that is an array or another object that is not plain', () => {
+    expect(() => pipeOf(Full, { responseMeta: [] })).toThrow(
+      new TypeError(
+        "hipthrusts: HTPipe's argument 2's responseMeta is an array; responseMeta is a plain object ({ status, headers }) or a function of the final context that returns one"
+      )
+    );
+    expect(() => pipeOf(Full, { responseMeta: new Date(0) })).toThrow(
+      'responseMeta is a Date; responseMeta is a plain object'
+    );
+    expect(() => pipeOf(Full, { responseMeta: new Doc('d') })).toThrow(
+      'responseMeta is an instance of Doc; responseMeta is a plain object'
+    );
+    expect(() =>
+      toExpressHandler(loose({ ...Full, responseMeta: [] }))
+    ).toThrow("toExpressHandler's handler's responseMeta is an array");
+    // (what a plain object passes: one from another realm, a null-prototype
+    // one, an instance whose data is all own fields)
+    for (const meta of [
+      foreign('({ status: 201 })'),
+      Object.assign(Object.create(null), { status: 201 }),
+      new Sess(),
+    ]) {
+      expect(() => pipeOf(Full, { responseMeta: meta })).not.toThrow();
+    }
   });
 
   it('accept fragments, stages set to undefined, and both responseMeta forms', async () => {
@@ -162,14 +236,24 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
       "hipthrusts: finishPipe's handler's execute is a string, not a function"
     );
     expect(() => loose(finishPipe)(undefined, Full)).toThrow(
-      "hipthrusts: finishPipe's pipe is undefined"
+      new TypeError(
+        "hipthrusts: finishPipe's pipe is undefined: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)"
+      )
+    );
+    // (a handler is a fragment, as an HTPipe argument is)
+    expect(() => loose(finishPipe)(Full, null)).toThrow(
+      "hipthrusts: finishPipe's handler is null, not a fragment"
     );
   });
 });
 
 describe('the adapters check the handler they get', () => {
   const bad: Array<[string, unknown, string]> = [
-    ['undefined', undefined, 'handler is undefined, not a fragment'],
+    [
+      'undefined',
+      undefined,
+      'handler is undefined: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)$',
+    ],
     [
       'a misspelt stage key',
       { ...Full, finalAuthorise: () => false },
@@ -211,6 +295,8 @@ describe('an authorization result that is neither true, falsy nor a plain object
     ['a class instance', () => new Session('u1'), 'an instance of Session'],
     ['a Date', () => new Date(0), 'a Date'],
     ['a RegExp', () => /x/, 'a RegExp'],
+    ['an instance with a method', () => new Doc('d'), 'an instance of Doc'],
+    ['a Date from another realm', () => foreign('new Date(0)'), 'a Date'],
   ];
   for (const [name, result, described] of notAPass) {
     it(`preAuthorize returning ${name}`, async () => {
@@ -266,6 +352,30 @@ describe('an authorization result that is neither true, falsy nor a plain object
     expect(ok?.response).toBe(1);
     expect([seen.user, seen.t]).toEqual(['u', 1]);
   });
+
+  it('objects whose spread loses nothing pass: from another realm, frozen, or own fields only', async () => {
+    let seen: any;
+    const { ok } = await runCore({
+      ...Full,
+      preAuthorize: () => foreign('({ user: "u" })'),
+      finalAuthorize: () => new Bag({ id: 'p1' }),
+      execute: (c: any) => {
+        seen = c;
+        return 1;
+      },
+    });
+    expect(ok?.response).toBe(1);
+    expect([seen.user, seen.post]).toEqual(['u', { id: 'p1' }]);
+    for (const pass of [
+      () => Object.freeze({ a: 1 }),
+      () => new Sess(),
+      () => new SubSess(),
+      () => foreign('Object.create(null)'),
+    ]) {
+      const { ok: passed } = await runCore({ ...Full, finalAuthorize: pass });
+      expect(passed?.response).toEqual({ ok: true });
+    }
+  });
 });
 
 describe('a stage result the lifecycle spreads must be a plain object or falsy', () => {
@@ -275,6 +385,8 @@ describe('a stage result the lifecycle spreads must be a plain object or falsy',
     ['a Map', () => new Map([['doc', 1]]), 'a Map'],
     ['an array', () => [{ doc: 1 }], 'an array'],
     ['a string', () => 'doc', 'a string'],
+    ['an instance with a method', () => new Doc('d'), 'an instance of Doc'],
+    ['an array from another realm', () => foreign('[{ doc: 1 }]'), 'an array'],
   ];
   for (const [name, result, described] of notPlain) {
     it(`loadResources returning ${name} is a 500 naming it`, async () => {
@@ -325,6 +437,46 @@ describe('a stage result the lifecycle spreads must be a plain object or falsy',
     );
     expect(ok?.response).toBe(1);
     expect([seen.a, seen.b]).toEqual([1, 2]);
+  });
+
+  it('a plain object from another realm, or an instance whose data is all own fields, is spread', async () => {
+    let seen: any;
+    const { ok } = await runCore(
+      HTPipe(
+        Full,
+        { loadResources: () => foreign('({ a: 1 })') },
+        { loadResources: () => new Bag({ id: 'p1' }) },
+        { loadResources: () => new SubSess('s2') },
+        {
+          execute: (c: any) => {
+            seen = c;
+            return 1;
+          },
+        }
+      )
+    );
+    expect(ok?.response).toBe(1);
+    expect([seen.a, seen.post, seen.id]).toEqual([1, { id: 'p1' }, 's2']);
+  });
+
+  it('a sanitizer output carrying the UNSAFE_SLICES remainder must be plain too', async () => {
+    // (its spread drops the remainder; on a Doc it would drop save too)
+    const out = Object.assign(new Doc('d'), { [UNSAFE_SLICES]: {} });
+    expect(
+      await internalReason({ ...Full, sanitizeInputs: () => out })
+    ).toMatch('hipthrusts: sanitizeInputs returned an instance of Doc');
+    let seen: any;
+    const { ok } = await runCore({
+      ...Full,
+      sanitizeInputs: () =>
+        Object.assign(new Sess('s1'), { [UNSAFE_SLICES]: {} }),
+      execute: (c: any) => {
+        seen = c.inputs;
+        return 1;
+      },
+    });
+    expect(ok?.response).toBe(1);
+    expect(seen).toEqual({ id: 's1' });
   });
 
   it("a class instance's getter used to be lost: the 500 is instead of that", async () => {
@@ -403,6 +555,40 @@ describe("an adapter's composed extractInputs result must be a plain object or f
       })
     );
     await expect(own({ ctx: {}, input: 'raw' })).resolves.toEqual({ ok: true });
+  });
+
+  it('an instance whose data is all own fields is merged; one with a method is a 500', async () => {
+    const app = express();
+    let seen: any;
+    const ok = (extractInputs: () => unknown) =>
+      toExpressHandler(
+        loose({
+          ...Full,
+          extractInputs,
+          sanitizeInputs: (u: any) => {
+            seen = u;
+            return {};
+          },
+          finalAuthorize: () => new Bag({ id: 'p1' }),
+          execute: (c: any) => ({ post: c.post }),
+        }),
+        { onError }
+      );
+    app.get(
+      '/own',
+      ok(() => new Sess('s1'))
+    );
+    app.get(
+      '/method',
+      ok(() => new Doc('d'))
+    );
+    const own = await get(app, '/own?q=1');
+    expect(own).toEqual({ status: 200, body: { post: { id: 'p1' } } });
+    expect([seen.id, seen.query.q]).toEqual(['s1', '1']);
+    expect((await get(app, '/method')).status).toBe(500);
+    expect(lastReason()).toMatch(
+      'hipthrusts: extractInputs returned an instance of Doc, not a plain object'
+    );
   });
 
   it('a plain or falsy result is still merged over the canonical inputs', async () => {
