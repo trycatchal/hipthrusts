@@ -1,5 +1,6 @@
 // Runtime checks on what a stage returned. Internal: not an entry point.
 import { HipBadInputs, HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import type { AllStageKeys } from './types.js';
 
 // The stages the lifecycle calls WITHOUT awaiting them.
 export type SyncStageName =
@@ -654,19 +655,25 @@ const SPREAD_INTO: Record<SpreadStageName, string> = {
   finalAuthorize: 'the context',
 };
 
-// The keys a fragment (an HTPipe argument, or the handler an adapter gets)
-// may have: the stages, and responseMeta, which the HTTP adapters read.
-const FRAGMENT_STAGE_KEYS: readonly string[] = [
+// The lifecycle's stages but etag, in the order they run (index.ts reads
+// it, to tell a fragment's stages from what it passes through).
+export const ALL_STAGE_KEYS: readonly AllStageKeys[] = [
   'extractAmbient',
   'extractInputs',
   'sanitizeInputs',
   'preAuthorize',
   'loadResources',
   'finalAuthorize',
-  'etag',
   'execute',
   'redactResponse',
 ];
+
+// The keys a fragment (an HTPipe argument, or the handler an adapter gets)
+// may have: the stages, etag (which runs before execute), and
+// responseMeta, which the HTTP adapters read.
+const FRAGMENT_STAGE_KEYS: readonly string[] = ALL_STAGE_KEYS.flatMap((key) =>
+  key === 'execute' ? ['etag', key] : [key]
+);
 
 // The adapters' options (their second argument), each with an adapter that
 // takes it, for the sentence when one is put in a fragment instead.

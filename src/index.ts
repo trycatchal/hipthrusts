@@ -21,6 +21,7 @@ import {
   SanitizeInputs,
 } from './lifecycle-functions.js';
 import {
+  ALL_STAGE_KEYS,
   assertFragment,
   assertNotThenable,
   assertExtractedInputs,
@@ -30,7 +31,6 @@ import {
   type StoredValueSource,
 } from './stage-results.js';
 import {
-  AllStageKeys,
   HasUnsafeSlices,
   HasRedactResponse,
   HasSanitizeInputs,
@@ -613,21 +613,10 @@ function checkedPipe(name: string, objs: any[]) {
   return assemble(objs);
 }
 
-const ALL_STAGE_KEYS: AllStageKeys[] = [
-  'extractAmbient',
-  'extractInputs',
-  'sanitizeInputs',
-  'preAuthorize',
-  'loadResources',
-  'finalAuthorize',
-  'execute',
-  'redactResponse',
-];
-
 function nonStageKeysOf(obj: Record<string, any>) {
   const out: Record<string, any> = {};
   for (const key of Object.keys(obj)) {
-    if (!(ALL_STAGE_KEYS as string[]).includes(key)) {
+    if (!(ALL_STAGE_KEYS as readonly string[]).includes(key)) {
       out[key] = obj[key];
     }
   }
