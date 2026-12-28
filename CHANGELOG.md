@@ -169,7 +169,9 @@ Types (each closes a hole; see **Changed**):
   which runs only the new `execute` and checks the rest against it. A
   `redactResponse` inferred from the old `execute`'s result is now an
   error unless the new one returns the same type (as TypeScript sees it:
-  `readonly` and `b?:` vs `b: … | undefined` count as different), or
+  an intersection vs the object it makes, a class with `private` members
+  vs a plain object, `readonly`, and `b?:` vs `b: … | undefined` count as
+  different), or
   the same with its top-level `null`, `undefined` or both removed
   (`T | null` → `T`), still compared with the original type after such a
   step: 1.4.0 compiled a new `execute` that returned more keys, fewer, a
@@ -346,10 +348,11 @@ The full list of error sentences, with what each means, is in
   holds through a chain: after an accepted `T | null` → `T`, a later
   replaced or added `execute` is still compared with the type the
   redactor was written for. "The same type" is the same as TypeScript
-  sees it, except that an intersection counts as the object it makes
-  (`{ a: string } & { b: string }` as `{ a: string; b: string }`): a
-  `readonly` modifier, or `{ b?: string }` for `{ b: string | undefined }`,
-  counts as different. A redactor inferred from an `execute` that returns
+  sees it, with no exception: an intersection and the object it makes
+  (`{ a: string } & { b: string }` and `{ a: string; b: string }`), a
+  class with `private` or `protected` members and a plain object with
+  its public keys, a `readonly` modifier, and `{ b?: string }` for
+  `{ b: string | undefined }` all count as different. A redactor inferred from an `execute` that returns
   `any` (`JSON.parse`, an untyped `.json()`) is checked too: such a pipe
   can't keep it across a replaced or added `execute`, even one that
   returns `any` again; leave it out and add it again. A redactor whose parameter

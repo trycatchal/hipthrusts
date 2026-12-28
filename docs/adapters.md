@@ -105,7 +105,8 @@ added again with it, `const { execute: _e, redactResponse: _r, ...rest }
 = ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
 … })`, or, all but the redactor, annotated with what they read (a kept
 inferred redactor accepts only a result of the old one's type, as
-TypeScript sees it, or that type without its top-level `null`,
+TypeScript sees it (an intersection and the object it makes count as
+different), or that type without its top-level `null`,
 `undefined` or both, as with `orFail` above; any other result, wider,
 narrower or another shape, gets
 `redactResponse was composed with unsafe.…, as the old execute returned

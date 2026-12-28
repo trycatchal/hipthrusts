@@ -786,10 +786,12 @@ new result of the old one's type, or that type with its top-level
 `findById().orFail()`, `T | null` → `T`, `T | null | undefined` →
 `T | null`); after such a step, a later replaced or added `execute` is
 still compared with the type the redactor was written for. "The same
-type" is as TypeScript sees it, except that an intersection counts as
-the object it makes (`{ a: string } & { b: string }` as
-`{ a: string; b: string }`): a `readonly` modifier, or `{ b?: string }`
-for `{ b: string | undefined }`, counts as different.
+type" is as TypeScript sees it, with no exception: an intersection and
+the object it makes (`{ a: string } & { b: string }` and
+`{ a: string; b: string }`), a class with `private` or `protected`
+members and a plain object with its public keys, a `readonly` modifier,
+and `{ b?: string }` for `{ b: string | undefined }` all count as
+different.
 Any other change, wider, narrower (also deep down: a nested
 `string | null` → `string`, a literal for a `string`, fewer keys) or a
 different array, tuple or union shape, is an error, and the fix is
