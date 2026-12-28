@@ -787,7 +787,8 @@ new result of the old one's type, or that type with its top-level
 `T | null`); after such a step, a later replaced or added `execute` is
 still compared with the type the redactor was written for. "The same
 type" is as TypeScript sees it: a `readonly` modifier, or
-`{ b?: string }` for `{ b: string | undefined }`, counts as different. Any other change, wider, narrower (also deep down: a nested
+`{ b?: string }` for `{ b: string | undefined }`, counts as different.
+Any other change, wider, narrower (also deep down: a nested
 `string | null` → `string`, a literal for a `string`, fewer keys) or a
 different array, tuple or union shape, is an error, and the fix is
 always to leave it out and add it again with the new `execute`:
