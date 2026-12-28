@@ -140,10 +140,7 @@ Types (each closes a hole; see [Changed](#changed)):
   no longer checked as a pipe: …`** (or `… given etag by a spread …`,
   `… with its execute stage left out …`). An `HTPipeWithInfer` argument
   adds stages, it doesn't replace them, so leave the old one out first:
-  ```ts
-  const { execute: _, ...rest } = pipe;
-  HTPipeWithInfer(rest, { execute });
-  ```
+  `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`.
   On `redactResponse was composed with …`, leave the redactor out too
   (`redactResponse: _r`) and add it again with the new `execute`; replace
   or annotate a functional `responseMeta` the same way. A new first
