@@ -212,13 +212,14 @@ and are a `500`.
 A plain object here is any object whose spread loses nothing: an object
 literal, a frozen one, a null-prototype object, one from another realm
 (a `vm` context, or the host realm under Jest's `node` environment), and
-a class instance whose data is all own fields, such as `class Bag {
-constructor(public post: Post) {} }`, whose prototype holds nothing but
-its `constructor`. Each passes and contributes its keys. `PreAuthorizeTo`,
-`PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
-store the projector's value under a key instead of spreading it, so a
-collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
-return it as the stage result, so the rule above applies):
+a class instance whose data is all own, enumerable fields, such as
+`class Bag { constructor(public post: Post) {} }`, whose prototype holds
+nothing but its `constructor`. Each passes and contributes its keys.
+`PreAuthorizeTo`, `PreAuthorizeFromTo`, `FinalAuthorizeTo` and
+`FinalAuthorizeFromTo` store the projector's value under a key instead
+of spreading it, so a collection is fine there (`PreAuthorizeFrom` and
+`FinalAuthorizeFrom` return it as the stage result, so the rule above
+applies):
 `PreAuthorizeTo((ctx: { ambient: { user: User } }) =>
 ctx.ambient.user.roles, 'roles')` passes with the roles array, and a
 later stage reads it as `ctx.roles`. A `false` projection denies, so
