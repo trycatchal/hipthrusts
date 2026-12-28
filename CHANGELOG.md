@@ -24,12 +24,28 @@ runtime (passes a request it should deny, reads `undefined`, answers a
 a minor release rather than a major one, although many items below are
 marked **BREAKING**: each turns such code into an error, at compile time
 or at run time. Where a check can't tell the unsafe form from a safe
-one, it refuses both, and correct code written that way breaks too:
+one, it refuses both, and correct code written that way breaks too. The
+main cases:
 
 - an adapter now takes only a pipe, because a config written by hand was
   typed loosely enough to compile a stage that read a key nothing
   provides, so a correct hand-written config needs wrapping in its
   adapter's `define*Handler`;
+- for the same reason, an adapter refuses a pipe whose stage was replaced,
+  added or left out by a spread (`{ ...pipe, execute }`) or
+  `Object.assign`: leave the stage out by destructuring and add the new
+  one with `HTPipeWithInfer`;
+- a synchronous stage now rejects a Promise, which breaks an `async`
+  `extractAmbient` or `sanitizeInputs` whose result later stages awaited,
+  and an `async` `redactResponse` on tRPC;
+- an authorizer or loader result whose spread would lose something (a
+  class instance with methods or getters) is a `500`, even when later
+  stages read only its own fields;
+- some shapes the types can't check are refused although they may run
+  correctly: a stage that may be `undefined`, a union-typed stage or
+  fragment, an optional or union context parameter, a stage typed `any`,
+  a context typed `Record<string, …>`, and adapting a pipe inside a
+  generic function;
 - a fragment with a key that isn't a stage or `responseMeta` (a
   `description` kept next to the stages) is a compile error and a
   run-time `TypeError`, because the same check catches a misspelt stage,
@@ -45,7 +61,7 @@ one, it refuses both, and correct code written that way breaks too:
   `hipthrusts/mongoose` fail-closed checks can't rely on.
 
 Each such item has a mechanical rewrite. The checklist below lists
-them with their rewrites; the sections after it give the details. If you
+every one, with its rewrite; the sections after it give the details. If you
 are on mongoose 5, 6 or 7 and can't upgrade to 8 yet, pin
 `hipthrusts@~1.4` (1.4.x keeps the old peer range).
 
