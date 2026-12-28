@@ -773,9 +773,10 @@ type EtagRet<F> = [F] extends [never]
       : [Ret<F>] extends [PromiseOrSync<ETagResult>]
         ? never
         : `etag returns ${TName<Exclude<Awaited<Ret<F>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
-// An authorizer passes with true or an object and denies with anything
-// else: one that may return a string, a number (other than '' and 0) or a
-// symbol denies with it, which is a type error rather than a check.
+// An authorizer passes with true or an object and denies with a falsy
+// value: one that may return a string, a number (other than '' and 0) or a
+// symbol fails the request with a 500 when it does (core's
+// authorizationPassed), so it is a type error rather than a check.
 type AuthRetMsg<T> = FirstStr<
   [
     AuthRet<'preAuthorize', GetM<T, 'preAuthorize'>>,

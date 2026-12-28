@@ -100,8 +100,8 @@ declare const maybe: (() => boolean) | undefined;
 // main: an error too (TS2345)
 // @ts-expect-error - preAuthorize may be undefined (an optional key, Partial or | undefined); hipthrusts doesn't compose a stage that may be missing: branch inside it, (c) => (flag ? check(c) : true), or choose between two whole pipes
 toExpressHandler(HTPipe(San, { preAuthorize: maybe }, Fin));
-// an authorizer returning a string or a number (it always denies at
-// run time: only true and an object pass)
+// an authorizer returning a string or a number (a 500 at run time: only
+// true and an object pass, and a falsy value denies)
 // main: compiles
 // @ts-expect-error - preAuthorize may return string, but an authorizer returns true, false or an object (to pass with what it found, return it in an object; a falsy value denies, as false does)
 toExpressHandler(HTPipe(San, { preAuthorize: () => 'yes' }, Fin));

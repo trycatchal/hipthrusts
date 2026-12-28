@@ -18,8 +18,9 @@ by one returning more keys (or with an `execute` added after it), let the
 new keys through. The release also hardens nearby runtime checks, narrows the
 `mongoose` peer range to `>=8 <10`, hardens the HTTP adapters' error
 path, and re-types `HTPipe`, `finishPipe`, the adapters and the
-`define*Handler` helpers (types only) with checks that match what the
-lifecycle does at runtime.
+`define*Handler` helpers with checks that match what the lifecycle does
+at runtime, and adds run-time checks beside them (a `TypeError` or a
+`500` for what the types refuse but a cast or plain JS lets through).
 
 1.5.0 deliberately breaks only code that fails open or misbehaves at
 runtime (passes a request it should deny, reads `undefined`, answers a
@@ -1057,10 +1058,10 @@ Types:
   - an `async` `preAuthorize` piped after stages whose context types
     contradict each other;
   - an authorizer that may return a string or a number other than `''`
-    and `0` (it always denies with it), or that is typed as returning an
-    array, `Map`, `Set`, `Error` or another iterable or thenable object
-    (`c.user.roles.length > 0 && c.user.roles`; the lifecycle fails every
-    request such a result passes with a `500`);
+    and `0` (at run time such a result is a `500`), or that is typed as
+    returning an array, `Map`, `Set`, `Error` or another iterable or
+    thenable object (`c.user.roles.length > 0 && c.user.roles`; the
+    lifecycle fails every request such a result passes with a `500`);
   - a union-typed handler given to an adapter, unless every member passes
     (the merged view could let one member's stage cover for another's
     missing one: `toExpressHandler(flag ? withChecks : withoutChecks)`);

@@ -1,9 +1,10 @@
 // finishPipe: compose a shared partial pipeline (auth, sanitization, loaders)
 // with ONE endpoint-specific trailing handler — the dominant authoring shape —
 // such that the trailing handler's stage callbacks get their context parameter
-// types INFERRED from the pipe. (HTPipe infers inline stages too, up to 16
-// arguments; finishPipe also checks the context a PRE-BUILT trailing stage
-// declares, and names the stage when the pipe doesn't provide it.)
+// types INFERRED from the pipe. (HTPipeWithInfer infers inline stages too,
+// up to 16 arguments; HTPipe infers none. finishPipe also checks the
+// context a PRE-BUILT trailing stage declares, and names the stage when the
+// pipe doesn't provide it.)
 // finishPipe computes the pipe's accumulated context from the pipe's TYPE,
 // so trailing stages need zero annotations and consuming a phantom context
 // key is a compile error.
