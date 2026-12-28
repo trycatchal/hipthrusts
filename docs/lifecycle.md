@@ -281,7 +281,24 @@ users table. The types can't catch it: a redactor that picks keys and
 one that removes them take the same parameter type, and a result with
 more keys fits it.
 
-So list what goes out, and new keys stay out:
+So list what goes out, and new keys stay out. The preferred way is
+`RedactResponseWithZod(schema)` from `htZodFactory()` (see
+[validation.md](./validation.md)): its output type is the schema's,
+whatever `execute` returns, so the response type stays honest, and a
+plain `z.object` drops unknown keys at run time:
+
+```ts
+const { RedactResponseWithZod } = htZodFactory();
+const UserResp = z.object({ id: z.string(), name: z.string() });
+HTPipeWithInfer(WithUser, RedactResponseWithZod(UserResp), { execute: … });
+```
+
+A schema that keeps unknown keys (`.passthrough()`, `.loose()` or
+`z.looseObject`, `.catchall(…)`, `z.record`) is not an allowlist. A
+response that doesn't match the schema is a `500` at run time, not a
+compile error.
+
+Or pick the keys by hand:
 
 ```ts
 redactResponse: (u) => ({ id: u.id, name: u.name }),
