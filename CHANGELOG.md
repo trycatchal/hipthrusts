@@ -66,7 +66,12 @@ main cases:
 Each such item has a mechanical rewrite. The checklist below lists
 every one, with its rewrite; the sections after it give the details. If you
 are on mongoose 5, 6 or 7 and can't upgrade to 8 yet, pin
-`hipthrusts@~1.4` (1.4.x keeps the old peer range).
+`hipthrusts@~1.4` (1.4.x keeps the old peer range). Fixes land on the
+latest release only (see [SECURITY.md](./SECURITY.md)), so 1.4.x keeps the
+holes this release closes: the async-`preAuthorize` fail-open, the
+kept-redactor leak and the `hipthrusts/mongoose` query-widening fixes;
+see the **Workaround for older versions** notes under
+[Security](#security), where an entry has one.
 
 ### Upgrading from 1.4.0
 
