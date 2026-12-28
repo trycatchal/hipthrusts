@@ -775,8 +775,9 @@ old one (an `execute` with fewer keys, or more) also needs the stages typed from
 the old one, an inferred `redactResponse` or functional `responseMeta` or
 a stage that read its keys, left out and added again with it (`const {
 execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
-{ execute, redactResponse: (u) => … })`), or annotated with what they
-read; otherwise the kept redactor gets `redactResponse was composed with
+{ execute, redactResponse: (u) => … })`), or, all but the redactor,
+annotated with what they read; otherwise the kept redactor gets
+`redactResponse was composed with
 unsafe.n, as the old execute returned it, but …` (or, for a new result
 with a key, at any depth, the old one lacks, which an omit-style
 redactor would pass on, `… and the new execute returns more (token);
