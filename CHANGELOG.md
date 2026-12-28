@@ -301,21 +301,30 @@ The full list of error sentences, with what each means, is in
 ### Security
 
 - **A redactor kept from a pipe whose `execute` was replaced no longer
-  compiles when the new `execute` returns more or a different type**
-  (types only; 1.4.0 has the same hole). Such a redactor is typed from the old `execute`'s
+  compiles unless the new `execute` returns the same type** (or the same
+  without a top-level `null` / `undefined`; types only; 1.4.0 has the
+  same hole). Such a redactor is typed from the old `execute`'s
   result, so an omit-style one, `(u) => { const { secret, ...rest } = u;
   return rest; }`, passed on whatever else the new one returned: `const {
   execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
   execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
   ...rest, execute })`) compiled and sent the `token`. The new result must
-  now be assignable to the old one, with no key (at any depth, through
-  arrays and union results) the old one lacks, else `redactResponse was
-  composed with the old execute's result, and the new execute returns more (token); …`: leave
-  `redactResponse` out too and add it again with the new `execute`. The
-  same goes for an `execute` added after such a redactor,
-  `HTPipeWithInfer(pipe, { execute })`, whose result is the one redacted:
-  `redactResponse was composed with an earlier execute's result, and the
-  execute added after it returns more (token); …`.
+  now be the old one's type, or that type with a top-level `null` /
+  `undefined` removed (`findById()` → `findById().orFail()`, `T | null`
+  → `T`). Any other change is an error: a wider result, a narrower one
+  (also deep down: a nested `string | null` → `string`, a literal for a
+  `string`, fewer keys), or a different array, tuple or union shape,
+  `redactResponse was composed with the old execute's result, and the new
+  execute returns more (token); …` (or `… returns a different type; …`).
+  The fix is always to leave `redactResponse` out too and add it again
+  with the new `execute`. The same goes for an `execute` added after such
+  a redactor, `HTPipeWithInfer(pipe, { execute })`, whose result is the
+  one redacted: `redactResponse was composed with an earlier execute's
+  result, and the execute added after it returns more (token); …`; leave
+  the redactor out and add it again after the new `execute`. A redactor
+  whose parameter is annotated, or typed `any`, isn't checked: an
+  annotated omit-style one still passes new keys on, so write a
+  pick-style one.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
