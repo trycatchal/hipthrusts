@@ -1418,6 +1418,10 @@ Runtime:
   `/search?q=日本`, or an emoji) answered a `500` whose body carried Node's
   `ERR_INVALID_CHAR` message instead of redirecting. It now redirects,
   with the URL percent-encoded as on the other adapters.
+- **A `responseMeta` header whose value is `undefined`** (an optional
+  member of the headers type, left out) is no longer sent. Next and Hono
+  sent `etag: undefined`, Fastify an empty `etag:`, and Express answered a
+  `500`. An empty string is still sent.
 - **Express: a stage that already sent the response through `res`.** The
   adapter wrote its own response anyway: the success response when no
   later stage threw (`onError` got `ERR_HTTP_HEADERS_SENT`), the error

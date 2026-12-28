@@ -328,12 +328,17 @@ export function httpLifecycleOptions(
 // The headers a successful (or 304) response carries: responseMeta's, plus
 // the ETag when the etag stage produced one. The stage's tag wins over a
 // hand-set ETag header, since it is the one If-None-Match was compared to.
+// A header whose value is undefined (an optional member left out) is not
+// sent; an empty string is.
 export function responseHeaders(
   metaHeaders: Record<string, string> | undefined,
   etag: string | undefined
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(metaHeaders || {})) {
+    if (value === undefined) {
+      continue;
+    }
     if (etag === undefined || name.toLowerCase() !== 'etag') {
       headers[name] = value;
     }
