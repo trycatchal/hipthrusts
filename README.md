@@ -45,6 +45,10 @@ app.get('/things/:id', toExpressHandler(HTPipeWithInfer({
 only the two that read the request are annotated.
 
 Delete any of the five required stages and TypeScript fails the build.
+Write `redactResponse` as an allowlist, as above: name the keys it
+sends. One that removes a few keys and sends the rest also sends any
+key the data gains later, and the types can't tell the two apart (see
+[Write redactors as allowlists](./docs/lifecycle.md#write-redactors-as-allowlists)).
 Throw a `HipError` (`HipNotFound`, `HipForbidden`, …) from any stage and
 the adapter translates it to the right HTTP response — without leaking
 error details to the caller.

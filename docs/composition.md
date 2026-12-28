@@ -529,10 +529,7 @@ The sentences:
 | `this handler is typed never, so there are no stages to check; combining values whose types conflict (Object.assign, an intersection type) can make a type never` | an adapter or a core entry point given a handler typed `never` (TS2684, on the call) |
 | `this finishPipe call has a type error (reported at the call), so its handler can't be checked here` | at the adapter, after an error in the `finishPipe` call (a misspelt stage, an extraction stage in the handler, a `responseMeta` that isn't a `ResponseMeta` or a function returning one) |
 | `finalAuthorize was composed with ctx.tenant in its context, but after the pipe's stages were changed (a spread override, Object.assign, a stage left out), no stage that runs before finalAuthorize provides it` | a stage of an `HTPipe` / `finishPipe` result lost a key its context had when it was composed (see below) |
-| `redactResponse was composed with the old execute's result, and the new execute returns more (token); leave it out too and add it again with the new execute` (`… returns a different type; …`, `… returns an object with an index signature; …`); `redactResponse was composed with the old execute's result, which is typed any, so it can't be checked against the new execute; leave it out too and add it again with the new execute` | a redactor inferred from a pipe's `execute`, kept when that `execute` was left out and replaced, and the new one returns anything but the old one's type or that type with its top-level `null`, `undefined` or both removed; or, with the `… which is typed any, …` sentence, the old `execute` returned `any` (`JSON.parse`, an untyped `.json()`), so no new result can be checked against it (see "Spreads and overrides" below) |
-| `redactResponse was composed with an earlier execute's result, and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute` (and the same `a different type` / `an object with an index signature` forms); `redactResponse was composed with an earlier execute's result, which is typed any, so it can't be checked against the execute added after it; …` | the same for an `execute` added after such a redactor (`HTPipeWithInfer(pipe, { execute })`), whose result is the one redacted, or after a redactor typed from an `execute` that returns `any` |
 | `Property 'id' does not exist on type 'never'` (TS2339, in an inferred `redactResponse`) / `redactResponse takes unsafe as never, but execute returns an object` | an `execute` given as an inline call to a generic function (`HTPipeWithInfer(pipe, { execute: makeExec(load), redactResponse: (u) => ({ id: u.id }) })`): TypeScript infers the call's type parameter from the contextual type, before it knows the result, so the redactor's parameter becomes `never`. Hoist the call: `const exec = makeExec(load); HTPipeWithInfer(pipe, { execute: exec, redactResponse: (u) => ({ id: u.id }) })` |
-| `redactResponse was composed with unsafe.n, as the old execute returned it, but …` / `… as an earlier execute returned it, but …` | the kept (or earlier-composed) redactor reads a key the new result has with another type, or lacks, or takes a top-level shape the new result doesn't have (`redactResponse was composed with unsafe as an array, as the old execute returned it, but execute returns an object; …`): leave it out and add it again with (or after) the new `execute` |
 | `responseMeta was composed with ctx.secret, as the old execute returned it, but the new execute doesn't return it; leave responseMeta out too and add it again with the new execute, or annotate its parameter with only what it reads` | an inferred `responseMeta` kept when its pipe's `execute` was left out and replaced by one that doesn't return the key it read |
 | `HipReservedContextKey<"loadResources", "defer", "hipthrusts: loadResources contributes ctx.defer, but that key is reserved by the lifecycle; rename it">` | a `define*Handler` stage returns the reserved `defer` |
 | `Property 'doc' does not exist on type '{ inputs: …; defer: Defer; }'` (TS2339, on an inline stage's `ctx`) | in one object of an `HTPipeWithInfer` or define call, the stage that reads `doc` is written before the stage that returns it, and TypeScript types the stages in the order they are written. Write them in lifecycle order: `extractAmbient`, `extractInputs`, `sanitizeInputs`, `preAuthorize`, `loadResources`, `finalAuthorize`, `etag`, `execute`, `redactResponse`, `responseMeta` last |
@@ -773,13 +770,8 @@ the `etag`), an adapter refuses it (`a pipe whose execute was replaced
 by a spread or Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer`
 argument **adds** its stages to the pipe's, it doesn't replace them:
 `HTPipeWithInfer(pipe, { execute })` runs both `execute` stages (the
-response is the last one's: unless it returns the first one's type, or
-that type with its top-level `null`, `undefined` or both removed, a redactor
-inferred from the first one's result is an error, `redactResponse was
-composed with an earlier execute's result, and the execute added after
-it returns more (token); leave redactResponse out and add it again after
-the new execute`), and a second authorizer must pass as well
-as the pipe's. A `responseMeta` isn't a stage, and is replaced:
+response is the last one's, and the pipe's redactor redacts it), and a
+second authorizer must pass as well as the pipe's. A `responseMeta` isn't a stage, and is replaced:
 `HTPipeWithInfer(pipe, { responseMeta })` answers with the new one alone
 (the pipe's `status` and `headers` aren't merged into it). To replace a
 stage, as the spread meant, leave it out first: `const { execute: _old,
@@ -790,51 +782,19 @@ stage from the rest and checks the rest against it (see
 kind out removes every stage of that kind the pipe composed, including
 ones from a shared base fragment: `const { finalAuthorize: _, ...rest }`
 drops the base's ownership check too, so add it back in the new
-`finalAuthorize`. A replacement that returns something other than the
-old one (an `execute` with fewer keys, or more) also needs the stages typed from
-the old one, an inferred `redactResponse` or functional `responseMeta` or
-a stage that read its keys, left out and added again with it (`const {
-execute: _e, redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest,
-{ execute, redactResponse: (u) => … })`), or, all but the redactor,
-annotated with what they read. A kept inferred redactor accepts only a
-new result of the old one's type, or that type with its top-level
-`null`, `undefined` or both removed (`findById()` →
-`findById().orFail()`, `T | null` → `T`, `T | null | undefined` →
-`T | null`); after such a step, a later replaced or added `execute` is
-still compared with the type the redactor was written for. "The same
-type" is as TypeScript sees it, with no exception: an intersection and
-the object it makes (`{ a: string } & { b: string }` and
-`{ a: string; b: string }`), a class with `private` or `protected`
-members and a plain object with its public keys, a `readonly` modifier,
-and `{ b?: string }` for `{ b: string | undefined }` all count as
-different.
-Any other change, wider, narrower (also deep down: a nested
-`string | null` → `string`, a literal for a `string`, fewer keys) or a
-different array, tuple or union shape, is an error, and the fix is
-always to leave it out and add it again with the new `execute`:
-`redactResponse was composed with unsafe.n, as the old execute returned
-it, but …`, `… and the new execute returns more (token); leave it out
-too and add it again with the new execute` (a new key, which an
-omit-style redactor would pass on), `… returns an object with an index
-signature; …` or `… returns a different type; …`. A redactor inferred
-from an `execute` that returns `any` (`JSON.parse`, an untyped
-`.json()`) is checked too: such a pipe can't keep it across a replaced
-or added `execute`, even one that returns `any` again, so leave it out
-and add it again. A redactor whose
-parameter is annotated, `(u: any)` over a typed result included, or has
-a default (`(u = fallback) => …`, whose parameter type gains
-`| undefined`) isn't checked (`(u: any)` over an `any` result can't be
-told apart from an inferred one, and is checked like one): see
-[lifecycle.md](./lifecycle.md). Over an `any` result, a new `execute`
-that carries the pipe's own `execute` type (another such pipe's
-`execute`, a function annotated `typeof pipe.execute` or typed from a
-`Pick` of the pipe, an identity wrapper around one) can't be told apart
-from the kept one when it is spread into the pipe, merged in with
-`Object.assign` or given to a define function
-(`{ ...rest, execute: other.execute }`), so it isn't checked there;
-given in a separate argument (`HTPipeWithInfer(rest, { execute })`) it
-is. A wrapper around the pipe's own `execute` that doesn't keep its type
-counts as a new one. A kept `responseMeta` gets
+`finalAuthorize`. A replacement that drops or retypes a key the old one
+returned also needs the stages typed from the old one, an inferred
+`redactResponse` or functional `responseMeta` or a stage that read its
+keys, left out and added again with it (`const { execute: _e,
+redactResponse: _r, ...rest } = pipe; HTPipeWithInfer(rest, { execute,
+redactResponse: (u) => … })`), or annotated with what they read. A kept redactor is checked against
+the new result as any redactor is: a result that lacks a key it reads,
+or types one differently, is an error (`redactResponse reads
+unsafe.name, but the execute result has no such key`), and a result
+with more keys compiles. A redactor that removes keys and sends the
+rest then sends those keys too: write redactors as allowlists (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). A kept
+`responseMeta` gets
 `responseMeta was composed with ctx.secret, as the old execute returned
 it, …`. A new first `extractAmbient`, `extractInputs` or
 `sanitizeInputs` reads the adapter's raw request or canonical inputs,

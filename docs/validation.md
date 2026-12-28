@@ -57,7 +57,7 @@ const wireCodecSchema = z
     name: z.string(),
     createdAt: z.date().transform((d) => d.toISOString()),
   })
-  .transform(({ _id, ...rest }) => ({ id: _id, ...rest }));
+  .transform(({ _id, name, createdAt }) => ({ id: _id, name, createdAt }));
 
 const RedactAsWire = RedactResponseWithZod(wireCodecSchema);
 ```

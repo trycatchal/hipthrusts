@@ -12,10 +12,7 @@ A minor release (1.5.0): a security fix for applications that misuse
 `preAuthorize` by making it `async`. `preAuthorize` must be synchronous,
 but nothing enforced that, and an async one failed open. Applications whose
 `preAuthorize` functions are all synchronous are not affected by the
-vulnerability. It also closes a leak 1.4.0's types allowed: a redactor
-that removes a key and passes the rest, kept when `execute` was replaced
-by one returning more keys (or with an `execute` added after it), let the
-new keys through. The release also hardens nearby runtime checks, narrows the
+vulnerability. The release also hardens nearby runtime checks, narrows the
 `mongoose` peer range to `>=8 <10`, hardens the HTTP adapters' error
 path, and re-types `HTPipe`, `finishPipe`, the adapters and the
 `define*Handler` helpers with checks that match what the lifecycle does
@@ -69,8 +66,8 @@ every one, with its rewrite; the sections after it give the details. If you
 are on mongoose 5, 6 or 7 and can't upgrade to 8 yet, pin
 `hipthrusts@~1.4` (1.4.x keeps the old peer range). Fixes land on the
 latest release only (see [SECURITY.md](./SECURITY.md)), so 1.4.x keeps the
-holes this release closes: the async-`preAuthorize` fail-open, the
-kept-redactor leak and the `hipthrusts/mongoose` query-widening fixes;
+holes this release closes: the async-`preAuthorize` fail-open and the
+`hipthrusts/mongoose` query-widening fixes;
 see the **Workaround for older versions** notes under
 [Security](#security), where an entry has one.
 
@@ -142,20 +139,15 @@ Types (each closes a hole; see [Changed](#changed)):
   `… with its execute stage left out …`). An `HTPipeWithInfer` argument
   adds stages, it doesn't replace them, so leave the old one out first:
   `const { execute: _, ...rest } = pipe; HTPipeWithInfer(rest, { execute })`.
-  On `redactResponse was composed with …`, leave the redactor out too
-  (`redactResponse: _r`) and add it again with the new `execute`; replace
-  or annotate a functional `responseMeta` the same way. A new first
+  On `responseMeta was composed with …`, leave a functional
+  `responseMeta` out too and add it again with the new `execute`, or
+  annotate it. A new first
   extractor or `sanitizeInputs`: `defineExpressHandler({ ...rest,
   sanitizeInputs: (i) => … })`. A stage the pipe lacks:
   `HTPipeWithInfer(pipe, { etag })`; an unannotated functional
   `responseMeta`: `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })`.
   ("Spreads and overrides" in
-  [composition.md](./docs/composition.md#type-troubleshooting);
-  [Security](#security).)
-- [ ] **`… and the execute added after it returns more (token); …`** (an
-  `execute` added after an inferred redactor): `const { redactResponse:
-  _r, ...rest } = Q; HTPipeWithInfer(rest, { execute, redactResponse: (u)
-  => ({ pub: u.pub }) })`. ([Security](#security))
+  [composition.md](./docs/composition.md#type-troubleshooting).)
 - [ ] **A define call inside a generic function**: adapt its result where
   it's called, not inside; annotate stages that read a value typed by the
   type parameter, `execute: (c: { inputs: T }) => …`.
@@ -231,53 +223,6 @@ Types (each closes a hole; see [Changed](#changed)):
 
 ### Security
 
-- **A redactor kept from a pipe whose `execute` was replaced no longer
-  compiles unless the new `execute` returns the same type** (or the same
-  without its top-level `null`, `undefined` or both; types only; 1.4.0
-  has the same hole). Such a redactor is typed from the old `execute`'s
-  result, so an omit-style one, `(u) => { const { secret, ...rest } = u;
-  return rest; }`, passed on whatever else the new one returned: `const {
-  execute: _, ...rest } = pipe; toExpressHandler(HTPipeWithInfer(rest, {
-  execute: () => ({ pub, secret, token }) }))` (or `defineExpressHandler({
-  ...rest, execute })`) compiled and sent the `token`. The new result must
-  now be the old one's type, or that type with its top-level `null`,
-  `undefined` or both removed (`findById()` → `findById().orFail()`,
-  `T | null` → `T`, `T | null | undefined` → `T | null`). Any other change is an error: a wider result, a narrower one
-  (also deep down: a nested `string | null` → `string`, a literal for a
-  `string`, fewer keys), or a different array, tuple or union shape,
-  `redactResponse was composed with the old execute's result, and the new
-  execute returns more (token); …` (or `… returns a different type; …`).
-  The fix is always to leave `redactResponse` out too and add it again
-  with the new `execute`. The same goes for an `execute` added after such
-  a redactor, `HTPipeWithInfer(pipe, { execute })`, whose result is the
-  one redacted: `redactResponse was composed with an earlier execute's
-  result, and the execute added after it returns more (token); …`; leave
-  the redactor out and add it again after the new `execute`. The check
-  holds through a chain: after an accepted `T | null` → `T`, a later
-  replaced or added `execute` is still compared with the type the
-  redactor was written for. "The same type" is the same as TypeScript
-  sees it, with no exception: an intersection and the object it makes
-  (`{ a: string } & { b: string }` and `{ a: string; b: string }`), a
-  class with `private` or `protected` members and a plain object with
-  its public keys, a `readonly` modifier, and `{ b?: string }` for
-  `{ b: string | undefined }` all count as different. A redactor inferred from an `execute` that returns
-  `any` (`JSON.parse`, an untyped `.json()`) is checked too: such a pipe
-  can't keep it across a replaced or added `execute`, even one that
-  returns `any` again; leave it out and add it again. A redactor whose parameter
-  is annotated, `(u: any)` over a typed result included, or has a default
-  (`(u = fallback) => …`, whose parameter type gains `| undefined`) isn't
-  checked (`(u: any)` over an `any` result is checked like an inferred
-  one, which it can't be told apart from): an
-  annotated omit-style one still passes new keys on, so write a
-  pick-style one. Over an `any` result, a new `execute` that carries the
-  pipe's own `execute` type (another such pipe's `execute`, a function
-  annotated `typeof pipe.execute` or typed from a `Pick` of the pipe,
-  an identity wrapper around one) can't be told apart from the kept one
-  when it is spread into the pipe, merged in with `Object.assign` or
-  given to a define function (`{ ...rest, execute: other.execute }`), so
-  it isn't checked there; given in a separate argument
-  (`HTPipeWithInfer(rest, { execute })`) it is. A wrapper around the
-  pipe's own `execute` that doesn't keep its type counts as a new one.
 - **An `async` (Promise-returning) `preAuthorize` no longer passes
   authorization.** Writing one is a misuse of the API: the docs list
   `preAuthorize` as synchronous, and async checks belong in
@@ -520,8 +465,6 @@ Types (each closes a hole; see [Changed](#changed)):
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
   `HTPipeState`, `PipeResult`, `UncheckedPipe`, `HipStagesAfter`,
-  `AnyExec` (a type-only mark on a pipe's own `execute` whose result is
-  typed `any`; it is never set at runtime),
   `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
   and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
@@ -1533,6 +1476,13 @@ Sentences:
   { __brand: "Id"; }}'`.
 - An authorizer returning `URLSearchParams` or `FormData` is named "an
   iterable", not "a Map".
+
+### Documentation
+
+- **Write redactors as allowlists**
+  ([lifecycle.md](./docs/lifecycle.md#write-redactors-as-allowlists)): a
+  redactor that removes keys and sends the rest also sends any key a new
+  `execute` or a new column adds, and the types can't catch it.
 
 ## [1.4.0] - 2026-12-14
 

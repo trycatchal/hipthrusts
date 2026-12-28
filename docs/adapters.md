@@ -98,24 +98,15 @@ The rest is checked again from its stages' types against the new stage.
 Leaving a stage kind out removes every stage of that kind the pipe
 composed, a shared base fragment's included: leaving out
 `finalAuthorize` drops the base's ownership check too. A replacement
-that returns something other than the old one, less or more, also needs
-the stages typed from the old one, an inferred `redactResponse` or
-functional `responseMeta` or a stage that read its keys, left out and
-added again with it, `const { execute: _e, redactResponse: _r, ...rest }
-= ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
-… })`, or, all but the redactor, annotated with what they read (a kept
-inferred redactor accepts only a result of the old one's type, as
-TypeScript sees it (an intersection and the object it makes count as
-different), or that type without its top-level `null`,
-`undefined` or both, as with `orFail` above; any other result, wider,
-narrower or another shape, gets
-`redactResponse was composed with unsafe.…, as the old execute returned
-it, but …`, `… and the new execute returns more (…); …` or `… returns a
-different type; …`: leave it out and add it again, as an omit-style one
-annotated with what it removes would pass the new keys on; one inferred
-from an `execute` that returns `any` is checked too, and one annotated,
-`(u: any)` over a typed result included, or with a default parameter
-isn't; `(u: any)` over an `any` result is checked like an inferred one).
+that drops or retypes a key the old one returned also needs the stages
+typed from the old one, an inferred `redactResponse` or functional
+`responseMeta` or a stage that read its keys, left out and added again
+with it, `const { execute: _e, redactResponse: _r, ...rest } =
+ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
+… })`, or annotated with what they read. A kept redactor takes a new
+result with more keys, and one that removes keys and sends the rest
+sends them too: write redactors as allowlists (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)).
 To replace the first `extractAmbient`, `extractInputs` or
 `sanitizeInputs`, give it to the adapter's define function, which types
 its parameter (the raw request, the canonical inputs) and checks the

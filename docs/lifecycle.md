@@ -243,32 +243,49 @@ authorization flags through the `execute` return value:
 finalAuthorize: (ctx) => ({ canSeeEmails: ctx.ambient.user.role === 'admin' }),
 execute:        (ctx) => ({ rows: ctx.rows }),
 redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
-  ctx.canSeeEmails ? unsafe.rows : unsafe.rows.map(({ email, ...rest }) => rest),
+  unsafe.rows.map((r) =>
+    ctx.canSeeEmails ? { id: r.id, name: r.name, email: r.email } : { id: r.id, name: r.name }),
 ```
 
-An omit-style redactor (`const { secret, ...rest } = u; return rest`)
-sends every key it doesn't remove, including keys a later or replaced
-`execute` adds. TypeScript's object types are open, so one annotated
-with only the key it removes (`u: { secret: string }`) takes a wider
-result without an error, and the new keys are sent. hipthrusts catches
-this when the redactor's parameter was inferred from the `execute` it
-was composed with, and that `execute` is then replaced or another is
-added after it: the new `execute` must return the old one's type (as
-TypeScript sees it: an intersection and the object it makes, a class
-with `private` or `protected` members and a plain object, a `readonly` modifier, or
-`b?:` for `b: … | undefined`, count as different), or that type with its top-level
-`null`, `undefined` or both removed (`T | null` → `T`), still compared
-with the original type after such a step, and any other result, wider,
-narrower or another shape, is an error (leave the redactor out and add
-it again with, or after, the new `execute`). That includes a redactor
-inferred from an `execute` that returns `any` (`JSON.parse`): such a
-pipe can't keep it across a new `execute`. It doesn't catch a redactor
-whose parameter is annotated, `(u: any)` over a typed result included
-(over an `any` result it is checked like an inferred one), or has a default
-(`(u = fallback) => …`, whose parameter type gains `| undefined`), when
-the redactor is omit-style. That annotated omit-style redactor is the one to avoid: for
-anything security-relevant, write a pick-style redactor, which sends
-only the keys it names: `(u) => ({ id: u.id, name: u.name })`.
+### Write redactors as allowlists
+
+A redactor should name the keys it sends, not the keys it hides. A
+redactor that removes some keys and sends the rest leaks whatever else
+the data holds, now or later.
+
+Say a shared pipe loads a user and hides the password hash:
+
+```ts
+const GetUser = HTPipeWithInfer(WithUser, {
+  execute: (ctx) => db.users.get(ctx.inputs.id),
+  redactResponse: (u) => {
+    const { passwordHash, ...safe } = u; // sends every other key
+    return safe;
+  },
+});
+```
+
+A password-reset route reuses it with its own `execute`, which returns
+the full row with a fresh `resetToken`:
+
+```ts
+const { execute: _, ...rest } = GetUser;
+const ResetPassword = HTPipeWithInfer(rest, {
+  execute: (ctx) => db.users.startReset(ctx.inputs.id), // { ...row, resetToken }
+});
+```
+
+This compiles, and the response carries the `resetToken`. The same
+thing happens to `GetUser` itself when someone adds a column to the
+users table. The types can't catch it: a redactor that picks keys and
+one that removes them have the same type, and a result with more keys
+fits either one.
+
+So list what goes out, and new keys stay out:
+
+```ts
+redactResponse: (u) => ({ id: u.id, name: u.name }),
+```
 
 ### Post-response work: `ctx.defer`
 
