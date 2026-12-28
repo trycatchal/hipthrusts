@@ -560,7 +560,38 @@ toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's'
 const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _d, ...restD } = D;
 toExpressHandler(defineExpressHandler({ ...restD, execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
-toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's' as const }) }));`,
+toExpressHandler(HTPipeWithInfer(rest, { execute: (): { pub: string; secret: string; token?: string } => ({ pub: 'a', secret: 's' }) }));`,
+  keptRedactorNested: `import { toExpressHandler } from '../../src/express.js';
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ user: { name: 'a' }, list: [{ id: 1 }] }), redactResponse: (u) => ({ ...u }) });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ user: { name: 'a', password: 'p' }, list: [{ id: 1 }] }) }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ user: { name: 'a' }, list: [{ id: 1, hash: 'h' }] }) }));
+const O = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: (): { pub?: string } => ({}), redactResponse: (u) => ({ ...u }) });
+const { execute: _o, ...restO } = O;
+toExpressHandler(HTPipeWithInfer(restO, { execute: (): Record<string, string> => ({}) }));`,
+  keptRedactorNarrow: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
+declare const found: { pub: string; secret: string } | null;
+declare const anyv: any;
+const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => found, redactResponse: (u) => u && { pub: u.pub } });
+const { execute: _, ...rest } = P;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => found! }));
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => anyv }));
+const L = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: (): { n: number; s: string | undefined } => ({ n: 1, s: 'a' }), redactResponse: (u) => { const { s: _s, ...r } = u; return r; } });
+const { execute: _l, ...restL } = L;
+toExpressHandler(HTPipeWithInfer(restL, { execute: () => ({ n: 1 as const, s: 'b' }) }));
+const D = defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => found, redactResponse: (u) => u && { pub: u.pub } });
+const { execute: _d, ...restD } = D;
+toExpressHandler(defineExpressHandler({ ...restD, execute: () => found! }));`,
+  addedExec: `import { toExpressHandler } from '../../src/express.js';
+const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+toExpressHandler(HTPipe(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }) }));
+toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'a', secret: 's', token: 't' }), redactResponse: (u) => u }));`,
+  addedExecRewrite: `import { toExpressHandler } from '../../src/express.js';
+const Q = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
+const { redactResponse: _r, ...rest } = Q;
+toExpressHandler(HTPipeWithInfer(rest, { execute: () => ({ pub: 'a', secret: 's', token: 't' }), redactResponse: (u) => ({ pub: u.pub }) }));
+toExpressHandler(HTPipeWithInfer(Q, { execute: () => ({ pub: 'b', secret: 't' }) }));`,
   keptRedactorWiderRewrite: `import { toExpressHandler, defineExpressHandler } from '../../src/express.js';
 const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ pub: 'a', secret: 's' }), redactResponse: (u) => { const { secret: _s, ...rest } = u; return rest; } });
 const { execute: _e, redactResponse: _r, ...rest } = P;
@@ -1101,18 +1132,53 @@ describe('a redactor kept from a pipe whose execute was replaced', () => {
   it('is refused when the new execute returns more, which it would pass on', () => {
     // (an omit-style redactor, `({ secret, ...rest }) => rest`, typed from
     // the old result: 1.4.0 and 1.5.0 compiled both, and sent the token)
+    // (no "or annotate its parameter with only what it reads": an
+    // omit-style redactor annotated with what it removes passes the rest on)
+    const more = (k: string) =>
+      `redactResponse was composed with the old execute's result, and the new execute returns ${k}; leave it out too and add it again with the new execute`;
     expect(report('keptRedactorWider')).toEqual({
-      sentences: [
-        "redactResponse was composed with the old execute's result, and the new execute returns more (token); leave it out too and add it again with the new execute, or annotate its parameter with only what it reads",
-        "redactResponse was composed with the old execute's result, and the new execute returns a different type; leave it out too and add it again with the new execute, or annotate its parameter with only what it reads",
-      ],
+      sentences: [more('more (token)')],
       codes: [],
     });
     // the HTPipeWithInfer one, the define one (at the call and its result),
-    // and the narrower literal type
+    // and an optional new key
     expect(errors.get('keptRedactorWider')).toHaveLength(4);
     // leaving it out and adding it again compiles, as does the same type
     expect(errors.get('keptRedactorWiderRewrite')).toEqual([]);
+    // a key added below the top level, in an array's elements, or an
+    // index signature
+    expect(report('keptRedactorNested')).toEqual({
+      sentences: [
+        more('more (user.password)'),
+        more('more (list.hash)'),
+        more('an object with an index signature'),
+      ],
+      codes: [],
+    });
+  });
+  it('is accepted when the new execute returns a narrower type with no new key', () => {
+    // (a `T | null` result made `T` by .orFail(), a literal, a
+    // `string | undefined` made `string`, and a result typed any; 1.5.0's
+    // rule asked for the old type itself)
+    expect(errors.get('keptRedactorNarrow')).toEqual([]);
+  });
+});
+
+describe('an execute added after a redactor composed with an earlier one', () => {
+  it('is refused when it returns more, which the redactor would pass on', () => {
+    // (the last execute's result is the one redacted: 1.4.0 compiled these,
+    // and sent the token)
+    expect(report('addedExec')).toEqual({
+      sentences: [
+        "redactResponse was composed with an earlier execute's result, and the execute added after it returns more (token); leave redactResponse out and add it again after the new execute",
+      ],
+      codes: [],
+    });
+    // HTPipeWithInfer, HTPipe, and with a second redactor (which gets the
+    // first one's output)
+    expect(errors.get('addedExec')).toHaveLength(3);
+    // the rewrite compiles, as does an added execute of the same type
+    expect(errors.get('addedExecRewrite')).toEqual([]);
   });
 });
 

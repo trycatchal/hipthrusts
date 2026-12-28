@@ -461,6 +461,18 @@ type PartMarks<S extends St, G extends St> =
   | (Both<S, G, 'finalAuthorize'> extends true
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
+// (An execute added after a redactor that was composed with an earlier
+// execute's result, as an inferred one is; see RedInMsg.)
+type AddedExec<S extends St, G extends St> =
+  In<'execute', G['has']> extends true
+    ? In<'execute', S['has']> extends true
+      ? In<'redactResponse', S['has']> extends true
+        ? SameT<S['iRedIn'], S['out']> extends true
+          ? AddedExecMark
+          : never
+        : never
+      : never
+    : never;
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -1192,7 +1204,7 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G>;
+  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -3071,31 +3083,105 @@ type Changed =
 // the sentence says so, and how to type it from the new one.
 // A kept redactor must also get nothing more than it was composed with: an
 // omit-style one (`({ secret, ...rest }) => rest`) passes on whatever else
-// the new execute returns, so the new result must be the old one's type.
+// the new execute returns, so the new result must be assignable to the old
+// one, with no key (at any depth) the old one lacks. So must the result of
+// an execute added after a redactor composed with an earlier execute's
+// result (the last execute's result is the one redacted).
 type RedInMsg<S extends St> = KeptRedMark extends S['has']
   ? RedInRaw<S> extends infer M extends string
     ? [M] extends [never]
-      ? KeptWiderMsg<S['iRedIn'], S['out']>
+      ? KeptWiderMsg<
+          S['iRedIn'],
+          S['out'],
+          "redactResponse was composed with the old execute's result, and the new execute returns",
+          KeptRedReAdd
+        >
       : M extends `redactResponse ${'reads' | 'takes'} ${infer P}, but ${infer R}`
         ? `redactResponse was composed with ${P}, as the old execute returned it, but ${R}; ${KeptRedFix}`
         : M
     : never
-  : RedInRaw<S>;
-type KeptWiderMsg<In, Out> =
+  : AddedExecMark extends S['has']
+    ? RedInRaw<S> extends infer M extends string
+      ? [M] extends [never]
+        ? KeptWiderMsg<
+            S['iRedIn'],
+            S['out'],
+            "redactResponse was composed with an earlier execute's result, and the execute added after it returns",
+            'leave redactResponse out and add it again after the new execute'
+          >
+        : M
+      : never
+    : RedInRaw<S>;
+type KeptWiderMsg<In, Out, Lead extends string, Fix extends string> =
   IsAny<Out> extends true
     ? never
-    : [[Out], [In]] extends [[In], [Out]]
-      ? [KeysOfAny<Out>] extends [KeysOfAny<In>]
+    : [Out] extends [In]
+      ? NewKey<In, Out> extends infer K
+        ? [K] extends [never]
+          ? never
+          : `${Lead} ${'~index' extends K ? 'an object with an index signature' : `more (${OneOf<K> & string})`}; ${Fix}`
+        : never
+      : `${Lead} a different type; ${Fix}`;
+// The path of a key Out has (at any depth, through arrays) that In lacks,
+// or '~index' for an index signature in Out where In has none. (Four levels
+// deep, and not into a type both share.)
+type NewKey<In, Out, D extends 0[] = []> = D['length'] extends 4
+  ? never
+  : Out extends unknown
+    ? PlainObj<Out> extends true
+      ? string extends KeysOfAny<In>
         ? never
-        : KeptWider<In, Out>
-      : KeptWider<In, Out>;
-type KeptWider<In, Out> =
-  Exclude<KeysOfAny<Out>, KeysOfAny<In> | symbol> extends infer K
-    ? `redactResponse was composed with the old execute's result, and the new execute returns ${[K] extends [never] ? 'a different type' : `more (${Str<OneOf<K>>})`}; ${KeptRedFix}`
+        : string extends keyof Out
+          ? '~index'
+          : number extends keyof Out
+            ? number extends KeysOfAny<In>
+              ? never
+              : '~index'
+            : Exclude<keyof Out, KeysOfAny<In> | symbol> extends infer K
+              ? [K] extends [never]
+                ? {
+                    [P in keyof Out & (string | number)]-?: NewKeyAt<
+                      P,
+                      In extends unknown
+                        ? P extends keyof In
+                          ? In[P]
+                          : never
+                        : never,
+                      Out[P],
+                      D
+                    >;
+                  }[keyof Out & (string | number)]
+                : Str<K>
+              : never
+      : never
     : never;
+type NewKeyAt<P extends string | number, I, O, D extends 0[]> =
+  SameT<I, O> extends true
+    ? never
+    : IsAny<I> extends true
+      ? never
+      : unknown extends I
+        ? never
+        : (
+              O extends readonly (infer E)[]
+                ? NewKey<
+                    I extends readonly (infer F)[] ? F : never,
+                    E,
+                    [...D, 0]
+                  >
+                : NewKey<I, O, [...D, 0]>
+            ) extends infer K extends string
+          ? K extends '~index'
+            ? K
+            : `${P}.${K}`
+          : never;
 type KeptRedMark = '~composed redactResponse unsafe';
+type AddedExecMark = '~composed redactResponse unsafe, execute added';
 type KeptRedFix =
-  'leave it out too and add it again with the new execute, or annotate its parameter with only what it reads';
+  `${KeptRedReAdd}, or annotate its parameter with only what it reads`;
+// (Not the annotation for one that gets more: an omit-style redactor
+// annotated with what it removes would pass the rest on.)
+type KeptRedReAdd = 'leave it out too and add it again with the new execute';
 type RedInRaw<S extends St> =
   In<'redactResponse', S['has']> extends false
     ? never
