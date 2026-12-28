@@ -476,7 +476,13 @@ export function describeValue(value: unknown): string {
       return /^[AEIO]/.test(tag) ? `an ${tag}` : `a ${tag}`;
     }
     if (isPlainObject(value)) {
-      return 'a plain object';
+      // (a spread drops a non-enumerable own key, so don't call it plain)
+      const hidden = Reflect.ownKeys(value).find(
+        (key) => !Object.getOwnPropertyDescriptor(value, key)?.enumerable
+      );
+      return hidden === undefined
+        ? 'a plain object'
+        : `an object with a non-enumerable own key (${String(hidden)})`;
     }
     const proto: unknown = Object.getPrototypeOf(value);
     const ctor: unknown = Object.getOwnPropertyDescriptor(
@@ -542,10 +548,10 @@ function isRealmObjectPrototype(proto: unknown): boolean {
 }
 
 // Whether spreading `value` keeps everything it holds: a plain object (see
-// isPlainObject), or an instance whose data is all own, enumerable fields, such as
-// `class Bag { constructor(public post: Post) {} }`: no prototype in its
+// isPlainObject) or an instance whose data is all own, enumerable fields,
+// such as `class Bag { constructor(public post: Post) {} }`: no prototype in its
 // chain, below an Object.prototype or null, has an own key other than
-// `constructor`, and (for an instance) every own key is enumerable. A
+// `constructor`, and every own key (a symbol's too) is enumerable. A
 // class with methods, getters or other prototype members (an ORM
 // document), a Date, a Map, an array or an Error isn't: the spread would
 // drop those members (or turn an array's items into "0", "1", … keys).
@@ -572,14 +578,11 @@ export function spreadKeepsEverything(value: unknown): boolean {
       }
       proto = Object.getPrototypeOf(proto);
     }
-    // A spread copies only enumerable own keys, so an instance's
-    // non-enumerable field (Object.defineProperty(this, 'post', { value }))
-    // would be dropped.
-    return (
-      isPlainObject(value) ||
-      Reflect.ownKeys(value).every(
-        (key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable
-      )
+    // A spread copies only enumerable own keys, so a non-enumerable own
+    // key (Object.defineProperty(this, 'post', { value }), or the same on
+    // a plain object) would be dropped.
+    return Reflect.ownKeys(value).every(
+      (key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable
     );
   } catch {
     return false;

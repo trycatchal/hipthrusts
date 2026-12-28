@@ -483,6 +483,47 @@ describe('an authorization result that is neither true, falsy nor a plain object
       })
     ).toMatch('hipthrusts: loadResources returned an instance of HiddenBag');
   });
+
+  it('a plain object with a non-enumerable own key is a 500 too: the spread would drop it', async () => {
+    const hidden = () =>
+      Object.defineProperty({}, 'doc', { value: { id: 'd1' } });
+    for (const stage of ['loadResources', 'finalAuthorize'] as const) {
+      expect(await internalReason({ ...Full, [stage]: hidden })).toMatch(
+        `hipthrusts: ${stage} returned an object with a non-enumerable own key (doc), not a plain object`
+      );
+      const nullProto = () =>
+        Object.defineProperty(Object.create(null), Symbol.for('t'), {
+          value: 1,
+        });
+      expect(await internalReason({ ...Full, [stage]: nullProto })).toMatch(
+        `hipthrusts: ${stage} returned an object with a non-enumerable own key (Symbol(t))`
+      );
+    }
+  });
+
+  it('ordinary plain objects, null-prototype objects and JSON.parse results still pass, symbol keys included', async () => {
+    const sym = Symbol('s');
+    for (const stage of ['loadResources', 'finalAuthorize'] as const) {
+      for (const make of [
+        () => ({ doc: 1 }),
+        () => ({ doc: 1, [sym]: 2 }),
+        () => Object.assign(Object.create(null), { doc: 1 }),
+        () => JSON.parse('{"doc":1}'),
+      ]) {
+        let seen: any;
+        const { ok } = await runCore({
+          ...Full,
+          [stage]: make,
+          execute: (c: any) => {
+            seen = c;
+            return 1;
+          },
+        });
+        expect(ok?.response).toBe(1);
+        expect(seen.doc).toBe(1);
+      }
+    }
+  });
 });
 
 describe('a stage result the lifecycle spreads must be a plain object or falsy', () => {
