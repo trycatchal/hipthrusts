@@ -639,6 +639,18 @@ const FRAGMENT_STAGE_KEYS: readonly string[] = [
   'redactResponse',
 ];
 
+// The adapters' options (their second argument), each with an adapter that
+// takes it, for the sentence when one is put in a fragment instead.
+const ADAPTER_OPTION_KEYS: ReadonlyMap<string, string> = new Map([
+  ['onError', 'toExpressHandler'],
+  ['afterResponse', 'toExpressHandler'],
+  ['finally', 'toExpressHandler'],
+  ['scheduleAfterResponse', 'toExpressHandler'],
+  ['delegateErrors', 'toExpressHandler'],
+  ['allowMalformedBody', 'toHonoHandler'],
+  ['gatherContext', 'toNextHandler'],
+]);
+
 // The run-time half of HTPipe's per-argument check, for plain-JS callers
 // and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
 // "toExpressHandler's handler") must be an object whose own keys are
@@ -695,6 +707,11 @@ export function assertFragment(
         );
       }
       continue;
+    }
+    if (ADAPTER_OPTION_KEYS.has(key)) {
+      throw new TypeError(
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is an adapter option, not a stage: pass it as the adapter's second argument, as ${ADAPTER_OPTION_KEYS.get(key)}(pipe, { ${key} })`
+      );
     }
     if (!FRAGMENT_STAGE_KEYS.includes(key)) {
       const closest = closestFragmentKey(key);

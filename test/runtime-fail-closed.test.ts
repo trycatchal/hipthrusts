@@ -155,6 +155,33 @@ describe('HTPipe and HTPipeWithInfer check each argument at run time', () => {
     );
   });
 
+  it('throw for an adapter option used as a key, saying where it goes', () => {
+    // (finally used to get "did you mean finalAuthorize?", which made an
+    // authorizer that denies everyone)
+    expect(() => pipeOf(Full, { finally: () => {} })).toThrow(
+      new TypeError(
+        'hipthrusts: HTPipe\'s argument 2 has the key "finally", which is an adapter option, not a stage: pass it as the adapter\'s second argument, as toExpressHandler(pipe, { finally })'
+      )
+    );
+    for (const [key, adapter] of [
+      ['onError', 'toExpressHandler'],
+      ['afterResponse', 'toExpressHandler'],
+      ['scheduleAfterResponse', 'toExpressHandler'],
+      ['delegateErrors', 'toExpressHandler'],
+      ['allowMalformedBody', 'toHonoHandler'],
+      ['gatherContext', 'toNextHandler'],
+    ]) {
+      expect(() => pipeOf(Full, { [key]: () => {} })).toThrow(
+        `has the key "${key}", which is an adapter option, not a stage: pass it as the adapter's second argument, as ${adapter}(pipe, { ${key} })`
+      );
+    }
+    expect(() =>
+      toExpressHandler(loose({ ...Full, onError: () => {} }))
+    ).toThrow(
+      'hipthrusts: toExpressHandler\'s handler has the key "onError", which is an adapter option, not a stage'
+    );
+  });
+
   it("suggest the closest stage, by the types' rule", () => {
     const suggested: Array<[string, string | undefined]> = [
       ['loadResource', 'loadResources'],
