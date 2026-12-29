@@ -266,6 +266,12 @@ A redactor should name the keys it sends, not the keys it hides. A
 redactor that removes some keys and sends the rest leaks whatever else
 the data holds, now or later.
 
+Pick each value down to a primitive: `(u) => ({ id: u.id, name: u.name })`,
+nested `(u) => ({ owner: { id: u.owner.id } })`, or
+`(u) => u.items.map((i) => ({ id: i.id }))`. A key whose value is an
+object you were given, `(u) => ({ owner: u.owner })`, sends all of that
+object, as a spread would.
+
 Say a shared pipe loads a user and hides the password hash with a
 denylist (**don't write this**; it is here to show what goes wrong):
 

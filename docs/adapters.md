@@ -613,8 +613,8 @@ client's type too. `toTrpcProcedure`'s output is typed with it (see the
 [tRPC](#trpc-adapter) section); `toNextHandler`'s `NextResponse` isn't.
 
 **It is the redactor's declared return type, not proof of redaction.**
-Write redactors that build a new object (`(u) => ({ id: u.id })`), or
-use `RedactResponseWithZod` (see
+Write allowlist redactors, which build a new object from the fields
+they pick (`(u) => ({ id: u.id })`), or use `RedactResponseWithZod` (see
 [lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). (A
 redactor taken out of a pipe and reused elsewhere, by reference or by a
 spread, gives `unknown`: see [the rule](#a-redactor-typed-in-an-earlier-pipe).)
@@ -625,9 +625,13 @@ spread, gives `unknown`: see [the rule](#a-redactor-typed-in-an-earlier-pipe).)
 on a value instead of picking fields.** Such a redactor sends whatever
 that value holds at run time, and TypeScript lets a value typed `Safe`
 hold more keys than `Safe` names; neither `HipResponseBody` nor a tRPC
-`.output()` schema typed from it can tell. An allowlist redactor, which
-picks each field (`(_r, c) => ({ id: c.user.id })`), sends only what
-its type says. The ways it shows up:
+`.output()` schema typed from it can tell. An allowlist redactor builds
+a new object whose every value is a primitive it picked
+(`(_r, c) => ({ id: c.user.id })`), or an object or array built the same
+way (`{ owner: { id: c.user.id } }`, `c.docs.map((d) => ({ id: d.id }))`),
+and sends only what its type says. A key whose value is an object or
+array it was given (`{ user: c.user }`, `{ profile: c.user.profile }`)
+passes that value on, as a spread does. The ways it shows up:
 
 - **an annotated pass-through**, `(u: { id: string }) => u`: it reports
   `{ id: string }` and sends the whole object it was given;
@@ -648,8 +652,8 @@ its type says. The ways it shows up:
   (or `...(flag && { … })`, or `...opt` where `opt`'s stage keys are
   optional): TypeScript reduces that union to `Me`'s own stage type, so
   no library can see the replacement. (A conditional spread of a whole
-  pipe, `...(flag ? Pre : {})`, and `HTPipe` given a conditional
-  fragment are caught: `unknown`.)
+  pipe, `...(flag ? Pre : {})` or `...(flag && Pre)`, gives `unknown`,
+  and `HTPipe` given a conditional fragment doesn't compile.)
 
 Write the redactor as an allowlist, and none of these can happen.
 
@@ -700,8 +704,8 @@ value has, a pass-through one (`(r) => r.user`) sends a nested
 `user.token`, and the types can't tell those from an allowlist. So a
 tRPC `.output(z.object(...))` for such a pipe doesn't compile. Only
 tRPC reports it: the other adapters (Express, Fastify, Hono, Next) give
-no error when the body becomes `unknown`, since their response isn't typed with it (it is just
-untyped there). What counts:
+no error when the body becomes `unknown`, since their response isn't
+typed with it (it is just untyped there). What counts:
 
 - **The earlier stages**: any stage that runs before `redactResponse`
   and can feed it, `extractAmbient`, `extractInputs`, `sanitizeInputs`,

@@ -778,6 +778,21 @@ describe('a spreading redactor narrower than what is sent (documented)', () => {
       redactResponse: (_r, c) => ({ id: c.user.id, email: c.user.email }),
     });
     expectTypeOf<HipResponseBody<typeof allowlist>>().toEqualTypeOf<Safe>();
+    // (a key whose value is the object it was given passes it on too)
+    const passOn = HTPipeWithInfer(AmbRest, {
+      extractAmbient: (_raw: unknown) => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ user: c.user }),
+    });
+    expectTypeOf<HipResponseBody<typeof passOn>>().toEqualTypeOf<{
+      user: Safe;
+    }>();
+    const nested = HTPipeWithInfer(AmbRest, {
+      extractAmbient: (_raw: unknown) => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ user: { id: c.user.id } }),
+    });
+    expectTypeOf<HipResponseBody<typeof nested>>().toEqualTypeOf<{
+      user: { id: string };
+    }>();
   });
 
   it('after a kept inferred loadResources whose upstream changed', () => {

@@ -5,7 +5,7 @@
 // allow (it can be narrower than what is sent by a redactor that spreads or
 // passes on a value: test/redactor-upstream-change.test-d.ts): a redactor
 // typed in an earlier pipe gives unknown once any earlier stage is
-// replaced or added (test/redactor-upstream-change.test-d.ts), as it may
+// replaced, added or left out (test/redactor-upstream-change.test-d.ts), as it may
 // pass on whatever the new stages give it (see
 // test/replace-stage-runtime.test.ts and, through a real tRPC router,
 // test/trpc.test.ts), and so does a redactor typed any.
@@ -58,7 +58,8 @@ const Pick = HTPipeWithInfer(Base, {
   redactResponse: (u) => ({ id: u.id, name: u.name }),
 });
 // A denylist redactor, on purpose: what such a redactor's type says, and
-// sends, once execute returns more (write allowlists: build a new object).
+// sends, once execute returns more (write allowlists: build a new object
+// from picked fields).
 const OmitP = HTPipeWithInfer(Base, {
   finalAuthorize: () => true,
   execute: () => row,

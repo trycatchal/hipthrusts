@@ -4745,7 +4745,8 @@ type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
 // inferred stage whose upstream changed, or a conditional spread of a stage
 // (TypeScript reduces it to the pipe's own stage type); see
 // docs/adapters.md#when-it-is-narrower-than-what-is-sent. An allowlist
-// redactor is always precise.)
+// redactor, which builds a new object from primitives it picks, is
+// precise; a key whose value is an object it was given passes that on.)
 // (Chained redactors: the composed one's type is already OrEmpty.)
 export type HipResponseBody<P> = P extends unknown
   ? 'redactResponse' extends keyof P
