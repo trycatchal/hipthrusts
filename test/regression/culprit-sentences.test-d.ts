@@ -115,7 +115,7 @@ describe('responseMeta after an execute that returns inputs / ambient', () => {
     preAuthorize: () => true,
     finalAuthorize: () => true,
   });
-  it('names execute (inputs)', () => {
+  it('accepted: execute returns inputs (inputs)', () => {
     const p = HTPipe(
       Front,
       {
@@ -130,7 +130,7 @@ describe('responseMeta after an execute that returns inputs / ambient', () => {
     );
     expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
-  it('names execute (ambient)', () => {
+  it('accepted: execute returns ambient (ambient)', () => {
     const p = HTPipe(
       Front,
       {
@@ -178,6 +178,23 @@ describe('responseMeta after an execute that returns inputs / ambient', () => {
       }
     );
     expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
+  });
+  it('a read the lifecycle lacks: not execute, whose inputs never reach it', () => {
+    const p = HTPipe(
+      Front,
+      {
+        execute: () => ({ inputs: { x: 1 }, ok: true }),
+        redactResponse: (u: { ok: boolean }) => ({ ok: u.ok }),
+      },
+      {
+        responseMeta: (c: { inputs: { foo: string } }) => ({
+          headers: { 'x-foo': c.inputs.foo },
+        }),
+      }
+    );
+    expectTypeOf<
+      Msg<typeof p>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.inputs.foo, but no stage that runs before responseMeta provides it'>();
   });
   it('accepted when execute keeps the key', () => {
     const p = HTPipe(

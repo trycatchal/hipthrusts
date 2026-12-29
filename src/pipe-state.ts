@@ -3358,7 +3358,12 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
           Need<P0<GetM<S['meta'], 'responseMeta'>>>,
           FinalCtx<S>,
           S['has'],
-          [S['pre'], S['load'], S['final'], ExecKeys<S>],
+          [
+            S['pre'],
+            S['load'],
+            S['final'],
+            OmitEach<ExecKeys<S>, ReservedContextKey>,
+          ],
           All
         > extends infer M extends string
       ? [M] extends [never]
@@ -3500,7 +3505,8 @@ type AnyExecMsg<N, M extends string> =
       : `responseMeta reads ctx.${Str<OneOf<K>>}, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type`
     : never;
 // (The lifecycle spreads execute's result over the context, then sets
-// `response` and `defer`: each replaces a key of the same name. A 304
+// `response` and re-applies its own `inputs`, `ambient` and `defer`, so
+// only execute's other keys replace one of the same name. A 304
 // skips execute: that context is the one execute would have got, with
 // `response` set to undefined.)
 type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
