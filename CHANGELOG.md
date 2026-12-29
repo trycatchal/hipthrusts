@@ -126,18 +126,20 @@ Runtime (no compile error unless noted):
   `application/json`: drop it where the body should go out as JSON.
 - [ ] **`hipthrusts/user` checkers** return `false` (a denial) where
   1.4.0 matched: a role string where `oneOfRolesIsOneOf` reads an array
-  (wrap it, `[role]`); allowed roles passed to `roleIsOneOf` or
-  `oneOfRolesIsOneOf` as a string; `true` against `'true'` and
-  `Infinity` against `'Infinity'`; ids that are arrays, or objects other
-  than a BSON `ObjectId` or `UUID` (two plain objects or two class
-  instances matched as `'[object Object]'`, an object with its own
-  `toString`, a `Date`, `Error` or typed array by its string); an id
-  or role key found only on `Object.prototype`, `Array.prototype` or
-  `Function.prototype`; a hole in a role array; and a getter or
-  `toHexString` that throws. Hydrated mongoose documents and class
-  getters still work. Ids `0` and `0n` now match, as `'0'` did. They
-  return `false`, not the falsy value they stopped at.
-  ([Security](#security))
+  (wrap it, `[role]`); allowed roles passed as a string to `roleIsOneOf`
+  (a substring match) or `oneOfRolesIsOneOf` (which matched a
+  one-character role); `true` against `'true'` and `Infinity` against
+  `'Infinity'`; ids that are arrays, or objects other than a BSON
+  `ObjectId` or `UUID` (two plain objects or two class instances matched
+  as `'[object Object]'`, an object with its own `toString`, a `Date`,
+  `Error` or typed array by its string); an id or role key found only on
+  `Object.prototype`, `Array.prototype` or `Function.prototype`; and a
+  hole in a role array. Hydrated mongoose documents and class getters
+  still work. Ids `0` and `0n` now match, as `'0'` did. They return
+  `false`, not the falsy value they stopped at. Their parameter types now
+  accept a principal or `this` typed `{}`, `object` or
+  `Record<string, unknown>`, which 1.4.0 rejected; a missing key gives
+  `false`. ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -507,10 +509,13 @@ Types (each closes a hole; see [Changed](#changed)):
   `Object.prototype.role = ['admin']` set by a prototype-pollution bug,
   `oneOfRolesIsOneOf(['admin'])({})` passed. They also skip holes in role
   arrays (`Object.prototype[0] = 'admin'` filled `new Array(1)`), no
-  longer call the role array's own `includes`, and return `false` when a
-  getter or `toHexString` throws. The checkers' parameter types now
-  accept any value at the key (an optional `ObjectId` field, say), since
-  it is checked at run time; a key the type lacks is still an error.
+  longer call the role array's own `includes`, and read an id's
+  `_bsontype` and `toHexString` the same way. The checkers' parameter
+  types now accept any value at the key (an optional `ObjectId` field,
+  say), since it is checked at run time; a key missing from a type that
+  declares properties is still an error, while a type that declares none
+  (`{}`, `object`, `Record<string, unknown>`), which 1.4.0 rejected, is
+  accepted and fails closed at run time (a missing key gives `false`).
   **Workaround for older versions:** check `Object.hasOwn(principal,
   key)` (or that the key is not on `Object.prototype`) and
   `Array.isArray` before calling.

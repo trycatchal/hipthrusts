@@ -285,14 +285,15 @@ class or model prototype, getters included, so a hydrated mongoose
 document works as `this` or as the principal (for example `ctx.doc`
 from `LoadDocByIdRequiredTo`). It does not read a key found on
 `Object.prototype`, `Array.prototype` or `Function.prototype`, where
-prototype pollution puts keys, nor a hole in a role array: those read as
-missing. It calls no method of the principal's values (not a role
+prototype pollution puts keys, nor a hole in a role array, nor a key more
+than 64 prototypes down: those read as missing. It calls no method of the principal's values (not a role
 array's own `includes`) except getters and a BSON id's `toHexString`.
 
 Each checker returns `false` when the principal, `this` or `roles` is
-not of the shape it reads, whatever its declared type, and when a getter,
-proxy trap or `toHexString` throws, so a malformed principal is denied
-rather than let through.
+not of the shape it reads, whatever its declared type, so a malformed
+principal is denied rather than let through. A throw inside a read (a
+getter, proxy trap or `toHexString`) propagates and fails the request
+closed with that error.
 
 ### Write redactors as allowlists
 

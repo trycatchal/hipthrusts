@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
 import mongoose from 'mongoose';
 import { HTPipeWithInfer } from '../src';
 import { executeHipthrustable, withDefaultImplementations } from '../src/core';
-import { HipForbidden } from '../src/errors';
+import { HipForbidden, HipInternal, HipUnauthorized } from '../src/errors';
+import { INTERNAL_ERROR_BODY } from '../src/http-adapter';
+import { toHonoHandler } from '../src/hono';
 import { ctxRef, LoadDocByIdRequiredTo } from '../src/mongoose';
 import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from '../src/user';
 
@@ -593,7 +596,7 @@ describe('the role checkers skip holes in role arrays', () => {
   });
 });
 
-describe('the user checkers return false when a read throws', () => {
+describe('the user checkers let a throw inside a read propagate', () => {
   const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
   const checker = assigneeCheckersOnIdKey('userId').idOnKeyIs('ownerId');
   const throwing = (key: string) =>
@@ -603,15 +606,19 @@ describe('the user checkers return false when a read throws', () => {
       },
     });
 
-  it('returns false when a getter or proxy trap throws', () => {
-    expect(roleIsOneOf(['admin'])(throwing('role') as any)).toBe(false);
-    expect(oneOfRolesIsOneOf(['admin'])(throwing('role') as any)).toBe(false);
-    expect(checker.call({ ownerId: 'u1' }, throwing('userId') as any)).toBe(
-      false
+  it('throws when a getter or proxy trap throws', () => {
+    expect(() => roleIsOneOf(['admin'])(throwing('role') as any)).toThrow(
+      'boom'
     );
-    expect(checker.call(throwing('ownerId') as any, { userId: 'u1' })).toBe(
-      false
+    expect(() => oneOfRolesIsOneOf(['admin'])(throwing('role') as any)).toThrow(
+      'boom'
     );
+    expect(() =>
+      checker.call({ ownerId: 'u1' }, throwing('userId') as any)
+    ).toThrow('boom');
+    expect(() =>
+      checker.call(throwing('ownerId') as any, { userId: 'u1' })
+    ).toThrow('boom');
     const trap = new Proxy(
       {},
       {
@@ -620,7 +627,49 @@ describe('the user checkers return false when a read throws', () => {
         },
       }
     );
-    expect(roleIsOneOf(['admin'])(trap as any)).toBe(false);
+    expect(() => roleIsOneOf(['admin'])(trap as any)).toThrow('boom');
+  });
+
+  it('fails the request with the thrown error during finalAuthorize', async () => {
+    const run = (error: Error) => {
+      const owner = Object.defineProperty({}, 'ownerId', {
+        get() {
+          throw error;
+        },
+      });
+      const handler = HTPipeWithInfer(
+        {
+          extractAmbient: () => ({ user: { userId: 'u1' } }),
+        },
+        { sanitizeInputs: () => ({}) },
+        { preAuthorize: () => true },
+        {
+          finalAuthorize: (ctx) => checker.call(owner as any, ctx.ambient.user),
+        },
+        { execute: () => ({ name: 'x' }) },
+        { redactResponse: (r: { name: string }) => ({ name: r.name }) }
+      );
+      const app = new Hono();
+      const onError = vi.fn();
+      app.get('/', toHonoHandler(handler, { onError }));
+      return { response: app.request('/'), onError };
+    };
+
+    const unauthorized = new HipUnauthorized('who are you');
+    const first = run(unauthorized);
+    const res401 = await first.response;
+    expect(res401.status).toBe(401);
+    await expect(res401.json()).resolves.toEqual({ error: 'who are you' });
+    expect(first.onError).toHaveBeenCalledWith(unauthorized, expect.anything());
+
+    const plain = new Error('boom');
+    const second = run(plain);
+    const res500 = await second.response;
+    expect(res500.status).toBe(500);
+    await expect(res500.json()).resolves.toEqual(INTERNAL_ERROR_BODY);
+    const [reported] = second.onError.mock.calls[0]!;
+    expect(reported).toBeInstanceOf(HipInternal);
+    expect(reported).toMatchObject({ kind: 'internal', cause: plain });
   });
 
   it('compares a UUID by its dashed form', () => {
@@ -637,7 +686,7 @@ describe('the user checkers return false when a read throws', () => {
     ).toBe(false);
   });
 
-  it('returns false when an ObjectId toHexString throws', () => {
+  it('throws when an ObjectId toHexString throws', () => {
     const id = new ObjectId();
     const broken = new ObjectId(id.toHexString());
     Object.defineProperty(broken, 'toHexString', {
@@ -645,8 +694,112 @@ describe('the user checkers return false when a read throws', () => {
         throw new Error('boom');
       },
     });
-    expect(
+    expect(() =>
       checker.call({ ownerId: broken } as any, { userId: id.toHexString() })
-    ).toBe(false);
+    ).toThrow('boom');
+  });
+});
+
+describe('idOnKeyIs reads _bsontype and toHexString with readKey', () => {
+  const checker = assigneeCheckersOnIdKey('userId').idOnKeyIs('ownerId');
+
+  it('does not take _bsontype from a polluted Object.prototype', () => {
+    class Forged {
+      toHexString() {
+        return 'abc';
+      }
+    }
+    const proto = Object.prototype as any;
+    proto._bsontype = 'ObjectId';
+    try {
+      expect(
+        checker.call({ ownerId: new Forged() } as any, { userId: 'abc' })
+      ).toBe(false);
+      const id = new ObjectId();
+      expect(
+        checker.call({ ownerId: id } as any, { userId: id.toHexString() })
+      ).toBe(true);
+    } finally {
+      delete proto._bsontype;
+    }
+  });
+
+  it('does not take toHexString from a polluted Object.prototype', () => {
+    class Forged {
+      get _bsontype() {
+        return 'ObjectId';
+      }
+    }
+    const proto = Object.prototype as any;
+    proto.toHexString = () => 'abc';
+    try {
+      expect(
+        checker.call({ ownerId: new Forged() } as any, { userId: 'abc' })
+      ).toBe(false);
+    } finally {
+      delete proto.toHexString;
+    }
+  });
+
+  it('still matches real bson ObjectIds and UUIDs', () => {
+    const id = new ObjectId();
+    expect(
+      checker.call({ ownerId: id } as any, { userId: id.toHexString() })
+    ).toBe(true);
+    expect(
+      checker.call(
+        { ownerId: id } as any,
+        {
+          userId: new ObjectId(id.toHexString()),
+        } as any
+      )
+    ).toBe(true);
+    const uuid = new UUID();
+    expect(
+      checker.call({ ownerId: uuid } as any, { userId: uuid.toHexString() })
+    ).toBe(true);
+    expect(
+      checker.call(
+        { ownerId: uuid } as any,
+        {
+          userId: new UUID(uuid.toHexString()),
+        } as any
+      )
+    ).toBe(true);
+  });
+});
+
+describe('readKey bounds the prototype walk', () => {
+  it('treats a key past a Proxy that returns fresh prototypes forever as missing', () => {
+    let calls = 0;
+    const endless = (): object =>
+      new Proxy(
+        {},
+        {
+          getPrototypeOf() {
+            calls++;
+            return endless();
+          },
+        }
+      );
+    const principal = endless();
+    const { roleIsOneOf } = roleCheckersOnRoleKey('role');
+    expect(roleIsOneOf(['admin'])(principal as any)).toBe(false);
+    expect(calls).toBeLessThanOrEqual(65);
+    const checker = assigneeCheckersOnIdKey('userId').idOnKeyIs('ownerId');
+    expect(checker.call({ ownerId: 'u1' }, principal as any)).toBe(false);
+  });
+
+  it('still finds a key 64 prototypes down, not 65', () => {
+    const chain = (depth: number) => {
+      let obj: object = { role: 'admin' };
+      for (let i = 0; i < depth; i++) {
+        obj = Object.create(obj);
+      }
+      return obj;
+    };
+    const { roleIsOneOf } = roleCheckersOnRoleKey('role');
+    expect(roleIsOneOf(['admin'])(chain(64) as any)).toBe(true);
+    expect(roleIsOneOf(['admin'])(chain(65) as any)).toBe(false);
   });
 });

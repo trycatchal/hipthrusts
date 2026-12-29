@@ -1,8 +1,10 @@
 // The hipthrusts/user checkers accept what they check at run time: a
 // hydrated mongoose document (fields optional, ids ObjectIds, roles
-// possibly null) as `this` and as the principal. A key the value's type
-// doesn't have at all is still an error, so a typo doesn't compile into a
-// checker that always denies.
+// possibly null) as `this` and as the principal. A key missing from a type
+// that declares properties is still an error, so a typo doesn't compile
+// into a checker that always denies. A type that declares none (`{}`,
+// `object`, `Record<string, unknown>`) is accepted, and fails closed at run
+// time when the key is missing.
 import type { HydratedDocument, Types } from 'mongoose';
 import { describe, it } from 'vitest';
 import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from '../src/user';
@@ -37,6 +39,20 @@ describe('hipthrusts/user checker types', () => {
     roleCheckersOnRoleKey('rol').roleIsOneOf(['admin'])(member);
     // @ts-expect-error: `token` has no `rolez`
     roleCheckersOnRoleKey('rolez').oneOfRolesIsOneOf(['admin'])(token);
+  });
+
+  it('accept a value typed {}, object or Record<string, unknown>', () => {
+    const { roleIsOneOf } = roleCheckersOnRoleKey('role');
+    const idOnKeyIs = assigneeCheckersOnIdKey('userId').idOnKeyIs('ownerId');
+    const empty: {} = {};
+    const obj: object = {};
+    const record: Record<string, unknown> = {};
+    roleIsOneOf(['admin'])(empty);
+    roleIsOneOf(['admin'])(obj);
+    roleIsOneOf(['admin'])(record);
+    roleIsOneOf(['admin'])({});
+    idOnKeyIs.call(empty, record);
+    idOnKeyIs.call({}, token);
   });
 
   it('reject a role list that is not an array of strings', () => {
