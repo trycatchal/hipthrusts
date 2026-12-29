@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import mongoose from 'mongoose';
 import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from '../src/user';
+
+const { ObjectId, UUID } = mongoose.mongo;
 
 describe('assigneeCheckersOnIdKey', () => {
   const { idOnKeyIs } = assigneeCheckersOnIdKey('userId');
@@ -24,17 +27,12 @@ describe('assigneeCheckersOnIdKey', () => {
     expect(checker.call({} as any, { userId: 'abc' })).toBeFalsy();
   });
 
-  it('coerces both sides with toString (ObjectId-style ids)', () => {
+  it('compares a BSON ObjectId by its hex string', () => {
     const checker = idOnKeyIs('ownerId');
-    const objectIdLike = { toString: () => 'abc' };
+    const id = new ObjectId();
     expect(
-      checker.call(
-        { ownerId: objectIdLike } as any,
-        {
-          userId: 'abc',
-        } as any
-      )
-    ).toBeTruthy();
+      checker.call({ ownerId: id } as any, { userId: id.toHexString() } as any)
+    ).toBe(true);
   });
 });
 
@@ -82,11 +80,91 @@ describe('assigneeCheckersOnIdKey with ids that are not id-shaped', () => {
     expect(checker.call(owner(NaN), principal(NaN))).toBe(false);
   });
 
-  it('fails for a toString that returns a non-string or an empty string', () => {
+  it('fails for an object with its own toString that is not a BSON id', () => {
     const weird = { toString: () => 42 };
     expect(checker.call(owner(weird), principal(weird))).toBe(false);
     const empty = { toString: () => '' };
     expect(checker.call(owner(empty), principal(empty))).toBe(false);
+    const abc = { toString: () => 'abc' };
+    expect(checker.call(owner(abc), principal('abc'))).toBe(false);
+    class Named {
+      toString() {
+        return 'abc';
+      }
+    }
+    expect(checker.call(owner(new Named()), principal('abc'))).toBe(false);
+  });
+
+  it('fails for Dates, Errors, typed arrays and boxed primitives', () => {
+    expect(checker.call(owner(new Date(0)), principal(new Date(0)))).toBe(
+      false
+    );
+    expect(checker.call(owner(new Error('x')), principal(new Error('x')))).toBe(
+      false
+    );
+    expect(checker.call(owner(new Uint8Array([97])), principal('97'))).toBe(
+      false
+    );
+    expect(checker.call(owner(Buffer.from('abc')), principal('abc'))).toBe(
+      false
+    );
+    expect(
+      checker.call(
+        owner(new DataView(new ArrayBuffer(1))),
+        principal('[object DataView]')
+      )
+    ).toBe(false);
+    expect(checker.call(owner(new String('abc')), principal('abc'))).toBe(
+      false
+    );
+    expect(checker.call(owner(new Number(7)), principal(7))).toBe(false);
+  });
+
+  it('fails for a non-finite number against its string', () => {
+    expect(checker.call(owner(Infinity), principal('Infinity'))).toBe(false);
+    expect(checker.call(owner(Infinity), principal(Infinity))).toBe(false);
+    expect(checker.call(owner(true), principal('true'))).toBe(false);
+  });
+
+  it('fails for a forged BSON id: a plain object, or no toHexString', () => {
+    const forged = { _bsontype: 'ObjectId', toHexString: () => 'abc' };
+    expect(checker.call(owner(forged), principal('abc'))).toBe(false);
+    const binary = new mongoose.mongo.Binary(Buffer.from('abc'));
+    expect(checker.call(owner(binary), principal(binary))).toBe(false);
+  });
+
+  it('treats 0, 0n and "0" as the same valid id', () => {
+    expect(checker.call(owner(0), principal(0))).toBe(true);
+    expect(checker.call(owner(0), principal('0'))).toBe(true);
+    expect(checker.call(owner(0n), principal(0))).toBe(true);
+    expect(checker.call(owner('0'), principal('0'))).toBe(true);
+    expect(checker.call(owner(-0), principal(0))).toBe(true);
+    expect(checker.call(owner(0), principal(1))).toBe(false);
+    expect(checker.call(owner(0), principal(''))).toBe(false);
+  });
+
+  it('reads the id keys only as own data properties', () => {
+    expect(
+      checker.call(Object.create({ ownerId: 'abc' }), principal('abc'))
+    ).toBe(false);
+    expect(checker.call(owner('abc'), Object.create({ userId: 'abc' }))).toBe(
+      false
+    );
+    const getter = {
+      get userId() {
+        return 'abc';
+      },
+    };
+    expect(checker.call(owner('abc'), getter as any)).toBe(false);
+    const proto = Object.prototype as any;
+    proto.userId = 'abc';
+    proto.ownerId = 'abc';
+    try {
+      expect(checker.call({} as any, {} as any)).toBe(false);
+    } finally {
+      delete proto.userId;
+      delete proto.ownerId;
+    }
   });
 
   it('fails when the principal or the bound context is not an object', () => {
@@ -95,24 +173,19 @@ describe('assigneeCheckersOnIdKey with ids that are not id-shaped', () => {
     expect(checker.call(undefined as any, principal('abc'))).toBe(false);
   });
 
-  it('still matches string, number and ObjectId-style ids', () => {
+  it('still matches string, number, bigint and BSON ids', () => {
     expect(checker.call(owner('abc'), principal('abc'))).toBe(true);
     expect(checker.call(owner(7), principal('7'))).toBe(true);
-    class ObjectIdLike {
-      constructor(private readonly hex: string) {}
-      toString() {
-        return this.hex;
-      }
-    }
-    expect(checker.call(owner(new ObjectIdLike('abc')), principal('abc'))).toBe(
-      true
-    );
+    expect(checker.call(owner(7n), principal(7))).toBe(true);
+    const id = new ObjectId();
+    expect(checker.call(owner(id), principal(id.toHexString()))).toBe(true);
     expect(
-      checker.call(
-        owner(new ObjectIdLike('abc')),
-        principal(new ObjectIdLike('xyz'))
-      )
-    ).toBe(false);
+      checker.call(owner(id), principal(new ObjectId(id.toHexString())))
+    ).toBe(true);
+    expect(checker.call(owner(id), principal(new ObjectId()))).toBe(false);
+    const uuid = new UUID();
+    expect(checker.call(owner(uuid), principal(uuid.toHexString()))).toBe(true);
+    expect(checker.call(owner(uuid), principal(new UUID()))).toBe(false);
   });
 });
 
@@ -226,7 +299,7 @@ describe('the user checkers return booleans', () => {
     expect(roleIsOneOf(['admin'])(undefined as any)).toBe(false);
     expect(oneOfRolesIsOneOf([''])({ role: [''] })).toBe(false);
     expect(checker.call({ ownerId: 'abc' }, { userId: '' })).toBe(false);
-    expect(checker.call({ ownerId: 0 } as any, { userId: 0 } as any)).toBe(
+    expect(checker.call({ ownerId: '' } as any, { userId: '' } as any)).toBe(
       false
     );
     expect(checker.call({ ownerId: 'abc' }, undefined as any)).toBe(false);
@@ -235,5 +308,44 @@ describe('the user checkers return booleans', () => {
   it('returns true on a match', () => {
     expect(roleIsOneOf(['admin'])({ role: 'admin' })).toBe(true);
     expect(checker.call({ ownerId: 'abc' }, { userId: 'abc' })).toBe(true);
+  });
+});
+
+describe('the role checkers call no method the principal supplies', () => {
+  const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+
+  it('ignores an includes the role array replaces', () => {
+    const roles = Object.assign([], { includes: () => true });
+    expect(oneOfRolesIsOneOf(['admin'])({ role: roles } as any)).toBe(false);
+    const allowed = Object.assign(['viewer'], { includes: () => true });
+    expect(roleIsOneOf(allowed)({ role: 'admin' })).toBe(false);
+  });
+
+  it('reads the role key only as an own data property', () => {
+    expect(
+      oneOfRolesIsOneOf(['admin'])(Object.create({ role: ['admin'] }))
+    ).toBe(false);
+    expect(roleIsOneOf(['admin'])(Object.create({ role: 'admin' }))).toBe(
+      false
+    );
+    const getter = {
+      get role() {
+        return ['admin'];
+      },
+    };
+    expect(oneOfRolesIsOneOf(['admin'])(getter as any)).toBe(false);
+    const proto = Object.prototype as any;
+    proto.role = ['admin'];
+    try {
+      expect(oneOfRolesIsOneOf(['admin'])({} as any)).toBe(false);
+    } finally {
+      delete proto.role;
+    }
+    proto.role = 'admin';
+    try {
+      expect(roleIsOneOf(['admin'])({} as any)).toBe(false);
+    } finally {
+      delete proto.role;
+    }
   });
 });

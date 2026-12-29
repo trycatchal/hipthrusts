@@ -124,12 +124,18 @@ Runtime (no compile error unless noted):
   `RangeError`. ([Changed](#changed))
 - [ ] **Hono sends `responseMeta`'s `Content-Type`**, not
   `application/json`: drop it where the body should go out as JSON.
-- [ ] **`hipthrusts/user` checkers** return `false` (a denial) for a
-  principal, `this` or role list of the wrong runtime shape: a role
-  string where `oneOfRolesIsOneOf` reads an array (wrap it, `[role]`),
-  allowed roles that aren't an array, and ids that are `0`, `''`, plain
-  objects or arrays; they return `false` rather than the falsy value they
-  stopped at. ([Security](#security))
+- [ ] **`hipthrusts/user` checkers** return `false` (a denial) where
+  1.4.0 matched: a role string where `oneOfRolesIsOneOf` reads an array
+  (wrap it, `[role]`); allowed roles passed to `roleIsOneOf` or
+  `oneOfRolesIsOneOf` as a string; `true` against `'true'` and
+  `Infinity` against `'Infinity'`; ids that are arrays, or objects other
+  than a BSON `ObjectId` or `UUID` (two plain objects or two class
+  instances matched as `'[object Object]'`, an object with its own
+  `toString`, a `Date`, `Error` or typed array by its string); and an
+  id or role key that is inherited or a getter, as on a hydrated
+  mongoose document (pass a lean read or `doc.toObject()`). Ids `0` and
+  `0n` now match, as `'0'` did. They return `false`, not the falsy value
+  they stopped at. ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -485,14 +491,17 @@ Types (each closes a hole; see [Changed](#changed)):
   and the string `'[object Object]'`, both gave `'[object Object]'` and
   matched: a principal whose id was an object (a malformed token claim)
   was the assignee of every document whose id was one too. An array also
-  matched the id it stringified to (`['abc']` and `'abc'`). Now the
-  checker returns `false` unless both ids are a non-empty string, a
-  non-zero finite number, a bigint, or an object with its own `toString`
-  (an `ObjectId`, say) that returns a non-empty string not starting with
-  `[object `, and it returns `false` when the principal or the bound
-  `this` is not an object. **Workaround for older versions:** check that
-  both ids are strings (or call `.toString()` on an `ObjectId` yourself)
-  before calling the checker.
+  matched the id it stringified to (`['abc']` and `'abc'`). Now an id is
+  a non-empty string, a finite number, a bigint, or a BSON `ObjectId` or
+  `UUID`, compared by string form, and anything else gives `false`.
+  **Workaround for older versions:** check that both ids are strings (or
+  call `.toHexString()` on an `ObjectId` yourself) before calling the
+  checker.
+- **The `hipthrusts/user` checkers read only own data properties** for
+  the role and id keys, so a polluted `Object.prototype` no longer
+  supplies them, and they no longer call the role array's own
+  `includes`. **Workaround for older versions:** check
+  `Object.hasOwn(principal, key)` and `Array.isArray` before calling.
 
 ### Added
 

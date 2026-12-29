@@ -73,42 +73,12 @@ describe('an unprovided preAuthorize context key is a compile error', () => {
     );
   });
 
-  it('in a plain config handed to an adapter', () => {
-    // @ts-expect-error - an adapter takes only a pipe (and nothing provides `tokenRevoked`)
-    toExpressHandler({
-      ...rest,
-      preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-    });
-    // @ts-expect-error - an adapter takes only a pipe (and nothing provides `tokenRevoked`)
-    toHonoHandler({
-      ...rest,
-      preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-    });
-    // @ts-expect-error - an adapter takes only a pipe (and nothing provides `tokenRevoked`)
-    toNextHandler({
-      ...rest,
-      preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-    });
-    // @ts-expect-error - an adapter takes only a pipe (and nothing provides `tokenRevoked`)
-    toFastifyHandler({
-      ...rest,
-      preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-    });
-    // @ts-expect-error - an adapter takes only a pipe (and nothing provides `tokenRevoked`)
-    toTrpcProcedure({
-      ...rest,
-      preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-    });
-  });
+  // A plain config handed straight to an adapter is no case here: adapters
+  // take only pipes, so it fails whatever its preAuthorize reads. The
+  // define* cases above and the HTPipe cases below are the ones that wrap
+  // such a config.
 
-  it('in HTPipe and HTPipeWithInfer, at the adapter', () => {
-    toNextHandler(
-      // @ts-expect-error - nothing provides `tokenRevoked`
-      HTPipe({
-        ...rest,
-        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
-      })
-    );
+  it('in HTPipe and HTPipeWithInfer, on every adapter', () => {
     toExpressHandler(
       // @ts-expect-error - nothing provides `tokenRevoked`
       HTPipe({
@@ -116,7 +86,41 @@ describe('an unprovided preAuthorize context key is a compile error', () => {
         preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
       })
     );
+    toHonoHandler(
+      // @ts-expect-error - nothing provides `tokenRevoked`
+      HTPipe({
+        ...rest,
+        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
+      })
+    );
     toNextHandler(
+      // @ts-expect-error - nothing provides `tokenRevoked`
+      HTPipe({
+        ...rest,
+        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
+      })
+    );
+    toFastifyHandler(
+      // @ts-expect-error - nothing provides `tokenRevoked`
+      HTPipe({
+        ...rest,
+        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
+      })
+    );
+    toTrpcProcedure(
+      // @ts-expect-error - nothing provides `tokenRevoked`
+      HTPipe({
+        ...rest,
+        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
+      })
+    );
+    toNextHandler(
+      // @ts-expect-error - nothing provides `tokenRevoked`
+      HTPipeWithInfer(rest, {
+        preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
+      })
+    );
+    toExpressHandler(
       // @ts-expect-error - nothing provides `tokenRevoked`
       HTPipeWithInfer(rest, {
         preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
@@ -242,7 +246,7 @@ describe('an unprovided preAuthorize context key is a compile error', () => {
       }
     );
     toNextHandler(
-      // @ts-expect-error - nothing provides `ambient`
+      // @ts-expect-error - nothing provides `tokenRevoked`
       finishPipe(pipe, {
         preAuthorize: (ctx: { me: string; tokenRevoked: boolean }) =>
           ctx.me === 'x' && !ctx.tokenRevoked,

@@ -269,10 +269,18 @@ finalAuthorize: (ctx) => idOnKeyIs('ownerId').call(ctx.doc, ctx.ambient.user),
   an array with at least one of `roles` in it. A string there is not
   read as one role (that would be a substring match), so it fails.
 - `idOnKeyIs(idKey)` passes when the principal's id key and `this[idKey]`
-  hold the same id. An id is a non-empty string, a non-zero finite
-  number, a bigint, or an object with its own `toString` (an `ObjectId`)
-  that returns a non-empty string; a number and its string match (`7`
-  and `'7'`). Plain objects, arrays, booleans and `NaN` match nothing.
+  hold the same id, compared by string form. An id is exactly one of: a
+  non-empty string; a finite number, `0` included (`7` matches `'7'`,
+  and `0`, `0n` and `'0'` match each other); a bigint; or a BSON
+  `ObjectId` or `UUID`, compared by `toHexString()`. Nothing else is an
+  id: `''`, `NaN`, `Infinity`, booleans, plain objects, class instances
+  (whatever their `toString`), arrays, typed arrays, `Date`s, `Error`s
+  and boxed primitives match nothing.
+
+Each checker reads the role or id key only as an own data property: an
+inherited key, or a getter (a hydrated mongoose document's fields), reads
+as missing, so pass a lean read or `doc.toObject()`. It calls no method of
+the principal's values (not a role array's own `includes`).
 
 Each checker returns `false` when the principal, `this` or `roles` is
 not of the shape it reads, whatever its declared type, so a malformed
