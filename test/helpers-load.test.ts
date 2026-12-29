@@ -203,19 +203,28 @@ describe('LoadResourcesFromTo', () => {
     expect(out.context!.isAdmin).toBeUndefined();
   });
 
-  // Only `defer` is reserved at run time; `inputs` and `ambient` can be
-  // replaced by a later stage's contribution. The types follow it (a reader
-  // of ctx.inputs is checked against the replacement: helpers.test-d.ts).
-  it('a contribution named `inputs` replaces ctx.inputs for later stages', async () => {
-    const fragment = LoadResourcesFromTo(
-      'inputs',
-      () => ({ id: 'other' }),
-      'inputs'
-    );
-    const out = await runCore(
-      stages(strictId, fragment, { execute: (ctx: any) => ctx.inputs }),
-      { params: { id: 'p1' } }
-    );
-    expect(out.body).toEqual({ id: 'other' });
-  });
+  // `inputs`, `ambient` and `defer` are reserved: a contribution under one of
+  // them is refused with a 500 before any later stage runs, so ctx.inputs
+  // stays what sanitizeInputs produced (helpers.test-d.ts: it doesn't compile).
+  for (const key of ['inputs', 'ambient'] as const) {
+    it(`a contribution named \`${key}\` is a 500 and nothing after it runs`, async () => {
+      const fragment = LoadResourcesFromTo(
+        'inputs',
+        () => ({ id: 'other' }),
+        key
+      );
+      let executed = false;
+      const out = await runCore(
+        stages(strictId, fragment, {
+          execute: () => {
+            executed = true;
+            return {};
+          },
+        }),
+        { params: { id: 'p1' } }
+      );
+      expect(out.status).toBe(500);
+      expect(executed).toBe(false);
+    });
+  }
 });
