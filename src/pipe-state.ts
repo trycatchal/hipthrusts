@@ -585,7 +585,7 @@ type InputsInlineEach<S> = S extends object
 type Expand<T> = { [K in keyof T]: T[K] } & {};
 type NonStageKeys<T> = Omit<
   KnownKeys<T>,
-  AllStageKeys | '~hipState' | '~hipRedState' | '~stagesAfter'
+  AllStageKeys | '~hipState' | '~stagesAfter'
 >;
 
 // ---- one fragment → state -------------------------------------------------
@@ -930,8 +930,14 @@ type NonObjCtx<Stage extends string, P> =
           : never;
 // (Extra: a problem the caller found, reported after the fragment's own.
 // Keep: the state is joined after others (an HTPipe argument): a stage's
-// fields are read through GetM, as its checks are.)
-type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
+// fields are read through GetM, as its checks are. Own: the redactor of the
+// pipe T was made from, which Recomposed checks as KeptRed: see ReusedRed.)
+type FromObj<
+  T,
+  Extra extends string = never,
+  Keep = false,
+  Own = never,
+> = Flat<{
   ambient: [GetK<T, 'extractAmbient', Keep>] extends [never]
     ? {}
     : Ret<GetK<T, 'extractAmbient', Keep>>;
@@ -958,7 +964,8 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
     | HasK<T, 'loadResources'>
     | HasK<T, 'finalAuthorize'>
     | HasK<T, 'execute'>
-    | HasK<T, 'redactResponse'>;
+    | HasK<T, 'redactResponse'>
+    | ReusedRed<GetM<T, 'redactResponse'>, Own>;
   preAsync: ReturnsPromiseLike<Ret<GetM<T, 'preAuthorize'>>>;
   iRaw: P0<GetM<T, 'extractAmbient'>>;
   iEx: P0<GetM<T, 'extractInputs'>>;
@@ -1338,18 +1345,49 @@ export declare class HipPipeState<S> {
   private constructor();
   readonly '~hipState': S;
 }
-// (A second phantom, on a pipe with a redactor: the state its redactor was
-// typed in. A spread of another pipe over this one (`{ ...Me, ...Pre }`)
-// replaces '~hipState' with the other pipe's, but keeps this one when the
-// other pipe has no redactor, so StateOf can still tell that the redactor
-// came from this state and check it against the stages it now gets: see
-// ForeignRed.)
-export declare class HipRedState<S> {
-  private constructor();
-  readonly '~hipRedState': S;
+// A type-only brand on every pipe's redactResponse (an optional key, so a
+// plain function is still assignable where a pipe's is expected): this
+// redactor was typed in an HTPipe call, against that pipe's stages. A
+// spread, Object.assign, a rest that leaves the redactor out, or a
+// reference (`redactResponse: Me.redactResponse`) moves the function to
+// other stages, and its brand with it, whichever spread wins the phantom.
+// A branded redactor is read with the state it was typed in only while it
+// is still that state's own (the phantom's, see OwnRed; KeptRed then checks
+// the stages before it): anywhere else it is stale (ReusedRed).
+export interface HipRedactor {
+  readonly '~hipRedactor'?: true;
 }
-type RedPhantom<S extends St> =
-  In<'redactResponse', S['has']> extends true ? HipRedState<S> : unknown;
+// (A redactor reused where it isn't the phantom's own: a spread of another
+// pipe over its own (`{ ...Me, ...Other }`, `{ ...Me, ...OtherNoRed }`,
+// Object.assign), a plain object, or a reference written in a later
+// call. Its declared return type was worked out from its first pipe's
+// stages, which aren't these: HipResponseBody's unknown, unless it is free
+// of the context (RedFree).)
+type ReusedRed<F, Own> = [F] extends [never]
+  ? never
+  : true extends (
+        F extends unknown
+          ? '~hipRedactor' extends keyof F
+            ? SameT<F, Own> extends true
+              ? false
+              : RedFreeFn<F> extends true
+                ? false
+                : true
+            : false
+          : never
+      )
+    ? StaleRedMark
+    : never;
+type RedFreeFn<F> =
+  unknown extends P0<F>
+    ? [keyof Need<P1<F>>] extends [never]
+      ? true
+      : false
+    : false;
+type OwnRed<S extends St> =
+  In<'redactResponse', S['has']> extends true
+    ? StageFns<S>['redactResponse']
+    : never;
 // A union argument is a union of states (distributive). An HTPipe result's
 // phantom state is used only while its members are still exactly the ones
 // that state describes; once a spread override, Object.assign or an
@@ -1411,10 +1449,10 @@ type SameStages<T, S extends St> = false extends {
 type Recomposed<T, S extends St> =
   ReplacedRefused<T, S> extends infer M extends string
     ? [M] extends [never]
-      ? FromObj<T, OverMsg<T, S>> extends infer R extends St
-        ? [ComposedMarks<T, S> | ForeignRed<T, S>] extends [never]
+      ? FromObj<T, OverMsg<T, S>, false, OwnRed<S>> extends infer R extends St
+        ? [ComposedMarks<T, S>] extends [never]
           ? R
-          : WithHas<R, ComposedMarks<T, S> | ForeignRed<T, S>>
+          : WithHas<R, ComposedMarks<T, S>>
         : never
       : ProblemState<M>
     : never;
@@ -1526,14 +1564,15 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
         T['redactResponse' & keyof T],
         PipeResult<S>['redactResponse']
       > extends true
-      ? // (and whether it was chained, which FromObj can't read from the
-          // composed one)
+      ? // (A chained one needs no mark: FromObj reads its resp from the
+          // composed redactor's return type, already OrEmpty, which a
+          // later PipeResult's OrEmpty leaves as it is.)
           | (RedMarked<S> extends true
               ? KeptExec<T, S> extends true
                 ? never
                 : KeptRedMark
               : never)
-          | Extract<S['has'], ChainedRedMark | StaleRedMark>
+          | Extract<S['has'], StaleRedMark>
           // (stale: see StaleRed. A stage before it replaced, added or left
           // out, or the pipe's redactor was already kept across an execute)
           | (FeedChanged<T, S> extends true
@@ -1546,19 +1585,6 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
       : never
     : never
   : never;
-// (A redactor kept from another pipe than the phantom's: a spread of a pipe
-// with no redactor over one with a redactor (`{ ...Me, ...Pre }`,
-// Object.assign({}, Me, Pre)) leaves Me's redactor with Pre's '~hipState'.
-// HipRedState still names the state the redactor was typed in, R: a
-// redactor that is still R's is checked as KeptRed against R, so it is
-// stale once a stage before it isn't R's own. One written in the spread
-// isn't R's, and is typed against the stages it gets.)
-type ForeignRed<T, S extends St> =
-  T extends HipRedState<infer R extends St>
-    ? SameT<R, S> extends true
-      ? never
-      : KeptRed<T, R>
-    : never;
 // (Whether a stage that runs before the redactor and can feed it is not the
 // pipe's own: replaced, added or left out.)
 type FeedChanged<T, S extends St> = true extends {
@@ -2021,7 +2047,6 @@ type FragKey =
   | CalledKeys
   | 'responseMeta'
   | '~hipState'
-  | '~hipRedState'
   | 'hipthrusts_broken_pipe'
   | 'hipthrusts_unchecked'
   | '__hipFinishPipeError'
@@ -2341,10 +2366,11 @@ interface StageFns<S extends St> {
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
   execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
-  redactResponse: (
+  redactResponse: ((
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
-  ) => ChainedRedMark extends S['has'] ? OrEmpty<S['resp']> : S['resp'];
+  ) => ChainedRedMark extends S['has'] ? OrEmpty<S['resp']> : S['resp']) &
+    HipRedactor;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
@@ -2353,11 +2379,9 @@ export type PipeResult<S extends St> = S extends unknown
   ? In<AnyMark, S['has']> extends true
     ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
         HipPipeState<S> &
-        RedPhantom<S> &
         UncheckedPipe
     : { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
-        HipPipeState<S> &
-        RedPhantom<S>
+        HipPipeState<S>
   : never;
 // Marks a pipe result built from a fragment typed `any`. A real (type-only)
 // key, like hipthrusts_broken_pipe's, so a spread keeps it.
@@ -4674,15 +4698,22 @@ type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
 // adapters, RedAsyncMsg; at run time its Promise is answered with a 500, so
 // a thenable member is left out, not awaited.)
 //
-// It is never narrower than what is sent, so it is `unknown` for:
+// It is never narrower than the redactor's declared types allow, so it is
+// `unknown` for:
 // - a redactor typed in an earlier pipe, once any earlier stage is
 //   replaced, added or left out (StaleRedMark, see StaleRed; KeptRedMark,
-//   kept across an execute, too). Its declared return type was worked out
-//   from the earlier context, and says nothing about what it passes through
-//   (a pass-through `r => r.user`, a rest-spread one, a nested key, an
-//   inferred `execute: c => c.user`). Leaving it out and writing an
-//   allowlist redactor in the same call gives a precise type again.
+//   kept across an execute, too), and one reused outside its own pipe (a
+//   spread over another pipe's stages, a reference in a later call:
+//   ReusedRed). Its declared return type was worked out from the earlier
+//   context, and says nothing about what it passes through (a pass-through
+//   `r => r.user`, a rest-spread one, a nested key, an inferred
+//   `execute: c => c.user`). Leaving it out and writing an allowlist
+//   redactor in the same call gives a precise type again.
 // - a redactor whose return type is `any`.
+// (Not proof of redaction: a pass-through redactor written in a call that
+// keeps an inferred execute whose earlier stages changed is typed from
+// that execute's old return, which is narrower than what it sends; see
+// docs/adapters.md.)
 // (Chained redactors: the composed one's type is already OrEmpty.)
 export type HipResponseBody<P> = P extends unknown
   ? 'redactResponse' extends keyof P
@@ -4694,7 +4725,9 @@ export type HipResponseBody<P> = P extends unknown
             : unknown
           : never
         : never
-      : BodyOf<P['redactResponse' & keyof P]>
+      : [ReusedRed<GetM<P, 'redactResponse'>, never>] extends [never]
+        ? BodyOf<P['redactResponse' & keyof P]>
+        : unknown
     : never
   : never;
 type BodyOf<F> =

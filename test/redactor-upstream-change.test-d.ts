@@ -285,6 +285,128 @@ describe('a redactor typed in an earlier pipe', () => {
     expectTypeOf<HipResponseBody<typeof assigned>>().toEqualTypeOf<unknown>();
   });
 
+  it("gives unknown for its redactor spread over another pipe's stages", () => {
+    // (a rest that leaves Other's redactor out keeps Other's phantom; Me's
+    // redactor is checked against where it is used, whichever spread wins
+    // the phantom)
+    const Other = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => ({ user: fullUser }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: (u) => ({ id: u.id }),
+      }
+    );
+    const { redactResponse: _r, ...OtherNoRed } = Other;
+    const t = defineTrpcProcedure({ ...Me, ...OtherNoRed });
+    const d = defineExpressHandler({ ...Me, ...OtherNoRed });
+    const assigned = defineExpressHandler(Object.assign({}, Me, OtherNoRed));
+    const piped = HTPipe({ ...Me, ...OtherNoRed });
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof d>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof assigned>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof piped>>().toEqualTypeOf<unknown>();
+    // (several stages left out by the rest)
+    const {
+      redactResponse: _r2,
+      finalAuthorize: _f,
+      sanitizeInputs: _s,
+      ...OtherPre
+    } = Other;
+    const several = defineTrpcProcedure({ ...Me, ...OtherPre });
+    expectTypeOf<HipResponseBody<typeof several>>().toEqualTypeOf<unknown>();
+    // (two rest-omitted pipes: Me's preAuthorize, Other's execute)
+    const { preAuthorize: _p, ...MeNoPre } = Me;
+    const { execute: _e, redactResponse: _r3, ...OtherNoExec } = Other;
+    const two = defineExpressHandler({ ...OtherNoExec, ...MeNoPre });
+    const twoT = defineTrpcProcedure({ ...MeNoPre, ...OtherNoRed });
+    expectTypeOf<HipResponseBody<typeof two>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof twoT>>().toEqualTypeOf<unknown>();
+    // (positive control: Me spread last keeps all its stages)
+    const meLast = defineTrpcProcedure({ ...OtherNoRed, ...Me });
+    expectTypeOf<HipResponseBody<typeof meLast>>().toEqualTypeOf<Safe>();
+  });
+
+  it('gives unknown for its redactor reused by reference with other stages', () => {
+    const base = HTPipe({ sanitizeInputs: (_u: unknown) => ({}) });
+    const b = HTPipeWithInfer(base, {
+      preAuthorize: () => ({ user: fullUser }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: Me.redactResponse,
+    });
+    const { redactResponse: _r, preAuthorize: _p, ...noRed } = Me;
+    const d = defineExpressHandler({
+      ...noRed,
+      preAuthorize: () => ({ user: fullUser }),
+      redactResponse: Me.redactResponse,
+    });
+    const f = finishPipe(HTPipeWithInfer(base, { preAuthorize: () => true }), {
+      finalAuthorize: () => true,
+      execute: () => fullUser,
+      redactResponse: Me.redactResponse,
+    });
+    const plain = defineTrpcProcedure({
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: () => fullUser,
+      redactResponse: Me.redactResponse,
+    });
+    // (chained after another redactor, it still takes the stale output)
+    const chained = HTPipeWithInfer(Me, {
+      loadResources: () => ({ user: fullUser }),
+      redactResponse: Me.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof b>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof d>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof f>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof plain>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof chained>>().toEqualTypeOf<unknown>();
+  });
+
+  it('is precise for its redactor by reference with nothing changed', () => {
+    const { redactResponse: _r, ...noRed } = Me;
+    const same = defineTrpcProcedure({
+      ...Me,
+      redactResponse: Me.redactResponse,
+    });
+    const back = defineExpressHandler({
+      ...noRed,
+      redactResponse: Me.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof same>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof back>>().toEqualTypeOf<Safe>();
+    // (a schema redactor by reference keeps its schema's output type)
+    const Z = HTPipe(
+      HTPipe({
+        sanitizeInputs: (_u: unknown) => ({}),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => fullUser,
+      }),
+      RedactResponseWithZod(z.object({ id: z.string(), email: z.string() }))
+    );
+    const zRef = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => ({ user: fullUser }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: Z.redactResponse,
+      }
+    );
+    expectTypeOf<HipResponseBody<typeof zRef>>().toEqualTypeOf<Safe>();
+  });
+
+  it('accepts a branded redactor where a plain function is expected, and back', () => {
+    const fn: (u: Safe) => Safe = Me.redactResponse;
+    const back: typeof Me = { ...Me, redactResponse: (u: Safe) => u };
+    expectTypeOf(fn).toBeFunction();
+    expectTypeOf(back).toMatchTypeOf<typeof Me>();
+  });
+
   it('is precise when only responseMeta or etag is added', () => {
     const m = HTPipe(Me, { responseMeta: { status: 201 } });
     const e = HTPipeWithInfer(Me, { etag: () => 'v1' });

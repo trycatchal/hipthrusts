@@ -18,7 +18,7 @@ const F2 = {
   }),
 };
 // A pipe's stages, without its type-only state.
-declare function stages<T>(pipe: T): Omit<T, '~hipState' | '~hipRedState'>;
+declare function stages<T>(pipe: T): Omit<T, '~hipState'>;
 const Tail = {
   finalAuthorize: () => true,
   execute: () => 1,

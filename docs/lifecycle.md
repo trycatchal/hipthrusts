@@ -299,15 +299,16 @@ Nor can the response type: a kept redactor's declared return type is
 the one it had for the old result, so
 [`HipResponseBody<typeof ResetPassword>`](./adapters.md#the-response-type-hipresponsebody)
 is `unknown`, not that type, and a tRPC `.output(z.object(...))` for it
-doesn't compile. The rule is wider than `execute`: a redactor typed in
-an earlier pipe gives `unknown` once any earlier stage is replaced,
-added or left out; add an allowlist redactor in the same call to get a
-precise type back. An annotated redactor counts too, and so does
-replacing only `finalAuthorize`, or spreading a pipe that has no
-redactor over one that has (`{ ...GetUser, ...OtherPreAuth }`). (A
-replaced `preAuthorize` that puts a fuller `user` in the context
-reaches the response through an inferred `execute: (c) => c.user` the
-same way.) Leave the old redactor out (`const { execute:
+doesn't compile. The rule is wider than `execute`: see
+[what counts](./adapters.md#a-redactor-typed-in-an-earlier-pipe), which
+includes a spread such as `{ ...GetUser, ...OtherPreAuth }` (given to a
+define function or `HTPipe`; an adapter refuses the spread itself, as a
+pipe given a stage by a spread is no longer checked as a pipe). (A replaced
+`preAuthorize` that puts a fuller `user` in the context reaches the
+response through an inferred `execute: (c) => c.user` the same way.
+That is also the one limitation: a pass-through redactor written in the
+call that replaces it, while that `execute` is kept, is typed from the
+`execute`'s old return.) Leave the old redactor out (`const { execute:
 _e, redactResponse: _r, ...rest } = GetUser`) and write an allowlist
 one after the new `execute`; the response type is then precise again. The
 column added to the table isn't in any type until the row type

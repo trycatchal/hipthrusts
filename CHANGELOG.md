@@ -240,12 +240,11 @@ Types (each closes a hole; see [Changed](#changed)):
   disagrees with it may now be an error, and so is a `.output(schema)`
   that doesn't fit the redactor's declared return type (intended), or a
   schema with a typed output, such as `z.object(...)`, when that type is
-  `unknown` (a kept redactor: leave it out and write an allowlist
-  redactor in the call that replaces, adds or leaves out the earlier
-  stage; this includes an annotated redactor, replacing only
-  `finalAuthorize`, and a spread of a pipe with no redactor over one
-  with a redactor, `{ ...Me, ...PreAuth }`; `z.unknown()` and `z.any()`
-  still compile).
+  `unknown` (a redactor typed in an earlier pipe: leave it out and write
+  an allowlist redactor in the call that replaces, adds or leaves out the
+  earlier stage; see
+  [what counts](./docs/adapters.md#a-redactor-typed-in-an-earlier-pipe);
+  `z.unknown()` and `z.any()` still compile).
 
 ### Security
 
@@ -497,20 +496,19 @@ Types (each closes a hole; see [Changed](#changed)):
   type, not proof of redaction: an annotated pass-through redactor
   (`(u: { id: string }) => u`) reports `{ id: string }` and sends the
   whole object, so write redactors that build a new object, or use
-  `RedactResponseWithZod`. A redactor typed in an earlier pipe gives
-  `unknown` once any earlier stage is replaced, added or left out; add
-  an allowlist redactor in the same call to get a precise type back.
-  (An earlier stage is any that runs before `redactResponse` and can
-  feed it, `execute`, `preAuthorize` and `finalAuthorize` included, so
-  replacing only `finalAuthorize` gives `unknown` too, on every path,
-  including a spread of a pipe with no redactor over one with a
-  redactor (`{ ...Me, ...PreAuth }`): a kept redactor, or an inferred
-  `execute: (c) => c.user`, may pass on whatever the new stage gives
-  it. An annotated redactor counts too; `RedactResponseWithZod`'s keeps
-  its schema's type.) It is `unknown` for one typed as returning `any` too.
-  With chained redactors, a falsy output of the last one is `{}`, and a
-  `string`, `number` or `bigint` may be `{}`, as the composed redactor
-  sends it (its own type says so, also reused by reference). See
+  `RedactResponseWithZod`. It is never narrower than the redactor's
+  declared types allow, so a redactor typed in an earlier pipe gives
+  `unknown` once any earlier stage is replaced, added or left out
+  ([what counts](./docs/adapters.md#a-redactor-typed-in-an-earlier-pipe):
+  spreads of pipes and reuse by reference too); write an allowlist
+  redactor in the same call to get a precise type back. One limitation:
+  a pass-through redactor written in a call that keeps an inferred
+  `execute` whose earlier stages changed is typed from that `execute`'s
+  old return, which is narrower than what it sends. It is `unknown` for
+  a redactor typed as returning `any` too. With chained redactors, a
+  falsy output of the last one is `{}`, and a `string`, `number` or
+  `bigint` may be `{}`, as the composed redactor sends it (its own type
+  says so). See
   [adapters.md](./docs/adapters.md#the-response-type-hipresponsebody).
 - **Typed tRPC output.** `toTrpcProcedure`'s procedure resolves to the
   pipe's `HipResponseBody` (it was `Promise<unknown>`), so a tRPC client
@@ -523,7 +521,8 @@ Types (each closes a hole; see [Changed](#changed)):
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
-  `HTPipeState`, `PipeResult`, `UncheckedPipe`, `HipStagesAfter`,
+  `HipRedactor`, `HTPipeState`, `PipeResult`, `UncheckedPipe`,
+  `HipStagesAfter`,
   `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
   and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
@@ -1325,7 +1324,9 @@ Types:
   where a zero-parameter stage used to stay `() => …`. A result's
   `preAuthorize` is typed as returning a Promise when one of its stages
   does, and its `redactResponse` takes the context its redactors declare.
-  Results print as their stage functions plus `HipPipeState<HTPipeState<…>>`.
+  Results print as their stage functions plus `HipPipeState<HTPipeState<…>>`
+  (a result's `redactResponse` also carries the type-only `HipRedactor`
+  brand, an optional key).
   The phantom is a type-only property, so a spread (`{ ...pipe }`) keeps
   it; a result whose stages were changed afterwards (a spread override,
   `Object.assign`, an intersection type) is checked from the stage types it
@@ -1392,8 +1393,8 @@ Types:
   Promise<value>`), alone or in a chain of redactors, is refused at
   `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every
   `define*Handler` helper and every adapter: `hipthrusts: redactResponse
-  returns a Promise, but it runs synchronously (the lifecycle answers a
-  Promise with a 500); return the redacted value itself; do the async
+  returns a Promise, but it runs synchronously (the lifecycle answers it
+  with a 500); return the redacted value itself; do the async
   work in execute` (`may return` for the second form, `returns a Promise
   or thenable` for a thenable that isn't a Promise). It was always
   documented as synchronous, and it answers `500` at run time (see the

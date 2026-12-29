@@ -144,6 +144,18 @@ describe('toTrpcProcedure in a tRPC router', () => {
   // (a pipe with no redactor, spread over Me: its phantom state replaces
   // Me's, but Me's redactor is kept)
   const Pre = HTPipeWithInfer({ preAuthorize: () => ({ user: fullUser }) });
+  // (another whole pipe with its redactor left out by a rest: the rest keeps
+  // that pipe's phantom, but Me's redactor brings its own brand)
+  const Other = HTPipeWithInfer(
+    HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      preAuthorize: () => ({ user: fullUser }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (u) => ({ id: u.id }),
+    }
+  );
+  const { redactResponse: _r, ...otherNoRed } = Other;
   const router = t.router({
     me: t.procedure.query(toTrpcProcedure(Me)),
     meReplaced: t.procedure.query(
@@ -158,6 +170,22 @@ describe('toTrpcProcedure in a tRPC router', () => {
     ),
     meSpread: t.procedure.query(
       toTrpcProcedure(defineTrpcProcedure({ ...Me, ...Pre }))
+    ),
+    meOverOther: t.procedure.query(
+      toTrpcProcedure(defineTrpcProcedure({ ...Me, ...otherNoRed }))
+    ),
+    meByRef: t.procedure.query(
+      toTrpcProcedure(
+        HTPipeWithInfer(
+          HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+          {
+            preAuthorize: () => ({ user: fullUser }),
+            finalAuthorize: () => true,
+            execute: (c) => c.user,
+            redactResponse: Me.redactResponse,
+          }
+        )
+      )
     ),
     get: t.procedure
       .input((v) => v as { id: string })
@@ -195,6 +223,12 @@ describe('toTrpcProcedure in a tRPC router', () => {
     const spread = await caller.meSpread();
     expect(spread).toEqual(fullUser);
     expectTypeOf(spread).toEqualTypeOf<unknown>();
+    const overOther = await caller.meOverOther();
+    expect(overOther).toEqual(fullUser);
+    expectTypeOf(overOther).toEqualTypeOf<unknown>();
+    const byRef = await caller.meByRef();
+    expect(byRef).toEqual(fullUser);
+    expectTypeOf(byRef).toEqualTypeOf<unknown>();
   });
 
   it("sends a kept redactor's pass-through keys, so its output is unknown", async () => {

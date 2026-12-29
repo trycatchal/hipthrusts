@@ -489,12 +489,19 @@ describe('HipResponseBody of any, and of chained redactors', () => {
     expectTypeOf<ReturnType<typeof c1.redactResponse>>().toEqualTypeOf<
       string | {}
     >();
-    const ByRef = HTPipe(Base, {
+    const ByRef = defineExpressHandler({
+      ...c1,
+      redactResponse: c1.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof ByRef>>().toEqualTypeOf<string | {}>();
+    // (in a later call, the reference is typed against other stages:
+    // unknown, see test/redactor-upstream-change.test-d.ts)
+    const InCall = HTPipe(Base, {
       finalAuthorize: () => true,
       execute: () => row,
       redactResponse: c1.redactResponse,
     });
-    expectTypeOf<HipResponseBody<typeof ByRef>>().toEqualTypeOf<string | {}>();
+    expectTypeOf<HipResponseBody<typeof InCall>>().toBeUnknown();
     // one redactor alone sends its falsy output as it is
     const One = HTPipe(Base, {
       finalAuthorize: () => true,

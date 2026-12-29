@@ -167,7 +167,7 @@ package `exports` map, so use `"moduleResolution": "node16"`,
 | [The lifecycle, in detail](./docs/lifecycle.md) | All eight stages (plus the optional `etag` stage), the context each receives, `ctx.defer`, input slices & the strictness guarantee |
 | [Composition](./docs/composition.md) | `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, shared fragments, partial pipelines, type troubleshooting |
 | [Errors & failure routing](./docs/errors.md) | The `HipError` vocabulary, error bodies, unexpected-error routing, the auth-before-validation gate |
-| [Adapters](./docs/adapters.md) | Express, tRPC, Hono, Fastify, Next.js; `responseMeta`, `onError` / `afterResponse` / `finally` options, post-response work, conditional GET (304) |
+| [Adapters](./docs/adapters.md) | Express, tRPC (typed output), Hono, Fastify, Next.js; the response type (`HipResponseBody`); `responseMeta`, `onError` / `afterResponse` / `finally` options, post-response work, conditional GET (304) |
 | [Zod validation helpers](./docs/validation.md) | Schema-backed sanitization & redaction, codec-style wire schemas, switches |
 | [Mongoose helpers & data loading](./docs/mongoose.md) | Everyday loaders, `ctxRef`, tenant scoping for list endpoints |
 
