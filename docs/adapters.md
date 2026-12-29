@@ -621,25 +621,37 @@ spread, gives `unknown`: see [the rule](#a-redactor-typed-in-an-earlier-pipe).)
 
 <a id="when-it-is-narrower-than-what-is-sent"></a>
 
-**It is narrower than what is sent when a function passes on more than
-its declared return type**, and neither `HipResponseBody` nor a tRPC
-`.output()` schema typed from it can tell:
+**It is narrower than what is sent when the redactor spreads or passes
+on a value instead of picking fields.** Such a redactor sends whatever
+that value holds at run time, and TypeScript lets a value typed `Safe`
+hold more keys than `Safe` names; neither `HipResponseBody` nor a tRPC
+`.output()` schema typed from it can tell. An allowlist redactor, which
+picks each field (`(_r, c) => ({ id: c.user.id })`), sends only what
+its type says. The ways it shows up:
 
-- **an annotated pass-through redactor**, `(u: { id: string }) => u`:
-  it reports `{ id: string }` and sends the whole object it was given;
+- **an annotated pass-through**, `(u: { id: string }) => u`: it reports
+  `{ id: string }` and sends the whole object it was given;
 - **a wrapper or an annotated variable around a pipe's redactor**,
   `(u: Safe) => pipe.redactResponse(u)` or
   `const r: (u: Safe) => Safe = pipe.redactResponse`: it carries no
   brand, so it is typed by its declared types, whatever the pipe's
   redactor passes on;
-- **a pass-through after a kept inferred `execute`**: a pass-through or
-  rest-spread redactor written in the call that replaces an earlier
-  stage while it keeps an inferred `execute: (c) => c.user` is typed
-  from that `execute`'s old declared return (for example `{ id: string;
-  email: string }`), while the fuller value the new stage gives it
-  (with `passwordHash`) is what is sent.
+- **a pass-through after a kept inferred stage whose upstream changed**
+  (any stage, not only `execute`): with `preAuthorize: (c) => ({ user:
+  c.ambient.user })` kept while `extractAmbient` is replaced by one
+  whose `user` has a `passwordHash`, a redactor `(_r, c) => ({ ...c.user
+  })` written in that same call is typed from the kept stage's old
+  return (`Safe`) and sends `passwordHash`; the same goes for a kept
+  `loadResources: (c) => ({ doc: c.user })`, or `execute: (c) => c.user`;
+- **a conditional or optional spread of a stage**,
+  `{ ...Me, ...(flag ? { preAuthorize: () => ({ user: fullUser }) } : {}) }`
+  (or `...(flag && { … })`, or `...opt` where `opt`'s stage keys are
+  optional): TypeScript reduces that union to `Me`'s own stage type, so
+  no library can see the replacement. (A conditional spread of a whole
+  pipe, `...(flag ? Pre : {})`, and `HTPipe` given a conditional
+  fragment are caught: `unknown`.)
 
-Only an allowlist redactor is safe in these cases.
+Write the redactor as an allowlist, and none of these can happen.
 
 **It is the value before JSON serialization.** The adapters send
 `JSON.stringify` of it: a `Date` arrives as a string, a key whose value
@@ -687,8 +699,8 @@ returns the new `user`, a rest-spread redactor sends every key the new
 value has, a pass-through one (`(r) => r.user`) sends a nested
 `user.token`, and the types can't tell those from an allowlist. So a
 tRPC `.output(z.object(...))` for such a pipe doesn't compile. Only
-tRPC reports it: Express and Next give no error when the body becomes
-`unknown`, since their response isn't typed with it (it is just
+tRPC reports it: the other adapters (Express, Fastify, Hono, Next) give
+no error when the body becomes `unknown`, since their response isn't typed with it (it is just
 untyped there). What counts:
 
 - **The earlier stages**: any stage that runs before `redactResponse`
@@ -718,10 +730,12 @@ untyped there). What counts:
     pipe's brand records what its redactor was typed against, so one
     pipe's redactor over the other's stages is `unknown` unless both
     give it the same context: the same types, and the same `ambient`
-    and `inputs` keys (a pipe with no `extractAmbient` gives no
-    `ambient`, where one declared to return `{}` does; one with no
-    `sanitizeInputs` gives no `inputs`, where `(u: unknown) => u` gives
-    the raw input).
+    and `inputs` keys (a pipe with no `extractAmbient` gives its
+    redactor no `ambient` in its context type, where one declared to
+    return `{}` does; at run time `ambient` is `{}`. One with no
+    `sanitizeInputs` gives no `inputs` in the context type, where
+    `(u: unknown) => u` gives the raw input; at run time a handler always
+    has a `sanitizeInputs`, and `inputs` is what it returns).
 - **Reuse by reference**: `redactResponse: pipe.redactResponse` in a
   later call, in a plain object, or chained after another redactor.
   Put back next to the pipe's own stages

@@ -306,10 +306,12 @@ define function or `HTPipe`; an adapter refuses the spread itself, as a
 pipe given a stage by a spread is no longer checked as a pipe). (A replaced
 `preAuthorize` that puts a fuller `user` in the context reaches the
 response through an inferred `execute: (c) => c.user` the same way.
-A pass-through redactor written in the call that replaces it, while
-that `execute` is kept, is typed from the `execute`'s old return: one of
-[the cases where the type is narrower than what is
-sent](./adapters.md#when-it-is-narrower-than-what-is-sent).) Leave the old redactor out (`const { execute:
+A redactor that spreads or passes on a value, written in the call that
+replaces it while that `execute` (or any other inferred stage after it)
+is kept, is typed from the kept stage's old return: one of [the cases
+where the type is narrower than what is
+sent](./adapters.md#when-it-is-narrower-than-what-is-sent); an
+allowlist redactor isn't.) Leave the old redactor out (`const { execute:
 _e, redactResponse: _r, ...rest } = GetUser`) and write an allowlist
 one after the new `execute`; the response type is then precise again. The
 column added to the table isn't in any type until the row type

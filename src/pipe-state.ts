@@ -1619,10 +1619,8 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
 type FeedChanged<T, S extends St> = true extends {
   [K in FeedKey]: K extends keyof T
     ? K extends S['has']
-      ? K extends keyof PipeResult<S>
-        ? SameT<T[K], PipeResult<S>[K]> extends true
-          ? false
-          : true
+      ? SameT<T[K], PipeResult<S>[K & keyof PipeResult<S>]> extends true
+        ? false
         : true
       : true
     : K extends S['has']
@@ -4739,11 +4737,15 @@ type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
 //   `execute: c => c.user`). Leaving it out and writing an allowlist
 //   redactor in the same call gives a precise type again.
 // - a redactor whose return type is `any`.
-// (Not proof of redaction: it is narrower than what is sent when a function
-// passes on more than its declared return type: an annotated pass-through
-// redactor, a wrapper or annotated variable around a pipe's redactor, or a
-// pass-through redactor written in a call that keeps an inferred execute
-// whose earlier stages changed; see docs/adapters.md.)
+// (Not proof of redaction: a redactor that spreads or passes on a value
+// instead of picking fields sends whatever it holds at run time, which a
+// value typed Safe may hold more of. So it is narrower than what is sent
+// for an annotated pass-through redactor, a wrapper or annotated variable
+// around a pipe's redactor, a pass-through written in a call that keeps an
+// inferred stage whose upstream changed, or a conditional spread of a stage
+// (TypeScript reduces it to the pipe's own stage type); see
+// docs/adapters.md#when-it-is-narrower-than-what-is-sent. An allowlist
+// redactor is always precise.)
 // (Chained redactors: the composed one's type is already OrEmpty.)
 export type HipResponseBody<P> = P extends unknown
   ? 'redactResponse' extends keyof P

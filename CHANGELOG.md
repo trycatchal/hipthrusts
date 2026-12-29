@@ -493,14 +493,14 @@ Types (each closes a hole; see [Changed](#changed)):
   there), for any pipe or `define*Handler` / `defineTrpcProcedure`
   result. It is the 200 body only: not a 304's (none), `responseMeta`'s
   status and headers, or an error's body. It is the redactor's declared
-  type, not proof of redaction: it is narrower than what is sent when a
-  function passes on more than its declared return type (an annotated
-  pass-through redactor, `(u: { id: string }) => u`; a wrapper or
-  annotated variable around a pipe's redactor; or a pass-through
-  redactor after a kept inferred `execute` whose earlier stages
-  changed: [the
+  type, not proof of redaction: a redactor that spreads or passes on a
+  value instead of picking fields sends whatever that value holds at run
+  time, which can be more than its type names (an annotated pass-through,
+  `(u: { id: string }) => u`; a wrapper or annotated variable around a
+  pipe's redactor; a pass-through after a kept inferred stage whose
+  upstream changed; a conditional spread of a stage: [the
   list](./docs/adapters.md#when-it-is-narrower-than-what-is-sent)), so
-  write redactors that build a new object, or use
+  write redactors as allowlists that pick each field, or use
   `RedactResponseWithZod`. It is never narrower than the redactor's
   declared types allow, so a redactor typed in an earlier pipe gives
   `unknown` once any earlier stage is replaced, added or left out

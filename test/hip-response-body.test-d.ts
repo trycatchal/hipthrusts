@@ -1,7 +1,9 @@
 // HipResponseBody<P>: what a handler sends on success, the type its
 // redactResponse is declared to return (the value before JSON
 // serialization). The tRPC adapter's procedure resolves to it, so a tRPC
-// client infers it. It is never narrower than what is sent: a redactor
+// client infers it. It is never narrower than the redactor's declared types
+// allow (it can be narrower than what is sent by a redactor that spreads or
+// passes on a value: test/redactor-upstream-change.test-d.ts): a redactor
 // typed in an earlier pipe gives unknown once any earlier stage is
 // replaced or added (test/redactor-upstream-change.test-d.ts), as it may
 // pass on whatever the new stages give it (see

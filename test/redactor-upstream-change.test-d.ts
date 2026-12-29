@@ -747,3 +747,87 @@ describe('a redactor typed in an earlier pipe, one difference at a time', () => 
     expectTypeOf<HipResponseBody<typeof s>>().toEqualTypeOf<unknown>();
   });
 });
+
+// Documented limitation (docs/adapters.md#when-it-is-narrower-than-what-is-sent):
+// a redactor that spreads or passes on a value, instead of picking fields,
+// sends whatever that value holds at run time, and a value typed Safe may
+// hold more keys. These pin that HipResponseBody is then the narrow declared
+// type (Safe), not what is sent, and that the allowlist version of each
+// redactor, which sends only the keys it picks, has the same precise type.
+describe('a spreading redactor narrower than what is sent (documented)', () => {
+  const san = HTPipe({ sanitizeInputs: (_u: unknown) => ({}) });
+  const Amb = HTPipeWithInfer(san, {
+    extractAmbient: (_raw: unknown) => ({ user: safeU }),
+    preAuthorize: (c) => ({ user: c.ambient.user }),
+    finalAuthorize: () => true,
+    execute: () => true,
+    redactResponse: (_r, c) => ({ id: c.user.id, email: c.user.email }),
+  });
+  const { extractAmbient: _a, redactResponse: _r, ...AmbRest } = Amb;
+
+  it('after a kept inferred preAuthorize whose upstream changed', () => {
+    // (the kept preAuthorize passes on the new ambient user, passwordHash
+    // and all, but is typed by its old declared return, { user: Safe })
+    const spread = HTPipeWithInfer(AmbRest, {
+      extractAmbient: (_raw: unknown) => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ ...c.user }),
+    });
+    expectTypeOf<HipResponseBody<typeof spread>>().toEqualTypeOf<Safe>();
+    const allowlist = HTPipeWithInfer(AmbRest, {
+      extractAmbient: (_raw: unknown) => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ id: c.user.id, email: c.user.email }),
+    });
+    expectTypeOf<HipResponseBody<typeof allowlist>>().toEqualTypeOf<Safe>();
+  });
+
+  it('after a kept inferred loadResources whose upstream changed', () => {
+    const Load = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      loadResources: (c) => ({ doc: c.user }),
+      finalAuthorize: () => true,
+      execute: () => true,
+      redactResponse: (_r, c) => ({ id: c.doc.id, email: c.doc.email }),
+    });
+    const { preAuthorize: _p, redactResponse: _lr, ...LoadRest } = Load;
+    const spread = HTPipeWithInfer(LoadRest, {
+      preAuthorize: () => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ ...c.doc }),
+    });
+    expectTypeOf<HipResponseBody<typeof spread>>().toEqualTypeOf<Safe>();
+    const allowlist = HTPipeWithInfer(LoadRest, {
+      preAuthorize: () => ({ user: fullUser }),
+      redactResponse: (_r, c) => ({ id: c.doc.id, email: c.doc.email }),
+    });
+    expectTypeOf<HipResponseBody<typeof allowlist>>().toEqualTypeOf<Safe>();
+  });
+
+  it('with a conditional spread of a stage', () => {
+    // (TypeScript reduces the spread's union to Me's own preAuthorize type,
+    // so the replacement can't be seen: Me's rest-spread redactor is typed
+    // Safe and, when flag is true, sends fullUser)
+    const flag = Math.random() > 0.5;
+    const cond = defineTrpcProcedure({
+      ...Me,
+      ...(flag ? { preAuthorize: () => ({ user: fullUser }) } : {}),
+    });
+    expectTypeOf<HipResponseBody<typeof cond>>().toEqualTypeOf<Safe>();
+    const MeAllow = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (u) => ({ id: u.id, email: u.email }),
+    });
+    const allow = defineTrpcProcedure({
+      ...MeAllow,
+      ...(flag ? { preAuthorize: () => ({ user: fullUser }) } : {}),
+    });
+    expectTypeOf<HipResponseBody<typeof allow>>().toEqualTypeOf<Safe>();
+  });
+
+  it('but not a conditional spread of a whole pipe', () => {
+    const flag = Math.random() > 0.5;
+    const Pre = HTPipe({ preAuthorize: () => ({ user: fullUser }) });
+    const cond = defineTrpcProcedure({ ...Me, ...(flag ? Pre : {}) });
+    expectTypeOf<HipResponseBody<typeof cond>>().toEqualTypeOf<unknown>();
+  });
+});
