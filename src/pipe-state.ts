@@ -3495,11 +3495,11 @@ type MetaHeadersMsg<R> = 'headers' extends keyof R
   : never;
 type MetaHeadersBad =
   "responseMeta's headers must be a plain object of header names to string values";
-// (A responseMeta after an execute typed any: every key of the context may
-// be one execute's result replaced, so the refusal names execute, not the
-// key's type.)
+// (A responseMeta after an execute typed any: every key of the context but
+// the lifecycle's own may be one execute's result replaced, so the refusal
+// names execute, not the key's type.)
 type AnyExecMsg<N, M extends string> =
-  Exclude<keyof N, 'response'> extends infer K
+  Exclude<keyof N, 'response' | ReservedContextKey> extends infer K
     ? [K] extends [never]
       ? M
       : `responseMeta reads ctx.${Str<OneOf<K>>}, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type`
@@ -3514,9 +3514,11 @@ type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
       | ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>
       | Over<BeforeExec<S>, { response?: undefined }>
   : ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>;
+// (The lifecycle's own keys are laid back on top, so an execute typed any,
+// whose reserved keys Omit can't remove, doesn't replace them either.)
 type ExecSpread<C, X, R> = Over<
   Over<C, OmitEach<X, ReservedContextKey>>,
-  { response: R }
+  { response: R } & Pick<C, Extract<keyof C, ReservedContextKey>>
 >;
 type ExecKeys<S extends St> = [PipeExec<S>] extends [never]
   ? {}

@@ -316,6 +316,28 @@ describe('an optional reader of a key a replacing stage dropped', () => {
 });
 
 describe('responseMeta after an execute that returns any', () => {
+  it("a read of the lifecycle's own ctx.inputs or ctx.ambient is accepted", () => {
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    const p = HTPipe(
+      Amb,
+      San,
+      { preAuthorize: () => true },
+      {
+        finalAuthorize: () => true,
+        execute: () => fetchJson('u'),
+        redactResponse: (u: unknown) => u,
+      },
+      {
+        responseMeta: (c: {
+          inputs: { org: string };
+          ambient: { user: User };
+        }) => ({
+          headers: { 'x-org': c.inputs.org, 'x-u': c.ambient.user.id },
+        }),
+      }
+    );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
+  });
   it('names execute', () => {
     // (a res.json(): its keys are spread over the context)
     const fetchJson = async (_url: string): Promise<any> => ({});
@@ -328,13 +350,13 @@ describe('responseMeta after an execute that returns any', () => {
         redactResponse: (u: unknown) => u,
       },
       {
-        responseMeta: (c: { inputs: { org: string } }) => ({
-          headers: { 'x-org': c.inputs.org },
+        responseMeta: (c: { org: string }) => ({
+          headers: { 'x-org': c.org },
         }),
       }
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type">();
+    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.org, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type">();
   });
 });

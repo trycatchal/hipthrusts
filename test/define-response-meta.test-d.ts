@@ -209,10 +209,8 @@ describe("a define*Handler's functional responseMeta", () => {
         headers: { 'x-id': c.user.id },
       }),
     });
-    // (a key the stages before execute provide, too: execute's result,
-    // typed any, may replace it; this was accepted when define*Handler had
-    // its own checks, and is refused, as a pipe's is)
-    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
+    // (ctx.inputs is the lifecycle's own: an execute typed any can't
+    // replace it, so reading it after one is accepted)
     defineFastifyHandler({
       ...San,
       preAuthorize: () => true,
