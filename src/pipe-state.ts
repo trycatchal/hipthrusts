@@ -861,7 +861,7 @@ type RedAsync<F> = [F] extends [never]
 export type RedAsyncSentence<
   V extends string,
   W extends string = 'a Promise',
-> = `redactResponse ${V} ${W}, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself; do the async work in execute`;
+> = `redactResponse ${V} ${W}, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute`;
 // An authorizer passes with true or an object and denies with a falsy
 // value: one that may return a string, a number (other than '' and 0) or a
 // symbol fails the request with a 500 when it does (core's

@@ -76,6 +76,8 @@ describe('HipResponseBody', () => {
       id: string;
       name: string;
     }>();
+    // (not unknown either, which the negative below would also accept)
+    expectTypeOf<HipResponseBody<typeof OmitP>>().not.toBeUnknown();
     // @ts-expect-error - the redactor removed passwordHash
     expectTypeOf<HipResponseBody<typeof OmitP>>().toEqualTypeOf<Row>();
     const sent: HipResponseBody<typeof Pick> = { id: 'u', name: 'n' };
@@ -98,6 +100,7 @@ describe('HipResponseBody', () => {
       redactResponse: (u: Row) => ({ id: u.id }),
     });
     expectTypeOf<HipResponseBody<typeof P>>().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<HipResponseBody<typeof P>>().not.toBeUnknown();
     // @ts-expect-error - not the execute result
     expectTypeOf<HipResponseBody<typeof P>>().toEqualTypeOf<Row>();
   });
@@ -167,6 +170,7 @@ describe('HipResponseBody', () => {
     expectTypeOf<HipResponseBody<typeof h>>().toEqualTypeOf<{ id: string }>();
     expectTypeOf<HipResponseBody<typeof n>>().toEqualTypeOf<{ id: string }>();
     expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<HipResponseBody<typeof e>>().not.toBeUnknown();
     // @ts-expect-error - secret was not sent
     expectTypeOf<HipResponseBody<typeof e>>().toEqualTypeOf<{
       id: string;

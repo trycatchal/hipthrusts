@@ -40,7 +40,7 @@ const stages = {
 
 describe('an async redactResponse', () => {
   it('is refused by HTPipeWithInfer, HTPipe, finishPipe and stagesAfter', () => {
-    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself; do the async work in execute
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute
     HTPipeWithInfer(Base, {
       execute: () => row,
       redactResponse: async (u) => ({ id: u.id }),
@@ -69,7 +69,7 @@ describe('an async redactResponse', () => {
   });
 
   it('is refused when it may return one (value | Promise<value>)', () => {
-    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself; do the async work in execute
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute
     HTPipe(Base, { execute: () => row, redactResponse: maybe });
     // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
     HTPipeWithInfer(Base, {

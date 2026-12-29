@@ -612,7 +612,13 @@ u.id })`), or use `RedactResponseWithZod` (see
 [lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). A
 redactor taken out of a pipe by reference (`redactResponse:
 other.redactResponse`) and given to a new `execute` is the annotated
-case: its type is the one declared there, not proof.
+case: its type is the one declared there, not proof. The same goes for
+a pass-through or rest-spread redactor written in the call that
+replaces an earlier stage while it keeps an inferred `execute: (c) =>
+c.user`: the redactor is typed from that `execute`'s old declared
+return (for example `{ id: string; email: string }`), while the fuller
+value the new stage gives it (with `passwordHash`) is what is sent. Only
+an allowlist redactor is safe there.
 
 **It is the value before JSON serialization.** The adapters send
 `JSON.stringify` of it: a `Date` arrives as a string, a key whose value
@@ -637,9 +643,10 @@ is the schema's output type. An object with no `redactResponse` gives
 a falsy output (`out || {}`), so a falsy member of the last one's
 return type is `{}` there (and a `string`, `number` or `bigint`, which
 may be `''`, `0` or `0n`, may be `{}` too; the composed redactor's own
-type says so, so it holds when it is reused by reference). `redactResponse` is a synchronous stage: an
-`async` redactor, or one that may return a Promise, is a compile error
-(see [lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)).
+type says so, so it holds when it is reused by reference).
+`redactResponse` is a synchronous stage: an `async` redactor, or one
+that may return a Promise, is a compile error (see
+[lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)).
 
 It is never narrower than what may be sent, so it is **`unknown`** for:
 
@@ -654,8 +661,11 @@ It is never narrower than what may be sent, so it is **`unknown`** for:
   `preAuthorize`, `loadResources`, `finalAuthorize` and `execute` (not
   `etag` or `responseMeta`), replaced, added or left out on any path
   (`HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, a define
-  function given `{ ...pipe, preAuthorize }`, `Object.assign`, or a
-  stage put in front of the pipe: `HTPipe({ loadResources }, pipe)`).
+  function given `{ ...pipe, preAuthorize }`, `Object.assign`, a
+  spread of a pipe with no redactor over one with a redactor
+  (`{ ...pipe, ...preAuthPipe }`), or a stage put in front of the pipe:
+  `HTPipe({ loadResources }, pipe)`). Replacing only `finalAuthorize`
+  counts too.
   The redactor's return type was worked out from the earlier pipe's
   context, and it says nothing about what it passes on once that
   changes: an inferred `execute: (c) => c.user` returns the new
@@ -703,10 +713,9 @@ type Sent = HipResponseBody<typeof ResetPassword>; // { id: string; resetToken: 
 
 This holds for an annotated redactor too (it was typed in the earlier
 pipe); only a schema's (`RedactResponseWithZod`) keeps its type. (Keys
-outside the types, such
-as a database column the row type doesn't declare, are outside
-`HipResponseBody` too: that is the other reason to write redactors as
-allowlists.)
+outside the types, such as a database column the row type doesn't
+declare, are outside `HipResponseBody` too: that is the other reason to
+write redactors as allowlists.)
 
 ## Defining handlers away from the route
 

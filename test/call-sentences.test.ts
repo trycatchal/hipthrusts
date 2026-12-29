@@ -1219,7 +1219,7 @@ describe('an authorizer result the lifecycle answers with a 500', () => {
 describe('an async redactResponse', () => {
   // (it compiled, and every request it handled was answered with a 500)
   const sentence = (v: string, w = 'a Promise') =>
-    `redactResponse ${v} ${w}, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself; do the async work in execute`;
+    `redactResponse ${v} ${w}, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute`;
   it('is refused at every entry point, with the sentence', () => {
     for (const [name, v] of [
       ['redAsyncInfer', 'returns'],

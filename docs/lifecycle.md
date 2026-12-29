@@ -118,12 +118,15 @@ terminates a Node process by default. Now:
   Promise<value>`), is a compile error too, at `HTPipe`,
   `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every `define*Handler`
   helper and every adapter: `hipthrusts: redactResponse returns a
-  Promise, but it runs synchronously (the lifecycle answers a Promise
-  with a 500); return the redacted value itself; do the async work in
+  Promise, but it runs synchronously (the lifecycle answers it with a
+  500); return the redacted value itself; do the async work in
   execute` (`may return`, for the second; `returns a Promise or
   thenable` for a thenable that isn't a Promise, such as `{ then() {}
-  }`). As for `preAuthorize`, the types can't see a Promise behind
-  an `any` or `unknown` return, or a generic type parameter.
+  }`). As for `preAuthorize`, the types can't see a Promise behind a
+  return type that is a generic type parameter, `unknown`, `any`,
+  `object` or `{}`: such a redactor isn't checked for one, and if it
+  returns a Promise or thenable at run time the request fails closed
+  with a `500`.
 - The helpers that store a value under a key check that value too: the
   projector of `ExtractAmbientTo`, `ExtractInputsTo`, `SanitizeInputsTo`,
   `RedactResponseTo` and their `FromTo` variants, and each slice
@@ -297,11 +300,14 @@ the one it had for the old result, so
 [`HipResponseBody<typeof ResetPassword>`](./adapters.md#the-response-type-hipresponsebody)
 is `unknown`, not that type, and a tRPC `.output(z.object(...))` for it
 doesn't compile. The rule is wider than `execute`: a redactor typed in
-an earlier pipe gives `unknown` once any earlier stage is replaced or
-added; add an allowlist redactor in the same call to get a precise type
-back. (A replaced `preAuthorize` that puts a fuller `user` in the
-context reaches the response through an inferred `execute: (c) =>
-c.user` the same way.) Leave the old redactor out (`const { execute:
+an earlier pipe gives `unknown` once any earlier stage is replaced,
+added or left out; add an allowlist redactor in the same call to get a
+precise type back. An annotated redactor counts too, and so does
+replacing only `finalAuthorize`, or spreading a pipe that has no
+redactor over one that has (`{ ...GetUser, ...OtherPreAuth }`). (A
+replaced `preAuthorize` that puts a fuller `user` in the context
+reaches the response through an inferred `execute: (c) => c.user` the
+same way.) Leave the old redactor out (`const { execute:
 _e, redactResponse: _r, ...rest } = GetUser`) and write an allowlist
 one after the new `execute`; the response type is then precise again. The
 column added to the table isn't in any type until the row type

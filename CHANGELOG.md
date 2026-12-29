@@ -241,8 +241,11 @@ Types (each closes a hole; see [Changed](#changed)):
   that doesn't fit the redactor's declared return type (intended), or a
   schema with a typed output, such as `z.object(...)`, when that type is
   `unknown` (a kept redactor: leave it out and write an allowlist
-  redactor in the call that replaces or adds the earlier stage;
-  `z.unknown()` and `z.any()` still compile).
+  redactor in the call that replaces, adds or leaves out the earlier
+  stage; this includes an annotated redactor, replacing only
+  `finalAuthorize`, and a spread of a pipe with no redactor over one
+  with a redactor, `{ ...Me, ...PreAuth }`; `z.unknown()` and `z.any()`
+  still compile).
 
 ### Security
 
@@ -495,13 +498,16 @@ Types (each closes a hole; see [Changed](#changed)):
   (`(u: { id: string }) => u`) reports `{ id: string }` and sends the
   whole object, so write redactors that build a new object, or use
   `RedactResponseWithZod`. A redactor typed in an earlier pipe gives
-  `unknown` once any earlier stage is replaced or added; add an
-  allowlist redactor in the same call to get a precise type back. (An
-  earlier stage is any that runs before `redactResponse` and can feed
-  it, `execute` and `preAuthorize` included, on every path: a kept
-  redactor, or an inferred `execute: (c) => c.user`, may pass on
-  whatever the new stage gives it. `RedactResponseWithZod`'s keeps its
-  schema's type.) It is `unknown` for one typed as returning `any` too.
+  `unknown` once any earlier stage is replaced, added or left out; add
+  an allowlist redactor in the same call to get a precise type back.
+  (An earlier stage is any that runs before `redactResponse` and can
+  feed it, `execute`, `preAuthorize` and `finalAuthorize` included, so
+  replacing only `finalAuthorize` gives `unknown` too, on every path,
+  including a spread of a pipe with no redactor over one with a
+  redactor (`{ ...Me, ...PreAuth }`): a kept redactor, or an inferred
+  `execute: (c) => c.user`, may pass on whatever the new stage gives
+  it. An annotated redactor counts too; `RedactResponseWithZod`'s keeps
+  its schema's type.) It is `unknown` for one typed as returning `any` too.
   With chained redactors, a falsy output of the last one is `{}`, and a
   `string`, `number` or `bigint` may be `{}`, as the composed redactor
   sends it (its own type says so, also reused by reference). See
