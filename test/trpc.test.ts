@@ -306,3 +306,95 @@ describe('toTrpcProcedure in a tRPC router', () => {
     );
   });
 });
+
+// A redactor typed in a pipe with no extractAmbient (or no sanitizeInputs)
+// reused over one that has it: what it passes on now carries `ambient` (or
+// `inputs`), so the output is unknown.
+describe('a kept redactor over a pipe with more context keys', () => {
+  const t = initTRPC.context<{ session: string }>().create();
+  type Safe = { id: string; email: string };
+  const safeU: Safe = { id: 'u', email: 'e' };
+  const Me = HTPipeWithInfer(
+    HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (_u, c) => {
+        const { defer: _d, ...rest } = c;
+        return rest;
+      },
+    }
+  );
+  type MeCtx = Parameters<typeof Me.redactResponse>[1];
+  const Twin = HTPipeWithInfer(
+    HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      extractAmbient: (raw: any): {} => raw.ctx,
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (_u: Safe, c: MeCtx) => ({
+        inputs: c.inputs,
+        user: c.user,
+      }),
+    }
+  );
+  const { redactResponse: _r, ...twinNoRed } = Twin;
+  const MeNoSan = HTPipeWithInfer({
+    preAuthorize: () => ({ user: safeU }),
+    finalAuthorize: () => true,
+    execute: (c) => c.user,
+    redactResponse: (_u, c) => {
+      const { defer: _d, ...rest } = c;
+      return rest;
+    },
+  });
+  type NoSanCtx = Parameters<typeof MeNoSan.redactResponse>[1];
+  const TwinSan = HTPipeWithInfer({
+    sanitizeInputs: (u: unknown) => u,
+    preAuthorize: () => ({ user: safeU }),
+    finalAuthorize: () => true,
+    execute: (c) => c.user,
+    redactResponse: (_u: Safe, c: NoSanCtx) => ({ user: c.user }),
+  });
+  const { redactResponse: _r2, ...twinSanNoRed } = TwinSan;
+  const router = t.router({
+    me: t.procedure.query(toTrpcProcedure(Me)),
+    overAmbient: t.procedure.query(
+      toTrpcProcedure(defineTrpcProcedure({ ...Me, ...twinNoRed }))
+    ),
+    refOverAmbient: t.procedure.query(
+      toTrpcProcedure(
+        defineTrpcProcedure({ ...twinNoRed, redactResponse: Me.redactResponse })
+      )
+    ),
+    overInputs: t.procedure
+      .input((v) => v as { secret: string })
+      .query(
+        toTrpcProcedure(defineTrpcProcedure({ ...MeNoSan, ...twinSanNoRed }))
+      ),
+  });
+  const caller = t.createCallerFactory(router)({ session: 'SECRET' });
+
+  it('sends the ambient a later extractAmbient adds, so its output is unknown', async () => {
+    const me = await caller.me();
+    expectTypeOf(me).toEqualTypeOf<{ inputs: {}; user: Safe }>();
+    const over = await caller.overAmbient();
+    expect(over).toEqual({
+      inputs: {},
+      user: safeU,
+      ambient: { session: 'SECRET' },
+    });
+    expectTypeOf(over).toEqualTypeOf<unknown>();
+    const ref = await caller.refOverAmbient();
+    expect(ref).toMatchObject({ ambient: { session: 'SECRET' } });
+    expectTypeOf(ref).toEqualTypeOf<unknown>();
+  });
+
+  it('sends the raw input a later pass-through sanitizeInputs adds, so its output is unknown', async () => {
+    const over = await caller.overInputs({ secret: 's' });
+    expect(over).toMatchObject({ user: safeU, inputs: { secret: 's' } });
+    expectTypeOf(over).toEqualTypeOf<unknown>();
+  });
+});

@@ -493,18 +493,22 @@ Types (each closes a hole; see [Changed](#changed)):
   there), for any pipe or `define*Handler` / `defineTrpcProcedure`
   result. It is the 200 body only: not a 304's (none), `responseMeta`'s
   status and headers, or an error's body. It is the redactor's declared
-  type, not proof of redaction: an annotated pass-through redactor
-  (`(u: { id: string }) => u`) reports `{ id: string }` and sends the
-  whole object, so write redactors that build a new object, or use
+  type, not proof of redaction: it is narrower than what is sent when a
+  function passes on more than its declared return type (an annotated
+  pass-through redactor, `(u: { id: string }) => u`; a wrapper or
+  annotated variable around a pipe's redactor; or a pass-through
+  redactor after a kept inferred `execute` whose earlier stages
+  changed: [the
+  list](./docs/adapters.md#when-it-is-narrower-than-what-is-sent)), so
+  write redactors that build a new object, or use
   `RedactResponseWithZod`. It is never narrower than the redactor's
   declared types allow, so a redactor typed in an earlier pipe gives
   `unknown` once any earlier stage is replaced, added or left out
   ([what counts](./docs/adapters.md#a-redactor-typed-in-an-earlier-pipe):
-  spreads of pipes and reuse by reference too); write an allowlist
-  redactor in the same call to get a precise type back. One limitation:
-  a pass-through redactor written in a call that keeps an inferred
-  `execute` whose earlier stages changed is typed from that `execute`'s
-  old return, which is narrower than what it sends. It is `unknown` for
+  spreads of pipes, including two whose redactors have the same type
+  but whose contexts differ, even only in having an `ambient` or
+  `inputs` key, and reuse by reference too); write an allowlist
+  redactor in the same call to get a precise type back. It is `unknown` for
   a redactor typed as returning `any` too. With chained redactors, a
   falsy output of the last one is `{}`, and a `string`, `number` or
   `bigint` may be `{}`, as the composed redactor sends it (its own type

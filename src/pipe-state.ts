@@ -1356,17 +1356,29 @@ export declare class HipPipeState<S> {
 // then checks the stages before it): anywhere else it is stale
 // (ReusedRed). Two pipes collide only if what they give the redactor has
 // the same declared types, so it is typed by what those types allow.)
-/** Type-only brand on a pipe's redactResponse, naming the context it was typed in; see docs/adapters.md#a-redactor-typed-in-an-earlier-pipe. */
+/** Type-only brand on a pipe's redactResponse, naming the context it was typed in; see https://github.com/trycatchal/hipthrusts/blob/main/docs/adapters.md#a-redactor-typed-in-an-earlier-pipe. */
 export interface HipRedactor<O = unknown> {
   readonly '~hipRedactor'?: O;
 }
 // (What a redactor typed in state S was typed against: the execute result it
-// takes, then what the stages before it give its context: extractAmbient's,
-// sanitizeInputs', preAuthorize's, loadResources' and finalAuthorize's
-// outputs, which BeforeExec is built from. Resolved through a conditional
-// so it prints as the tuple, not the alias.)
+// takes, then everything BeforeExec builds its context from:
+// extractAmbient's, sanitizeInputs', preAuthorize's, loadResources' and
+// finalAuthorize's outputs, and which of extractAmbient and sanitizeInputs
+// there are, since only those put `ambient` and `inputs` on the context (no
+// extractAmbient gives `{}`, as one declared `{}` does; no sanitizeInputs
+// gives unknown, as `(u: unknown) => u` does). `defer` is always there.
+// Labelled so a hover names each member; resolved through a conditional so
+// it prints as the tuple, not the alias.)
 type RedOrigin<S extends St> = S extends unknown
-  ? [S['out'], S['ambient'], S['san'], S['pre'], S['load'], S['final']]
+  ? [
+      result: S['out'],
+      ambient: S['ambient'],
+      inputs: S['san'],
+      preAuthorize: S['pre'],
+      resources: S['load'],
+      finalAuthorize: S['final'],
+      keys: Extract<S['has'], 'extractAmbient' | 'sanitizeInputs'>,
+    ]
   : never;
 // (A redactor reused where it isn't the phantom's own (its brand, origin
 // included, isn't OwnRed's, even when the function types match): a spread
@@ -1426,7 +1438,12 @@ export type StateOf<T> =
             ? WithMeta<S, NonStageKeys<T>>
             : Recomposed<T, S>
       : Recomposed<T, S>
-    : FromObj<T>;
+    : // (No phantom, so no own redactor: Own stays never, and a branded
+      // redactor here reads as reused. Passing the redactor itself as Own
+      // instead changes no body type: HipResponseBody checks an object with
+      // no phantom itself, without StateOf, and HTPipe, HTPipeWithInfer and
+      // finishPipe over such an object still give unknown.)
+      FromObj<T>;
 type WithMeta<S extends St, M> = M extends object
   ? Flat<Omit<S, 'meta'> & { meta: M }>
   : never;
@@ -4722,10 +4739,11 @@ type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
 //   `execute: c => c.user`). Leaving it out and writing an allowlist
 //   redactor in the same call gives a precise type again.
 // - a redactor whose return type is `any`.
-// (Not proof of redaction: a pass-through redactor written in a call that
-// keeps an inferred execute whose earlier stages changed is typed from
-// that execute's old return, which is narrower than what it sends; see
-// docs/adapters.md.)
+// (Not proof of redaction: it is narrower than what is sent when a function
+// passes on more than its declared return type: an annotated pass-through
+// redactor, a wrapper or annotated variable around a pipe's redactor, or a
+// pass-through redactor written in a call that keeps an inferred execute
+// whose earlier stages changed; see docs/adapters.md.)
 // (Chained redactors: the composed one's type is already OrEmpty.)
 export type HipResponseBody<P> = P extends unknown
   ? 'redactResponse' extends keyof P

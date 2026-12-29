@@ -26,6 +26,7 @@ const { RedactResponseWithZod } = htZodFactory();
 type User = { id: string; email: string; passwordHash: string };
 declare const fullUser: User;
 type Safe = { id: string; email: string };
+declare const safeU: Safe;
 
 const Me = HTPipeWithInfer(HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }), {
   preAuthorize: () => ({ user: { id: 'u', email: 'e' } }),
@@ -497,5 +498,252 @@ describe('a redactor typed in an earlier pipe', () => {
     // `this` is its own type, brand included: still Me's, so unknown)
     expectTypeOf<HipResponseBody<typeof bound>>().toEqualTypeOf<unknown>();
     expectTypeOf<HipResponseBody<typeof viaVar>>().toEqualTypeOf<Safe>();
+  });
+});
+
+// (A redactor reads the whole context, so what tells two pipes apart is
+// also which context keys there are: a pipe with no extractAmbient gives
+// none, where one declared `{}` gives `ambient`; one with no
+// sanitizeInputs gives no `inputs`, where `(u: unknown) => u` gives the raw
+// input.)
+describe('a redactor typed in a pipe with fewer context keys', () => {
+  const Me = HTPipeWithInfer(
+    HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (_u, c) => {
+        const { defer: _d, ...rest } = c;
+        return rest;
+      },
+    }
+  );
+  type MeCtx = Parameters<typeof Me.redactResponse>[1];
+
+  it('gives unknown over a pipe that adds extractAmbient', () => {
+    expectTypeOf<HipResponseBody<typeof Me>>().toEqualTypeOf<{
+      inputs: {};
+      user: Safe;
+    }>();
+    const Twin = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        extractAmbient: (raw: any): {} => raw.ctx,
+        preAuthorize: () => ({ user: safeU }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: (_u: Safe, c: MeCtx) => ({
+          inputs: c.inputs,
+          user: c.user,
+        }),
+      }
+    );
+    const { redactResponse: _r, ...TwinNoRed } = Twin;
+    const t = defineTrpcProcedure({ ...Me, ...TwinNoRed });
+    const byRef = defineTrpcProcedure({
+      ...TwinNoRed,
+      redactResponse: Me.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof byRef>>().toEqualTypeOf<unknown>();
+  });
+
+  it('gives unknown over a pipe that adds sanitizeInputs', () => {
+    const MeNoSan = HTPipeWithInfer({
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (_u, c) => {
+        const { defer: _d, ...rest } = c;
+        return rest;
+      },
+    });
+    type NoSanCtx = Parameters<typeof MeNoSan.redactResponse>[1];
+    expectTypeOf<HipResponseBody<typeof MeNoSan>>().toEqualTypeOf<{
+      user: Safe;
+    }>();
+    const Twin = HTPipeWithInfer({
+      sanitizeInputs: (u: unknown) => u,
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (_u: Safe, c: NoSanCtx) => ({ user: c.user }),
+    });
+    const { redactResponse: _r, ...TwinNoRed } = Twin;
+    const t = defineTrpcProcedure({ ...MeNoSan, ...TwinNoRed });
+    const byRef = defineTrpcProcedure({
+      ...TwinNoRed,
+      redactResponse: MeNoSan.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof byRef>>().toEqualTypeOf<unknown>();
+  });
+});
+
+// (Each pair below differs in one thing its redactor was typed against, and
+// in nothing else the brand records; the redactor's declared types are the
+// same in both, so only the brand tells Me's from Twin's own.)
+describe('a redactor typed in an earlier pipe, one difference at a time', () => {
+  const red = (_u: {}, c: { user: Safe }) => ({ ...c.user });
+  const san = HTPipe({ sanitizeInputs: (_u: unknown) => ({}) });
+
+  it('the execute result', () => {
+    const outRed = (u: Safe) => ({ ...u });
+    const MeX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: outRed,
+    });
+    const TwinX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (): User => fullUser,
+      redactResponse: outRed,
+    });
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it("extractAmbient's output", () => {
+    const MeX = HTPipeWithInfer(san, {
+      extractAmbient: (): {} => ({}),
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinX = HTPipeWithInfer(san, {
+      extractAmbient: (raw: any): { session: string } => raw.ctx,
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it("sanitizeInputs' output", () => {
+    const MeX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinX = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({ q: '' }) }),
+      {
+        preAuthorize: () => ({ user: safeU }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: red,
+      }
+    );
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it("preAuthorize's output", () => {
+    const MeX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU, role: 'admin' }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it("loadResources' output", () => {
+    const MeX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      loadResources: () => ({ doc: 1 }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it("finalAuthorize's output", () => {
+    const MeX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinX = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => ({ scope: 'all' }),
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const { redactResponse: _r, ...TwinXNoRed } = TwinX;
+    const t = defineTrpcProcedure({ ...MeX, ...TwinXNoRed });
+    expectTypeOf<HipResponseBody<typeof MeX>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+
+  it('which of extractAmbient and sanitizeInputs there are', () => {
+    // (no extractAmbient gives `{}`, as one declared `{}` does; no
+    // sanitizeInputs gives unknown, as `(u: unknown) => u` does)
+    const MeA = HTPipeWithInfer(san, {
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinA = HTPipeWithInfer(san, {
+      extractAmbient: (): {} => ({}),
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const MeS = HTPipeWithInfer({
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const TwinS = HTPipeWithInfer({
+      sanitizeInputs: (u: unknown) => u,
+      preAuthorize: () => ({ user: safeU }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: red,
+    });
+    const { redactResponse: _r, ...TwinANoRed } = TwinA;
+    const { redactResponse: _r2, ...TwinSNoRed } = TwinS;
+    const a = defineTrpcProcedure({ ...MeA, ...TwinANoRed });
+    const s = defineTrpcProcedure({ ...MeS, ...TwinSNoRed });
+    expectTypeOf<HipResponseBody<typeof MeA>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof a>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof s>>().toEqualTypeOf<unknown>();
   });
 });

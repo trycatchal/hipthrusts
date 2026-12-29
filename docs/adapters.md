@@ -613,21 +613,33 @@ client's type too. `toTrpcProcedure`'s output is typed with it (see the
 [tRPC](#trpc-adapter) section); `toNextHandler`'s `NextResponse` isn't.
 
 **It is the redactor's declared return type, not proof of redaction.**
-A redactor annotated as a pass-through, `(u: { id: string }) => u`,
-reports `{ id: string }` while it sends the whole object it was given,
-and neither `HipResponseBody` nor a tRPC `.output()` schema typed from
-it can tell. Write redactors that build a new object (`(u) => ({ id:
-u.id })`), or use `RedactResponseWithZod` (see
+Write redactors that build a new object (`(u) => ({ id: u.id })`), or
+use `RedactResponseWithZod` (see
 [lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). (A
 redactor taken out of a pipe and reused elsewhere, by reference or by a
 spread, gives `unknown`: see [the rule](#a-redactor-typed-in-an-earlier-pipe).)
-One limitation follows from the declared types: a pass-through or
-rest-spread redactor written in the call that replaces an earlier stage
-while it keeps an inferred `execute: (c) => c.user` is typed from that
-`execute`'s old declared return (for example `{ id: string; email:
-string }`), while the fuller value the new stage gives it (with
-`passwordHash`) is what is sent. Only an allowlist redactor is safe
-there.
+
+<a id="when-it-is-narrower-than-what-is-sent"></a>
+
+**It is narrower than what is sent when a function passes on more than
+its declared return type**, and neither `HipResponseBody` nor a tRPC
+`.output()` schema typed from it can tell:
+
+- **an annotated pass-through redactor**, `(u: { id: string }) => u`:
+  it reports `{ id: string }` and sends the whole object it was given;
+- **a wrapper or an annotated variable around a pipe's redactor**,
+  `(u: Safe) => pipe.redactResponse(u)` or
+  `const r: (u: Safe) => Safe = pipe.redactResponse`: it carries no
+  brand, so it is typed by its declared types, whatever the pipe's
+  redactor passes on;
+- **a pass-through after a kept inferred `execute`**: a pass-through or
+  rest-spread redactor written in the call that replaces an earlier
+  stage while it keeps an inferred `execute: (c) => c.user` is typed
+  from that `execute`'s old declared return (for example `{ id: string;
+  email: string }`), while the fuller value the new stage gives it
+  (with `passwordHash`) is what is sent.
+
+Only an allowlist redactor is safe in these cases.
 
 **It is the value before JSON serialization.** The adapters send
 `JSON.stringify` of it: a `Date` arrives as a string, a key whose value
@@ -661,8 +673,8 @@ It is never narrower than the redactor's declared types allow, so it is
 **`unknown`** for a redactor typed as returning `any` (for example,
 `(u) => u` after an `execute` that returns `any`), so a tRPC client gets
 `unknown`, not `any`, and for a redactor typed in an earlier pipe, by
-the rule below. (The pass-through limitation above is the one case where it
-is narrower than what is sent.)
+the rule below. It can still be narrower than what is sent in [the
+cases above](#when-it-is-narrower-than-what-is-sent).
 
 <a id="a-redactor-typed-in-an-earlier-pipe"></a>
 
@@ -674,8 +686,10 @@ passes on once that changes: an inferred `execute: (c) => c.user`
 returns the new `user`, a rest-spread redactor sends every key the new
 value has, a pass-through one (`(r) => r.user`) sends a nested
 `user.token`, and the types can't tell those from an allowlist. So a
-tRPC `.output(z.object(...))` for such a pipe doesn't compile. What
-counts:
+tRPC `.output(z.object(...))` for such a pipe doesn't compile. Only
+tRPC reports it: Express and Next give no error when the body becomes
+`unknown`, since their response isn't typed with it (it is just
+untyped there). What counts:
 
 - **The earlier stages**: any stage that runs before `redactResponse`
   and can feed it, `extractAmbient`, `extractInputs`, `sanitizeInputs`,
@@ -685,22 +699,29 @@ counts:
   `{ ...pipe, preAuthorize }`, `Object.assign`, or a stage put in
   front of the pipe (`HTPipe({ loadResources }, pipe)`).
 - **Replacing only `finalAuthorize`** counts too.
-- **An annotated redactor** counts too: it was typed in the earlier
-  pipe.
-- **Spreads of pipes**: one pipe's stages spread over another's
-  redactor, `{ ...pipe, ...preAuthPipe }`, or
-  `{ ...pipe, ...otherWithoutItsRedactor }` (a rest that left the other
-  pipe's redactor out), in a define function, `HTPipe` or
-  `Object.assign`. Spreading the pipe last, so its own stages win,
-  keeps the precise type, but only if the other pipe adds no earlier
-  stage: `{ ...HTPipe({ loadResources }), ...pipe }` is `unknown`. Any
-  pipe spread over it counts, even one with only `etag` or
-  `responseMeta`: `{ ...pipe, ...HTPipe({ etag }) }` is `unknown` (its
-  phantom state replaces the pipe's), while `{ ...pipe, etag }` and
-  `HTPipe(pipe, { etag })` keep the precise type. The same holds for two
-  pipes whose redactors have the same type: each pipe's brand records
-  what its redactor was typed against, so one pipe's redactor over the
-  other's stages is `unknown` unless both give it the same types.
+- **A redactor with annotated parameters** counts too: it was typed in
+  the earlier pipe.
+- **Spreads of pipes**:
+  - one pipe's stages spread over another's redactor,
+    `{ ...pipe, ...preAuthPipe }`, or
+    `{ ...pipe, ...otherWithoutItsRedactor }` (a rest that left the
+    other pipe's redactor out), in a define function, `HTPipe` or
+    `Object.assign`, is `unknown`;
+  - spreading the pipe last, so its own stages win, keeps the precise
+    type, but only if the other pipe adds no earlier stage:
+    `{ ...HTPipe({ loadResources }), ...pipe }` is `unknown`;
+  - any pipe spread over it counts, even one with only `etag` or
+    `responseMeta`: `{ ...pipe, ...HTPipe({ etag }) }` is `unknown` (its
+    phantom state replaces the pipe's), while `{ ...pipe, etag }` and
+    `HTPipe(pipe, { etag })` keep the precise type;
+  - two pipes whose redactors have the same type count too: each
+    pipe's brand records what its redactor was typed against, so one
+    pipe's redactor over the other's stages is `unknown` unless both
+    give it the same context: the same types, and the same `ambient`
+    and `inputs` keys (a pipe with no `extractAmbient` gives no
+    `ambient`, where one declared to return `{}` does; one with no
+    `sanitizeInputs` gives no `inputs`, where `(u: unknown) => u` gives
+    the raw input).
 - **Reuse by reference**: `redactResponse: pipe.redactResponse` in a
   later call, in a plain object, or chained after another redactor.
   Put back next to the pipe's own stages
@@ -710,7 +731,9 @@ counts:
   variable annotated with a plain function type
   (`const r: (u: Safe) => Safe = pipe.redactResponse`) carries no
   brand: it is read as a redactor written in the call that uses it,
-  typed by its declared types, whatever the function passes on.
+  typed by its declared types, whatever the function passes on (one of
+  [the cases where it is narrower than what is
+  sent](#when-it-is-narrower-than-what-is-sent)).
 - **Later compositions**: the type stays `unknown` through them, and
   with a redactor chained after the stale one.
 - **Exempt**: `RedactResponseWithZod`'s (a redactor whose input is
