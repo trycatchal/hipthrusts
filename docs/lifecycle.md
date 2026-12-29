@@ -247,6 +247,37 @@ redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
     ctx.canSeeEmails ? { id: r.id, name: r.name, email: r.email } : { id: r.id, name: r.name }),
 ```
 
+### Role and assignee checks: `hipthrusts/user`
+
+`hipthrusts/user` has small checkers for authorizers. Each takes the
+principal (a decoded token or session, often typed `any`) and returns a
+boolean:
+
+```ts
+import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from 'hipthrusts/user';
+
+const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+const { idOnKeyIs } = assigneeCheckersOnIdKey('userId');
+
+preAuthorize: (ctx) => roleIsOneOf(['admin', 'editor'])(ctx.ambient.user),
+finalAuthorize: (ctx) => idOnKeyIs('ownerId').call(ctx.doc, ctx.ambient.user),
+```
+
+- `roleIsOneOf(roles)` passes when the principal's role key holds a
+  non-empty string that is one of `roles`.
+- `oneOfRolesIsOneOf(roles)` passes when the principal's role key holds
+  an array with at least one of `roles` in it. A string there is not
+  read as one role (that would be a substring match), so it fails.
+- `idOnKeyIs(idKey)` passes when the principal's id key and `this[idKey]`
+  hold the same id. An id is a non-empty string, a non-zero finite
+  number, a bigint, or an object with its own `toString` (an `ObjectId`)
+  that returns a non-empty string; a number and its string match (`7`
+  and `'7'`). Plain objects, arrays, booleans and `NaN` match nothing.
+
+Each checker returns `false` when the principal, `this` or `roles` is
+not of the shape it reads, whatever its declared type, so a malformed
+principal is denied rather than let through.
+
 ### Write redactors as allowlists
 
 A redactor should name the keys it sends, not the keys it hides. A

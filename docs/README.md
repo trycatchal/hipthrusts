@@ -6,7 +6,7 @@ topic:
 
 | Page | What's in it |
 |------|--------------|
-| [The lifecycle, in detail](./lifecycle.md) | All eight stages (plus the optional `etag` stage), the context each receives, `ctx.defer`, input slices & the strictness guarantee |
+| [The lifecycle, in detail](./lifecycle.md) | All eight stages (plus the optional `etag` stage), the context each receives, the `hipthrusts/user` role and assignee checks, `ctx.defer`, input slices & the strictness guarantee |
 | [Composition](./composition.md) | `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, shared fragments, partial pipelines, type troubleshooting |
 | [Errors & failure routing](./errors.md) | The `HipError` vocabulary and statuses, error bodies and headers, unexpected-error routing, the auth-before-validation gate |
 | [Adapters](./adapters.md) | Express, tRPC, Hono, Fastify, Next.js; `responseMeta`, `onError` / `afterResponse` / `finally` options, post-response work, conditional GET (304) |

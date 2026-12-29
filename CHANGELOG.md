@@ -124,6 +124,12 @@ Runtime (no compile error unless noted):
   `RangeError`. ([Changed](#changed))
 - [ ] **Hono sends `responseMeta`'s `Content-Type`**, not
   `application/json`: drop it where the body should go out as JSON.
+- [ ] **`hipthrusts/user` checkers** return `false` (a denial) for a
+  principal, `this` or role list of the wrong runtime shape: a role
+  string where `oneOfRolesIsOneOf` reads an array (wrap it, `[role]`),
+  allowed roles that aren't an array, and ids that are `0`, `''`, plain
+  objects or arrays; they return `false` rather than the falsy value they
+  stopped at. ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -458,6 +464,35 @@ Types (each closes a hole; see [Changed](#changed)):
   only) for code that reads a replaced key; it was a soundness hole.
   **Workaround for older versions:** don't return `inputs` or `ambient`
   from a stage; return what it adds under a key of its own.
+
+- **`oneOfRolesIsOneOf` and `roleIsOneOf` no longer substring-match a
+  string.** The `hipthrusts/user` role checkers trust their parameter
+  types, but principals are often typed `any` (a decoded token, a session
+  blob). When the principal's role key held a string instead of an
+  array, `oneOfRolesIsOneOf(['admin'])` ran
+  `'readonly-admin'.includes('admin')`, a substring match, so a role of `'readonly-admin'`, `'superadmin'` or
+  `'not-admin'` passed a check for `'admin'`; `roleIsOneOf` did the same
+  when its allowed roles were a string (`roleIsOneOf('readonly-admin')`
+  passed a role of `'admin'`). Now `oneOfRolesIsOneOf` returns `false`
+  unless the role key holds an array, `roleIsOneOf` returns `false`
+  unless the allowed roles are an array and the role is a non-empty
+  string, and both compare whole roles with `===`. **Workaround for
+  older versions:** check `Array.isArray(principal.role)` (or
+  `typeof principal.role === 'string'` for `roleIsOneOf`) before calling
+  the checker, or validate the principal's shape where it is decoded.
+- **`idOnKeyIs` no longer treats any two objects as the same id.** It
+  compared `toString()` results, so two plain objects, or a plain object
+  and the string `'[object Object]'`, both gave `'[object Object]'` and
+  matched: a principal whose id was an object (a malformed token claim)
+  was the assignee of every document whose id was one too. An array also
+  matched the id it stringified to (`['abc']` and `'abc'`). Now the
+  checker returns `false` unless both ids are a non-empty string, a
+  non-zero finite number, a bigint, or an object with its own `toString`
+  (an `ObjectId`, say) that returns a non-empty string not starting with
+  `[object `, and it returns `false` when the principal or the bound
+  `this` is not an object. **Workaround for older versions:** check that
+  both ids are strings (or call `.toString()` on an `ObjectId` yourself)
+  before calling the checker.
 
 ### Added
 
