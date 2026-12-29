@@ -291,6 +291,21 @@ export const R = toNextHandler(
     ADAPTERS,
     'export const getThing = defineExpressHandler'
   ),
+  // (with the types its comments state checked)
+  'adapters.md: The response type': `${block(ADAPTERS, 'export type ThingBody = HipResponse')}
+export const sent: ThingBody = { id: '', name: '' };
+export const read: { id: string; name: string } = {} as ThingBody;
+// @ts-expect-error - not sent
+export const extra: ThingBody = { id: '', name: '', ownerId: '' };`,
+  "adapters.md: a kept redactor's extra keys": `${block(ADAPTERS, 'type Sent = HipResponse')}
+export const sent: Sent = { id: '', name: '', resetToken: '' };
+export const read: { id: string; name: string; resetToken?: string } =
+  {} as Sent;
+// @ts-expect-error - resetToken may be sent: not { id; name }
+export const exact: { id: string; name: string } & { resetToken?: never } =
+  {} as Sent;
+// @ts-expect-error - not sent
+export const hash: Sent = { id: '', name: '', passwordHash: '' };`,
 };
 // Examples the docs show as errors, and the sentence each gets.
 const ERRORS = {

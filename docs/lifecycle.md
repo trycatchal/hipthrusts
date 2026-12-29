@@ -281,6 +281,17 @@ users table. The types can't catch it: a redactor that picks keys and
 one that removes them take the same parameter type, and a result with
 more keys fits it.
 
+The response type shows it, though. `HipResponse<typeof ResetPassword>`
+(see [adapters.md](./adapters.md#the-response-type-hipresponse)) is `{
+id: string; name: string; resetToken?: string; … }`: for a redactor
+kept across a replaced or added `execute`, which was typed for the
+earlier result, it adds the keys the new result has beyond that one's,
+as optional, since they may be sent. (The redactor's own return type
+still omits them.) A tRPC client sees the same type, and so does any
+code that reads the type to send it to a client. The column added to
+the table isn't shown: it is outside the types until the row type
+declares it.
+
 So list what goes out, and new keys stay out. The preferred way is
 `RedactResponseWithZod(schema)` from `htZodFactory()` (see
 [validation.md](./validation.md)): its output type is the schema's,

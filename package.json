@@ -116,6 +116,7 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.1",
     "@hono/node-server": "^2.1.6",
+    "@trpc/server": "^11.37.2",
     "@types/express": "^5.0.6",
     "@types/node": "^25.9.5",
     "@vitest/coverage-v8": "^4.1.12",

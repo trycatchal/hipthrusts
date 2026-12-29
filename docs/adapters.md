@@ -433,6 +433,16 @@ The lifecycle, the type-checking, the failure routing — all identical
 to the Express path. Anything reusable you build (auth fragments,
 ownership checks, response shapers) works across both.
 
+The procedure resolves to the redacted response, typed as the pipe's
+[`HipResponse`](#the-response-type-hipresponse): its output type is what
+`redactResponse` returns, so a tRPC client infers it, and
+`inferRouterOutputs<typeof appRouter>['updateThing']` is `{ id: string;
+name: string }` here, not `unknown`. (A thrown `HipError` is the
+procedure's error, as before; it has no place in the output type.)
+A tRPC output parser (`.output(schema)`) is checked against it, so a
+schema that expects a key the redactor doesn't send is a compile error
+(before, typed `Promise<unknown>`, the procedure didn't compile with one).
+
 `toTrpcProcedure` takes an optional second argument with the
 post-response options that make sense without an HTTP response:
 `finally`, `scheduleAfterResponse`, and `onError` — which here sees only
@@ -551,11 +561,109 @@ export const GET = toNextHandler(
 ```
 
 `toNextHandler` returns a function with the App Router signature
-`(req, { params }) => NextResponse`. Use `gatherContext` for async work
+`(req, { params }) => Promise<NextResponse<Body>>`, where `Body` is the
+pipe's [`HipResponse`](#the-response-type-hipresponse), as
+`NextResponse.json(body)` types its own: `{ id: string; name: string }`
+here. It is the body of a successful response only; an error response
+carries `hipErrorToBody`'s body, and a 304 none. (A `NextResponse<Body>`
+is still a `NextResponse` and a `Response`, so code that expected those
+compiles as before.) Use `gatherContext` for async work
 that needs to happen *before* the synchronous lifecycle (most often:
 read the session). All [post-response work](#post-response-work) —
 `ctx.defer` tasks, `options.afterResponse`, `options.finally` — is
 scheduled via Next's `after()`.
+
+## The response type: `HipResponse`
+
+`HipResponse<typeof handler>`, from `hipthrusts` (and
+`hipthrusts/types`), is what a handler sends on success: the type its
+`redactResponse` returns, which is the JSON body before
+serialization. It takes any pipe (`HTPipe`, `HTPipeWithInfer`,
+`finishPipe`, `HTPipe(pipe, stagesAfter(pipe, { … }))`) or `define*Handler` /
+`defineTrpcProcedure` result:
+
+```ts
+import { HTPipeWithInfer, type HipResponse } from 'hipthrusts';
+
+const GetThing = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  finalAuthorize: () => true,
+  execute:        (ctx) => ThingModel.findById(ctx.inputs.id).orFail().exec(),
+  redactResponse: (t) => ({ id: t.id, name: t.name }),
+});
+
+export type ThingBody = HipResponse<typeof GetThing>; // { id: string; name: string }
+```
+
+Share it with the client instead of writing the type by hand: the
+type follows the redactor, so a key the redactor stops sending leaves
+the client's type too. `toTrpcProcedure`'s output and `toNextHandler`'s
+`NextResponse` are typed with it (see the [tRPC](#trpc-adapter) and
+[Next.js](#nextjs-app-router-adapter) sections).
+
+It is the body of a successful response, and only that:
+
+- **304** (a matching [`etag`](#conditional-get-304)): no body is sent,
+  and `redactResponse` doesn't run; the type is still the 200 body's.
+- **`responseMeta`**: its status and headers aren't part of the type.
+- **Errors and redirects** send `hipErrorToBody`'s body, or none; see
+  [Error responses](#error-responses).
+
+A union result, or a redactor that returns a union (as a
+`RedactResponseSwitch` does), gives a union; `RedactResponseWithZod`'s is
+the schema's output type. An object with no `redactResponse` gives
+`never`, and so does an `async` redactor: `redactResponse` is a
+synchronous stage, and the lifecycle answers a redactor's Promise with a
+`500` (see [lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)),
+so nothing is sent. (A redactor typed as returning a value or a Promise
+gives the value's type.)
+
+**A kept redactor's extra keys.** A `redactResponse` whose `unsafe`
+parameter was inferred from an earlier `execute`'s result, kept across a
+replaced or added `execute`, takes the new result as it is. Its return
+type is the one it had, but an omit-style redactor sends every key the
+new result has beyond the old one's (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). So
+`HipResponse` adds those keys, as optional, with the new result's types:
+they *may* be sent. An allowlist redactor (`(u) => ({ id: u.id })`) gets
+them too, because the types can't tell the two apart; write the
+allowlist after the new `execute` (leave the old redactor out) and they
+go away:
+
+```ts
+import { HTPipeWithInfer, type HipResponse } from 'hipthrusts';
+
+type Row = { id: string; name: string; passwordHash: string };
+declare const loadRow: () => Row;
+declare const startReset: () => Row & { resetToken: string };
+
+const GetUser = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  finalAuthorize: () => true,
+  execute:        () => loadRow(),
+  redactResponse: (u) => {
+    const { passwordHash: _, ...safe } = u; // sends every other key
+    return safe;
+  },
+});
+const { execute: _e, ...rest } = GetUser;
+const ResetPassword = HTPipeWithInfer(rest, { execute: () => startReset() });
+
+type Sent = HipResponse<typeof ResetPassword>;
+// { id: string; name: string; resetToken?: string }: resetToken may leak
+```
+
+They aren't added when tsc can tell they don't pass through: for a
+redactor whose parameter was annotated with a type other than the
+earlier result's, a schema's (`RedactResponseWithZod`), one composed
+after the kept one that takes a type other than its output, or
+function-valued keys (JSON drops them). A redactor annotated with exactly
+the earlier result's type can't be told from an inferred one, and is
+treated as one. (Keys outside the types, such as a database column the
+row type doesn't declare, are outside `HipResponse` too: that is the
+other reason to write redactors as allowlists.)
 
 ## Defining handlers away from the route
 

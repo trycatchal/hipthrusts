@@ -473,6 +473,17 @@ type AddedExec<S extends St, G extends St> =
         : never
       : never
     : never;
+// (A redactor composed after another whose `unsafe` parameter isn't the
+// earlier one's output type, as an inferred one's is: annotated narrower,
+// or a schema's. For HipResponse only: keys a kept redactor passes through
+// are then not reported, as tsc can't tell whether this one sends them.)
+type RetypedRed<S extends St, G extends St> =
+  Both<S, G, 'redactResponse'> extends true
+    ? SameT<G['iRedIn'], SanIn<S['resp']>> extends true
+      ? never
+      : RetypedRedMark
+    : never;
+type RetypedRedMark = '~redactResponse retyped';
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -1205,7 +1216,12 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
+  has:
+    | S['has']
+    | G['has']
+    | PartMarks<S, G>
+    | AddedExec<S, G>
+    | RetypedRed<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1409,9 +1425,10 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
         T['redactResponse' & keyof T],
         PipeResult<S>['redactResponse']
       > extends true
-      ? RedMarked<S> extends true
-        ? KeptRedMark
-        : never
+      ? // (and whether a redactor in it was retyped, which FromObj can't
+          // read from the composed one)
+          | (RedMarked<S> extends true ? KeptRedMark : never)
+          | Extract<S['has'], RetypedRedMark>
       : never
     : never
   : never;
@@ -4457,3 +4474,70 @@ type NeverAt<
 type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
   ? never
   : NeverArgMsg<NeverAt<Ts> & number>;
+
+// ---- what a handler sends -------------------------------------------------
+// HipResponse<P>: the response a pipe (or a define function's result, or
+// any handler object with a redactResponse) sends on success, as
+// redactResponse returns it: the JSON body before serialization, and what
+// toTrpcProcedure's procedure resolves to. Not the error bodies
+// (hipErrorToBody's), a 304 (no body) or responseMeta's status and headers.
+// `never` for an object with no redactResponse. A union of pipes gives the
+// union of their responses. redactResponse is a sync stage: the lifecycle
+// fails a request whose redactor returns a Promise (or any thenable) with
+// a 500, so a thenable return type sends nothing, and is left out (an
+// async redactor's response is `never`), not awaited.
+//
+// A redactor kept across a replaced or added execute (RedMarked: its
+// `unsafe` parameter was inferred from an earlier execute's result) takes
+// the new result as it is, and an omit-style one sends the keys that result
+// has beyond the earlier one's. Its return type can't say so, so here they
+// are optional keys of the new result's types: they MAY be sent. (Not
+// function-valued keys, which JSON drops; not when a redactor after it
+// takes a type other than its output, such as a schema's or one annotated
+// narrower, as tsc can't tell whether that one sends them.) An allowlist
+// redactor written after the new execute removes them.
+export type HipResponse<P> = P extends unknown
+  ? 'redactResponse' extends keyof P
+    ? Exclude<
+        Ret<P['redactResponse' & keyof P]>,
+        PromiseLike<unknown>
+      > extends infer B
+      ? P extends HipPipeState<any>
+        ? StateOf<P> extends infer S extends St
+          ? WithKeptExtras<B, S>
+          : B
+        : B
+      : never
+    : never
+  : never;
+type WithKeptExtras<B, S extends St> = KeptRedMark extends S['has']
+  ? RetypedRedMark extends S['has']
+    ? B
+    : PlainObj<B> extends true
+      ? KeptExtraKeys<S> extends infer K extends PropertyKey
+        ? [K] extends [never]
+          ? B
+          : B extends unknown
+            ? Simplify<B & { [Q in K]?: ValueAtAny<S['out'], Q> }>
+            : never
+        : B
+      : B
+  : B;
+// The new result's keys (of any member of a union) that the kept
+// redactor's parameter doesn't declare.
+type KeptExtraKeys<S extends St> =
+  PlainObj<S['iRedIn']> extends true
+    ? ExtraKeysOf<S['out'], S['iRedIn']>
+    : never;
+type ExtraKeysOf<O, In> = O extends unknown
+  ? PlainObj<O> extends true
+    ? {
+        [K in keyof O]-?: O[K] extends Fn ? never : K;
+      }[Exclude<keyof O, keyof In>]
+    : never
+  : never;
+type ValueAtAny<O, K> = O extends unknown
+  ? K extends keyof O
+    ? O[K]
+    : never
+  : never;

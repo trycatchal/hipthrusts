@@ -1844,6 +1844,7 @@ export type {
   ConfigDepsMet,
   HipAdapterGate,
   HipPipeState,
+  HipResponse,
   HipStagesAfter,
   HTPipeState,
   PipeResult,

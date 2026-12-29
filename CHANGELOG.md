@@ -471,6 +471,26 @@ Types (each closes a hole; see [Changed](#changed)):
   At run time `HTPipeWithInfer` does what `HTPipe` does, naming itself in
   the argument checks' errors. Its type is the exported
   `HTPipeWithInferFn` interface.
+- Type **`HipResponse<typeof handler>`**, from `hipthrusts` and
+  `hipthrusts/types`: what a handler sends on success, the type its
+  `redactResponse` returns (the JSON body before serialization), for any
+  pipe or `define*Handler` / `defineTrpcProcedure` result. It is the 200
+  body only: not a 304's (none), `responseMeta`'s status and headers, or
+  an error's body. An `async` redactor's is `never` (the lifecycle
+  answers its Promise with a `500`). For a redactor kept across a
+  replaced or added `execute` (inferred from the earlier result), it adds
+  the keys the new result has beyond the earlier one's as optional, as an
+  omit-style redactor sends them. See
+  [adapters.md](./docs/adapters.md#the-response-type-hipresponse).
+- **Typed tRPC output.** `toTrpcProcedure`'s procedure resolves to the
+  pipe's `HipResponse` (it was `Promise<unknown>`), so a tRPC client
+  (`inferRouterOutputs`) infers the redacted response, and a procedure
+  with an output parser (`.output(schema)`), which didn't compile before,
+  is checked against it. No runtime change.
+- **Typed Next.js responses.** `toNextHandler`'s route returns
+  `Promise<NextResponse<HipResponse<…>>>` (it was `Promise<NextResponse>`),
+  typed with the success body as `NextResponse.json` types one. It is
+  still assignable to `Promise<NextResponse>` and `Promise<Response>`.
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
