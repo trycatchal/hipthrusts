@@ -266,6 +266,35 @@ describe('dtoSchemaObj', () => {
     );
     const plain = new mongoose.Schema.Types.String('a', {});
     expect(ht.dtoSchemaObj({ a: plain }, 'a').a).toBe(plain);
+    const later = new mongoose.Schema.Types.String('a', {});
+    later.default('q');
+    expect(() => ht.dtoSchemaObj({ a: later }, 'a')).toThrow(
+      /can't wipe the `default` of a SchemaType instance/
+    );
+  });
+
+  it("keeps an array SchemaType instance whose only default is mongoose's []", () => {
+    const arr = new mongoose.Schema.Types.Array('a', String);
+    expect(ht.dtoSchemaObj({ a: arr }, 'a').a).toBe(arr);
+    // (mongoose's typings name a third `string` parameter; at run time it
+    // takes the path options, as SchemaType's constructor does)
+    const ArrayType: any = mongoose.Schema.Types.Array;
+    const withDefault = new ArrayType('a', String, { default: ['z'] });
+    expect(() => ht.dtoSchemaObj({ a: withDefault }, 'a')).toThrow(
+      /can't wipe the `default` of a SchemaType instance/
+    );
+  });
+
+  it('refuses a config object that inherits its keys', () => {
+    const a = Object.create({ type: String });
+    a.default = 'x';
+    expect(() => ht.dtoSchemaObj({ a }, 'a')).toThrow(
+      /inherits keys from a prototype/
+    );
+    const nested = Object.create({ type: String });
+    expect(() => ht.dtoSchemaObj({ n: { m: nested } }, 'n')).toThrow(
+      /inherits keys from a prototype/
+    );
   });
 
   it('walks a definition made in another realm as mongoose reads it', () => {

@@ -746,15 +746,32 @@ export function htMongooseFactory(mongoose: any) {
     return isConfigPojo(value) || value instanceof mongoose.SchemaTypeOptions;
   }
 
-  // Mongoose's own plain-object test (helpers/isPOJO), which also accepts an
-  // object made in another realm (a vm context, an iframe): the walk must
-  // read a config as mongoose will.
+  // Whether mongoose reads a value as a plain object (helpers/isPOJO: its
+  // prototype is null or its constructor is named `Object`, which accepts
+  // an object made in another realm, a vm context or an iframe). The walk
+  // rebuilds such an object from its own keys, so one that inherits keys
+  // from anything but some realm's Object.prototype is refused: mongoose
+  // reads an inherited `type` (`Object.create({ type: String })`), which a
+  // copy of the own keys would lose, leaving an untyped `{}`.
   function isConfigPojo(value: unknown): value is Record<string, unknown> {
     if (value === null || typeof value !== 'object') {
       return false;
     }
     const proto = Object.getPrototypeOf(value);
-    return !proto || proto.constructor?.name === 'Object';
+    if (!proto) {
+      return true;
+    }
+    if (proto.constructor?.name !== 'Object') {
+      return false;
+    }
+    if (Object.getPrototypeOf(proto) !== null) {
+      throw new TypeError(
+        "hipthrusts: dtoSchemaObj can't read a config object that " +
+          'inherits keys from a prototype other than Object.prototype. ' +
+          'Write it as a plain object literal.'
+      );
+    }
+    return true;
   }
 
   // The `type` spellings mongoose reads as a Map (see mapValueRefusal).
@@ -795,6 +812,21 @@ export function htMongooseFactory(mongoose: any) {
     return true;
   }
 
+  // Whether a SchemaType instance has a default its author set. An array's
+  // (and a document array's) constructor always sets one, for `[]`, as the
+  // same path written in the config gets: that one is kept, unless the
+  // options name a default. (A default set later with `.default(…)` on an
+  // array instance can't be told from mongoose's own, so it is kept too.)
+  function hasOwnDefault(schemaType: any): boolean {
+    if (Object.hasOwn(schemaType.options ?? {}, 'default')) {
+      return true;
+    }
+    const isArray =
+      schemaType instanceof mongoose.Schema.Types.Array ||
+      schemaType instanceof mongoose.Schema.Types.DocumentArray;
+    return !isArray && schemaType.defaultValue !== undefined;
+  }
+
   function fromEntries(
     obj: Record<string, unknown>,
     map: (key: string, value: unknown) => [unknown] | []
@@ -819,10 +851,7 @@ export function htMongooseFactory(mongoose: any) {
     if (Array.isArray(value)) {
       return value.map((element) => wipePathValue(element));
     }
-    if (
-      value instanceof mongoose.SchemaType &&
-      (value as any).defaultValue !== undefined
-    ) {
+    if (value instanceof mongoose.SchemaType && hasOwnDefault(value)) {
       throw new TypeError(
         "hipthrusts: dtoSchemaObj can't wipe the `default` of a SchemaType " +
           'instance. Write the path as `{ type: <type>, … }` with a plain type.'

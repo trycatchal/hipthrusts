@@ -1460,7 +1460,8 @@ Runtime:
   non-plain object (a `match` pattern, a `min` date) as it is, where it
   replaced one with `{}`. It reads a config object made in another realm
   (a `vm` context) as mongoose does, and refuses a `SchemaType` instance
-  that has a default, whose default it can't wipe.
+  that has a default (other than an array's built-in `[]`), whose default
+  it can't wipe, and a config object that inherits keys from a prototype.
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters' hooks)
   the context `finalAuthorize` left, so a `loadResources` that returned
