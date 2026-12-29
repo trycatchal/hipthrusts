@@ -493,9 +493,12 @@ Types (each closes a hole; see [Changed](#changed)):
   string, and both compare whole roles with `===`. **Workaround for
   older versions:** upgrade. Until then, don't pass a principal you
   haven't validated to these checkers: validate it where it is decoded,
-  and check the role yourself with an indexed loop over arrays you have
-  checked (`Array.isArray`, every index `0…length-1` an own property
-  holding a string). In 1.4.x `oneOfRolesIsOneOf` also walks the allowed
+  and check the role yourself. Read the role key only as an own property
+  of the principal (`Object.hasOwn`); for `roleIsOneOf` it must hold a
+  non-empty string, and for `oneOfRolesIsOneOf` an array you compare
+  with an indexed loop (`Array.isArray`, every index `0…length-1` an own
+  property holding a string). Compare against an allowed-roles array the
+  same way, never with `includes` on a value you haven't checked. In 1.4.x `oneOfRolesIsOneOf` also walks the allowed
   roles with `for…in` (see the prototype-pollution entry below), so no check on the
   principal makes it safe while prototype pollution is possible.
 - **`idOnKeyIs` no longer treats any two objects as the same id.** It
