@@ -187,6 +187,104 @@ describe('a redactor typed in an earlier pipe', () => {
     expectTypeOf<HipResponseBody<typeof a>>().toEqualTypeOf<unknown>();
   });
 
+  it('gives unknown once a pipe with no redactor is spread over it', () => {
+    // (the spread replaces Me's phantom state with Pre's, but keeps Me's
+    // redactor, which now gets Pre's fuller user)
+    const Pre = HTPipe({ preAuthorize: () => ({ user: fullUser }) });
+    const Load = HTPipe({ loadResources: () => ({ user: fullUser }) });
+    const d = defineExpressHandler({ ...Me, ...Pre });
+    const l = defineExpressHandler({ ...Me, ...Load });
+    const t = defineTrpcProcedure({ ...Me, ...Pre });
+    const assigned = defineExpressHandler(Object.assign({}, Me, Pre));
+    const piped = HTPipe({ ...Me, ...Pre });
+    const three = defineExpressHandler({ ...Me, ...Load, ...Pre });
+    const assigned3 = defineExpressHandler(Object.assign({}, Me, Pre, Load));
+    const loadFirst = defineExpressHandler({ ...Load, ...Me });
+    const later = HTPipeWithInfer({ ...Me, ...Pre }, { etag: () => 'v1' });
+    const plain = defineExpressHandler({
+      ...Me,
+      ...{ preAuthorize: () => ({ user: fullUser }) },
+    });
+    expectTypeOf<HipResponseBody<typeof d>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof l>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof assigned>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof piped>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof three>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof assigned3>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof loadFirst>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof later>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof plain>>().toEqualTypeOf<unknown>();
+  });
+
+  it('is precise for a spread that keeps its stages, or writes an allowlist', () => {
+    const Pre = HTPipe({ preAuthorize: () => ({ user: fullUser }) });
+    const alone = defineExpressHandler({ ...Me });
+    const withEtag = defineExpressHandler({ ...Me, etag: () => 'v1' });
+    // (Me's preAuthorize wins: nothing before the redactor changed)
+    const meLast = defineExpressHandler({ ...Pre, ...Me });
+    const allow = defineExpressHandler({
+      ...Me,
+      ...Pre,
+      redactResponse: (u) => ({ id: u.id, email: u.email }),
+    });
+    const allowT = defineTrpcProcedure({
+      ...Me,
+      ...Pre,
+      redactResponse: (u) => ({ id: u.id, email: u.email }),
+    });
+    expectTypeOf<HipResponseBody<typeof alone>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof withEtag>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof meLast>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof allow>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof allowT>>().toEqualTypeOf<Safe>();
+  });
+
+  it('gives unknown once an earlier stage is left out', () => {
+    // (the loadResources left out gave the inferred execute the narrower
+    // user; preAuthorize's fuller one is sent without it)
+    const P0 = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => ({ user: fullUser }),
+        loadResources: () => ({ user: { id: 'u', email: 'e' } }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: (u) => {
+          const { ...safe } = u;
+          return safe;
+        },
+      }
+    );
+    expectTypeOf<HipResponseBody<typeof P0>>().toEqualTypeOf<Safe>();
+    const { loadResources: _l, ...rest } = P0;
+    const d = defineExpressHandler(rest);
+    const e = HTPipeWithInfer(rest, { etag: () => 'v1' });
+    expectTypeOf<HipResponseBody<typeof d>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof e>>().toEqualTypeOf<unknown>();
+  });
+
+  it('stays unknown for a context-free redactor kept across an execute', () => {
+    // (it was kept across a replaced execute; Object.assign re-reads the
+    // pipe from its stages, and the mark keeps it unknown)
+    const Free = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (): unknown => null,
+        redactResponse: (_u: unknown) => ({ ok: true }),
+      }
+    );
+    const { execute: _e, ...noExec } = Free;
+    const Reset = HTPipeWithInfer(noExec, { execute: () => fullUser });
+    const assigned = defineExpressHandler(
+      Object.assign({}, Reset, { etag: () => 'v1' })
+    );
+    expectTypeOf<HipResponseBody<typeof Reset>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof assigned>>().toEqualTypeOf<unknown>();
+  });
+
   it('is precise when only responseMeta or etag is added', () => {
     const m = HTPipe(Me, { responseMeta: { status: 201 } });
     const e = HTPipeWithInfer(Me, { etag: () => 'v1' });

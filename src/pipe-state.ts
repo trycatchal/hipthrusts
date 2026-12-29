@@ -585,7 +585,7 @@ type InputsInlineEach<S> = S extends object
 type Expand<T> = { [K in keyof T]: T[K] } & {};
 type NonStageKeys<T> = Omit<
   KnownKeys<T>,
-  AllStageKeys | '~hipState' | '~stagesAfter'
+  AllStageKeys | '~hipState' | '~hipRedState' | '~stagesAfter'
 >;
 
 // ---- one fragment → state -------------------------------------------------
@@ -1338,6 +1338,18 @@ export declare class HipPipeState<S> {
   private constructor();
   readonly '~hipState': S;
 }
+// (A second phantom, on a pipe with a redactor: the state its redactor was
+// typed in. A spread of another pipe over this one (`{ ...Me, ...Pre }`)
+// replaces '~hipState' with the other pipe's, but keeps this one when the
+// other pipe has no redactor, so StateOf can still tell that the redactor
+// came from this state and check it against the stages it now gets: see
+// ForeignRed.)
+export declare class HipRedState<S> {
+  private constructor();
+  readonly '~hipRedState': S;
+}
+type RedPhantom<S extends St> =
+  In<'redactResponse', S['has']> extends true ? HipRedState<S> : unknown;
 // A union argument is a union of states (distributive). An HTPipe result's
 // phantom state is used only while its members are still exactly the ones
 // that state describes; once a spread override, Object.assign or an
@@ -1400,9 +1412,9 @@ type Recomposed<T, S extends St> =
   ReplacedRefused<T, S> extends infer M extends string
     ? [M] extends [never]
       ? FromObj<T, OverMsg<T, S>> extends infer R extends St
-        ? [ComposedMarks<T, S>] extends [never]
+        ? [ComposedMarks<T, S> | ForeignRed<T, S>] extends [never]
           ? R
-          : WithHas<R, ComposedMarks<T, S>>
+          : WithHas<R, ComposedMarks<T, S> | ForeignRed<T, S>>
         : never
       : ProblemState<M>
     : never;
@@ -1534,6 +1546,19 @@ type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
       : never
     : never
   : never;
+// (A redactor kept from another pipe than the phantom's: a spread of a pipe
+// with no redactor over one with a redactor (`{ ...Me, ...Pre }`,
+// Object.assign({}, Me, Pre)) leaves Me's redactor with Pre's '~hipState'.
+// HipRedState still names the state the redactor was typed in, R: a
+// redactor that is still R's is checked as KeptRed against R, so it is
+// stale once a stage before it isn't R's own. One written in the spread
+// isn't R's, and is typed against the stages it gets.)
+type ForeignRed<T, S extends St> =
+  T extends HipRedState<infer R extends St>
+    ? SameT<R, S> extends true
+      ? never
+      : KeptRed<T, R>
+    : never;
 // (Whether a stage that runs before the redactor and can feed it is not the
 // pipe's own: replaced, added or left out.)
 type FeedChanged<T, S extends St> = true extends {
@@ -1996,6 +2021,7 @@ type FragKey =
   | CalledKeys
   | 'responseMeta'
   | '~hipState'
+  | '~hipRedState'
   | 'hipthrusts_broken_pipe'
   | 'hipthrusts_unchecked'
   | '__hipFinishPipeError'
@@ -2327,9 +2353,11 @@ export type PipeResult<S extends St> = S extends unknown
   ? In<AnyMark, S['has']> extends true
     ? { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
         HipPipeState<S> &
+        RedPhantom<S> &
         UncheckedPipe
     : { [K in S['has'] & keyof StageFns<S>]: StageFns<S>[K] } & S['meta'] &
-        HipPipeState<S>
+        HipPipeState<S> &
+        RedPhantom<S>
   : never;
 // Marks a pipe result built from a fragment typed `any`. A real (type-only)
 // key, like hipthrusts_broken_pipe's, so a spread keeps it.

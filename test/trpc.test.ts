@@ -141,6 +141,9 @@ describe('toTrpcProcedure in a tRPC router', () => {
     }
   );
   const { preAuthorize: _p, ...meRest } = Me;
+  // (a pipe with no redactor, spread over Me: its phantom state replaces
+  // Me's, but Me's redactor is kept)
+  const Pre = HTPipeWithInfer({ preAuthorize: () => ({ user: fullUser }) });
   const router = t.router({
     me: t.procedure.query(toTrpcProcedure(Me)),
     meReplaced: t.procedure.query(
@@ -152,6 +155,9 @@ describe('toTrpcProcedure in a tRPC router', () => {
       toTrpcProcedure(
         HTPipeWithInfer(Me, { loadResources: () => ({ user: fullUser }) })
       )
+    ),
+    meSpread: t.procedure.query(
+      toTrpcProcedure(defineTrpcProcedure({ ...Me, ...Pre }))
     ),
     get: t.procedure
       .input((v) => v as { id: string })
@@ -186,6 +192,9 @@ describe('toTrpcProcedure in a tRPC router', () => {
     const added = await caller.meAdded();
     expect(added).toEqual(fullUser);
     expectTypeOf(added).toEqualTypeOf<unknown>();
+    const spread = await caller.meSpread();
+    expect(spread).toEqual(fullUser);
+    expectTypeOf(spread).toEqualTypeOf<unknown>();
   });
 
   it("sends a kept redactor's pass-through keys, so its output is unknown", async () => {
