@@ -338,6 +338,36 @@ describe('responseMeta after an execute that returns any', () => {
     );
     expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
+  it('a read of the wrong type of ctx.inputs or ctx.ambient is refused', () => {
+    // (they keep their types: execute's any doesn't widen them)
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    const head = [
+      Amb,
+      San,
+      { preAuthorize: () => true },
+      {
+        finalAuthorize: () => true,
+        execute: () => fetchJson('u'),
+        redactResponse: (u: unknown) => u,
+      },
+    ] as const;
+    const pi = HTPipe(...head, {
+      responseMeta: (c: { inputs: { org: number } }) => ({
+        headers: { 'x-org': String(c.inputs.org) },
+      }),
+    });
+    expectTypeOf<
+      Msg<typeof pi>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.inputs.org as number, but the stages before responseMeta provide it as string'>();
+    const pa = HTPipe(...head, {
+      responseMeta: (c: { ambient: { user: { id: number } } }) => ({
+        headers: { 'x-u': String(c.ambient.user.id) },
+      }),
+    });
+    expectTypeOf<
+      Msg<typeof pa>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.ambient.user.id as number, but the stages before responseMeta provide it as string'>();
+  });
   it('names execute', () => {
     // (a res.json(): its keys are spread over the context)
     const fetchJson = async (_url: string): Promise<any> => ({});

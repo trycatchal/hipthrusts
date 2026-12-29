@@ -187,15 +187,17 @@ describe("a define*Handler's functional responseMeta", () => {
     // (execute returns a res.json(): an annotated responseMeta is checked
     // against the context before execute, with `response`)
     const fetchJson = async (_url: string): Promise<any> => ({});
-    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
+    // (ctx.inputs is the lifecycle's own, so it keeps its type after an
+    // execute typed any: a read of the wrong type is still refused)
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs.org as number, but the stages before responseMeta provide it as string
     defineExpressHandler({
       ...San,
-      preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
+      preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: () => fetchJson('u'),
       redactResponse: (u) => u,
-      responseMeta: (c: { inputs: { org: string } }) => ({
-        headers: { 'x-org': c.inputs.org },
+      responseMeta: (c: { inputs: { org: number } }) => ({
+        headers: { 'x-org': String(c.inputs.org) },
       }),
     });
     // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but execute returns any, which the lifecycle spreads over the context, so …
