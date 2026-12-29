@@ -9,6 +9,8 @@ import {
   withDefaultImplementations,
 } from './core.js';
 import {
+  assertFragment,
+  assertExtractedInputs,
   assertNotThenable,
   markPromiseRejectionHandled,
 } from './stage-results.js';
@@ -326,12 +328,17 @@ export function httpLifecycleOptions(
 // The headers a successful (or 304) response carries: responseMeta's, plus
 // the ETag when the etag stage produced one. The stage's tag wins over a
 // hand-set ETag header, since it is the one If-None-Match was compared to.
+// A header whose value is undefined (a member set to undefined) is not
+// sent; an empty string is.
 export function responseHeaders(
   metaHeaders: Record<string, string> | undefined,
   etag: string | undefined
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(metaHeaders || {})) {
+    if (value === undefined) {
+      continue;
+    }
     if (etag === undefined || name.toLowerCase() !== 'etag') {
       headers[name] = value;
     }
@@ -496,6 +503,13 @@ export function safeInvokeAfterResponse(
 // Generic HTTP handler config, parameterized by the framework raw type so each
 // adapter supplies its own shape for extractAmbient/extractInputs. Everything
 // from sanitizeInputs onward is framework-independent.
+/**
+ * @deprecated Since 1.5.0 a config typed with it doesn't compile: an adapter
+ * takes only a pipe, and its optional stage keys are stages that may be
+ * undefined, which hipthrusts doesn't compose. Drop the annotation and write
+ * the config in the adapter's define function (`defineExpressHandler({ … })`),
+ * which types its stages.
+ */
 export type HttpHandlerConfig<
   TRaw,
   TInputs = HttpRawInputs,
@@ -553,10 +567,13 @@ export type HttpHandlerConfig<
 // Validates the handler, composes the framework baseline extractInputs with the
 // handler's optional extractInputs, then fills optional stages with defaults.
 // Call once per handler (at factory/import time), not per request.
+// (adapter: the adapter's name, for the handler check's error)
 export function composeHttpHipthrustable<TRaw>(
   handlingStrategy: any,
-  baselineExtractInputs: (raw: TRaw) => HttpRawInputs
+  baselineExtractInputs: (raw: TRaw) => HttpRawInputs,
+  adapter = 'the adapter'
 ) {
+  assertFragment(handlingStrategy, `${adapter}'s handler`, true);
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = handlingStrategy.extractInputs;
@@ -566,6 +583,7 @@ export function composeHttpHipthrustable<TRaw>(
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
+        assertExtractedInputs(extracted);
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }

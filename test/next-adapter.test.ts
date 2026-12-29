@@ -37,24 +37,26 @@ describe('defineNextHandler', () => {
 
 describe('toNextHandler', () => {
   it('extracts params/query/body and returns JSON', async () => {
-    const handler = toNextHandler({
-      sanitizeInputs: (i: {
-        params: { name: string };
-        query: Record<string, string>;
-        body: { times: number };
-      }) => ({ name: i.params.name, q: i.query.loud, times: i.body.times }),
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: {
-        inputs: { name: string; q: string; times: number };
-      }) => ({
-        greeting: `hi ${ctx.inputs.name}`,
-        loud: ctx.inputs.q,
-        times: ctx.inputs.times,
-      }),
-      redactResponse: (u: any) => u,
-      responseMeta: { status: 201 },
-    });
+    const handler = toNextHandler(
+      defineNextHandler({
+        sanitizeInputs: (i: {
+          params: { name: string };
+          query: Record<string, string>;
+          body: { times: number };
+        }) => ({ name: i.params.name, q: i.query.loud, times: i.body.times }),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: {
+          inputs: { name: string; q: string; times: number };
+        }) => ({
+          greeting: `hi ${ctx.inputs.name}`,
+          loud: ctx.inputs.q,
+          times: ctx.inputs.times,
+        }),
+        redactResponse: (u: any) => u,
+        responseMeta: { status: 201 },
+      })
+    );
     const res = await handler(
       postReq('http://localhost/api/greet?loud=yes', { times: 3 }),
       routeCtx({ name: 'sam' })
@@ -69,7 +71,7 @@ describe('toNextHandler', () => {
 
   it('merges gatherContext output into the raw envelope for extractAmbient', async () => {
     const handler = toNextHandler(
-      {
+      defineNextHandler({
         extractAmbient: (raw: { principal: string }) => ({
           principal: raw.principal,
         }),
@@ -80,7 +82,7 @@ describe('toNextHandler', () => {
           who: ctx.ambient.principal,
         }),
         redactResponse: (u: any) => u,
-      },
+      }),
       { gatherContext: async () => ({ principal: 'user-123' }) }
     );
     const res = await handler(
@@ -91,15 +93,17 @@ describe('toNextHandler', () => {
   });
 
   it('maps a HipError to its status with an error body', async () => {
-    const handler = toNextHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => {
-        throw new HipForbidden('denied');
-      },
-      finalAuthorize: () => true,
-      execute: () => ({}),
-      redactResponse: (u: any) => u,
-    });
+    const handler = toNextHandler(
+      defineNextHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => {
+          throw new HipForbidden('denied');
+        },
+        finalAuthorize: () => true,
+        execute: () => ({}),
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = await handler(
       postReq('http://localhost/api/x', {}),
       routeCtx({})
@@ -109,15 +113,17 @@ describe('toNextHandler', () => {
   });
 
   it('returns a 500 with the standard scrub message on an unexpected throw', async () => {
-    const handler = toNextHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new Error('whoops');
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toNextHandler(
+      defineNextHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new Error('whoops');
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = await handler(
       postReq('http://localhost/api/x', {}),
       routeCtx({})
@@ -127,15 +133,17 @@ describe('toNextHandler', () => {
   });
 
   it('issues a redirect on a HipRedirect', async () => {
-    const handler = toNextHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new HipRedirect('http://localhost/login');
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toNextHandler(
+      defineNextHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new HipRedirect('http://localhost/login');
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = await handler(
       postReq('http://localhost/api/x', {}),
       routeCtx({})
@@ -173,19 +181,21 @@ describe('error detail on the wire (Finding P0-3)', () => {
   });
 
   it('an exposed HipConflict detail reaches the client', async () => {
-    const handler = toNextHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new HipConflict(
-          'blocked',
-          { blockedBy: ['a'] },
-          { expose: true }
-        );
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toNextHandler(
+      defineNextHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new HipConflict(
+            'blocked',
+            { blockedBy: ['a'] },
+            { expose: true }
+          );
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const res = await handler(
       postReq('http://localhost/api/x', {}),
       routeCtx({})
@@ -212,12 +222,12 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
     const seen: unknown[] = [];
     const dbDown = new Error('db down');
     const handler = toNextHandler(
-      {
+      defineNextHandler({
         ...okStages,
         loadResources: () => {
           throw dbDown;
         },
-      },
+      }),
       { onError: (e) => seen.push(e) }
     );
     const res = await handler(
@@ -231,12 +241,12 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
 
   it('a throwing onError does not change the response', async () => {
     const handler = toNextHandler(
-      {
+      defineNextHandler({
         ...okStages,
         execute: () => {
           throw new Error('boom');
         },
-      },
+      }),
       {
         onError: () => {
           throw new Error('logging is broken too');
@@ -253,7 +263,7 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
 
   it('afterResponse receives the final context (inputs, resources, response)', async () => {
     let ctx: any;
-    const handler = toNextHandler(okStages, {
+    const handler = toNextHandler(defineNextHandler(okStages), {
       afterResponse: (c) => {
         ctx = c;
       },
@@ -273,7 +283,7 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
 
   it('routes afterResponse failures (sync and async) to onError with phase afterResponse', async () => {
     const seen: { error: unknown; info: any }[] = [];
-    const syncThrower = toNextHandler(okStages, {
+    const syncThrower = toNextHandler(defineNextHandler(okStages), {
       onError: (error, info) => seen.push({ error, info }),
       afterResponse: () => {
         throw new Error('audit write failed');
@@ -290,7 +300,7 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
     expect(seen[0].info.phase).toBe('afterResponse');
 
     seen.length = 0;
-    const asyncRejector = toNextHandler(okStages, {
+    const asyncRejector = toNextHandler(defineNextHandler(okStages), {
       onError: (error, info) => seen.push({ error, info }),
       afterResponse: async () => {
         throw new Error('async audit write failed');
@@ -310,12 +320,12 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
   it('request-lifecycle onError calls carry no afterResponse phase', async () => {
     const seen: any[] = [];
     const handler = toNextHandler(
-      {
+      defineNextHandler({
         ...okStages,
         execute: () => {
           throw new Error('boom');
         },
-      },
+      }),
       { onError: (_e, info) => seen.push(info) }
     );
     await handler(postReq('http://localhost/api/x', {}), routeCtx({}));
@@ -332,27 +342,8 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
       },
     });
 
-    const withDefaults = toAppHandler({
-      extractAmbient: (raw: { principal: string }) => ({
-        principal: raw.principal,
-      }),
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: { ambient: { principal: string } }) => ({
-        who: ctx.ambient.principal,
-      }),
-      redactResponse: (u: any) => u,
-    });
-    const res = await withDefaults(
-      postReq('http://localhost/api/me', {}),
-      routeCtx({})
-    );
-    expect(await res.json()).toEqual({ who: 'default-user' });
-    expect(gathered).toEqual(['default']);
-
-    const overridden = toAppHandler(
-      {
+    const withDefaults = toAppHandler(
+      defineNextHandler({
         extractAmbient: (raw: { principal: string }) => ({
           principal: raw.principal,
         }),
@@ -363,7 +354,28 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
           who: ctx.ambient.principal,
         }),
         redactResponse: (u: any) => u,
-      },
+      })
+    );
+    const res = await withDefaults(
+      postReq('http://localhost/api/me', {}),
+      routeCtx({})
+    );
+    expect(await res.json()).toEqual({ who: 'default-user' });
+    expect(gathered).toEqual(['default']);
+
+    const overridden = toAppHandler(
+      defineNextHandler({
+        extractAmbient: (raw: { principal: string }) => ({
+          principal: raw.principal,
+        }),
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: { ambient: { principal: string } }) => ({
+          who: ctx.ambient.principal,
+        }),
+        redactResponse: (u: any) => u,
+      }),
       { gatherContext: async () => ({ principal: 'override-user' }) }
     );
     const res2 = await overridden(
@@ -376,10 +388,10 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
   it('afterResponse does not fire on a failed request', async () => {
     let fired = false;
     const handler = toNextHandler(
-      {
+      defineNextHandler({
         ...okStages,
         finalAuthorize: () => false,
-      },
+      }),
       {
         afterResponse: () => {
           fired = true;
@@ -396,7 +408,7 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
   });
 
   it('a malformed JSON body responds 422 by default', async () => {
-    const handler = toNextHandler(okStages);
+    const handler = toNextHandler(defineNextHandler(okStages));
     const res = await handler(
       new NextRequest('http://localhost/api/x', {
         method: 'POST',
@@ -418,7 +430,9 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
         return i;
       },
     };
-    const lenient = toNextHandler(strategy, { allowMalformedBody: true });
+    const lenient = toNextHandler(defineNextHandler(strategy), {
+      allowMalformedBody: true,
+    });
     const malformed = await lenient(
       new NextRequest('http://localhost/api/x', {
         method: 'POST',
@@ -428,7 +442,7 @@ describe('adapter options (Findings P1-5, P1-6, P2-12.2)', () => {
       routeCtx({})
     );
     expect(malformed.status).toBe(200);
-    const strict = toNextHandler(strategy);
+    const strict = toNextHandler(defineNextHandler(strategy));
     const empty = await strict(
       new NextRequest('http://localhost/api/x', { method: 'POST' }),
       routeCtx({})

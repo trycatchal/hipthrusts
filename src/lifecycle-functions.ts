@@ -1,4 +1,4 @@
-import { SyncAuthorizeResult } from './types.js';
+import { AuthorizeDenial, SyncAuthorizeResult } from './types.js';
 
 export function ExtractAmbient<
   TContextIn extends object,
@@ -47,9 +47,10 @@ export function LoadResources<
   };
 }
 
+// (Any falsy result denies; an object passes, its keys added to the context.)
 export function FinalAuthorize<
   TContextIn extends object,
-  TContextOut extends object | boolean,
+  TContextOut extends object | boolean | AuthorizeDenial,
 >(projector: (htCtx: TContextIn) => TContextOut) {
   return {
     finalAuthorize: projector,

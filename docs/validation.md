@@ -5,7 +5,7 @@
 
 ```ts
 import { z } from 'zod';
-import { HTPipe } from 'hipthrusts';
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 import { htZodFactory } from 'hipthrusts/zod';
 
@@ -15,7 +15,7 @@ const Params = z.object({ id: z.string().uuid() });
 const Body   = z.object({ name: z.string().min(1).max(80) });
 const Resp   = z.object({ id: z.string(), name: z.string() });
 
-app.put('/things/:id', toExpressHandler(HTPipe(
+app.put('/things/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq,
   SanitizeInputsSlicesWithZod({ params: Params, body: Body }),
   RedactResponseWithZod(Resp),
@@ -30,10 +30,10 @@ app.put('/things/:id', toExpressHandler(HTPipe(
 )));
 ```
 
-`RedactResponseWithZod` can equally be spread into a
-[`finishPipe`](./composition.md#finishpipe-an-inferred-trailing-handler) trailing
-handler (`...RedactResponseWithZod(Resp)`): since 1.3.0 that keeps every
-other trailing stage's `ctx` fully typed (earlier versions silently
+`RedactResponseWithZod` can equally be spread into an inline argument of
+[`HTPipeWithInfer`](./composition.md#three-entry-points-htpipe-htpipewithinfer-stagesafter)
+or `stagesAfter` (`...RedactResponseWithZod(Resp)`): that keeps every
+other inline stage's `ctx` fully typed (earlier versions silently
 widened them to `any`).
 
 A Zod parse failure throws `HipBadInputs` carrying the `ZodError` as
@@ -57,7 +57,7 @@ const wireCodecSchema = z
     name: z.string(),
     createdAt: z.date().transform((d) => d.toISOString()),
   })
-  .transform(({ _id, ...rest }) => ({ id: _id, ...rest }));
+  .transform(({ _id, name, createdAt }) => ({ id: _id, name, createdAt }));
 
 const RedactAsWire = RedactResponseWithZod(wireCodecSchema);
 ```

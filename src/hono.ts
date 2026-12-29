@@ -1,4 +1,5 @@
 import { Context } from 'hono';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -15,7 +16,6 @@ import {
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
-  HttpHandlerConfig,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -25,17 +25,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
-  HasRequiredStages,
-  LoadResourcesDepsMet,
-  OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
-  PreAuthorizeOutIsSync,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // The raw envelope a hono handler receives: the hono Context plus the values
 // pre-extracted from the request (hono body parsing is async, so it happens in
@@ -62,52 +52,37 @@ function honoBaselineExtractInputs(raw: HonoRaw): HttpRawInputs {
   };
 }
 
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly hono config authoring. Mirrors
-// defineExpressHandler; pass the result to toHonoHandler.
-export const defineHonoHandler = <
-  TInputs = HttpRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
->(
-  config: HttpHandlerConfig<
-    HonoRaw,
-    TInputs,
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toHonoHandler, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw HonoRaw and an unannotated extractInputs (or
+// sanitizeInputs) the canonical { params, query, body, headers }.
+export const defineHonoHandler: DefineFn<
+  HonoRaw,
+  HttpRawInputs,
+  'defineHonoHandler'
+> = ((config: unknown) => config) as never;
 
 export function toHonoHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineHonoHandler'
+  >,
+>(
+  this: NotNever<TConf>,
+  handlingStrategy: TConf,
+  options?: HipHonoHandlerOptions
+): (c: Context) => Promise<Response>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toHonoHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipHonoHandlerOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<HonoRaw>(
     handlingStrategy,
-    honoBaselineExtractInputs
+    honoBaselineExtractInputs,
+    'toHonoHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 
@@ -228,16 +203,16 @@ function honoHeaders(headers: Record<string, unknown>): Record<string, string> {
 // the defaults.
 export function makeHonoHandlerFactory(defaults: HipHonoHandlerOptions) {
   return function toHonoHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipHonoHandlerOptions = {}) {
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineHonoHandler'
+    >,
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipHonoHandlerOptions = {}
+  ) {
     return toHonoHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

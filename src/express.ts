@@ -1,11 +1,16 @@
 import { NextFunction, Request, Response } from 'express';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import {
   assertHipthrustable,
   executeHipthrustable,
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { assertNotThenable } from './stage-results.js';
+import {
+  assertFragment,
+  assertNotThenable,
+  assertExtractedInputs,
+} from './stage-results.js';
 import {
   hipErrorToBody,
   hipErrorToHeaders,
@@ -30,21 +35,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
-  HasRequiredStages,
-  LoadResourcesDepsMet,
-  OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  ETagResult,
-  HasDefer,
-  PromiseOrSync,
-  PromiseResolveOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
-  PreAuthorizeOutIsSync,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // Canonical input shape produced by the express adapter baseline extractInputs.
 export interface ExpressRawInputs {
@@ -68,91 +59,17 @@ export interface HipExpressHandlerOptions extends HttpAdapterOptions {
   delegateErrors?: boolean;
 }
 
-// Handler config the dev writes for an express endpoint.
-// `extractInputs` chains AFTER the adapter baseline; if omitted, the canonical
-// {params, query, body, headers} shape flows directly to sanitizeInputs.
-type ExpressHandlerConfig<
-  TInputs = ExpressRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
-> = {
-  extractAmbient?: (raw: ExpressRaw) => TAmbient;
-  extractInputs?: (canonical: ExpressRawInputs) => TInputs;
-  sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient })
-  ) => TPreAuthOut;
-  loadResources?: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut>
-  ) => PromiseOrSync<TLoadResourcesOut>;
-  finalAuthorize: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut>
-  ) => PromiseOrSync<TFinalAuthOut>;
-  execute: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
-  ) => PromiseOrSync<TUnsafeResponse>;
-  redactResponse: (
-    unsafe: PromiseResolveOrSync<TUnsafeResponse>,
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
-  ) => TResponse;
-  etag?: (
-    context: { inputs: PromiseResolveOrSync<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      PromiseResolveOrSync<TPreAuthOut> &
-      PromiseResolveOrSync<TLoadResourcesOut> &
-      PromiseResolveOrSync<TFinalAuthOut>
-  ) => PromiseOrSync<ETagResult>;
-  responseMeta?: ResponseMeta | ((ctx: any) => ResponseMeta);
-};
-
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly config authoring.
-export const defineExpressHandler = <
-  TInputs = ExpressRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
->(
-  config: ExpressHandlerConfig<
-    TInputs,
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toExpressHandler: its stages
+// are typed and checked as HTPipeWithInfer's (see DefineFn), with an
+// unannotated extractAmbient given the raw { req, res } and an unannotated
+// extractInputs (or, without one, sanitizeInputs) the canonical
+// { params, query, body, headers }. The result is a pipe. (At run time,
+// the object itself.)
+export const defineExpressHandler: DefineFn<
+  ExpressRaw,
+  ExpressRawInputs,
+  'defineExpressHandler'
+> = ((config: unknown) => config) as never;
 
 // Adapter-baseline extractInputs: produces the canonical {params, query, body, headers} shape.
 function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
@@ -165,16 +82,23 @@ function expressBaselineExtractInputs(raw: ExpressRaw): ExpressRawInputs {
 }
 
 export function toExpressHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineExpressHandler'
+  >,
+>(
+  this: NotNever<TConf>,
+  handlingStrategy: TConf,
+  options?: HipExpressHandlerOptions
+): (req: Request, res: Response, next: NextFunction) => Promise<void>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toExpressHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipExpressHandlerOptions = {}
+) {
+  assertFragment(handlingStrategy, "toExpressHandler's handler", true);
   assertHipthrustable(handlingStrategy);
 
   // Compose: baseline runs first, handler's extractInputs (if any) chains after.
@@ -185,6 +109,7 @@ export function toExpressHandler<
         const extracted = handlerExtract(canonical);
         // Checked here: spreading a Promise below would hide it from core.
         assertNotThenable(extracted, 'extractInputs');
+        assertExtractedInputs(extracted);
         const additions = extracted || {};
         return { ...canonical, ...additions };
       }
@@ -380,16 +305,16 @@ const SENT_BY_STAGE =
 // the defaults.
 export function makeExpressHandlerFactory(defaults: HipExpressHandlerOptions) {
   return function toExpressHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipExpressHandlerOptions = {}) {
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineExpressHandler'
+    >,
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipExpressHandlerOptions = {}
+  ) {
     return toExpressHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

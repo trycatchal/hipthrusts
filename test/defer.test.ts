@@ -22,7 +22,7 @@ import {
   OnErrorInfo,
 } from '../src/http-adapter';
 import { toNextHandler } from '../src/next';
-import { toTrpcProcedure } from '../src/trpc';
+import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc';
 
 const baseStages = {
   sanitizeInputs: (i: any) => i,
@@ -553,13 +553,13 @@ describe('tRPC: post-response work', () => {
     const order: string[] = [];
     const { scheduleAfterResponse, flush } = seam();
     const procedure = toTrpcProcedure(
-      {
+      defineTrpcProcedure({
         ...baseStages,
         execute: (ctx: any) => {
           ctx.defer(() => void order.push('deferred'));
           return { ok: true };
         },
-      },
+      }),
       {
         scheduleAfterResponse,
         finally: (info) => void order.push(`finally:${info.outcome}`),
@@ -576,14 +576,14 @@ describe('tRPC: post-response work', () => {
     const infos: FinallyInfo[] = [];
     const { scheduleAfterResponse, flush } = seam();
     const procedure = toTrpcProcedure(
-      {
+      defineTrpcProcedure({
         ...baseStages,
         loadResources: (ctx: any) => {
           ctx.defer(task);
           return {};
         },
         finalAuthorize: () => false,
-      },
+      }),
       { scheduleAfterResponse, finally: (info) => void infos.push(info) }
     );
     await expect(procedure({ ctx: {}, input: {} })).rejects.toBeInstanceOf(
@@ -598,7 +598,7 @@ describe('tRPC: post-response work', () => {
   it('routes a failing task to onError and defaults to a later task', async () => {
     const phases: OnErrorInfo['phase'][] = [];
     const procedure = toTrpcProcedure(
-      {
+      defineTrpcProcedure({
         ...baseStages,
         execute: (ctx: any) => {
           ctx.defer(() => {
@@ -606,7 +606,7 @@ describe('tRPC: post-response work', () => {
           });
           return { ok: true };
         },
-      },
+      }),
       { onError: (_e, info) => void phases.push(info.phase) }
     );
     await procedure({ ctx: {}, input: {} });

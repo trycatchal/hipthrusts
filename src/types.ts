@@ -188,9 +188,13 @@ type Bar = IntersectProperties<Foo>;
 // type Bar = string & number 😕
 */
 
+// (`-?`: a stage's context parameter may declare optional keys, whose
+// entries here would be optional too, and an optional property doesn't
+// match the Record below: the whole check would then be never, so the
+// handler's type would be inferred as never.)
 type IntersectProperties<T extends object> = keyof T extends never
   ? {}
-  : { [K in keyof T]: (arg: T[K]) => void } extends Record<
+  : { [K in keyof T]-?: (arg: T[K]) => void } extends Record<
         keyof T,
         (arg: infer A) => void
       >
@@ -225,6 +229,31 @@ type ProvidesKey<TReturn, TKey extends PropertyKey, TValue> = [
 ] extends [never]
   ? false
   : true;
+
+// ctx.inputs / ctx.ambient for a stage after preAuthorize: the lifecycle's,
+// unless a stage before it returns the key, whose value then replaces it
+// (each stage's result is spread over the context): the last such stage
+// must provide it.
+type InitKeyUpTo<
+  T,
+  TValue,
+  TKey extends PropertyKey,
+  TStage extends string,
+  TBefore extends AllStageKeys[],
+> = TBefore extends [
+  ...infer Init extends AllStageKeys[],
+  infer K extends AllStageKeys,
+]
+  ? TKey extends KeysOf<StageReturnOf<T, K>>
+    ? IsAny<TValue> extends true
+      ? {}
+      : ProvidesKey<StageReturnOf<T, K>, TKey, TValue> extends true
+        ? {}
+        : HipDepNotMet<TStage, TKey>
+    : InitKeyUpTo<T, TValue, TKey, TStage, Init>
+  : ReturnedTypeUpToPreAuthorize<TValue, TKey>;
+type KeysOf<T> = T extends object ? keyof T : never;
+type AfterFinalStages = ['preAuthorize', 'loadResources', 'finalAuthorize'];
 
 type ReturnedTypeUpToPreAuthorize<TValue, TKey> = TKey extends 'inputs'
   ? HasSanitizeInputs<any, TValue>
@@ -262,17 +291,35 @@ export type PreAuthorizeOutIsSync<TOut> =
 export type PreAuthorizeIsSync<T extends HasPreAuthorize<any, any>> =
   PreAuthorizeOutIsSync<ReturnType<T['preAuthorize']>>;
 
-// What a synchronous authorization stage may return: a boolean or an object
-// that is not a Promise. A constraint, not a conditional type, so it keeps
-// inference intact (PreAuthorize(...) and friends).
-export type SyncAuthorizeResult = boolean | (object & { then?: undefined });
+// The falsy values an authorization stage may return besides false, which
+// deny as false does (the `token && { scope }` idiom). NaN, the other falsy
+// number, has no type of its own.
+export type AuthorizeDenial = null | undefined | '' | 0 | 0n;
 
+// What a synchronous authorization stage may return: a boolean, a denial, or
+// an object that is not a Promise. A constraint, not a conditional type, so
+// it keeps inference intact (PreAuthorize(...) and friends).
+export type SyncAuthorizeResult =
+  | boolean
+  | AuthorizeDenial
+  | (object & { then?: undefined });
+
+// (Only extractAmbient and sanitizeInputs run before preAuthorize, so a
+// top-level key other than ambient, inputs and defer is one no stage
+// provides: undefined at run time, which a deny check written
+// `!ctx.blocked` reads as "not blocked". A key typed any, or an index
+// signature, isn't checked, as in the other stages' checks.)
 export type PreAuthorizeDepsMet<T extends HasPreAuthorize<any, any>> =
   IntersectProperties<{
-    [P in keyof Parameters<T['preAuthorize']>[0]]: ReturnedTypeUpToPreAuthorize<
-      Parameters<T['preAuthorize']>[0][P],
-      P
-    >;
+    [P in keyof Parameters<T['preAuthorize']>[0]]: [P] extends [AllInitKeys]
+      ? ReturnedTypeUpToPreAuthorize<Parameters<T['preAuthorize']>[0][P], P>
+      : string extends P
+        ? {}
+        : number extends P
+          ? {}
+          : IsAny<Parameters<T['preAuthorize']>[0][P]> extends true
+            ? {}
+            : HipDepNotMet<'preAuthorize', P>;
   }> &
     PreAuthorizeIsSync<T>;
 
@@ -302,7 +349,13 @@ type AllInitKeys = 'ambient' | 'inputs' | ReservedContextKey;
 
 export type LoadResourcesDepsMet<T> = IntersectProperties<{
   [P in keyof OptionalLoadResourcesParams<T>]: [P] extends [AllInitKeys]
-    ? ReturnedTypeUpToPreAuthorize<OptionalLoadResourcesParams<T>[P], P>
+    ? InitKeyUpTo<
+        T,
+        OptionalLoadResourcesParams<T>[P],
+        P,
+        'loadResources',
+        ['preAuthorize']
+      >
     : ReturnedSomewhereUpToLoadResources<
         T,
         OptionalLoadResourcesParams<T>[P],
@@ -334,7 +387,13 @@ type ReturnedSomewhereUpToFinalAuthorize<
 export type FinalAuthorizeDepsMet<T extends HasFinalAuthorize<any, any>> =
   IntersectProperties<{
     [P in keyof Parameters<T['finalAuthorize']>[0]]: [P] extends [AllInitKeys]
-      ? ReturnedTypeUpToPreAuthorize<Parameters<T['finalAuthorize']>[0][P], P>
+      ? InitKeyUpTo<
+          T,
+          Parameters<T['finalAuthorize']>[0][P],
+          P,
+          'finalAuthorize',
+          ['preAuthorize', 'loadResources']
+        >
       : ReturnedSomewhereUpToFinalAuthorize<
           T,
           Parameters<T['finalAuthorize']>[0][P],
@@ -376,7 +435,13 @@ type ReturnedSomewhereUpToExecute<
 
 export type ExecuteDepsMet<T> = IntersectProperties<{
   [P in keyof OptionalExecuteParams<T>]: [P] extends [AllInitKeys]
-    ? ReturnedTypeUpToPreAuthorize<OptionalExecuteParams<T>[P], P>
+    ? InitKeyUpTo<
+        T,
+        OptionalExecuteParams<T>[P],
+        P,
+        'execute',
+        AfterFinalStages
+      >
     : ReturnedSomewhereUpToExecute<T, OptionalExecuteParams<T>[P], P>;
 }>;
 
@@ -409,7 +474,13 @@ export type RedactResponseDepsMet<T extends HasRedactResponse<any, any>> =
     // context to redactResponse).
     IntersectProperties<{
       [P in keyof RedactResponseCtxParam<T>]: [P] extends [AllInitKeys]
-        ? ReturnedTypeUpToPreAuthorize<RedactResponseCtxParam<T>[P], P>
+        ? InitKeyUpTo<
+            T,
+            RedactResponseCtxParam<T>[P],
+            P,
+            'redactResponse',
+            AfterFinalStages
+          >
         : ReturnedSomewhereUpToExecute<
             T,
             RedactResponseCtxParam<T>[P],
@@ -419,10 +490,25 @@ export type RedactResponseDepsMet<T extends HasRedactResponse<any, any>> =
     }>;
 
 // Resolved marker for a stage whose object contribution would shadow a key the
-// lifecycle reserves (`defer`): the compiler error names the stage and key.
-export interface HipReservedContextKey<TStage extends string, TKey> {
+// lifecycle reserves (`defer`): the compiler error names the stage and key,
+// and its third argument is the sentence (see ReservedKeyMarker).
+export interface HipReservedContextKey<
+  TStage extends string,
+  TKey,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  TMessage extends string = string,
+> {
   __hipReservedContextKey: [TStage, TKey];
 }
+// (through a conditional, so that tsc names the interface, with the
+// sentence, rather than this alias)
+type ReservedKeyMarker<TStage extends string, TKey> = TStage extends string
+  ? HipReservedContextKey<
+      TStage,
+      TKey,
+      `hipthrusts: ${TStage} contributes ctx.${TKey & string}, but that key is reserved by the lifecycle; rename it`
+    >
+  : never;
 
 // Distributes over the union of a stage's returns (boolean members drop out).
 type ShadowedReservedKeys<TReturn> =
@@ -436,10 +522,7 @@ type StageUnshadowed<T, K extends AllStageKeys> = [
   ShadowedReservedKeys<StageReturnOf<T, K>>,
 ] extends [never]
   ? {}
-  : Record<
-      K,
-      HipReservedContextKey<K, ShadowedReservedKeys<StageReturnOf<T, K>>>
-    >;
+  : Record<K, ReservedKeyMarker<K, ShadowedReservedKeys<StageReturnOf<T, K>>>>;
 
 // No context-contributing stage may return a reserved key.
 export type ReservedKeysUnshadowed<T> = StageUnshadowed<T, 'preAuthorize'> &

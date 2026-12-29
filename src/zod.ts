@@ -69,8 +69,12 @@ export function htZodFactory() {
   function PojoToValidated<
     TPojoKey extends string,
     TSchema extends z.ZodType<any, any, any>,
-    TContextIn extends { [key in TPojoKey]: any },
-  >(pojoKey: TPojoKey, schema: TSchema, newValidatedKey: string) {
+    TContextIn extends { [key in TPojoKey]: unknown },
+    // (the key it stores the parsed data under, so that the result is
+    // typed with it and a later stage can read it; a key typed as a union
+    // gives one result type per member, since only one key is stored)
+    TNewKey extends string = string,
+  >(pojoKey: TPojoKey, schema: TSchema, newValidatedKey: TNewKey) {
     return LoadResources((context: TContextIn) => {
       const parseResult = schema.safeParse(context[pojoKey]);
       if (!parseResult.success) {
@@ -78,7 +82,7 @@ export function htZodFactory() {
       }
       return {
         [newValidatedKey]: parseResult.data,
-      };
+      } as TNewKey extends string ? Record<TNewKey, z.output<TSchema>> : never;
     });
   }
 

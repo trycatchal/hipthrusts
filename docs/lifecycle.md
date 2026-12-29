@@ -20,7 +20,7 @@ flowchart TD
     LR["<b>loadResources</b> · optional, async<br/>fetch the resource the request is about"]
     FA{"<b>finalAuthorize</b> · required, async<br/>ownership check with the resource in hand"}
     EX["<b>execute</b> · required, async<br/>the actual work"]
-    RR["<b>redactResponse</b> · required, sync<br/>strip fields the caller may not see"]
+    RR["<b>redactResponse</b> · required, sync<br/>send only the fields the caller may see"]
 
     RESP(["Safe response"])
     DENY(["HipForbidden → 403"])
@@ -57,7 +57,7 @@ returned.
 | `finalAuthorize`  | yes  | async  | everything so far              | ownership/permission check with the resource in hand       |
 | `etag`            | no   | async  | everything so far              | HTTP GET/HEAD only: a version tag → `304` on a match       |
 | `execute`         | yes  | async  | everything so far              | the actual work (mutate, compute, save)                    |
-| `redactResponse`  | yes  | sync   | unsafe response, final context | strip secrets/internal fields before sending               |
+| `redactResponse`  | yes  | sync   | unsafe response, final context | send only the fields the caller may see                    |
 
 `extractAmbient`'s output lives at `ctx.ambient`. `sanitizeInputs`'s output
 lives at `ctx.inputs`. Outputs from `preAuthorize` / `loadResources` /
@@ -93,10 +93,16 @@ to `false`. If it rejected, the rejection went unhandled, which
 terminates a Node process by default. Now:
 
 - A Promise-returning `preAuthorize` is a compile error on every
-  authoring path (a plain config, every `define*Handler` helper,
-  `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe` and
-  `finishPipe`). The error names `HipPreAuthorizeMustBeSync`, or, through
-  `PreAuthorize(…)` and its variants, `SyncAuthorizeResult`. The types
+  authoring path (a hand-written config, every `define*Handler` helper,
+  `PreAuthorize(…)` and its `From`/`To` variants, `HTPipe`,
+  `HTPipeWithInfer`, `stagesAfter` and `finishPipe`). It reads
+  `hipthrusts: preAuthorize must be synchronous (the lifecycle does not
+  await it), but a preAuthorize stage returns a Promise; move async checks
+  to finalAuthorize` (at a `define*Handler` call, and where a pipe is
+  used); through `PreAuthorize(…)` and its variants it names
+  `SyncAuthorizeResult`, and a hand-written config given to an adapter is
+  refused as every hand-written config is (`pass a pipe to the adapter,
+  not an object: …`). The types
   can't see a Promise that was erased first: an `any` return, a generic
   type parameter, or a return type widened to `boolean | object`. The
   runtime check below covers those.
@@ -178,23 +184,56 @@ terminates a Node process by default. Now:
   and its rejection isn't marked handled: telling an eager thenable from
   a lazy one would mean calling its `then`.
 
-Some return values from `preAuthorize` or `finalAuthorize` are never a
-pass. They look like a deny that slipped through, so they also fail the
-request with a `500`:
+An authorization stage passes only with `true` or a plain object, and
+denies only with a falsy value (`false`, `null`, `undefined`, `''`, `0`,
+`0n`, `NaN`). Anything else fails the request with a `500`:
 
 - an iterable: an array (even an empty one), a `Map` or `Set`, a
   generator object, or an effect-library `Effect` value that was returned
   instead of run;
-- an `Error`, returned instead of thrown. Throw it to deny.
+- an `Error`, returned instead of thrown. Throw it to deny;
+- a truthy string or number, or a function (these used to deny);
+- an object whose spread would lose something: a class instance with
+  methods, getters or other members on its prototype (an ORM document),
+  a `Date`, a `RegExp`. The lifecycle spreads the result into the
+  context, as it does a loader's, which keeps only its own enumerable
+  properties, so a later `(ctx: { locked: boolean }) => !ctx.locked`
+  would read a getter `locked` as `undefined`. Return the instance under
+  a key (`{ account }`), not the instance itself.
 
-Any other object still passes and contributes its keys, including a
-class instance or a null-prototype object. `PreAuthorizeTo`,
-`PreAuthorizeFromTo`, `FinalAuthorizeTo` and `FinalAuthorizeFromTo`
-store the projector's value under a key instead of spreading it, so a
-collection is fine there (`PreAuthorizeFrom` and `FinalAuthorizeFrom`
-return it as the stage result, so the rule above applies):
-`PreAuthorizeTo((ctx) => ctx.ambient.user.roles, 'roles')` passes with
-the roles array. A returned `Error` is still a `500`.
+A stage whose return type includes an array, `Map`, `Set`, `Error`, or
+another iterable or thenable object is a compile error where the types
+can see it: `finalAuthorize may return an array, which the lifecycle
+refuses from an authorizer (the request fails with a 500); return true,
+false or a plain object (…)`. The types can't tell a class instance or a
+`Date` from a plain object, and they accept a function, so those compile
+and are a `500`.
+
+A plain object here is any object whose spread loses nothing: an object
+literal, a frozen one, a null-prototype object, one from another realm
+(a `vm` context, or the host realm under Jest's `node` environment), and
+a class instance whose data is all own, enumerable fields, such as
+`class Bag { constructor(public post: Post) {} }`, whose prototype holds
+nothing but its `constructor`. Each passes and contributes its keys.
+`PreAuthorizeTo`, `PreAuthorizeFromTo`, `FinalAuthorizeTo` and
+`FinalAuthorizeFromTo` store the projector's value under a key instead
+of spreading it, so a collection is fine there (`PreAuthorizeFrom` and
+`FinalAuthorizeFrom` return it as the stage result, so the rule above
+applies):
+`PreAuthorizeTo((ctx: { ambient: { user: User } }) =>
+ctx.ambient.user.roles, 'roles')` passes with the roles array, and a
+later stage reads it as `ctx.roles`. A `false` projection denies, so
+nothing is stored and the stored value's type leaves `false` out:
+`PreAuthorizeTo((ctx: { ambient: { user?: User } }) => ctx.ambient.user
+?? false, 'principal')` gives a later stage `ctx.principal` as a `User`.
+A returned `Error` is still a `500`.
+
+Every `*To` / `*FromTo` helper stores under the one key it is given. A
+key typed as a union (a factory `(key: 'suspended' | 'archived') =>
+LoadResourcesTo(load, key)`) gives a result typed as one object per key
+(`{ suspended: boolean } | { archived: boolean }`), so a later stage that
+reads either key must take it optional and handle its absence
+(`ctx.suspended === false`).
 
 `redactResponse` optionally takes the final context as a second
 argument, so redaction can depend on the caller — no need to smuggle
@@ -204,7 +243,68 @@ authorization flags through the `execute` return value:
 finalAuthorize: (ctx) => ({ canSeeEmails: ctx.ambient.user.role === 'admin' }),
 execute:        (ctx) => ({ rows: ctx.rows }),
 redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
-  ctx.canSeeEmails ? unsafe.rows : unsafe.rows.map(({ email, ...rest }) => rest),
+  unsafe.rows.map((r) =>
+    ctx.canSeeEmails ? { id: r.id, name: r.name, email: r.email } : { id: r.id, name: r.name }),
+```
+
+### Write redactors as allowlists
+
+A redactor should name the keys it sends, not the keys it hides. A
+redactor that removes some keys and sends the rest leaks whatever else
+the data holds, now or later.
+
+Say a shared pipe loads a user and hides the password hash:
+
+```ts
+const GetUser = HTPipeWithInfer(WithUser, {
+  execute: (ctx) => db.users.get(ctx.inputs.id),
+  redactResponse: (u) => {
+    const { passwordHash: _, ...safe } = u; // sends every other key
+    return safe;
+  },
+});
+```
+
+A password-reset route reuses it with its own `execute`, which returns
+the full row with a fresh `resetToken`:
+
+```ts
+const { execute: _, ...rest } = GetUser;
+const ResetPassword = HTPipeWithInfer(rest, {
+  execute: (ctx) => db.users.startReset(ctx.inputs.id), // { ...row, resetToken }
+});
+```
+
+This compiles, and the response carries the `resetToken`. The same
+thing happens to `GetUser` itself when someone adds a column to the
+users table. The types can't catch it: a redactor that picks keys and
+one that removes them take the same parameter type, and a result with
+more keys fits it.
+
+So list what goes out, and new keys stay out. The preferred way is
+`RedactResponseWithZod(schema)` from `htZodFactory()` (see
+[validation.md](./validation.md)): its output type is the schema's,
+whatever `execute` returns, so the response type stays honest, and a
+plain `z.object` drops unknown keys at run time:
+
+```ts
+const { RedactResponseWithZod } = htZodFactory();
+const UserResp = z.object({ id: z.string(), name: z.string() });
+HTPipeWithInfer(WithUser, RedactResponseWithZod(UserResp), { execute: … });
+```
+
+A schema that keeps unknown keys (`.passthrough()`, `.loose()` or
+`z.looseObject`, `.catchall(…)`, `z.record`) is not an allowlist, and
+neither is a field typed `z.any()`, `z.unknown()` or `z.json()`: it
+passes a whole sub-object through, whatever keys it has. A response that
+doesn't match the schema is a `500` at run time, not a compile error,
+and so is an extra key under `.strict()` or `z.strictObject`, which a
+plain `z.object` would drop.
+
+Or pick the keys by hand:
+
+```ts
+redactResponse: (u) => ({ id: u.id, name: u.name }),
 ```
 
 ### Post-response work: `ctx.defer`
@@ -266,7 +366,7 @@ can answer a revalidation with a bodiless `304 Not Modified` without
 building it. Declare an `etag` stage:
 
 ```ts
-finishPipe(
+HTPipeWithInfer(
   HTPipe(RequireAuthenticated, SanitizeInputsSlicesWithZod({ params }), AuthorizeAnalyticsReader),
   {
     loadResources: async (ctx) => ({ header: await rollups.header(ctx.inputs.params.id) }),
@@ -301,16 +401,17 @@ finishPipe(
   `304` with no body, the `ETag` header, and `responseMeta`'s headers.
   `responseMeta`'s status is ignored; deferred tasks, `afterResponse` and
   `finally` run as for any success. A functional `responseMeta` receives
-  the context *without* `response` — the `finishPipe` type makes
-  `response` optional whenever an `etag` stage exists.
+  the context *without* `response` — `HTPipeWithInfer` and `stagesAfter`
+  (and the adapters' check of a declared one) make `response` optional
+  whenever an `etag` stage exists.
 - **On a miss** the request proceeds as usual and the adapter adds the
   `ETag` header to the response (the stage's tag wins over a hand-set
   `ETag` in `responseMeta`).
 
 `etag` is single-valued, like `responseMeta`: it is a non-stage key that
 rides `HTPipe` composition with right-wins semantics (it doesn't chain),
-so declare it in a `finishPipe` trailing handler or on a fragment that
-also declares a stage.
+so declare it in the trailing stages (an `HTPipeWithInfer` or
+`stagesAfter` argument) or on a fragment that also declares a stage.
 
 ### Input slices & the strictness guarantee
 
@@ -334,7 +435,11 @@ anything after it, at runtime *or* in the types (consuming it downstream
 is a compile error). Want a raw slice through? Say so explicitly:
 `{ query: (q) => q }`. A plain whole-object sanitizer
 (`sanitizeInputs: (i) => …`) is likewise an explicit mapping — whatever
-it returns is, by definition, sanitized.
+it returns is, by definition, sanitized. A `SanitizeInputsSlices` chained
+after a whole-object sanitizer reads that one's output as its raw slices
+and returns only its own slices, so the earlier sanitizer's other keys
+don't reach later stages, in the types either; chain slice sanitizers
+after slice sanitizers, or put the whole-object one last.
 
 
 ### From raw request to initial context, visually

@@ -20,23 +20,35 @@ Fastify, or Next.js (App Router). It doesn't replace your router, your
 ORM, or your auth layer — it gives the per-request handler a backbone.
 
 ```ts
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
-app.get('/things/:id', toExpressHandler({
-  extractAmbient:  (raw)    => ({ user: raw.req.user }),
-  sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-  preAuthorize:    (ctx)   => ctx.ambient.user?.role === 'reader',
+app.get('/things/:id', toExpressHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: { req: { user: User } }) => ({ user: raw.req.user }),
+  sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+    id: String(inputs.params.id),
+  }),
+  preAuthorize:    (ctx) => ctx.ambient.user.role === 'reader',
   loadResources:   async (ctx) => ({
     thing: await ThingModel.findById(ctx.inputs.id).exec(),
   }),
-  finalAuthorize:  (ctx)   =>
-    !!ctx.thing && ctx.thing.ownerId === ctx.ambient.user.id,
-  execute:         (ctx)   => ctx.thing,
+  // (contributing the found thing: the stages after it get a Thing, not
+  // the loader's Thing | null)
+  finalAuthorize:  (ctx) =>
+    ctx.thing?.ownerId === ctx.ambient.user.id && { thing: ctx.thing },
+  execute:         (ctx) => ctx.thing,
   redactResponse:  (thing) => ({ id: thing.id, name: thing.name }),
-}));
+})));
 ```
 
+`HTPipeWithInfer` types each stage's `ctx` from the stages before it, so
+only the two that read the request are annotated.
+
 Delete any of the five required stages and TypeScript fails the build.
+Write `redactResponse` as an allowlist, as above: name the keys it
+sends. One that removes a few keys and sends the rest also sends any
+key the data gains later, and the types can't tell the two apart (see
+[Write redactors as allowlists](./docs/lifecycle.md#write-redactors-as-allowlists)).
 Throw a `HipError` (`HipNotFound`, `HipForbidden`, …) from any stage and
 the adapter translates it to the right HTTP response — without leaking
 error details to the caller.
@@ -69,22 +81,25 @@ require the caller to own it." Write it once as a fragment, then `HTPipe`
 it into every endpoint that needs it:
 
 ```ts
-import { HTPipe, LoadResources, FinalAuthorize } from 'hipthrusts';
+import { HTPipe, HTPipeWithInfer, LoadResources, FinalAuthorize } from 'hipthrusts';
 
 export const RequireThingOwner = HTPipe(
   LoadResources(async (ctx: { inputs: { params: { id: string } } }) => ({
     thing: await ThingModel.findById(ctx.inputs.params.id).exec(),
   })),
-  FinalAuthorize((ctx: { thing: any; ambient: { user: { id: string } } }) =>
-    ctx.thing && ctx.thing.ownerId === ctx.ambient.user.id
-      ? { isOwner: true as const }
+  // (contributing the found thing again: the stages after it get a Thing,
+  // not the loader's Thing | null)
+  FinalAuthorize((ctx: { thing: Thing | null; ambient: { user: { id: string } } }) =>
+    ctx.thing !== null && ctx.thing.ownerId === ctx.ambient.user.id
+      ? { thing: ctx.thing, isOwner: true as const }
       : false,
   ),
 );
 
 // every owner-gated endpoint is now a few lines
-// (WithUserFromReq / SanitizeThingParams: shared fragments, see the docs):
-app.put('/things/:id', toExpressHandler(HTPipe(
+// (WithUserFromReq / SanitizeThingParams: shared fragments, see the docs;
+// HTPipeWithInfer types the inline stages from the fragments before them):
+app.put('/things/:id', toExpressHandler(HTPipeWithInfer(
   WithUserFromReq, SanitizeThingParams, RequireThingOwner,
   {
     preAuthorize:   (ctx) => ctx.ambient.user?.role === 'editor',
@@ -100,9 +115,29 @@ fragment that declares it, and the composed result is itself a fragment:
 ![A single request sweeps the whole pipe once per lifecycle stage; each merged stage's typed context output is exposed for further composition](./docs/img/htpipe-composition.svg)
 
 A stage that consumes a context key nothing upstream provides is a
-**compile error** (a named `HipDepNotMet<'stage', 'key'>` marker), so a
-pipe can't silently lose its auth or its data. Full details, including
-shared partial pipelines and the zero-annotation `finishPipe` helper:
+**compile error** that names the stage and the key (for an `HTPipe`,
+`hipthrusts: finalAuthorize reads ctx.doc, but no stage that runs before
+finalAuthorize provides it`, reported where the pipe is handed to an
+adapter; a problem no other fragment could fix, like a sanitizer that
+can't take the previous one's output, is reported on that `HTPipe`
+argument), so a pipe can't silently lose its auth or its data.
+
+Three ways to compose, one set of checks:
+
+- `HTPipe(a, b, …)` assembles fragments whose stages have declared
+  types (pre-built helpers, annotated stages, other `HTPipe` results).
+  It infers nothing: an unannotated inline stage is an error that says
+  what to do instead.
+- `HTPipeWithInfer(a, b, { … })` also infers each unannotated inline
+  stage's `ctx` from the arguments before it (up to 16 arguments), as
+  in the example above.
+- `stagesAfter(pipe, { … })` types stages written after a pipe, to
+  pass to `HTPipe` (`HTPipe(pipe, stagesAfter(pipe, { … }))`, or as a
+  named fragment); `ContextAt` and `UnsafeAt` name the same contexts for
+  an annotation.
+
+(`finishPipe(pipe, handler)` still works, deprecated: it is
+`HTPipeWithInfer(pipe, handler)`.) Full details:
 [docs/composition.md](./docs/composition.md).
 
 ## Install
@@ -130,7 +165,7 @@ package `exports` map, so use `"moduleResolution": "node16"`,
 | Guide | What's in it |
 |-------|--------------|
 | [The lifecycle, in detail](./docs/lifecycle.md) | All eight stages (plus the optional `etag` stage), the context each receives, `ctx.defer`, input slices & the strictness guarantee |
-| [Composition](./docs/composition.md) | `HTPipe`, shared fragments, partial pipelines, `finishPipe`, type troubleshooting |
+| [Composition](./docs/composition.md) | `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, shared fragments, partial pipelines, type troubleshooting |
 | [Errors & failure routing](./docs/errors.md) | The `HipError` vocabulary, error bodies, unexpected-error routing, the auth-before-validation gate |
 | [Adapters](./docs/adapters.md) | Express, tRPC, Hono, Fastify, Next.js; `responseMeta`, `onError` / `afterResponse` / `finally` options, post-response work, conditional GET (304) |
 | [Zod validation helpers](./docs/validation.md) | Schema-backed sanitization & redaction, codec-style wire schemas, switches |
@@ -148,37 +183,53 @@ pnpm exec tsx examples/express-hello.ts
 
 The helpers (`HTPipe`, `LoadResources`, the `htZodFactory` family) all
 just produce or compose plain objects — a handler is data; the adapter
-executes it. Here's the opening example written longhand, with nothing
-but built-in TypeScript:
+executes it. Here's the opening example written longhand, as one object
+with nothing but built-in TypeScript. An adapter takes a pipe, so the
+object goes through `HTPipe`, which checks its stages against each other
+(or through `defineExpressHandler`, which also infers the stages'
+parameters):
 
 ```ts
-import { HipBadInputs, HipForbidden, HipNotFound } from 'hipthrusts';
+import { HipBadInputs, HipForbidden, HipNotFound, HTPipe } from 'hipthrusts';
 import { toExpressHandler } from 'hipthrusts/express';
 
-app.get('/things/:id', toExpressHandler({
-  extractAmbient: (raw) => ({ user: raw.req.user }),
-  sanitizeInputs: (inputs) => {
-    if (typeof inputs.params?.id !== 'string') {
+type Ambient = { user: User };
+type Inputs = { id: string };
+
+app.get('/things/:id', toExpressHandler(HTPipe({
+  extractAmbient: (raw: { req: { user: User } }): Ambient => ({
+    user: raw.req.user,
+  }),
+  sanitizeInputs: (inputs: { params: { id?: unknown } }): Inputs => {
+    if (typeof inputs.params.id !== 'string') {
       throw new HipBadInputs('id must be a string');
     }
     return { id: inputs.params.id };
   },
-  preAuthorize: (ctx) => ctx.ambient.user?.role === 'reader',
-  loadResources: async (ctx) => {
+  preAuthorize: (ctx: { ambient: Ambient }) =>
+    ctx.ambient.user.role === 'reader',
+  loadResources: async (ctx: { inputs: Inputs }) => {
     const thing = await ThingModel.findById(ctx.inputs.id).exec();
     if (!thing) throw new HipNotFound('Thing not found');
     return { thing };
   },
-  finalAuthorize: (ctx) => {
+  finalAuthorize: (ctx: { ambient: Ambient; thing: Thing }) => {
     if (ctx.thing.ownerId !== ctx.ambient.user.id) {
       throw new HipForbidden();
     }
     return true;
   },
-  execute: (ctx) => ctx.thing,
-  redactResponse: (thing) => ({ id: thing.id, name: thing.name }),
-}));
+  execute: (ctx: { thing: Thing }) => ctx.thing,
+  redactResponse: (thing: Thing) => ({ id: thing.id, name: thing.name }),
+})));
 ```
+
+`HTPipe` still checks the stages against each other (`finalAuthorize`
+reading `ctx.thing` that no stage before it provides is a compile
+error), but it doesn't infer them: each one declares the context it
+reads. (An unannotated one is an error that says to annotate it, or to
+build the handler with `HTPipeWithInfer` or `defineExpressHandler`,
+which infer them.)
 
 ## Philosophy
 

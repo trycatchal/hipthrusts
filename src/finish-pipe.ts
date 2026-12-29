@@ -1,12 +1,13 @@
 // finishPipe: compose a shared partial pipeline (auth, sanitization, loaders)
 // with ONE endpoint-specific trailing handler — the dominant authoring shape —
 // such that the trailing handler's stage callbacks get their context parameter
-// types INFERRED from the pipe. HTPipe can't do this by itself: it infers its
-// type parameters FROM the fragments, so contextual typing can't flow INTO
-// them and every stage callback must hand-declare the context it consumes.
-// finishPipe computes the pipe's accumulated context from the pipe's TYPE
-// instead, so trailing stages need zero annotations and consuming a phantom
-// context key is a compile error.
+// types INFERRED from the pipe. (HTPipeWithInfer infers inline stages too,
+// up to 16 arguments; HTPipe infers none. finishPipe also checks the
+// context a PRE-BUILT trailing stage declares, and names the stage when the
+// pipe doesn't provide it.)
+// finishPipe computes the pipe's accumulated context from the pipe's TYPE,
+// so trailing stages need zero annotations and consuming a phantom context
+// key is a compile error.
 //
 // Limitations (by design):
 // - The trailing handler may only declare preAuthorize / loadResources /
@@ -17,282 +18,223 @@
 //   handler's stages run after, contributions merge exactly as HTPipe merges
 //   them.
 // - The composed type keeps the PIPE's stage input requirements visible, so
-//   pipe-internal deps-met requirements (e.g. findScoped's `queryScope`) still
-//   surface through the adapters as HipDepNotMet.
+//   pipe-internal requirements (e.g. findScoped's `queryScope`) still surface
+//   through the adapters.
 import { HTPipe } from './index.js';
 import { ResponseMeta } from './http-adapter.js';
-import {
-  AllStageKeys,
-  ETagResult,
-  HasDefer,
-  HipReservedContextKey,
-  PreAuthorizeOutIsSync,
-  PromiseOrSync,
-  ReservedContextKey,
-  UNSAFE_SLICES,
-} from './types.js';
+import { ReturnsPromiseLike } from './types.js';
+import { assertFragment } from './stage-results.js';
+import type {
+  AnyState,
+  Uninferred,
+  UnknownKeysOf,
+  CallErr,
+  ChainIns,
+  CallThis,
+  CExecAtRaw,
+  CFinalAtRaw,
+  CLoadAtRaw,
+  CPreAtRaw,
+  CResult,
+  CUnsafeAtRaw,
+  HandlerRefused,
+  HipError,
+  HipFinishPipeError,
+  HipTrailingDepNotMet,
+  Init,
+  MetaCtxAt,
+  PreAuthorizeAsyncMsg,
+  RedactSlot,
+  ResultOf,
+  ShadowMsg,
+  Slot,
+  StateOf,
+  Step,
+  Tpl,
+} from './pipe-state.js';
 
-// Strips index signatures, keeping only statically-known keys (mirrors the
-// KnownKeys used for HTPipe's sanitize merging).
-type KnownKeys<T> = {
-  [K in keyof T as string extends K
-    ? never
-    : number extends K
+// finishPipe(pipe, handler) is HTPipe(pipe, handler) for a trailing handler,
+// with its stages' contexts typed from the pipe: the handler is folded onto
+// the pipe's state and checked by HTPipe's own checks (at the call, and at
+// the adapter's gate), with the same sentences. On top of HTPipe's typing:
+// - the handler may only declare preAuthorize / loadResources /
+//   finalAuthorize / etag / execute / redactResponse / responseMeta, and
+//   excess-property checking rejects anything else (extraction and
+//   sanitization stages describe the pipeline's input surface: author them
+//   in the pipe);
+// - a functional responseMeta is contextually typed with the final context
+//   (FinishedContext), and must return a ResponseMeta;
+// - an async trailing preAuthorize, or a trailing stage contributing a
+//   reserved key, is reported at the finishPipe call.
+// Runtime is literally HTPipe(pipe, handler).
+
+// The state of a pipe value (its phantom when it is an HTPipe / finishPipe
+// result, else the state of the plain object; for a pipe typed `any`,
+// HTPipe's state for an `any` argument, which the adapters reject).
+type SOf<TPipe> = 0 extends 1 & TPipe ? AnyState : StateOf<TPipe>;
+
+// ---- the final context ------------------------------------------------------
+// (MetaCtxAt: what a functional responseMeta gets; see pipe-state.ts)
+type FinishedAt<S, P, L, F, E, R, G> = MetaCtxAt<
+  S,
+  never,
+  never,
+  P,
+  L,
+  F,
+  E,
+  R,
+  G
+>;
+
+// ---- the trailing handler's template ----------------------------------------
+// HTPipe's template (Tpl) for the stages a trailing handler may declare, with
+// the etag's and the redactor's returns inferred too (G, R: the final
+// context reads them), and a responseMeta slot. Its context parameters (CP
+// … CT) are each their own type parameter, defaulting to HTPipe's context
+// at that point: a stage annotated `(ctx: any) =>` infers `any` into its
+// own one only, never into a later stage's.
+interface FinishTpl<P, L, F, G, E, R, CP, CL, CF, CT, CE, CR, CU, FC> {
+  preAuthorize?: Slot<CP, P>;
+  loadResources?: Slot<CL, L>;
+  finalAuthorize?: Slot<CF, F>;
+  etag?: Slot<CT, G>;
+  execute?: Slot<CE, E>;
+  redactResponse?: RedactSlot<CU, CR, R>;
+  // (NoInfer: an annotated responseMeta's context is checked against the
+  // final context, and infers nothing into the stages' returns. What it
+  // is or returns is checked by the handler's sentence, RespMetaValMsg:
+  // any object, or any return, here.)
+  responseMeta?: { [key: string]: unknown } | ((ctx: NoInfer<FC>) => unknown);
+}
+// The handler's type, for HTPipe's state: inferred from this conditional's
+// true branch (a naked type parameter, so a union-typed handler is inferred
+// as the whole union, as HTPipe infers it), while the parameter the handler
+// is checked against is only the template and UnknownKeysOf: excess-property
+// checking still applies to it for a stage a trailing handler can't have
+// (TS2353 names it).
+type Inferred<T> = [T] extends [never] ? T : unknown;
+// (UnknownKeysOf: the handler's keys that are neither a stage nor
+// responseMeta, so that a misspelt one is reported by HandlerErr's sentence
+// rather than by tsc's excess-property check; see pipe-state.ts.)
+
+// ---- problems reported at the finishPipe call -------------------------------
+// An async trailing preAuthorize, or a trailing contribution shadowing a
+// reserved key (such as `defer`), is reported at the handler argument, as
+// HTPipe's CallErr reports the handler's own problems (and, when the
+// handler has inline stages, the adapter then says the call failed; else
+// finishPipe returns HipFinishPipeError and the adapter repeats the
+// sentence).
+type TrailingProblem<P, L, F> =
+  ReturnsPromiseLike<P> extends true
+    ? PreAuthorizeAsyncMsg<'a preAuthorize stage'>
+    : [ShadowMsg<'preAuthorize', Awaited<P>>] extends [never]
+      ? [ShadowMsg<'loadResources', Awaited<L>>] extends [never]
+        ? ShadowMsg<'finalAuthorize', Awaited<F>>
+        : ShadowMsg<'loadResources', Awaited<L>>
+      : ShadowMsg<'preAuthorize', Awaited<P>>;
+// (A handler HTPipe refuses gets the refusal instead: its trailing problems
+// come from the shape refused, such as a member of a union of functions.)
+type Trailing<S2, T2, P, L, F> = [
+  HandlerRefused<S2, T2, [never, never, P, L, F]>,
+] extends [never]
+  ? TrailingProblem<P, L, F>
+  : never;
+type HandlerErr<S2, T2, P, L, F> = [Trailing<S2, T2, P, L, F>] extends [never]
+  ? CallErr<S2, T2, 2, [never, never, P, L, F]>
+  : HipError<Trailing<S2, T2, P, L, F>>;
+
+// The handler's type parameter's default. It has no inference only when the
+// call failed (tsc then types the call again without its context-sensitive
+// arguments, such as a handler with an inline stage): the result is then
+// this error, which the adapter reports with the sentence below, instead
+// of a pipe without the handler, which it would report as missing stages.
+interface NotInferred {
+  readonly '~finishPipeNotInferred': true;
+}
+type FailedCallMsg =
+  "this finishPipe call has a type error (reported at the call), so its handler can't be checked here";
+
+// A responseMeta that is neither a ResponseMeta nor a function returning
+// one (in some member of a union handler). It is reported at the call (the
+// handler's sentence, or tsc's mismatch against the template); the result is then
+// FailedCallMsg's error, not HTPipe's result with the bad responseMeta
+// (which the adapter would reject again, in tsc's raw text).
+type BadMeta<T> = T extends unknown
+  ? 'responseMeta' extends keyof T
+    ? [T['responseMeta' & keyof T]] extends [
+        ResponseMeta | ((ctx: never) => ResponseMeta) | undefined,
+      ]
       ? never
-      : symbol extends K
-        ? never
-        : K]: T[K];
-};
-
-// PITFALL guard: Exclude<boolean-only-return, boolean> = never, never extends
-// object, and one never annihilates the whole context intersection — so never
-// MUST resolve to {} before the object test.
-type ObjOr<T> = [T] extends [never] ? {} : [T] extends [object] ? T : {};
-
-// What an authorization stage CONTRIBUTES to context: its object returns.
-// Boolean returns (pass/deny) contribute nothing.
-type AuthContrib<T> = ObjOr<Exclude<Awaited<T>, boolean>>;
-
-type PipeAmbient<TPipe> = TPipe extends {
-  extractAmbient: (raw: any) => infer TAmbient;
-}
-  ? { ambient: Awaited<TAmbient> }
-  : {};
-
-// KnownKeys + the explicit Omit strip the UNSAFE_SLICES raw-remainder channel
-// and any index-signature carriers from slice sanitizers, matching what core
-// actually passes downstream (SanitizedOnly at runtime).
-type PipeInputs<TPipe> = TPipe extends {
-  sanitizeInputs: (unsafe: any) => infer TSafe;
-}
-  ? { inputs: KnownKeys<Omit<Awaited<TSafe>, typeof UNSAFE_SLICES>> }
-  : {};
-
-type PipePre<TPipe> = TPipe extends {
-  preAuthorize: (context: any) => infer TOut;
-}
-  ? AuthContrib<TOut>
-  : {};
-
-type PipeLoad<TPipe> = TPipe extends {
-  loadResources: (context: any) => infer TOut;
-}
-  ? ObjOr<Awaited<TOut>>
-  : {};
-
-type PipeFinal<TPipe> = TPipe extends {
-  finalAuthorize: (context: any) => infer TOut;
-}
-  ? AuthContrib<TOut>
-  : {};
-
-type PipeExec<TPipe> = TPipe extends { execute: (context: any) => infer TOut }
-  ? Awaited<TOut>
+      : true
+    : never
   : never;
+// What finishPipe returns: HTPipe's result, or the error for a problem
+// reported at the call. (A handler typed any gets HTPipe's result, which
+// the adapter reports as unchecked: `any` also matches NotInferred.)
+type FinishResult<S2, T2, P, L, F> = 0 extends 1 & T2
+  ? CResult<S2, T2, 2, [never, never, P, L, F]>
+  : [T2] extends [NotInferred]
+    ? HipFinishPipeError<FailedCallMsg>
+    : [BadMeta<T2>] extends [never]
+      ? [Trailing<S2, T2, P, L, F>] extends [never]
+        ? CResult<S2, T2, 2, [never, never, P, L, F]>
+        : HipFinishPipeError<Trailing<S2, T2, P, L, F>>
+      : HipFinishPipeError<FailedCallMsg>;
 
-type PipeRedacted<TPipe> = TPipe extends {
-  redactResponse: (unsafe: any, context?: any) => infer TOut;
+// HTPipe's 2-argument overload, with the trailing handler's template.
+// (finishPipe was the inferring 2-argument form before HTPipeWithInfer and
+// stagesAfter; it is kept, deprecated, so code written for it compiles as
+// it did, with its own sentences: "this finishPipe call …".)
+/**
+ * Composes a pipe with a trailing handler whose stages' contexts are
+ * inferred from the pipe; the same function as `HTPipe` at run time.
+ *
+ * @deprecated Use `HTPipeWithInfer(pipe, handler)`, which types the
+ * handler's stages the same way, or `HTPipe(pipe, stagesAfter(pipe,
+ * handler))`.
+ */
+// prettier-ignore
+export function finishPipe<
+  T1 = Uninferred, A1 = never, Z1 = never, P1 = never, L1 = never, F1 = never, E1 = never, R1 = never, G1 = never,
+  S1 = Init,
+  CP1 = CPreAtRaw<S1, A1, Z1>, CL1 = CLoadAtRaw<S1, A1, Z1, P1>, CF1 = CFinalAtRaw<S1, A1, Z1, P1, L1>,
+  CE1 = CExecAtRaw<S1, A1, Z1, P1, L1, F1>, CR1 = CE1, CU1 = CUnsafeAtRaw<S1, E1>, CT1 = CE1,
+  FC1 = MetaCtxAt<S1, A1, Z1, P1, L1, F1, E1, R1, G1>,
+  T2 = NotInferred, P2 = never, L2 = never, F2 = never, G2 = never, E2 = never, R2 = never,
+  S2 = Step<S1, T1, 1, [A1, Z1, P1, L1, F1]>,
+  CP2 = CPreAtRaw<S2, never, never>, CL2 = CLoadAtRaw<S2, never, never, P2>, CF2 = CFinalAtRaw<S2, never, never, P2, L2>,
+  CT2 = CExecAtRaw<S2, never, never, P2, L2, F2>, CE2 = CExecAtRaw<S2, never, never, P2, L2, F2>,
+  CR2 = CExecAtRaw<S2, never, never, P2, L2, F2>, CU2 = CUnsafeAtRaw<S2, E2>,
+>(
+  this: CallThis<S2, T2, 2, [never, never, P2, L2, F2], [T1, T2]>,
+  pipe: T1 & Tpl<A1, Z1, P1, L1, F1, E1, R1, G1, CP1, CL1, CF1, CE1, CR1, CU1, CT1, FC1, ChainIns<S1>>,
+  handler: HandlerErr<S2, T2, P2, L2, F2> & Inferred<T2> & UnknownKeysOf<T2> &
+    FinishTpl<P2, L2, F2, G2, E2, R2, CP2, CL2, CF2, CT2, CE2, CR2, CU2, FinishedAt<S2, P2, L2, F2, E2, R2, G2>>
+): FinishResult<S2, T2, P2, L2, F2>;
+export function finishPipe(pipe: object, handler: object): unknown {
+  assertFragment(pipe, "finishPipe's pipe", true);
+  assertFragment(handler, "finishPipe's handler");
+  return (HTPipe as (...objs: any[]) => any)(pipe, handler);
 }
-  ? TOut
-  : never;
 
-// Accumulated context types at each trailing-handler stage boundary.
-// `defer` is provided by the lifecycle from preAuthorize onward.
-type CtxForPreAuthorize<TPipe> = PipeAmbient<TPipe> &
-  PipeInputs<TPipe> &
-  HasDefer &
-  PipePre<TPipe>;
-type CtxForLoadResources<TPipe, TPre> = CtxForPreAuthorize<TPipe> &
-  AuthContrib<TPre> &
-  PipeLoad<TPipe>;
-type CtxForFinalAuthorize<TPipe, TPre, TLoad> = CtxForLoadResources<
-  TPipe,
-  TPre
-> &
-  ObjOr<Awaited<TLoad>> &
-  PipeFinal<TPipe>;
-type CtxForExecute<TPipe, TPre, TLoad, TFinal> = CtxForFinalAuthorize<
-  TPipe,
-  TPre,
-  TLoad
-> &
-  AuthContrib<TFinal>;
+// ---- exported helper types --------------------------------------------------
+// The full accumulated context a pipe provides (through finalAuthorize), as
+// HTPipe types the next stage's: for anyone computing pipe context types by
+// hand.
+export type PipeContext<TPipe> = CExecAtRaw<
+  SOf<TPipe>,
+  never,
+  never,
+  never,
+  never,
+  never
+>;
 
-// The full accumulated context a pipe provides (through finalAuthorize) — the
-// first-class utility behind finishPipe, exported for anyone computing pipe
-// context types by hand.
-export type PipeContext<TPipe> = CtxForFinalAuthorize<TPipe, never, never>;
-
-// What the trailing handler's redactResponse receives as `unsafe`: the pipe's
-// redactor output if the pipe has one (HTPipe chains redactors left-to-right),
-// otherwise the execute output (the handler's if declared, else the pipe's).
-type ExecOut<TPipe, TExec> = [TExec] extends [never]
-  ? PipeExec<TPipe>
-  : Awaited<TExec>;
-type UnsafeForRedact<TPipe, TExec> = [PipeRedacted<TPipe>] extends [never]
-  ? [ExecOut<TPipe, TExec>] extends [never]
-    ? unknown
-    : ExecOut<TPipe, TExec>
-  : PipeRedacted<TPipe>;
-
-// What the response is: the handler's redactor output when it declares one
-// (HTPipe chains the pipe's redactor into it), else the pipe's.
-type RespOut<TPipe, TResp> = [TResp] extends [never]
-  ? [PipeRedacted<TPipe>] extends [never]
-    ? unknown
-    : PipeRedacted<TPipe>
-  : TResp;
-
-type PipeResponseMeta<TPipe> = TPipe extends { responseMeta?: infer TMeta }
-  ? Exclude<TMeta, undefined>
-  : never;
-
-type PipeHasETag<TPipe> = TPipe extends { etag: (context: any) => any }
-  ? true
-  : false;
-
-// The final context the adapters hand to a functional responseMeta (and to
-// afterResponse): everything execute saw, execute's output keys, and
-// `response`. When an etag stage exists, a 304 is possible: execute and
-// redactResponse were skipped, so that branch has no execute keys and no
-// `response` — narrow with `if (ctx.response)` (or `'response' in ctx`).
+// The final context a functional responseMeta of a trailing handler gets,
+// for a pipe and the handler stages' returns (TETag: its etag's, or never).
 export type FinishedContext<TPipe, TPre, TLoad, TFinal, TExec, TResp, TETag> =
-  | (CtxForExecute<TPipe, TPre, TLoad, TFinal> &
-      ObjOr<ExecOut<TPipe, TExec>> & {
-        response: RespOut<TPipe, TResp>;
-      })
-  | ([TETag] extends [never]
-      ? PipeHasETag<TPipe> extends true
-        ? NotModifiedContext<TPipe, TPre, TLoad, TFinal>
-        : never
-      : NotModifiedContext<TPipe, TPre, TLoad, TFinal>);
-
-type NotModifiedContext<TPipe, TPre, TLoad, TFinal> = CtxForExecute<
-  TPipe,
-  TPre,
-  TLoad,
-  TFinal
-> & { response?: undefined };
-
-// The stage surface the trailing handler may declare. Contextual param types
-// all derive from TPipe (and earlier handler stages' returns), so callbacks
-// need no annotations.
-//
-// Every context parameter is `NoInfer<computed ctx> & TReq*`:
-// - NoInfer: TPre/TLoad/TFinal are inferred from stage RETURNS only.
-//   Otherwise a stage built elsewhere with an `any` parameter — e.g. a spread
-//   RedactResponseWithZod, whose redactor takes `context?: any` — infers
-//   `any` back into them and silently erases every other stage's ctx to `any`.
-// - TReq*: a stage built elsewhere (a spread RedactResponseSwitch, a shared
-//   authorizer) declares the context it needs. That declaration is inferred
-//   into its own type parameter instead, where an `any` is harmless, and is
-//   checked against the real context in finishPipe's return type, once
-//   inference is complete (checking it in the parameter would reject the
-//   call before the earlier stages' returns are known). An inline,
-//   unannotated callback leaves TReq* at `unknown`, so it sees exactly the
-//   computed context.
-//
-// Declare stages in lifecycle order (responseMeta last): each stage's context
-// is computed from the returns of the stages before it.
-export interface FinishPipeHandler<
-  TPipe,
-  TPre,
-  TLoad,
-  TFinal,
-  TExec,
-  TResp,
-  TETag = never,
-  TReqPre = unknown,
-  TReqLoad = unknown,
-  TReqFinal = unknown,
-  TReqETag = unknown,
-  TReqExec = unknown,
-  TReqRedact = unknown,
-> {
-  preAuthorize?: (
-    context: NoInfer<CtxForPreAuthorize<TPipe>> & TReqPre
-  ) => TPre;
-  loadResources?: (
-    context: NoInfer<CtxForLoadResources<TPipe, TPre>> & TReqLoad
-  ) => TLoad;
-  finalAuthorize?: (
-    context: NoInfer<CtxForFinalAuthorize<TPipe, TPre, TLoad>> & TReqFinal
-  ) => TFinal;
-  // Conditional GET (see OptionallyHasETag): runs after finalAuthorize, so it
-  // sees finalAuthorize's contributions.
-  etag?: (
-    context: NoInfer<CtxForExecute<TPipe, TPre, TLoad, TFinal>> & TReqETag
-  ) => TETag;
-  execute?: (
-    context: NoInfer<CtxForExecute<TPipe, TPre, TLoad, TFinal>> & TReqExec
-  ) => TExec;
-  // `unsafe` stays inferable: a pre-built redactor's declared input is a
-  // legitimate TExec candidate alongside execute's return.
-  redactResponse?: (
-    unsafe: UnsafeForRedact<TPipe, TExec>,
-    context: NoInfer<CtxForExecute<TPipe, TPre, TLoad, TFinal>> & TReqRedact
-  ) => TResp;
-  responseMeta?: FinishPipeResponseMeta<
-    TPipe,
-    TPre,
-    TLoad,
-    TFinal,
-    TExec,
-    TResp,
-    TETag
-  >;
-}
-
-// A pre-built trailing stage whose declared context requirement the computed
-// context doesn't satisfy. finishPipe RETURNS this instead of the finished
-// pipe, so handing it to an adapter fails with the stage and the keys named.
-export interface HipTrailingDepNotMet<TStage extends string, TKeys> {
-  __hipTrailingDepNotMet: [TStage, TKeys];
-}
-
-// `any` / `unknown` requirements (inline callbacks, `(ctx: any) =>` stages)
-// are always met.
-type UnmetReq<TStage extends string, TCtx, TReq> = 0 extends 1 & TReq
-  ? never
-  : unknown extends TReq
-    ? never
-    : [TCtx] extends [TReq]
-      ? never
-      : HipTrailingDepNotMet<
-          TStage,
-          // Name the absent keys when there are any, else every required key
-          // (a key is present with an incompatible type).
-          [Exclude<keyof TReq, keyof TCtx>] extends [never]
-            ? keyof TReq
-            : Exclude<keyof TReq, keyof TCtx>
-        >;
-
-type TrailingReqsUnmet<
-  TPipe,
-  TPre,
-  TLoad,
-  TFinal,
-  TReqPre,
-  TReqLoad,
-  TReqFinal,
-  TReqETag,
-  TReqExec,
-  TReqRedact,
-> =
-  | UnmetReq<'preAuthorize', CtxForPreAuthorize<TPipe>, TReqPre>
-  | UnmetReq<'loadResources', CtxForLoadResources<TPipe, TPre>, TReqLoad>
-  | UnmetReq<
-      'finalAuthorize',
-      CtxForFinalAuthorize<TPipe, TPre, TLoad>,
-      TReqFinal
-    >
-  | UnmetReq<'etag', CtxForExecute<TPipe, TPre, TLoad, TFinal>, TReqETag>
-  | UnmetReq<'execute', CtxForExecute<TPipe, TPre, TLoad, TFinal>, TReqExec>
-  | UnmetReq<
-      'redactResponse',
-      CtxForExecute<TPipe, TPre, TLoad, TFinal>,
-      TReqRedact
-    >;
+  FinishedAt<SOf<TPipe>, TPre, TLoad, TFinal, TExec, TResp, TETag>;
 
 export type FinishPipeResponseMeta<
   TPipe,
@@ -310,183 +252,72 @@ export type FinishPipeResponseMeta<
       >
     ) => ResponseMeta);
 
-// Type half of the reserved `defer` key for the trailing handler's own
-// stages (the pipe's are covered by the adapters' ReservedKeysUnshadowed).
-type ShadowsReserved<T> = 0 extends 1 & T
-  ? never
-  : T extends object
-    ? keyof T & ReservedContextKey
-    : never;
-type TrailingUnshadowed<TPre, TLoad, TFinal> = ([
-  ShadowsReserved<Awaited<TPre>>,
-] extends [never]
-  ? {}
-  : {
-      preAuthorize: HipReservedContextKey<
-        'preAuthorize',
-        ShadowsReserved<Awaited<TPre>>
-      >;
-    }) &
-  ([ShadowsReserved<Awaited<TLoad>>] extends [never]
-    ? {}
-    : {
-        loadResources: HipReservedContextKey<
-          'loadResources',
-          ShadowsReserved<Awaited<TLoad>>
-        >;
-      }) &
-  ([ShadowsReserved<Awaited<TFinal>>] extends [never]
-    ? {}
-    : {
-        finalAuthorize: HipReservedContextKey<
-          'finalAuthorize',
-          ShadowsReserved<Awaited<TFinal>>
-        >;
-      });
-
-// --- Composed result type -------------------------------------------------
-// Each stage keeps the PIPE's declared input type (that's what preserves
-// HipDepNotMet enforcement for pipe-internal deps) while claiming the merged
-// return of pipe stage + handler stage. `[THandlerReturn] extends [never]`
-// detects "handler did not declare this stage" (the generic's default).
-
-type FinishedPreAuthorize<TPipe, TPre> = TPipe extends {
-  preAuthorize: (context: infer TCtxIn) => infer TOut;
-}
-  ? [TPre] extends [never]
-    ? { preAuthorize: (context: TCtxIn) => TOut }
-    : {
-        // A Promise member of either return stays visible (AuthContrib
-        // awaits), so the adapters' PreAuthorizeIsSync still rejects it.
-        preAuthorize: (
-          context: TCtxIn
-        ) =>
-          | false
-          | (AuthContrib<TOut> & AuthContrib<TPre>)
-          | Extract<TOut | TPre, PromiseLike<any>>;
-      }
-  : [TPre] extends [never]
-    ? {}
-    : { preAuthorize: (context: CtxForPreAuthorize<TPipe>) => TPre };
-
-type FinishedLoadResources<TPipe, TPre, TLoad> = TPipe extends {
-  loadResources: (context: infer TCtxIn) => infer TOut;
-}
-  ? [TLoad] extends [never]
-    ? { loadResources: (context: TCtxIn) => TOut }
-    : {
-        loadResources: (
-          context: TCtxIn
-        ) => Promise<ObjOr<Awaited<TOut>> & ObjOr<Awaited<TLoad>>>;
-      }
-  : [TLoad] extends [never]
-    ? {}
-    : { loadResources: (context: CtxForLoadResources<TPipe, TPre>) => TLoad };
-
-type FinishedFinalAuthorize<TPipe, TPre, TLoad, TFinal> = TPipe extends {
-  finalAuthorize: (context: infer TCtxIn) => infer TOut;
-}
-  ? [TFinal] extends [never]
-    ? { finalAuthorize: (context: TCtxIn) => TOut }
-    : {
-        finalAuthorize: (
-          context: TCtxIn
-        ) => PromiseOrSync<false | (AuthContrib<TOut> & AuthContrib<TFinal>)>;
-      }
-  : [TFinal] extends [never]
-    ? {}
-    : {
-        finalAuthorize: (
-          context: CtxForFinalAuthorize<TPipe, TPre, TLoad>
-        ) => TFinal;
-      };
-
-type FinishedExecute<TPipe, TPre, TLoad, TFinal, TExec> = TPipe extends {
-  execute: (context: infer TCtxIn) => infer TOut;
-}
-  ? [TExec] extends [never]
-    ? { execute: (context: TCtxIn) => TOut }
-    : // HTPipe runs both executes and returns the RIGHT (handler) result.
-      { execute: (context: TCtxIn) => Promise<Awaited<TExec>> }
-  : [TExec] extends [never]
-    ? {}
-    : {
-        execute: (context: CtxForExecute<TPipe, TPre, TLoad, TFinal>) => TExec;
-      };
-
-type FinishedRedactResponse<TPipe, TPre, TLoad, TFinal, TExec, TResp> =
-  TPipe extends {
-    redactResponse: (unsafe: infer TUnsafeIn, context?: any) => infer TOut;
-  }
-    ? [TResp] extends [never]
-      ? { redactResponse: (unsafe: TUnsafeIn, context?: any) => TOut }
-      : { redactResponse: (unsafe: TUnsafeIn, context?: any) => TResp }
-    : [TResp] extends [never]
-      ? {}
-      : {
-          redactResponse: (
-            unsafe: UnsafeForRedact<TPipe, TExec>,
-            context: CtxForExecute<TPipe, TPre, TLoad, TFinal>
-          ) => TResp;
-        };
-
-type FinishedExtractStages<TPipe> = (TPipe extends {
-  extractAmbient: infer TFn extends (...args: any[]) => any;
-}
-  ? { extractAmbient: TFn }
-  : {}) &
-  (TPipe extends { extractInputs: infer TFn extends (...args: any[]) => any }
-    ? { extractInputs: TFn }
-    : {}) &
-  (TPipe extends { sanitizeInputs: infer TFn extends (...args: any[]) => any }
-    ? { sanitizeInputs: TFn }
-    : {});
-
-// Non-stage keys (e.g. responseMeta) pass through with right-wins semantics,
-// same as HTPipe.
-type NonStageKeys<T> = Omit<KnownKeys<T>, AllStageKeys>;
-
-// Non-stage keys the handler declares (responseMeta, etag) replace the
-// pipe's, right-wins. A STATIC handler responseMeta keeps its exact type
-// (TMeta). A functional one can't be told apart from an absent one without
-// breaking its contextual typing, so the result then types responseMeta as
-// "the pipe's, or a function of the final context", optional.
-type FinishedNonStageKeys<
+/**
+ * @deprecated finishPipe infers its handler as HTPipe infers an argument;
+ * this is the handler shape for the given stage returns, each stage's
+ * context typed as finishPipe types it. The `TReq*` parameters are ignored.
+ */
+export interface FinishPipeHandler<
   TPipe,
   TPre,
   TLoad,
   TFinal,
   TExec,
   TResp,
-  TMeta,
-  TETag,
-> = Omit<
-  NonStageKeys<TPipe>,
-  'responseMeta' | ([TETag] extends [never] ? never : 'etag')
-> &
-  ([TMeta] extends [never]
-    ? {
-        responseMeta?:
-          | PipeResponseMeta<TPipe>
-          | ((
-              ctx: FinishedContext<
-                TPipe,
-                TPre,
-                TLoad,
-                TFinal,
-                TExec,
-                TResp,
-                TETag
-              >
-            ) => ResponseMeta);
-      }
-    : { responseMeta: TMeta }) &
-  ([TETag] extends [never]
-    ? {}
-    : {
-        etag: (context: CtxForExecute<TPipe, TPre, TLoad, TFinal>) => TETag;
-      });
+  TETag = never,
+  /* eslint-disable @typescript-eslint/no-unused-vars */
+  TReqPre = unknown,
+  TReqLoad = unknown,
+  TReqFinal = unknown,
+  TReqETag = unknown,
+  TReqExec = unknown,
+  TReqRedact = unknown,
+  /* eslint-enable @typescript-eslint/no-unused-vars */
+> {
+  preAuthorize?: (context: CPreAtRaw<SOf<TPipe>, never, never>) => TPre;
+  loadResources?: (
+    context: CLoadAtRaw<SOf<TPipe>, never, never, TPre>
+  ) => TLoad;
+  finalAuthorize?: (
+    context: CFinalAtRaw<SOf<TPipe>, never, never, TPre, TLoad>
+  ) => TFinal;
+  etag?: (
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+  ) => TETag;
+  execute?: (
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+  ) => TExec;
+  redactResponse?: (
+    unsafe: CUnsafeAtRaw<SOf<TPipe>, TExec>,
+    context: CExecAtRaw<SOf<TPipe>, never, never, TPre, TLoad, TFinal>
+  ) => TResp;
+  responseMeta?: FinishPipeResponseMeta<
+    TPipe,
+    TPre,
+    TLoad,
+    TFinal,
+    TExec,
+    TResp,
+    TETag
+  >;
+}
 
+// A handler whose stages return the given types (and read nothing).
+type HandlerOf<TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag> = ([
+  TPre,
+] extends [never]
+  ? {}
+  : { preAuthorize: () => TPre }) &
+  ([TLoad] extends [never] ? {} : { loadResources: () => TLoad }) &
+  ([TFinal] extends [never] ? {} : { finalAuthorize: () => TFinal }) &
+  ([TETag] extends [never] ? {} : { etag: () => TETag }) &
+  ([TExec] extends [never] ? {} : { execute: () => TExec }) &
+  ([TResp] extends [never] ? {} : { redactResponse: (unsafe: any) => TResp }) &
+  ([TMeta] extends [never] ? {} : { responseMeta: TMeta });
+/**
+ * @deprecated finishPipe returns what HTPipe(pipe, handler) returns; this is
+ * that result for a handler whose stages return the given types.
+ */
 export type FinishedPipe<
   TPipe,
   TPre,
@@ -496,83 +327,17 @@ export type FinishedPipe<
   TResp,
   TMeta,
   TETag = never,
-> = FinishedExtractStages<TPipe> &
-  FinishedPreAuthorize<TPipe, TPre> &
-  FinishedLoadResources<TPipe, TPre, TLoad> &
-  FinishedFinalAuthorize<TPipe, TPre, TLoad, TFinal> &
-  FinishedExecute<TPipe, TPre, TLoad, TFinal, TExec> &
-  FinishedRedactResponse<TPipe, TPre, TLoad, TFinal, TExec, TResp> &
-  FinishedNonStageKeys<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag>;
+> = ResultOf<
+  Step<
+    SOf<TPipe>,
+    HandlerOf<TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag>,
+    2
+  >
+>;
 
-export function finishPipe<
-  TPipe extends object,
-  TPre = never,
-  TLoad = never,
-  TFinal = never,
-  TExec = never,
-  TResp = never,
-  // Inferred only from a STATIC responseMeta object, so the result keeps its
-  // exact type. A functional responseMeta is contextually typed by the final
-  // context instead (a type parameter there would fix TExec/TResp early).
-  TMeta extends ResponseMeta = never,
-  TETag extends PromiseOrSync<ETagResult> = never,
-  TReqPre = unknown,
-  TReqLoad = unknown,
-  TReqFinal = unknown,
-  TReqETag = unknown,
-  TReqExec = unknown,
-  TReqRedact = unknown,
->(
-  pipe: TPipe,
-  handler: Omit<
-    FinishPipeHandler<
-      TPipe,
-      TPre,
-      TLoad,
-      TFinal,
-      TExec,
-      TResp,
-      TETag,
-      TReqPre,
-      TReqLoad,
-      TReqFinal,
-      TReqETag,
-      TReqExec,
-      TReqRedact
-    >,
-    'responseMeta'
-  > & {
-    responseMeta?:
-      | TMeta
-      | FinishPipeResponseMeta<TPipe, TPre, TLoad, TFinal, TExec, TResp, TETag>;
-  } & TrailingUnshadowed<TPre, TLoad, TFinal> &
-    PreAuthorizeOutIsSync<TPre>
-): [
-  TrailingReqsUnmet<
-    TPipe,
-    TPre,
-    TLoad,
-    TFinal,
-    TReqPre,
-    TReqLoad,
-    TReqFinal,
-    TReqETag,
-    TReqExec,
-    TReqRedact
-  >,
-] extends [never]
-  ? FinishedPipe<TPipe, TPre, TLoad, TFinal, TExec, TResp, TMeta, TETag>
-  : TrailingReqsUnmet<
-      TPipe,
-      TPre,
-      TLoad,
-      TFinal,
-      TReqPre,
-      TReqLoad,
-      TReqFinal,
-      TReqETag,
-      TReqExec,
-      TReqRedact
-    > {
-  return HTPipe(pipe as any, handler as any) as any;
-}
+/**
+ * @deprecated finishPipe no longer returns it: a trailing stage whose
+ * context the pipe doesn't provide is reported by the adapter's sentence,
+ * as for any HTPipe result.
+ */
+export type { HipTrailingDepNotMet };

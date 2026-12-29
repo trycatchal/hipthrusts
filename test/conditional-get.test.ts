@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { executeHipthrustable, withDefaultImplementations } from '../src/core';
 import { HipForbidden, HipInternal, HipNotFound } from '../src/errors';
 import { toExpressHandler } from '../src/express';
+import { HTPipe } from '../src/index';
 import { toFastifyHandler } from '../src/fastify';
 import { toHonoHandler } from '../src/hono';
 import {
@@ -17,8 +18,8 @@ import {
   ifNoneMatchMatches,
   responseHeaders,
 } from '../src/http-adapter';
-import { toNextHandler } from '../src/next';
-import { toTrpcProcedure } from '../src/trpc';
+import { defineNextHandler, toNextHandler } from '../src/next';
+import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc';
 
 describe('formatETag', () => {
   it('quotes a bare value as a strong tag', () => {
@@ -207,9 +208,26 @@ describe('executeHipthrustable etag stage', () => {
     expect(result.response).toBeUndefined();
     expect(result.etag).toBe('"v1"');
     expect(result.context.header).toEqual({ version: 1 });
-    expect(result.context).not.toHaveProperty('response');
+    expect(result.context.response).toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
     expect(redactResponse).not.toHaveBeenCalled();
+  });
+
+  it("a match's context has no response, even one a stage contributed", async () => {
+    // The types give the 304 context `response?: undefined`, and the docs
+    // narrow on `if (ctx.response)`: a loader's own `response` key must not
+    // reach responseMeta as if it were the redacted response.
+    const { handler } = conditionalHandler();
+    const result = await executeHipthrustable(
+      full({
+        ...handler,
+        loadResources: () => ({ response: { status: 200, body: 'up' } }),
+      }) as any,
+      {},
+      { resolveETag: (tag) => ({ etag: formatETag(tag), notModified: true }) }
+    );
+    expect(result.notModified).toBe(true);
+    expect(result.context.response).toBeUndefined();
   });
 
   it('null means "no validator": run normally, no etag', async () => {
@@ -276,7 +294,7 @@ describe('Next adapter conditional GET', () => {
 
   it('answers a match with a bodiless 304 carrying ETag + responseMeta headers', async () => {
     const { handler, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(304);
     expect(await res.text()).toBe('');
     expect(res.headers.get('etag')).toBe('"v1"');
@@ -286,7 +304,7 @@ describe('Next adapter conditional GET', () => {
 
   it('adds the ETag to a 200 on a miss', async () => {
     const { handler, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(
+    const res = await toNextHandler(defineNextHandler(handler))(
       get({ 'if-none-match': '"stale"' })
     );
     expect(res.status).toBe(200);
@@ -299,21 +317,21 @@ describe('Next adapter conditional GET', () => {
     const { handler } = conditionalHandler({
       tag: { value: 'v1', weak: true },
     });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(304);
     expect(res.headers.get('etag')).toBe('W/"v1"');
   });
 
   it('sends no ETag when the stage returns null', async () => {
     const { handler } = conditionalHandler({ tag: null });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(200);
     expect(res.headers.get('etag')).toBeNull();
   });
 
   it('a denied caller gets 403, never 304', async () => {
     const { handler, etag } = conditionalHandler({ allow: false });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(403);
     expect(res.headers.get('etag')).toBeNull();
     expect(etag).not.toHaveBeenCalled();
@@ -321,21 +339,23 @@ describe('Next adapter conditional GET', () => {
 
   it('a missing resource gets 404, never 304', async () => {
     const { handler, etag } = conditionalHandler({ found: false });
-    const res = await toNextHandler(handler)(get(GET_MATCH));
+    const res = await toNextHandler(defineNextHandler(handler))(get(GET_MATCH));
     expect(res.status).toBe(404);
     expect(etag).not.toHaveBeenCalled();
   });
 
   it('handles HEAD like GET', async () => {
     const { handler } = conditionalHandler();
-    const res = await toNextHandler(handler)(get(GET_MATCH, 'HEAD'));
+    const res = await toNextHandler(defineNextHandler(handler))(
+      get(GET_MATCH, 'HEAD')
+    );
     expect(res.status).toBe(304);
     expect(res.headers.get('etag')).toBe('"v1"');
   });
 
   it('ignores the etag stage for other methods', async () => {
     const { handler, etag, execute } = conditionalHandler();
-    const res = await toNextHandler(handler)(
+    const res = await toNextHandler(defineNextHandler(handler))(
       new NextRequest('http://localhost/api/rollup', {
         method: 'POST',
         headers: GET_MATCH,
@@ -350,7 +370,7 @@ describe('Next adapter conditional GET', () => {
 
   it('an invalid tag is a 500', async () => {
     const { handler } = conditionalHandler({ tag: '"already-quoted"' });
-    const res = await toNextHandler(handler)(get());
+    const res = await toNextHandler(defineNextHandler(handler))(get());
     expect(res.status).toBe(500);
   });
 });
@@ -400,8 +420,11 @@ describe('Hono adapter conditional GET', () => {
 
 describe('Express adapter conditional GET', () => {
   async function serve(handler: Record<string, unknown>) {
+    return listen(toExpressHandler(handler as any));
+  }
+  async function listen(route: express.RequestHandler) {
     const app = express();
-    app.get('/rollup', toExpressHandler(handler as any));
+    app.get('/rollup', route);
     const server = app.listen(0);
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const { port } = server.address() as AddressInfo;
@@ -463,6 +486,43 @@ describe('Express adapter conditional GET', () => {
       await close();
     }
   });
+
+  it("a 304's responseMeta narrows on ctx.response, even after a stage's own response key", async () => {
+    type Upstream = { status: number; body: string };
+    const pipe = HTPipe(
+      { sanitizeInputs: () => ({}) },
+      { preAuthorize: () => true },
+      {
+        loadResources: (): { response: Upstream } => ({
+          response: { status: 200, body: 'up' },
+        }),
+      },
+      {
+        finalAuthorize: () => true,
+        etag: () => 'v1',
+        execute: (c: { response: Upstream }) => ({
+          id: `thing-${c.response.body}`,
+        }),
+        redactResponse: (u: { id: string }) => ({ id: u.id }),
+        responseMeta: (c: { response?: { id: string } }) => ({
+          headers: {
+            'x-id': c.response ? c.response.id.toUpperCase() : 'none',
+          },
+        }),
+      }
+    );
+    const { url, close } = await listen(toExpressHandler(pipe));
+    try {
+      const fresh = await fetch(url);
+      expect(fresh.status).toBe(200);
+      expect(fresh.headers.get('x-id')).toBe('THING-UP');
+      const res = await fetch(url, { headers: GET_MATCH });
+      expect(res.status).toBe(304);
+      expect(res.headers.get('x-id')).toBe('none');
+    } finally {
+      await close();
+    }
+  });
 });
 
 describe('Fastify adapter conditional GET', () => {
@@ -520,7 +580,9 @@ describe('Fastify adapter conditional GET', () => {
 describe('tRPC ignores the etag stage', () => {
   it('never runs it and always executes', async () => {
     const { handler, etag, execute } = conditionalHandler();
-    const procedure = toTrpcProcedure(handler);
+    // (tRPC has no responseMeta: defineTrpcProcedure refuses one)
+    const { responseMeta: _, ...procedureHandler } = handler;
+    const procedure = toTrpcProcedure(defineTrpcProcedure(procedureHandler));
     expect(await procedure({ ctx: {}, input: {} })).toEqual({ cube: 'big' });
     expect(etag).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();

@@ -11,6 +11,7 @@ export default tseslint.config(
       '.tshy-build/',
       'coverage/',
       'doc/',
+      '.bench/',
       'test-build/',
       'skill-solidly/', // agent-skill packages (git submodules) and their state
     ],

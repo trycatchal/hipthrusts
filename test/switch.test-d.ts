@@ -7,6 +7,7 @@ import {
   RedactResponseSwitch,
   SanitizeInputsSwitch,
   SanitizeInputs,
+  HTPipe,
 } from '../src/index.js';
 import { toNextHandler } from '../src/next.js';
 
@@ -25,11 +26,13 @@ const EmailAwareRedact = RedactResponseSwitch('canSeeEmails', {
 
 describe('RedactResponseSwitch deps-met', () => {
   it('compiles when a stage contributes the switch key', () => {
-    const handler = toNextHandler({
-      ...baseStages,
-      finalAuthorize: () => ({ canSeeEmails: true }),
-      ...EmailAwareRedact,
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...baseStages,
+        finalAuthorize: () => ({ canSeeEmails: true }),
+        ...EmailAwareRedact,
+      })
+    );
     expectTypeOf(handler).toBeFunction();
   });
 

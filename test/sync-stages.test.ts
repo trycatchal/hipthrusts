@@ -105,13 +105,17 @@ describe('an async preAuthorize fails with a 500 on every authoring path', () =>
     [
       'HTPipe of two preAuthorize fragments (async left)',
       (stage) =>
-        HTPipe({ preAuthorize: stage }, config({ preAuthorize: () => true })),
+        HTPipe(
+          // (typed as a sync stage: HTPipe refuses a stage typed any)
+          { preAuthorize: stage as () => boolean },
+          config({ preAuthorize: () => true })
+        ),
     ],
     [
       'HTPipe of two preAuthorize fragments (async right)',
       (stage) =>
         HTPipe(config({ preAuthorize: () => ({ a: 1 }) }), {
-          preAuthorize: stage,
+          preAuthorize: stage as () => boolean,
         }),
     ],
     [
@@ -195,7 +199,9 @@ describe('an async preAuthorize answers 500 through every adapter', () => {
 
   it('express, defined with defineExpressHandler', async () => {
     const handler = toExpressHandler(
-      defineExpressHandler(config({ preAuthorize: asyncFalse }))
+      // (config is typed any, which the types can't check: the run-time
+      // check is under test)
+      defineExpressHandler(config({ preAuthorize: asyncFalse })) as any
     );
     const res: any = {
       statusCode: 200,
@@ -430,7 +436,10 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
   ];
 
   // The helper's fragment replaces the config's own stage.
-  const handlerWith = (stage: string, fragment: any) =>
+  // `config` and the fragments are `any` on purpose (each case swaps one
+  // stage), and an `any` fragment is refused where a pipe is run, so the
+  // built pipe is cast.
+  const handlerWith = (stage: string, fragment: any): any =>
     HTPipe(fragment, config({ [stage]: undefined }));
 
   // Runs the handler and returns the value the helper stored, wrapped: an
@@ -448,7 +457,7 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
               return SECRET;
             },
           })
-        )
+        ) as any
       ),
       {}
     );
@@ -793,7 +802,7 @@ describe("a Promise nested in a sync stage helper's result is caught", () => {
                 return { ok: true };
               },
             })
-          ),
+          ) as any,
           { onError }
         )
       );
@@ -927,16 +936,13 @@ describe('authorization results that are never a pass', () => {
     });
   }
 
-  it('an object of context keys, a class instance and a null-prototype object still pass', async () => {
-    class Session {
-      constructor(public userId: string) {}
-    }
+  it('an object of context keys and a null-prototype object still pass', async () => {
     const nullProto = Object.assign(Object.create(null), { tenant: 't1' });
     let seen: any;
     const result = await executeHipthrustable(
       withDefaultImplementations(
         config({
-          preAuthorize: () => new Session('u1'),
+          preAuthorize: () => ({ userId: 'u1' }),
           finalAuthorize: async () => nullProto,
           execute: (ctx: any) => {
             seen = ctx;
@@ -961,7 +967,8 @@ describe('authorizationPassed', () => {
     expect(authorizationPassed(null as any)).toBe(false);
     expect(authorizationPassed(undefined as any)).toBe(false);
     expect(authorizationPassed(0 as any)).toBe(false);
-    expect(authorizationPassed('yes' as any)).toBe(false);
+    expect(authorizationPassed('' as any)).toBe(false);
+    expect(authorizationPassed(0n as any)).toBe(false);
   });
 
   it('throws HipInternal for a Promise and marks its rejection handled', () => {
@@ -1095,7 +1102,9 @@ describe('the *To helpers store a projected value, so collections still pass', (
     ] as const;
     for (const [stage, fragment] of fragments) {
       const error = await runCore(
-        HTPipe(fragment, config({ [stage]: undefined }))
+        // (each fragment on its own, cast as handlerWith's are: HTPipe
+        // refuses a union-typed one, and one typed object, as {})
+        HTPipe(fragment as any, config({ [stage]: undefined }))
       );
       expect(error).toBeInstanceOf(HipForbidden);
     }

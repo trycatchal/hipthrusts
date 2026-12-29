@@ -1,5 +1,6 @@
 // Runtime checks on what a stage returned. Internal: not an entry point.
-import { HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import { HipBadInputs, HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
+import type { AllStageKeys } from './types.js';
 
 // The stages the lifecycle calls WITHOUT awaiting them.
 export type SyncStageName =
@@ -405,8 +406,11 @@ function assertNotError(value: object, name: string): void {
 //   a Map or Set, a generator object (a `function*` stage), an effect-library
 //   Effect value (returned instead of run);
 // - an Error, returned instead of thrown.
-// They fail the request with a 500 instead. Other objects, class instances
-// included, still pass as before.
+// They fail the request with a 500 instead, as does any other object whose
+// spread would lose something (a class instance with methods or getters, a
+// Date): its keys are spread into the context, which keeps only an
+// object's own keys, not its class's getters and methods (see
+// spreadKeepsEverything). An instance whose data is all own, enumerable fields passes.
 export function assertAuthorizationContribution(
   value: object,
   stage: 'preAuthorize' | 'finalAuthorize' | undefined
@@ -424,4 +428,476 @@ export function assertAuthorizationContribution(
     });
   }
   assertNotError(value, name);
+  if (!spreadKeepsEverything(value)) {
+    throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+      reason: `hipthrusts: ${name} returned ${describeValue(value)}${spreadLoss(value, "an authorization stage's object into the context")}, so return true, false, or a plain object of context keys, such as { key: value }`,
+    });
+  }
+}
+
+// An authorization stage's result that is neither a boolean, a denial
+// (null, undefined, '', 0, 0n, NaN) nor an object: a truthy string,
+// number, bigint or symbol, or a function. It used to deny, but no
+// authorizer means that (the types refuse it), so it fails the request
+// with a 500.
+export function assertAuthorizationResult(
+  value: unknown,
+  stage: 'preAuthorize' | 'finalAuthorize' | undefined
+): never {
+  const name = stage ?? 'an authorization stage';
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason: `hipthrusts: ${name} returned ${describeValue(value)}; an authorization stage returns true or a plain object of context keys to allow, and false (or another falsy value) to deny`,
+  });
+}
+
+// What a value is, for a sentence: "undefined", "a string", "an array",
+// "a Date", "an instance of Doc", "an object with a non-enumerable own key
+// (doc)". Reads only the value's prototype chain, its tag, its prototype's
+// own `constructor` descriptor and, for a plain object, its own keys'
+// descriptors, so none of the value's getters or methods runs (a Proxy's
+// traps may); never throws.
+export function describeValue(value: unknown): string {
+  if (value === null) {
+    return 'null';
+  }
+  switch (typeof value) {
+    case 'undefined':
+      return 'undefined';
+    case 'function':
+      return 'a function';
+    case 'object':
+      break;
+    default:
+      return `a ${typeof value}`;
+  }
+  try {
+    if (Array.isArray(value)) {
+      return 'an array';
+    }
+    const tag = Object.prototype.toString.call(value).slice(8, -1);
+    if (tag !== 'Object') {
+      return /^[AEIO]/.test(tag) ? `an ${tag}` : `a ${tag}`;
+    }
+    if (isPlainObject(value)) {
+      // (a spread drops a non-enumerable own key, so don't call it plain)
+      const hidden = Reflect.ownKeys(value).find(
+        (key) => !Object.getOwnPropertyDescriptor(value, key)?.enumerable
+      );
+      return hidden === undefined
+        ? 'a plain object'
+        : `an object with a non-enumerable own key (${String(hidden)})`;
+    }
+    const proto: unknown = Object.getPrototypeOf(value);
+    const ctor: unknown = Object.getOwnPropertyDescriptor(
+      proto as object,
+      'constructor'
+    )?.value;
+    const name =
+      typeof ctor === 'function'
+        ? Object.getOwnPropertyDescriptor(ctor, 'name')?.value
+        : undefined;
+    return typeof name === 'string' && name !== ''
+      ? `an instance of ${name}`
+      : 'an object whose prototype is not Object.prototype';
+  } catch {
+    return 'an object that could not be inspected';
+  }
+}
+
+// A plain object: one whose prototype is null or an Object.prototype (an
+// object literal, Object.create(null), JSON.parse's output), of this realm
+// or another (a vm context; under Jest's node environment, a value from
+// the host realm, such as a structuredClone or fetch().json() result).
+// A Proxy's getPrototypeOf trap runs; one that throws means "not plain".
+export function isPlainObject(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  try {
+    const proto: unknown = Object.getPrototypeOf(value);
+    return (
+      proto === null ||
+      proto === Object.prototype ||
+      isRealmObjectPrototype(proto)
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Whether `proto` is some realm's Object.prototype: tagged Object, with a
+// null prototype, and an own `constructor` (a data property) that is a
+// function named Object whose own `prototype` is `proto`. Reads
+// descriptors, so no getter runs.
+function isRealmObjectPrototype(proto: unknown): boolean {
+  if (proto === null || typeof proto !== 'object') {
+    return false;
+  }
+  if (
+    Object.getPrototypeOf(proto) !== null ||
+    Object.prototype.toString.call(proto) !== '[object Object]'
+  ) {
+    return false;
+  }
+  const ctor: unknown = Object.getOwnPropertyDescriptor(
+    proto,
+    'constructor'
+  )?.value;
+  return (
+    typeof ctor === 'function' &&
+    Object.getOwnPropertyDescriptor(ctor, 'name')?.value === 'Object' &&
+    Object.getOwnPropertyDescriptor(ctor, 'prototype')?.value === proto
+  );
+}
+
+// Whether spreading `value` keeps everything it holds: a plain object (see
+// isPlainObject) or an instance whose data is all own, enumerable fields,
+// such as `class Bag { constructor(public post: Post) {} }`: no prototype in its
+// chain, below an Object.prototype or null, has an own key other than
+// `constructor`, and every own key (a symbol's too) is enumerable. A
+// class with methods, getters or other prototype members (an ORM
+// document), a Date, a Map, an array or an Error isn't: the spread would
+// drop those members (or turn an array's items into "0", "1", … keys).
+// Reads only prototypes and own keys' descriptors, so none of the value's
+// getters or methods runs (a Proxy's traps may); one that throws means
+// "no".
+export function spreadKeepsEverything(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  try {
+    if (Array.isArray(value)) {
+      return false;
+    }
+    // A spread copies only enumerable own keys, so a non-enumerable own
+    // key (Object.defineProperty(this, 'post', { value }), or the same on
+    // a plain object) would be dropped.
+    return prototypesHoldOnlyData(value) && hiddenOwnKey(value) === undefined;
+  } catch {
+    return false;
+  }
+}
+
+// Whether no prototype in `value`'s chain, below an Object.prototype or
+// null, has an own key other than `constructor`. May throw (a Proxy trap).
+function prototypesHoldOnlyData(value: object): boolean {
+  let proto: unknown = Object.getPrototypeOf(value);
+  while (
+    proto !== null &&
+    proto !== Object.prototype &&
+    !isRealmObjectPrototype(proto)
+  ) {
+    const keys = Reflect.ownKeys(proto as object);
+    if (keys.some((key) => key !== 'constructor')) {
+      return false;
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return true;
+}
+
+// The first own key (a symbol's too) of `value` that isn't enumerable, or
+// undefined. Reads descriptors only. May throw (a Proxy trap).
+function hiddenOwnKey(value: object): PropertyKey | undefined {
+  return Reflect.ownKeys(value).find(
+    (key) => !Object.getOwnPropertyDescriptor(value, key)?.enumerable
+  );
+}
+
+// The middle of the sentence for a result spreadKeepsEverything refused:
+// what the spread would drop. When the value holds only data and is
+// refused for a non-enumerable own key, it names that key; otherwise the
+// value isn't a plain object (a class's getters and methods, a Date's
+// contents, …). Never throws.
+function spreadLoss(value: unknown, spreads: string): string {
+  let hidden: PropertyKey | undefined;
+  try {
+    hidden =
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.prototype.toString.call(value) === '[object Object]' &&
+      prototypesHoldOnlyData(value)
+        ? hiddenOwnKey(value)
+        : undefined;
+  } catch {
+    hidden = undefined;
+  }
+  return hidden === undefined
+    ? `, not a plain object; the lifecycle spreads ${spreads}, which keeps only an object's own enumerable keys (not a class's getters and methods)`
+    : `; the lifecycle spreads ${spreads}, which keeps only an object's own enumerable keys and would drop its non-enumerable own key ${String(hidden)}`;
+}
+
+// The stages whose result the lifecycle (or a composed stage) spreads into
+// an object: a context, a chained extractor's input, the adapter's
+// canonical inputs.
+export type SpreadStageName =
+  | 'extractAmbient'
+  | 'extractInputs'
+  | 'sanitizeInputs'
+  | 'preAuthorize'
+  | 'loadResources'
+  | 'finalAuthorize';
+
+// A stage result that is spread must be a plain object whose own keys are
+// all enumerable (or an instance whose data is all own, enumerable fields;
+// see spreadKeepsEverything), or falsy where the lifecycle takes falsy as
+// "nothing" (callers pass only those it does).
+// Anything else loses what it holds when spread: a non-enumerable own key,
+// a class instance's getters and methods, a Date's or Map's contents, an
+// array's shape, a string's characters turned into keys. So it fails the request with a
+// 500 instead of running the later stages without what the types say they
+// get.
+export function assertSpreadContribution(
+  value: unknown,
+  stage: SpreadStageName
+): void {
+  if (!value || spreadKeepsEverything(value)) {
+    return;
+  }
+  throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+    reason: `hipthrusts: ${stage} returned ${describeValue(value)}${spreadLoss(value, `${stage}'s result into ${SPREAD_INTO[stage]}`)}, so return a plain object, such as { key: value }, or a falsy value for nothing`,
+  });
+}
+// The check for an extractInputs result that is spread into the canonical
+// inputs (an adapter's composed extractInputs, or HTPipe's chained one). A
+// handler such as `extractInputs: ({ body }) => body` hands the client's
+// value through, so the client picks its shape: a JSON array or a string,
+// number or boolean is the client's bad input, not an app bug, and fails as
+// bad inputs (422, with the same body as a sanitizeInputs failure; the
+// reason is kept as the error's cause, server-side). Anything else that a
+// spread would lose (a class instance, a Map, a Date, a function) can't come
+// from a JSON body, so it stays an app bug (500), as assertSpreadContribution
+// has it. A falsy result is "nothing", as before.
+export function assertExtractedInputs(value: unknown): void {
+  if (
+    value &&
+    (Array.isArray(value) ||
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean')
+  ) {
+    throw new HipBadInputs('User input sanitization failure', undefined, {
+      cause: new TypeError(
+        `hipthrusts: extractInputs returned ${describeValue(value)}, not a plain object, so the request's inputs are not of the shape the handler takes (a handler that returns the request body as its inputs lets the client pick that shape)`
+      ),
+    });
+  }
+  assertSpreadContribution(value, 'extractInputs');
+}
+const SPREAD_INTO: Record<SpreadStageName, string> = {
+  extractAmbient: "the next extractAmbient's input and the merged ambient",
+  extractInputs: "the canonical inputs (or the next extractInputs's input)",
+  sanitizeInputs: 'the inputs',
+  preAuthorize: 'the context',
+  loadResources: 'the context',
+  finalAuthorize: 'the context',
+};
+
+// The lifecycle's stages but etag, in the order they run (index.ts reads
+// it, to tell a fragment's stages from what it passes through).
+export const ALL_STAGE_KEYS: readonly AllStageKeys[] = [
+  'extractAmbient',
+  'extractInputs',
+  'sanitizeInputs',
+  'preAuthorize',
+  'loadResources',
+  'finalAuthorize',
+  'execute',
+  'redactResponse',
+];
+
+// The keys a fragment (an HTPipe argument, or the handler an adapter gets)
+// may have: the stages, etag (which runs before execute), and
+// responseMeta, which the HTTP adapters read.
+const FRAGMENT_STAGE_KEYS: readonly string[] = ALL_STAGE_KEYS.flatMap((key) =>
+  key === 'execute' ? ['etag', key] : [key]
+);
+
+// The adapters' options (their second argument), each with an adapter that
+// takes it, for the sentence when one is put in a fragment instead.
+const ADAPTER_OPTION_KEYS: ReadonlyMap<string, string> = new Map([
+  ['onError', 'toExpressHandler'],
+  ['afterResponse', 'toExpressHandler'],
+  ['finally', 'toExpressHandler'],
+  ['scheduleAfterResponse', 'toExpressHandler'],
+  ['delegateErrors', 'toExpressHandler'],
+  ['allowMalformedBody', 'toHonoHandler'],
+  ['gatherContext', 'toNextHandler'],
+]);
+
+// The built-ins whose data lives in internal slots, each with a method or
+// getter of its own prototype that throws a TypeError for any value
+// without that slot (whatever its realm or prototype, a Proxy included) and
+// runs none of the value's code.
+const SLOT_BRAND_CHECKS: ReadonlyArray<(value: object) => unknown> = [
+  (value) => Map.prototype.has.call(value, undefined),
+  (value) => Set.prototype.has.call(value, undefined),
+  (value) => WeakMap.prototype.has.call(value, {}),
+  (value) => WeakSet.prototype.has.call(value, {}),
+  (value) => Date.prototype.getTime.call(value),
+  (value) =>
+    Object.getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get?.call(
+      value
+    ),
+  (value) => Number.prototype.valueOf.call(value),
+  (value) => String.prototype.valueOf.call(value),
+  (value) => Boolean.prototype.valueOf.call(value),
+  (value) => Symbol.prototype.valueOf.call(value),
+  (value) => BigInt.prototype.valueOf.call(value),
+  (value) =>
+    Object.getOwnPropertyDescriptor(
+      ArrayBuffer.prototype,
+      'byteLength'
+    )?.get?.call(value),
+];
+
+// Whether a static responseMeta is something the adapters can't read a
+// status and headers from, though it is an object: a thenable (a Promise:
+// the adapters don't await a static responseMeta), or a built-in whose
+// data is in internal slots (a Map, a Set, a WeakMap, a WeakSet, a Date, a
+// RegExp, a boxed primitive such as new Number(5), an ArrayBuffer or a view
+// of one), whose own properties are empty. Each would be ignored, so a
+// header it was meant to carry (a Cache-Control: no-store) would be dropped.
+// A plain object, a class instance (its getters included) and an
+// Object.create(defaults) are read as before. Reading `then` can run a
+// getter or a Proxy trap; one that throws means "not a thenable".
+function isUnreadableMeta(value: object): boolean {
+  try {
+    if (thenOf(value) || isPromiseBrand?.(value) || ArrayBuffer.isView(value)) {
+      return true;
+    }
+  } catch {
+    // (a throwing `then` getter: not a thenable; the adapters' read decides)
+  }
+  return SLOT_BRAND_CHECKS.some((check) => {
+    try {
+      check(value);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// The run-time half of HTPipe's per-argument check, for plain-JS callers
+// and casts the types can't see: `what` (e.g. "HTPipe's argument 2", or
+// "toExpressHandler's handler") must be an object whose own keys are
+// stages or responseMeta, with each stage a function (or undefined, which
+// is no stage, as the types take it) and responseMeta an object that isn't
+// an array (nor one isUnreadableMeta refuses), or a function. Anything
+// else would be dropped or ignored at run time, the checks it was meant to
+// add included, so it throws a TypeError when the pipe is built. `whole`
+// is set where `what` is a whole pipe or handler (an adapter's,
+// finishPipe's pipe), which is undefined mostly through a missing export
+// or an import cycle, not a fragment chosen away.
+export function assertFragment(
+  value: unknown,
+  what: string,
+  whole = false
+): void {
+  if (whole && value === null) {
+    throw new TypeError(
+      `hipthrusts: ${what} is null, not a pipe (an object of stages)`
+    );
+  }
+  if (value === null || value === undefined) {
+    throw new TypeError(
+      whole
+        ? `hipthrusts: ${what} is undefined: check that the pipe is exported and imported where it is used (an import cycle can leave it undefined)`
+        : `hipthrusts: ${what} is ${String(value)}, not a fragment (an object of stages); hipthrusts doesn't compose a fragment that may be missing: make its stages conditional instead, or choose between two whole pipes`
+    );
+  }
+  if (Array.isArray(value)) {
+    throw new TypeError(
+      `hipthrusts: ${what} is an array, not a fragment (an object of stages); pass each fragment as its own argument`
+    );
+  }
+  if (typeof value === 'function') {
+    throw new TypeError(
+      `hipthrusts: ${what} is a function, not a fragment (an object of stages); put it under its stage key, as in { finalAuthorize: check }`
+    );
+  }
+  if (typeof value !== 'object') {
+    throw new TypeError(
+      `hipthrusts: ${what} is ${describeValue(value)}, not a fragment (an object of stages)`
+    );
+  }
+  for (const key of Object.keys(value)) {
+    const stage = (value as Record<string, unknown>)[key];
+    if (key === 'responseMeta') {
+      // (the adapters read a static responseMeta's status and headers as
+      // properties, never spread it, so a class instance's getters or an
+      // Object.create(defaults) serve as well as a plain object)
+      if (
+        stage !== undefined &&
+        typeof stage !== 'function' &&
+        (stage === null ||
+          typeof stage !== 'object' ||
+          Array.isArray(stage) ||
+          isUnreadableMeta(stage))
+      ) {
+        let kind = describeValue(stage);
+        try {
+          if (thenOf(stage)) {
+            kind = 'a Promise or other thenable';
+          }
+        } catch {
+          // (a throwing `then` getter: describe it as it is)
+        }
+        throw new TypeError(
+          `hipthrusts: ${what}'s responseMeta is ${kind}; responseMeta is an object ({ status, headers }) or a function of the final context that returns one`
+        );
+      }
+      continue;
+    }
+    if (ADAPTER_OPTION_KEYS.has(key)) {
+      throw new TypeError(
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is an adapter option, not a stage: pass it as the adapter's second argument, as ${ADAPTER_OPTION_KEYS.get(key)}(pipe, { ${key} })`
+      );
+    }
+    if (!FRAGMENT_STAGE_KEYS.includes(key)) {
+      const closest = closestFragmentKey(key);
+      throw new TypeError(
+        `hipthrusts: ${what} has the key ${JSON.stringify(key)}, which is not a stage or responseMeta, so it would be ignored; ${
+          closest
+            ? `did you mean ${closest}?`
+            : `check its spelling (the stages: ${FRAGMENT_STAGE_KEYS.join(', ')}), or keep other data outside the stages: { note, handler }`
+        }`
+      );
+    }
+    if (stage !== undefined && typeof stage !== 'function') {
+      throw new TypeError(
+        `hipthrusts: ${what}'s ${key} is ${describeValue(stage)}, not a function; a stage is a function (leave the key out, or set it to undefined, for no ${key} stage)`
+      );
+    }
+  }
+}
+
+// The stage key (or responseMeta) a misspelt key was most likely meant to
+// be, as the types' Closest (src/pipe-state.ts) picks it: the one it
+// equals ignoring case, `_`, `-` and s for z (finalAuthorise), else the
+// first with the longest shared prefix, of at least 5 letters (execut,
+// loadResource); undefined for none.
+function closestFragmentKey(key: string): string | undefined {
+  const norm = (s: string) =>
+    s.replace(/[_-]/g, '').toLowerCase().replace(/s/g, 'z');
+  const k = norm(key);
+  let best: string | undefined;
+  let bestLength = 4;
+  for (const candidate of [...FRAGMENT_STAGE_KEYS, 'responseMeta']) {
+    const c = norm(candidate);
+    if (k === c) {
+      return candidate;
+    }
+    let length = 0;
+    while (length < k.length && k[length] === c[length]) {
+      length++;
+    }
+    if (length > bestLength) {
+      best = candidate;
+      bestLength = length;
+    }
+  }
+  return best;
 }

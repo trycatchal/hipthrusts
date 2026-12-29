@@ -19,8 +19,11 @@ HTTP-style adapters (Express, Hono, Fastify, Next.js) accept an optional
 or response headers without leaving the declarative shape:
 
 ```ts
-toExpressHandler({
-  sanitizeInputs:  (i) => i,
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toExpressHandler } from 'hipthrusts/express';
+
+toExpressHandler(HTPipeWithInfer({
+  sanitizeInputs:  (i: { body: { name: string } }) => i,
   preAuthorize:    () => true,
   finalAuthorize:  () => true,
   execute:         (ctx) => ThingModel.create(ctx.inputs.body),
@@ -29,15 +32,122 @@ toExpressHandler({
     status: 201,
     headers: { Location: `/things/${ctx.response.id}` },
   }),
-});
+}));
 ```
 
-`responseMeta` can be a static object (`{ status: 201 }`) or a function
-of the final context. tRPC has no `responseMeta` — procedures return
-values, not HTTP responses.
+(These examples build the handler with `HTPipeWithInfer`, which types
+each stage's `ctx` from the stages before it. An adapter takes only a
+pipe: an object written by hand is refused, see below.)
 
-`responseMeta` (like any non-stage key) passes through `HTPipe`
-composition with right-wins semantics, so it can live on any fragment.
+An adapter checks the stages against each other, but it takes the
+parameter types of `extractAmbient` (the raw request) and `extractInputs`
+(the canonical inputs) as written: they assert what the adapter passes,
+as `(raw: { req: { user?: User } })` reads what auth middleware attached.
+Nothing checks them against the adapter's actual shape, so a mistyped
+one fails at run time (`extractInputs` gets no `ambient` key, for one).
+Annotate them with the adapter's exported types (for Express,
+`ExpressRaw` and `ExpressRawInputs`) to have them checked, or use the
+adapter's `define*Handler` helper, which types them.
+
+An adapter takes a pipe: an `HTPipe`, `HTPipeWithInfer` or `finishPipe`
+result, or a `define*Handler` / `defineTrpcProcedure` result. An object
+written by hand (a literal, a declared config) is a type error, `pass a
+pipe to the adapter, not an object: …`: wrap it in the adapter's
+`define*Handler({ … })` (or in `HTPipe(config)` if its stages are
+annotated). So is a pipe whose stages a spread, `Object.assign` or
+destructuring changed (`a pipe whose execute was replaced by a spread or
+Object.assign is no longer checked as a pipe: …`). An `HTPipeWithInfer` argument adds its
+stages to the pipe's rather than replacing them (`HTPipeWithInfer(pipe,
+{ execute })` runs both `execute` stages, and a second authorizer must
+pass as well as the first), so to replace a stage, leave it out first:
+
+```ts
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
+import { toExpressHandler } from 'hipthrusts/express';
+
+const ThingPipe = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  loadResources:  async (ctx) => ({
+    thing: await ThingModel.findById(ctx.inputs.id).exec(),
+  }),
+  finalAuthorize: (ctx) => ctx.thing !== null,
+  execute:        (ctx) => ctx.thing!,
+  redactResponse: (t) => ({ id: t.id, name: t.name }),
+});
+
+// the same endpoint, with its execute replaced (not added to)
+// (orFail: the thing deleted since loadResources is a 404, and the
+// result isn't null, so the kept redactResponse still applies)
+const { execute: _old, ...rest } = ThingPipe;
+export const renameThing = toExpressHandler(
+  HTPipeWithInfer(rest, {
+    execute: (ctx) =>
+      ThingModel.findByIdAndUpdate(
+        ctx.thing!.id,
+        { name: 'renamed' },
+        { returnDocument: 'after' }
+      )
+        .orFail(() => new HipNotFound())
+        .exec(),
+  })
+);
+```
+
+The rest is checked again from its stages' types against the new stage.
+Leaving a stage kind out removes every stage of that kind the pipe
+composed, a shared base fragment's included: leaving out
+`finalAuthorize` drops the base's ownership check too. A replacement
+that drops or retypes a key the old one returned also needs the stages
+typed from the old one, an inferred `redactResponse` or functional
+`responseMeta` or a stage that read its keys, left out and added again
+with it, `const { execute: _e, redactResponse: _r, ...rest } =
+ThingPipe; HTPipeWithInfer(rest, { execute: …, redactResponse: (t) =>
+… })`, or annotated with what they read. A kept redactor takes a new
+result with more keys, and one that removes keys and sends the rest
+sends them too: write redactors as allowlists (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)).
+To replace the first `extractAmbient`, `extractInputs` or
+`sanitizeInputs`, give it to the adapter's define function, which types
+its parameter (the raw request, the canonical inputs) and checks the
+rest against it: `const { sanitizeInputs: _s, ...rest } = ThingPipe;
+defineExpressHandler({ ...rest, sanitizeInputs: (i) => … })`
+(`HTPipeWithInfer` doesn't know the adapter's types, and leaves the
+parameter `unknown`; `defineTrpcProcedure` types tRPC's input `unknown`
+too, so annotate it there, and leave out a `responseMeta` the pipe has).
+(A spread that keeps the pipe's stages, `{ ...pipe }` or `{ ...pipe,
+responseMeta }`, over a pipe that has a `responseMeta` too, is still the
+pipe, with the new `responseMeta` checked; a functional `responseMeta` written
+in the adapter call needs its context annotated, as the adapter doesn't
+type it: write `HTPipeWithInfer(pipe, { responseMeta: (ctx) => … })` to
+have it typed.)
+
+`responseMeta` can be a static object (`{ status: 201 }`) or a function
+of the final context, returning one; either is checked: `status` must be
+a number, `headers` an object of string values, and no other key is
+allowed (`responseMeta has a key header, which the adapters don't read:
+they read only status and headers; did you mean headers?`), as the
+adapters would drop it. tRPC has no `responseMeta` — procedures return values,
+not HTTP responses: `defineTrpcProcedure` refuses one, and
+`toTrpcProcedure` ignores the one a pipe shared with the HTTP adapters
+carries.
+
+A functional `responseMeta`'s context is the one `execute` got, with
+`execute`'s result spread over it, then `response`, the redacted
+response. A spread copies only an object's own enumerable keys, so for a
+class instance (the Mongoose document `ThingModel.create` resolves to,
+above) it copies its own fields (a Mongoose document's internals, such
+as `_doc` and `$isNew`), not its class's getters and methods: `ctx.name`
+is `undefined` there, although the types give it the document's type.
+Read the response through `ctx.response`, or return a plain object from
+`execute` (`.toObject()`, a lean query). (`execute`'s result isn't
+required to be a plain object, as a stage's contribution is: it is the
+response.)
+
+`responseMeta` passes through `HTPipe` composition with right-wins
+semantics, so it can live on any fragment. It is the one key a fragment
+may have besides its stages: any other key throws when the pipe is built
+(and is a type error).
 
 `responseMeta` applies to **successful** responses (and 304s) only. An
 error response never gets it: a functional `responseMeta` isn't called,
@@ -269,8 +379,11 @@ every HTTP adapter handles revalidation the same way, for `GET` and
   `304` with **no body**, carrying the `ETag` header and `responseMeta`'s
   headers (`Cache-Control`, …). `execute` and `redactResponse` don't run,
   so the context `afterResponse` and a functional `responseMeta` receive
-  has **no `response`** (nor execute output keys). `finishPipe` types that;
-  in a hand-written `toXHandler` config, guard `ctx.response`.
+  has **no `response`** (nor execute output keys). `HTPipeWithInfer`,
+  `stagesAfter` and the `define*Handler` helpers type that; in an
+  annotated `responseMeta`, declare it optional
+  (`(ctx: { response?: R }) => …`), which the checks require, and guard
+  it.
 - **Miss / no `If-None-Match`:** the usual response, plus the `ETag`
   header.
 - **The stage returned `null`:** the usual response, no `ETag`.
@@ -296,19 +409,24 @@ async request context (e.g. the auth principal) into the raw envelope.
 The same handler config works with tRPC; only the adapter changes:
 
 ```ts
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
 import { toTrpcProcedure } from 'hipthrusts/trpc';
 
 export const updateThing = t.procedure
   .input(z.object({ id: z.string(), name: z.string() }))
-  .mutation(toTrpcProcedure({
-    extractAmbient:  (raw) => ({ user: raw.ctx.user }),
-    sanitizeInputs:  (i)   => i,
+  .mutation(toTrpcProcedure(HTPipeWithInfer({
+    extractAmbient:  (raw: { ctx: { user?: User } }) => ({ user: raw.ctx.user }),
+    sanitizeInputs:  (i: { id: string; name: string }) => i,
     preAuthorize:    (ctx) => !!ctx.ambient.user,
     finalAuthorize:  ()    => true,
     execute:         async (ctx) =>
-      ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
+      ThingModel.findByIdAndUpdate(
+        ctx.inputs.id,
+        { name: ctx.inputs.name },
+        { returnDocument: 'after' }
+      ).orFail(() => new HipNotFound()).exec(),
     redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-  }));
+  })));
 ```
 
 The lifecycle, the type-checking, the failure routing — all identical
@@ -320,7 +438,12 @@ post-response options that make sense without an HTTP response:
 `finally`, `scheduleAfterResponse`, and `onError` — which here sees only
 post-response failures (`phase: 'defer' | 'finally'`); lifecycle errors
 propagate to tRPC as before. `ctx.defer` tasks run after the procedure
-resolves successfully. There is no `etag` stage and no `responseMeta`.
+resolves successfully. There is no `etag` stage and no `responseMeta`
+(a shared pipe's is ignored). These options go in the adapter's second
+argument, not in the pipe: a fragment key named `onError`, `finally`,
+`afterResponse` or another adapter option is an error (`finally is an
+adapter option, not a stage: pass it as the adapter's second argument,
+as toExpressHandler(pipe, { finally })`).
 
 Note the input shape: tRPC procedures have a single `input` value rather
 than the HTTP `{ params, body, query, headers }` shape, so
@@ -331,21 +454,29 @@ the same way — the adapter decides what `sanitizeInputs` receives.
 
 ```ts
 import { Hono } from 'hono';
-import { toHonoHandler } from 'hipthrusts/hono';
+import { HTPipeWithInfer } from 'hipthrusts';
+import { toHonoHandler, type HonoRaw } from 'hipthrusts/hono';
 
 const app = new Hono();
 
-app.get('/things/:id', toHonoHandler({
-  extractAmbient:  (raw)    => ({ user: raw.c.get('user') }),
-  sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-  preAuthorize:    (ctx) => !!ctx.ambient.user,
+app.get('/things/:id', toHonoHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: HonoRaw) => ({
+    user: raw.c.get('user') as User | undefined,
+  }),
+  sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+    id: String(inputs.params.id),
+  }),
+  // (contributing the user: the stages after it get a User, not
+  // User | undefined)
+  preAuthorize:    (ctx) => ctx.ambient.user && { user: ctx.ambient.user },
   loadResources:   async (ctx) => ({
     thing: await ThingModel.findById(ctx.inputs.id).exec(),
   }),
-  finalAuthorize:  (ctx) => ctx.thing?.ownerId === ctx.ambient.user.id,
+  finalAuthorize:  (ctx) =>
+    ctx.thing?.ownerId === ctx.user.id && { thing: ctx.thing },
   execute:         (ctx) => ctx.thing,
   redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-}));
+})));
 ```
 
 The adapter parses the JSON body for non-`GET`/`HEAD`/`DELETE` methods
@@ -357,22 +488,32 @@ if you need it (e.g. cookies, session middleware values).
 
 ```ts
 import Fastify from 'fastify';
-import { toFastifyHandler } from 'hipthrusts/fastify';
+import { HipNotFound, HTPipeWithInfer } from 'hipthrusts';
+import { toFastifyHandler, type FastifyRaw } from 'hipthrusts/fastify';
 
 const app = Fastify();
 
-app.put('/things/:id', toFastifyHandler({
-  extractAmbient:  (raw)    => ({ user: (raw.req as any).user }),
-  sanitizeInputs:  (inputs) => ({
+app.put('/things/:id', toFastifyHandler(HTPipeWithInfer({
+  extractAmbient:  (raw: FastifyRaw) => ({
+    user: (raw.req as { user?: User }).user,
+  }),
+  sanitizeInputs:  (inputs: {
+    params: { id?: unknown };
+    body: { name?: unknown };
+  }) => ({
     id:   String(inputs.params.id),
-    name: String((inputs.body as any).name),
+    name: String(inputs.body.name),
   }),
   preAuthorize:    (ctx) => !!ctx.ambient.user,
   finalAuthorize:  () => true,
   execute:         async (ctx) =>
-    ThingModel.findByIdAndUpdate(ctx.inputs.id, { name: ctx.inputs.name }),
+    ThingModel.findByIdAndUpdate(
+      ctx.inputs.id,
+      { name: ctx.inputs.name },
+      { returnDocument: 'after' }
+    ).orFail(() => new HipNotFound()).exec(),
   redactResponse:  (t) => ({ id: t.id, name: t.name }),
-}));
+})));
 ```
 
 Fastify already parses `params`, `query`, and `body` for you, so the
@@ -382,21 +523,25 @@ adapter just hands them through.
 
 ```ts
 // app/things/[id]/route.ts
+import { HTPipeWithInfer } from 'hipthrusts';
 import { toNextHandler } from 'hipthrusts/next';
 import { readSession } from '@/lib/session';
 
 export const GET = toNextHandler(
-  {
-    extractAmbient:  (raw)    => ({ user: raw.user }),
-    sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
-    preAuthorize:    (ctx) => !!ctx.ambient.user,
+  HTPipeWithInfer({
+    extractAmbient:  (raw: { user?: User }) => ({ user: raw.user }),
+    sanitizeInputs:  (inputs: { params: { id?: unknown } }) => ({
+      id: String(inputs.params.id),
+    }),
+    preAuthorize:    (ctx) => ctx.ambient.user && { user: ctx.ambient.user },
     loadResources:   async (ctx) => ({
       thing: await ThingModel.findById(ctx.inputs.id).exec(),
     }),
-    finalAuthorize:  (ctx) => ctx.thing?.ownerId === ctx.ambient.user.id,
+    finalAuthorize:  (ctx) =>
+      ctx.thing?.ownerId === ctx.user.id && { thing: ctx.thing },
     execute:         (ctx) => ctx.thing,
     redactResponse:  (t)   => ({ id: t.id, name: t.name }),
-  },
+  }),
   {
     // Async setup that runs before the lifecycle; its result is merged
     // into `raw` so extractAmbient (and any other stage) can read it.
@@ -414,21 +559,27 @@ scheduled via Next's `after()`.
 
 ## Defining handlers away from the route
 
-Each adapter also exports an inference-friendly identity helper —
-`defineExpressHandler`, `defineHonoHandler`, `defineFastifyHandler`,
-`defineNextHandler`, and `defineTrpcProcedure` — for authoring a config
-separately from where it's mounted, without losing type checking:
+Each adapter also exports a define function — `defineExpressHandler`,
+`defineHonoHandler`, `defineFastifyHandler`, `defineNextHandler`, and
+`defineTrpcProcedure` — for writing a handler as one object, here or
+separately from where it's mounted. It types and checks the object as
+`HTPipeWithInfer(config)` does, with an unannotated `extractAmbient`
+given the adapter's raw request and an unannotated `extractInputs` (or
+`sanitizeInputs`) its canonical inputs, and reports a problem at the
+call; its result is a pipe (at run time, the object itself):
 
 ```ts
 import { defineExpressHandler, toExpressHandler } from 'hipthrusts/express';
 
 export const getThing = defineExpressHandler({
-  extractAmbient:  (raw)    => ({ user: raw.req.user }),
+  // (raw.req: express's Request; req.user as your auth middleware's
+  // types declare it)
+  extractAmbient:  (raw)    => ({ user: (raw.req as { user?: User }).user }),
   sanitizeInputs:  (inputs) => ({ id: String(inputs.params.id) }),
   preAuthorize:    (ctx)    => !!ctx.ambient.user,
   finalAuthorize:  ()       => true,
   execute:         (ctx)    => ({ id: ctx.inputs.id }),
-  redactResponse:  (t)      => t,
+  redactResponse:  (t)      => ({ id: t.id }),
 });
 
 // elsewhere:

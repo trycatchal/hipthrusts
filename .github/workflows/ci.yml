@@ -57,6 +57,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
+      # the stage-shape matrix test files are what the generator writes, and
+      # each case's error has the sentence the generator expects
+      - run: pnpm check:matrix
+      # test/refused holds valid code a refusal rejects: each marked line
+      # fails with its refusal's sentence, and nothing else fails
+      - run: pnpm check:refused
 
   build:
     runs-on: ubuntu-latest

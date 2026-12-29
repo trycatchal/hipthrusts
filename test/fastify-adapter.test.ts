@@ -51,18 +51,20 @@ describe('defineFastifyHandler', () => {
 
 describe('toFastifyHandler', () => {
   it('threads request data and sends JSON with a status', async () => {
-    const handler = toFastifyHandler({
-      sanitizeInputs: (i: { params: { name: string } }) => ({
-        name: i.params.name,
-      }),
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: { inputs: { name: string } }) => ({
-        greeting: `hi ${ctx.inputs.name}`,
-      }),
-      redactResponse: (u: any) => u,
-      responseMeta: { status: 201 },
-    });
+    const handler = toFastifyHandler(
+      defineFastifyHandler({
+        sanitizeInputs: (i: { params: { name: string } }) => ({
+          name: i.params.name,
+        }),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: { inputs: { name: string } }) => ({
+          greeting: `hi ${ctx.inputs.name}`,
+        }),
+        redactResponse: (u: any) => u,
+        responseMeta: { status: 201 },
+      })
+    );
     const reply = fakeReply();
     await handler(fakeReq({ params: { name: 'sam' } }) as any, reply);
     expect(reply.statusCode).toBe(201);
@@ -70,15 +72,17 @@ describe('toFastifyHandler', () => {
   });
 
   it('maps a HipError to its status with an error body', async () => {
-    const handler = toFastifyHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => {
-        throw new HipForbidden('denied');
-      },
-      finalAuthorize: () => true,
-      execute: () => ({}),
-      redactResponse: (u: any) => u,
-    });
+    const handler = toFastifyHandler(
+      defineFastifyHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => {
+          throw new HipForbidden('denied');
+        },
+        finalAuthorize: () => true,
+        execute: () => ({}),
+        redactResponse: (u: any) => u,
+      })
+    );
     const reply = fakeReply();
     await handler(fakeReq() as any, reply);
     expect(reply.statusCode).toBe(403);
@@ -86,15 +90,17 @@ describe('toFastifyHandler', () => {
   });
 
   it('redirects on a HipRedirect', async () => {
-    const handler = toFastifyHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new HipRedirect('/home');
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toFastifyHandler(
+      defineFastifyHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new HipRedirect('/home');
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const reply = fakeReply();
     await handler(fakeReq() as any, reply);
     expect(reply.redirectedTo).toBe('/home');
@@ -114,12 +120,12 @@ describe('fastify adapter options (Findings P1-5, P1-6)', () => {
     const seen: unknown[] = [];
     const boom = new Error('db down');
     const handler = toFastifyHandler(
-      {
+      defineFastifyHandler({
         ...okStages,
         execute: () => {
           throw boom;
         },
-      },
+      }),
       {
         onError: (e) => {
           seen.push(e);
@@ -135,7 +141,7 @@ describe('fastify adapter options (Findings P1-5, P1-6)', () => {
 
   it('afterResponse receives the final context after the reply is sent', async () => {
     let ctx: any;
-    const handler = toFastifyHandler(okStages, {
+    const handler = toFastifyHandler(defineFastifyHandler(okStages), {
       afterResponse: (c) => {
         ctx = c;
       },

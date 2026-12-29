@@ -325,6 +325,15 @@ function resolveIdSpec(
 // passes deps-met.
 export type LeanDocOf<TRaw> = TRaw & { _id: Types.ObjectId };
 
+// The type of the object a keyed loader below returns: its value under the
+// key it stores under. A loader stores under the one key it is given, so a
+// key typed as a union ('a' | 'b') gives a union of one-key objects, not one
+// object with every key; a later stage that reads a key must then handle its
+// absence. (StoredAt in index.ts, for these helpers.)
+type StoredAt<TKey extends string, TValue> = TKey extends string
+  ? Record<TKey, TValue>
+  : never;
+
 // ---------------------------------------------------------------------------
 // Everyday loader fragments. All PascalCase + stage-prefixed, matching the
 // core fragment-factory convention.
@@ -342,14 +351,14 @@ export function LoadManyTo<
 ): {
   loadResources: (
     context: SpecReq<TSpec>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw>[]>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw>[]>>;
 };
 export function LoadManyTo<TRaw, TKey extends string, TCtx extends object>(
   Model: Model<TRaw>,
   key: TKey,
   filterSelector: (context: TCtx) => Record<string, unknown>
 ): {
-  loadResources: (context: TCtx) => Promise<Record<TKey, LeanDocOf<TRaw>[]>>;
+  loadResources: (context: TCtx) => Promise<StoredAt<TKey, LeanDocOf<TRaw>[]>>;
 };
 export function LoadManyTo(
   Model: any,
@@ -382,7 +391,7 @@ export function LoadOneTo<
 ): {
   loadResources: (
     context: SpecReq<TSpec>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw> | null>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw> | null>>;
 };
 export function LoadOneTo<TRaw, TKey extends string, TCtx extends object>(
   Model: Model<TRaw>,
@@ -391,7 +400,7 @@ export function LoadOneTo<TRaw, TKey extends string, TCtx extends object>(
 ): {
   loadResources: (
     context: TCtx
-  ) => Promise<Record<TKey, LeanDocOf<TRaw> | null>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw> | null>>;
 };
 export function LoadOneTo(
   Model: any,
@@ -430,7 +439,7 @@ export function LoadByIdRequiredTo<
 ): {
   loadResources: (
     context: CtxRefReqBase<TPath>
-  ) => Promise<Record<TKey, LeanDocOf<TRaw>>>;
+  ) => Promise<StoredAt<TKey, LeanDocOf<TRaw>>>;
 };
 export function LoadByIdRequiredTo<
   TRaw,
@@ -442,7 +451,7 @@ export function LoadByIdRequiredTo<
   idSelector: (context: TCtx) => unknown,
   notFoundMessage?: string
 ): {
-  loadResources: (context: TCtx) => Promise<Record<TKey, LeanDocOf<TRaw>>>;
+  loadResources: (context: TCtx) => Promise<StoredAt<TKey, LeanDocOf<TRaw>>>;
 };
 export function LoadByIdRequiredTo(
   Model: any,
@@ -477,7 +486,7 @@ export function LoadDocByIdRequiredTo<
 ): {
   loadResources: (
     context: CtxRefReqBase<TPath>
-  ) => Promise<Record<TKey, HydratedDocument<TRaw>>>;
+  ) => Promise<StoredAt<TKey, HydratedDocument<TRaw>>>;
 };
 export function LoadDocByIdRequiredTo<
   TRaw,
@@ -491,7 +500,7 @@ export function LoadDocByIdRequiredTo<
 ): {
   loadResources: (
     context: TCtx
-  ) => Promise<Record<TKey, HydratedDocument<TRaw>>>;
+  ) => Promise<StoredAt<TKey, HydratedDocument<TRaw>>>;
 };
 export function LoadDocByIdRequiredTo(
   Model: any,
@@ -604,7 +613,7 @@ export function LoadScopedTo<TKey extends string>(
         composeScopedFilter(context.queryScope, extraFilter),
         options
       ),
-    } as Record<TKey, any[]>;
+    } as StoredAt<TKey, any[]>;
   });
 }
 
@@ -616,11 +625,28 @@ export function LoadScopedTo<TKey extends string>(
 // The third parameter takes an options bag ({ sort, limit, skip, projection,
 // lean, docsKey }); a bare string is accepted as the docs key for
 // backward compatibility.
-export function FindScoped<TKey extends string = 'scopedDocs'>(
+// (Overloads, so that each form types the rows by their key: an options
+// bag without a docsKey would otherwise infer TKey as string, and the
+// pipe refuses an execute whose context has an index signature. The first
+// takes options with no docsKey or docsKey 'scopedDocs', which includes a
+// value typed with the plain `FindScopedOptions`; any other docsKey must
+// be set in the options' type, since a `FindScopedOptions<'things'>`
+// whose docsKey may be missing may store under either key.)
+export function FindScoped(
+  Model: ModelWithFind,
+  extraFilter?: object,
+  options?: FindScopedOptions<'scopedDocs'>
+): FindScopedFragment<'scopedDocs'>;
+export function FindScoped<TKey extends string>(
+  Model: ModelWithFind,
+  extraFilter: object | undefined,
+  docsKeyOrOptions: TKey | (FindScopedOptions<TKey> & { docsKey: TKey })
+): FindScopedFragment<TKey>;
+export function FindScoped<TKey extends string>(
   Model: ModelWithFind,
   extraFilter?: object,
   docsKeyOrOptions?: TKey | FindScopedOptions<TKey>
-) {
+): FindScopedFragment<TKey> {
   const options: FindScopedOptions<TKey> =
     typeof docsKeyOrOptions === 'string'
       ? { docsKey: docsKeyOrOptions }
@@ -631,6 +657,17 @@ export function FindScoped<TKey extends string = 'scopedDocs'>(
     ...Execute((context: Record<TKey, any[]>) => context[key]),
   };
 }
+
+// (loadResources stores the rows under the one key it is given, so a key
+// typed as a union gives a union of one-key results. execute's context
+// stays one object type, as the pipe requires, and reads every member of
+// the union as set: no result provides them all, so the pipe refuses a
+// FindScoped called with a union-typed key. LoadScopedTo, with an execute
+// that reads each key optional, serves that case.)
+type FindScopedFragment<TKey extends string> = {
+  loadResources: (context: HasQueryScope) => Promise<StoredAt<TKey, any[]>>;
+  execute: (context: Record<TKey, any[]>) => any[];
+};
 
 interface HasValidateSync {
   validateSync(paths?: any, options?: any): { errors: any[] };
@@ -1438,12 +1475,18 @@ export function htMongooseFactory(mongoose: any) {
   function PojoToDocument<
     TPojoKey extends string,
     TMongooseModel extends Constructor<any>,
-    TContextIn extends { [key in TPojoKey]: any },
-  >(pojoKey: TPojoKey, modelClass: TMongooseModel, newDocKey: string) {
+    TContextIn extends { [key in TPojoKey]: unknown },
+    // (the key it stores the document under, so that the result is typed
+    // with it and a later stage can read it; a key typed as a union gives
+    // one result type per member, since only one key is stored)
+    TNewKey extends string = string,
+  >(pojoKey: TPojoKey, modelClass: TMongooseModel, newDocKey: TNewKey) {
     return LoadResources((context: TContextIn) => {
       return {
         [newDocKey]: new modelClass(context[pojoKey]),
-      };
+      } as TNewKey extends string
+        ? Record<TNewKey, InstanceType<TMongooseModel>>
+        : never;
     });
   }
 

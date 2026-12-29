@@ -117,19 +117,21 @@ describe('redactResponse context deps-met (P2-11)', () => {
   };
 
   it('a two-param redactor whose ctx key IS contributed compiles', () => {
-    const handler = toNextHandler({
-      ...baseStages,
-      finalAuthorize: () => ({ canSeeEmails: true }),
-      redactResponse: (
-        unsafe: { rows: { name: string; email: string }[] },
-        ctx: { canSeeEmails: boolean }
-      ) => (ctx.canSeeEmails ? unsafe.rows : []),
-    });
+    const handler = toNextHandler(
+      HTPipe({
+        ...baseStages,
+        finalAuthorize: () => ({ canSeeEmails: true }),
+        redactResponse: (
+          unsafe: { rows: { name: string; email: string }[] },
+          ctx: { canSeeEmails: boolean }
+        ) => (ctx.canSeeEmails ? unsafe.rows : []),
+      })
+    );
     expectTypeOf(handler).toBeFunction();
   });
 
   it('a two-param redactor requiring an un-contributed ctx key fails deps-met', () => {
-    // @ts-expect-error - nothing contributes `canSeeEmails` to the context
+    // @ts-expect-error - redactResponse reads ctx.canSeeEmails, but no stage that runs before redactResponse provides it
     toNextHandler({
       ...baseStages,
       finalAuthorize: () => true,

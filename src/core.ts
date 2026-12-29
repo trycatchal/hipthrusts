@@ -7,9 +7,8 @@ import {
   INTERNAL_ERROR_MESSAGE,
   isHipError,
 } from './errors.js';
+import type { ConfigDepsMet, NotNever } from './pipe-state.js';
 import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
   HasAllStagesDefined,
   HasExecute,
   HasExtractAmbient,
@@ -20,7 +19,6 @@ import {
   HasRedactResponse,
   HasRequiredStages,
   HasSanitizeInputs,
-  LoadResourcesDepsMet,
   OptionallyHasExecute,
   OptionallyHasExtractAmbient,
   OptionallyHasExtractInputs,
@@ -30,11 +28,8 @@ import {
   OptionallyHasRedactResponse,
   OptionallyHasSanitizeInputs,
   OptionalStagesShape,
-  PreAuthorizeDepsMet,
   PromiseOrSync,
   PromiseResolveOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
   DeferredTask,
   ETagResult,
   ReservedContextKey,
@@ -42,20 +37,17 @@ import {
 } from './types.js';
 import {
   assertAuthorizationContribution,
+  assertAuthorizationResult,
   assertNotThenable,
+  assertSpreadContribution,
   SyncStageName,
 } from './stage-results.js';
 
 export function withDefaultImplementations<
   TStrategy extends OptionalStagesShape &
     HasRequiredStages &
-    PreAuthorizeDepsMet<TStrategy> &
-    LoadResourcesDepsMet<TStrategy> &
-    FinalAuthorizeDepsMet<TStrategy> &
-    ExecuteDepsMet<TStrategy> &
-    RedactResponseDepsMet<TStrategy> &
-    ReservedKeysUnshadowed<TStrategy>,
->(strategy: TStrategy): HasAllStagesDefined {
+    ConfigDepsMet<TStrategy>,
+>(this: NotNever<TStrategy>, strategy: TStrategy): HasAllStagesDefined {
   return {
     ...(strategy as any),
     extractAmbient:
@@ -125,13 +117,21 @@ export function isHasRedactResponse<TContextIn, TContextOut>(
   return !!(thing && thing.redactResponse);
 }
 
-// An authorization stage passes by returning `true` or an object (an object
-// also contributes its keys to the shared context). Only `false` (or a falsy
-// non-object) denies. An empty object `{}` PASSES — it just contributes nothing.
-// Some objects are never a pass: a Promise (preAuthorize is synchronous, so an
-// `async` preAuthorize would otherwise pass even when it resolves to false),
-// an iterable (array, Map, Set, generator, effect value) or an Error. Those
-// throw HipInternal (500). `stage` only names the stage in that error.
+// An authorization stage passes by returning `true` or an object whose
+// spread loses nothing (a plain object whose own keys are all enumerable,
+// or a class instance whose data is all own, enumerable fields; see
+// spreadKeepsEverything), which also contributes its keys to the shared
+// context. A falsy value (false, null, undefined, '', 0, 0n, NaN) denies.
+// An empty object `{}` PASSES — it just contributes nothing.
+// Anything else is a bug in the stage, and throws HipInternal (500): a
+// Promise (preAuthorize is synchronous, so an `async` preAuthorize would
+// otherwise pass even when it resolves to false), an iterable (array, Map,
+// Set, generator, effect value), an Error, any other object whose spread
+// would lose something (an object with a non-enumerable own key, a class
+// instance with methods or getters, a Date; see spreadKeepsEverything),
+// and a truthy value that isn't an
+// object (a string, a number, a function), which used to deny. `stage`
+// only names the stage in that error.
 export function authorizationPassed<TAuthOut extends boolean | object>(
   authOut: TAuthOut,
   stage?: 'preAuthorize' | 'finalAuthorize'
@@ -143,11 +143,14 @@ export function authorizationPassed<TAuthOut extends boolean | object>(
   if (authOut === true) {
     return true;
   }
-  if (!!authOut && typeof authOut === 'object') {
+  if (!authOut) {
+    return false;
+  }
+  if (typeof authOut === 'object') {
     assertAuthorizationContribution(authOut, stage);
     return true;
   }
-  return false;
+  return assertAuthorizationResult(authOut, stage);
 }
 
 function transformThrowSync<TOrigFn extends (param: any) => any>(
@@ -261,7 +264,8 @@ export interface LifecycleOptions {
 
 // The successful outcome of a lifecycle run. `notModified: true` means the
 // `etag` stage matched: execute and redactResponse were skipped, there is no
-// response body, and `context` is the context execute would have received.
+// response body, and `context` is the context execute would have received,
+// with `response` set to undefined.
 export type LifecycleResult =
   | {
       notModified: false;
@@ -283,15 +287,10 @@ export type LifecycleResult =
 // context is transport-agnostic; adapters use it to derive their own response
 // metadata (e.g. HTTP status/headers via `responseMeta`).
 export async function executeHipthrustable<
-  TConf extends HasAllStagesDefined &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf>,
+  TConf extends HasAllStagesDefined & ConfigDepsMet<TConf>,
   TRaw,
 >(
+  this: NotNever<TConf>,
   requestHandler: TConf,
   raw: TRaw,
   options: LifecycleOptions = {}
@@ -343,6 +342,7 @@ export async function executeHipthrustable<
     typeof safeInputs === 'object' &&
     UNSAFE_SLICES in safeInputs
   ) {
+    assertSpreadContribution(safeInputs, 'sanitizeInputs');
     safeInputs = { ...(safeInputs as object) };
     delete (safeInputs as Record<PropertyKey, unknown>)[UNSAFE_SLICES];
   }
@@ -389,12 +389,13 @@ export async function executeHipthrustable<
   // when a required resource is missing. An unknown throw here — a dropped DB
   // connection, a bug — becomes a 500 with the original error chained as
   // `cause`, so infra failures no longer masquerade as "not found".
-  const attachedDataContextOnly =
-    (await transformThrowPossiblyAsync(
-      internalFrom,
-      requestHandler.loadResources,
-      preAuthContext
-    )) || {};
+  const loadResourcesResult = await transformThrowPossiblyAsync(
+    internalFrom,
+    requestHandler.loadResources,
+    preAuthContext
+  );
+  assertSpreadContribution(loadResourcesResult, 'loadResources');
+  const attachedDataContextOnly = loadResourcesResult || {};
   assertNoReservedKeys('loadResources', attachedDataContextOnly);
   const attachedDataContext = { ...preAuthContext, ...attachedDataContextOnly };
 
@@ -444,7 +445,7 @@ export async function executeHipthrustable<
         return {
           notModified: true,
           response: undefined,
-          context: finalAuthContext,
+          context: { ...finalAuthContext, response: undefined },
           etag: resolved.etag,
           deferred,
         };
@@ -466,6 +467,13 @@ export async function executeHipthrustable<
     // `defer` is re-applied last: execute's output keys are response data
     // and may legitimately be named anything, but they must not replace the
     // lifecycle's own `defer` on the final context.
+    // execute's result is the response, so it isn't required to be a plain
+    // object (a class instance, such as an ORM document, is normal here).
+    // Spread, an object keeps only its own enumerable keys: for a class
+    // instance its own fields (for a Mongoose document, its internals such
+    // as _doc and $isNew), not its class's getters and methods, so a
+    // functional responseMeta reads such a response through ctx.response.
+    // (Not checked: the types give the context execute's result type.)
     const context =
       unsafeResponse !== null && typeof unsafeResponse === 'object'
         ? {

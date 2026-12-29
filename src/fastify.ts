@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable } from './core.js';
 import {
   hipErrorToBody,
@@ -16,7 +17,6 @@ import {
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
-  HttpHandlerConfig,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -27,17 +27,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
-  HasRequiredStages,
-  LoadResourcesDepsMet,
-  OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
-  PreAuthorizeOutIsSync,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // The raw envelope a fastify handler receives. Fastify parses params/query/body
 // for us, so the baseline reads them straight off the request.
@@ -55,52 +45,37 @@ function fastifyBaselineExtractInputs(raw: FastifyRaw): HttpRawInputs {
   };
 }
 
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly fastify config authoring. Mirrors
-// defineExpressHandler; pass the result to toFastifyHandler.
-export const defineFastifyHandler = <
-  TInputs = HttpRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
->(
-  config: HttpHandlerConfig<
-    FastifyRaw,
-    TInputs,
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toFastifyHandler, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw FastifyRaw and an unannotated extractInputs (or
+// sanitizeInputs) the canonical { params, query, body, headers }.
+export const defineFastifyHandler: DefineFn<
+  FastifyRaw,
+  HttpRawInputs,
+  'defineFastifyHandler'
+> = ((config: unknown) => config) as never;
 
 export function toFastifyHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineFastifyHandler'
+  >,
+>(
+  this: NotNever<TConf>,
+  handlingStrategy: TConf,
+  options?: HttpAdapterOptions
+): (req: FastifyRequest, reply: FastifyReply) => Promise<never>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toFastifyHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HttpAdapterOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<FastifyRaw>(
     handlingStrategy,
-    fastifyBaselineExtractInputs
+    fastifyBaselineExtractInputs,
+    'toFastifyHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 
@@ -623,16 +598,16 @@ function ownReplySerializer(
 // the defaults.
 export function makeFastifyHandlerFactory(defaults: HttpAdapterOptions) {
   return function toFastifyHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
-  >(handlingStrategy: TConf, options: HttpAdapterOptions = {}) {
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineFastifyHandler'
+    >,
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HttpAdapterOptions = {}
+  ) {
     return toFastifyHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

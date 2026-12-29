@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -15,7 +16,6 @@ import {
   HasResponseMeta,
   httpLifecycleOptions,
   HttpAdapterOptions,
-  HttpHandlerConfig,
   HttpRawInputs,
   INTERNAL_ERROR_BODY,
   makeAfterResponseRunner,
@@ -25,17 +25,7 @@ import {
   withKnownErrorKind,
   withSendableHeaders,
 } from './http-adapter.js';
-import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
-  HasRequiredStages,
-  LoadResourcesDepsMet,
-  OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
-  PreAuthorizeOutIsSync,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // App Router route context: params arrive as a Promise.
 export interface NextRouteContext {
@@ -72,52 +62,37 @@ function nextBaselineExtractInputs(raw: NextRaw): HttpRawInputs {
   };
 }
 
-type InferredHandlerConfig = OptionalStagesShape &
-  HasRequiredStages &
-  HasResponseMeta;
-
-// Identity function for inference-friendly Next.js config authoring. Mirrors
-// defineExpressHandler; pass the result to toNextHandler.
-export const defineNextHandler = <
-  TInputs = HttpRawInputs,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
->(
-  config: HttpHandlerConfig<
-    NextRaw,
-    TInputs,
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
-): InferredHandlerConfig => config as unknown as InferredHandlerConfig;
+// Types a handler written as one object for toNextHandler, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw NextRaw and an unannotated extractInputs (or
+// sanitizeInputs) the canonical { params, query, body, headers }.
+export const defineNextHandler: DefineFn<
+  NextRaw,
+  HttpRawInputs,
+  'defineNextHandler'
+> = ((config: unknown) => config) as never;
 
 export function toNextHandler<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf> &
-    HasResponseMeta,
->(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape & HasResponseMeta,
+    'defineNextHandler'
+  >,
+>(
+  this: NotNever<TConf>,
+  handlingStrategy: TConf,
+  options?: HipNextHandlerOptions
+): (req: NextRequest, routeContext?: NextRouteContext) => Promise<NextResponse>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toNextHandler(
+  handlingStrategy: OptionalStagesShape & HasResponseMeta & HasRequiredStages,
+  options: HipNextHandlerOptions = {}
+) {
   const fullHipthrustable = composeHttpHipthrustable<NextRaw>(
     handlingStrategy,
-    nextBaselineExtractInputs
+    nextBaselineExtractInputs,
+    'toNextHandler'
   );
   const responseMeta = handlingStrategy.responseMeta;
 
@@ -258,16 +233,16 @@ async function scheduleAfterResponse(
 // Per-call options merge OVER the defaults.
 export function makeNextHandlerFactory(defaults: HipNextHandlerOptions) {
   return function toNextHandlerWithDefaults<
-    TConf extends OptionalStagesShape &
-      HasRequiredStages &
-      PreAuthorizeDepsMet<TConf> &
-      LoadResourcesDepsMet<TConf> &
-      FinalAuthorizeDepsMet<TConf> &
-      ExecuteDepsMet<TConf> &
-      RedactResponseDepsMet<TConf> &
-      ReservedKeysUnshadowed<TConf> &
-      HasResponseMeta,
-  >(handlingStrategy: TConf, options: HipNextHandlerOptions = {}) {
+    TConf extends HipAdapterGate<
+      TConf,
+      OptionalStagesShape & HasResponseMeta,
+      'defineNextHandler'
+    >,
+  >(
+    this: NotNever<TConf>,
+    handlingStrategy: TConf,
+    options: HipNextHandlerOptions = {}
+  ) {
     return toNextHandler(handlingStrategy, { ...defaults, ...options });
   };
 }

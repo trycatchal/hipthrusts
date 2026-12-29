@@ -4,26 +4,19 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import { assertNotThenable } from './stage-results.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
+import {
+  assertFragment,
+  assertNotThenable,
+  assertExtractedInputs,
+} from './stage-results.js';
 import { HipRedirect } from './errors.js';
 import {
   FinallyInfo,
   HttpAdapterOptions,
   makeAfterResponseRunner,
 } from './http-adapter.js';
-import {
-  ExecuteDepsMet,
-  FinalAuthorizeDepsMet,
-  HasRequiredStages,
-  LoadResourcesDepsMet,
-  OptionalStagesShape,
-  PreAuthorizeDepsMet,
-  HasDefer,
-  PromiseOrSync,
-  RedactResponseDepsMet,
-  ReservedKeysUnshadowed,
-  PreAuthorizeOutIsSync,
-} from './types.js';
+import { HasRequiredStages, OptionalStagesShape } from './types.js';
 
 // The raw envelope a tRPC procedure resolver receives: a context and a parsed input.
 export interface TrpcRaw<TCtx = unknown, TInput = unknown> {
@@ -39,89 +32,18 @@ function trpcBaselineExtractInputs<TInput>(
   return raw.input;
 }
 
-// Handler config the dev writes for a tRPC procedure. `extractInputs` chains
-// AFTER the adapter baseline (which hands through the parsed `input`); if
-// omitted, the parsed input flows directly to sanitizeInputs. There is no
-// responseMeta/status here — tRPC procedures return their value directly.
-type TrpcHandlerConfig<
-  TCtx = unknown,
-  TInput = unknown,
-  TInputs = TInput,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
-> = {
-  extractAmbient?: (raw: TrpcRaw<TCtx, TInput>) => TAmbient;
-  extractInputs?: (canonical: TInput) => TInputs;
-  sanitizeInputs: (unsafe: TInputs) => TSafeInputs;
-  preAuthorize: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient })
-  ) => TPreAuthOut;
-  loadResources?: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut>
-  ) => PromiseOrSync<TLoadResourcesOut>;
-  finalAuthorize: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut>
-  ) => PromiseOrSync<TFinalAuthOut>;
-  execute: (
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut> &
-      Awaited<TFinalAuthOut>
-  ) => PromiseOrSync<TUnsafeResponse>;
-  redactResponse: (
-    unsafe: Awaited<TUnsafeResponse>,
-    context: { inputs: Awaited<TSafeInputs> } & HasDefer &
-      ([TAmbient] extends [never] ? {} : { ambient: TAmbient }) &
-      Awaited<TPreAuthOut> &
-      Awaited<TLoadResourcesOut> &
-      Awaited<TFinalAuthOut>
-  ) => TResponse;
-};
-
-type InferredTrpcConfig = OptionalStagesShape & HasRequiredStages;
-
-// Identity function for inference-friendly tRPC config authoring. Mirrors
-// defineExpressHandler; pass the result to toTrpcProcedure.
-export const defineTrpcProcedure = <
-  TCtx = unknown,
-  TInput = unknown,
-  TInputs = TInput,
-  TSafeInputs = any,
-  TAmbient = never,
-  TPreAuthOut = unknown,
-  TLoadResourcesOut = unknown,
-  TFinalAuthOut = unknown,
-  TUnsafeResponse = unknown,
-  TResponse = unknown,
->(
-  config: TrpcHandlerConfig<
-    TCtx,
-    TInput,
-    TInputs,
-    TSafeInputs,
-    TAmbient,
-    TPreAuthOut,
-    TLoadResourcesOut,
-    TFinalAuthOut,
-    TUnsafeResponse,
-    TResponse
-  > &
-    // preAuthorize is synchronous: a Promise-returning one is a compile
-    // error here, since the erased result can't be checked by the adapter.
-    PreAuthorizeOutIsSync<TPreAuthOut>
-): InferredTrpcConfig => config as unknown as InferredTrpcConfig;
+// Types a handler written as one object for toTrpcProcedure, as
+// defineExpressHandler does (see DefineFn), with an unannotated
+// extractAmbient given the raw { ctx, input } and an unannotated
+// extractInputs (or sanitizeInputs) the parsed input. `extractInputs`
+// chains AFTER the adapter baseline (which hands through the parsed
+// `input`). There is no responseMeta here: tRPC procedures return their
+// value directly.
+export const defineTrpcProcedure: DefineFn<
+  TrpcRaw,
+  unknown,
+  'defineTrpcProcedure'
+> = ((config: unknown) => config) as never;
 
 // tRPC has no HTTP response lifecycle, so of the HTTP adapters' options only
 // the post-response ones apply. ctx.defer tasks run after the procedure
@@ -137,15 +59,23 @@ export interface TrpcProcedureOptions {
 }
 
 export function toTrpcProcedure<
-  TConf extends OptionalStagesShape &
-    HasRequiredStages &
-    PreAuthorizeDepsMet<TConf> &
-    LoadResourcesDepsMet<TConf> &
-    FinalAuthorizeDepsMet<TConf> &
-    ExecuteDepsMet<TConf> &
-    RedactResponseDepsMet<TConf> &
-    ReservedKeysUnshadowed<TConf>,
->(handlingStrategy: TConf, options: TrpcProcedureOptions = {}) {
+  TConf extends HipAdapterGate<
+    TConf,
+    OptionalStagesShape,
+    'defineTrpcProcedure'
+  >,
+>(
+  this: NotNever<TConf>,
+  handlingStrategy: TConf,
+  options?: TrpcProcedureOptions
+): <TCtx, TInput>(opts: { ctx: TCtx; input: TInput }) => Promise<unknown>;
+// The gate above is a conditional type, which hides the config's members
+// from the body; past it, the config is a handler of this shape.
+export function toTrpcProcedure(
+  handlingStrategy: OptionalStagesShape & HasRequiredStages,
+  options: TrpcProcedureOptions = {}
+) {
+  assertFragment(handlingStrategy, "toTrpcProcedure's handler", true);
   assertHipthrustable(handlingStrategy);
 
   const handlerExtract = (handlingStrategy as any).extractInputs;
@@ -162,6 +92,7 @@ export function toTrpcProcedure<
           additions !== null &&
           typeof additions === 'object'
         ) {
+          assertExtractedInputs(additions);
           return { ...(canonical as object), ...(additions as object) };
         }
         // For non-object inputs, the handler's extractInputs fully owns the result.

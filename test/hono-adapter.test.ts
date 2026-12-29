@@ -61,18 +61,20 @@ describe('defineHonoHandler', () => {
 
 describe('toHonoHandler', () => {
   it('responds with JSON and a responseMeta status', async () => {
-    const handler = toHonoHandler({
-      sanitizeInputs: (i: { params: { name: string } }) => ({
-        name: i.params.name,
-      }),
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: { inputs: { name: string } }) => ({
-        greeting: `hi ${ctx.inputs.name}`,
-      }),
-      redactResponse: (u: any) => u,
-      responseMeta: { status: 201 },
-    });
+    const handler = toHonoHandler(
+      defineHonoHandler({
+        sanitizeInputs: (i: { params: { name: string } }) => ({
+          name: i.params.name,
+        }),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: { inputs: { name: string } }) => ({
+          greeting: `hi ${ctx.inputs.name}`,
+        }),
+        redactResponse: (u: any) => u,
+        responseMeta: { status: 201 },
+      })
+    );
     const c = fakeContext({ params: { name: 'sam' }, body: {} });
     await handler(c);
     expect(c.calls.json.body).toEqual({ greeting: 'hi sam' });
@@ -80,28 +82,32 @@ describe('toHonoHandler', () => {
   });
 
   it('skips body parsing for GET requests', async () => {
-    const handler = toHonoHandler({
-      sanitizeInputs: (i: { body: any }) => ({ body: i.body }),
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: (ctx: { inputs: { body: any } }) => ctx.inputs,
-      redactResponse: (u: any) => u,
-    });
+    const handler = toHonoHandler(
+      defineHonoHandler({
+        sanitizeInputs: (i: { body: any }) => ({ body: i.body }),
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: (ctx: { inputs: { body: any } }) => ctx.inputs,
+        redactResponse: (u: any) => u,
+      })
+    );
     const c = fakeContext({ method: 'GET' });
     await handler(c);
     expect(c.calls.json.body).toEqual({ body: {} });
   });
 
   it('maps a HipError to its status with an error body', async () => {
-    const handler = toHonoHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => {
-        throw new HipForbidden('denied');
-      },
-      finalAuthorize: () => true,
-      execute: () => ({}),
-      redactResponse: (u: any) => u,
-    });
+    const handler = toHonoHandler(
+      defineHonoHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => {
+          throw new HipForbidden('denied');
+        },
+        finalAuthorize: () => true,
+        execute: () => ({}),
+        redactResponse: (u: any) => u,
+      })
+    );
     const c = fakeContext({ body: {} });
     await handler(c);
     expect(c.calls.json.status).toBe(403);
@@ -109,15 +115,17 @@ describe('toHonoHandler', () => {
   });
 
   it('redirects on a HipRedirect', async () => {
-    const handler = toHonoHandler({
-      sanitizeInputs: (i: any) => i,
-      preAuthorize: () => true,
-      finalAuthorize: () => true,
-      execute: () => {
-        throw new HipRedirect('/dashboard', 301);
-      },
-      redactResponse: (u: any) => u,
-    });
+    const handler = toHonoHandler(
+      defineHonoHandler({
+        sanitizeInputs: (i: any) => i,
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => {
+          throw new HipRedirect('/dashboard', 301);
+        },
+        redactResponse: (u: any) => u,
+      })
+    );
     const c = fakeContext({ body: {} });
     await handler(c);
     expect(c.calls.redirect).toEqual({ url: '/dashboard', code: 301 });
@@ -134,7 +142,7 @@ describe('hono adapter options (Findings P1-5, P2-12.2)', () => {
   };
 
   it('a malformed JSON body responds 422 by default', async () => {
-    const handler = toHonoHandler(okStages, {});
+    const handler = toHonoHandler(defineHonoHandler(okStages), {});
     const c = fakeContext({ bodyText: '{not json' });
     await handler(c);
     expect(c.calls.json.status).toBe(422);
@@ -142,7 +150,9 @@ describe('hono adapter options (Findings P1-5, P2-12.2)', () => {
   });
 
   it('allowMalformedBody restores the old coerce-to-{} behavior', async () => {
-    const handler = toHonoHandler(okStages, { allowMalformedBody: true });
+    const handler = toHonoHandler(defineHonoHandler(okStages), {
+      allowMalformedBody: true,
+    });
     const c = fakeContext({ bodyText: '{not json' });
     await handler(c);
     expect(c.calls.json.status).toBe(200);
@@ -152,12 +162,12 @@ describe('hono adapter options (Findings P1-5, P2-12.2)', () => {
     const seen: unknown[] = [];
     const boom = new Error('db down');
     const handler = toHonoHandler(
-      {
+      defineHonoHandler({
         ...okStages,
         execute: () => {
           throw boom;
         },
-      },
+      }),
       {
         onError: (e) => {
           seen.push(e);
@@ -173,7 +183,7 @@ describe('hono adapter options (Findings P1-5, P2-12.2)', () => {
 
   it('afterResponse receives the final context', async () => {
     let ctx: any;
-    const handler = toHonoHandler(okStages, {
+    const handler = toHonoHandler(defineHonoHandler(okStages), {
       afterResponse: (c2) => {
         ctx = c2;
       },

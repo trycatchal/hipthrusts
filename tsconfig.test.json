@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.base.json",
   "include": ["test/**/*.ts", "examples/**/*.ts", "src/**/*.ts"],
+  "exclude": ["test/refused/**"],
   "compilerOptions": {
     "module": "esnext",
     "moduleResolution": "bundler",
