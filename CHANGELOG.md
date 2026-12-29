@@ -124,6 +124,26 @@ Runtime (no compile error unless noted):
   `RangeError`. ([Changed](#changed))
 - [ ] **Hono sends `responseMeta`'s `Content-Type`**, not
   `application/json`: drop it where the body should go out as JSON.
+- [ ] **`hipthrusts/user` checkers** return `false` (a denial) where
+  1.4.0 matched: a role string where `oneOfRolesIsOneOf` reads an array
+  (wrap it, `[role]`); allowed roles passed as a string to `roleIsOneOf`
+  (a substring match) or `oneOfRolesIsOneOf` (which matched a
+  one-character role); `true` against `'true'` and `Infinity` against
+  `'Infinity'`; ids that are arrays, or objects other than a BSON
+  `ObjectId` or `UUID` (two plain objects or two class instances matched
+  as `'[object Object]'`, an object with its own `toString`, a `Date`,
+  `Error` or typed array by its string); an id or role key found only on
+  `Object.prototype`, `Array.prototype` or `Function.prototype`, or more
+  than 64 prototypes down; a hole in a role array; allowed roles that
+  `oneOfRolesIsOneOf`'s `for…in` found as inherited or extra keys of the
+  array (it now reads them by index); an empty-string role;
+  symbol and function ids (compared by their string); and a principal or
+  `this` that is a function. Hydrated mongoose documents and class getters
+  still work. Ids `0` and `0n` now match, as `'0'` did. They return
+  `false`, not the falsy value they stopped at. Their parameter types now
+  accept a principal or `this` typed `{}`, `object` or
+  `Record<string, unknown>`, which 1.4.0 rejected; a missing key gives
+  `false`. ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -458,6 +478,63 @@ Types (each closes a hole; see [Changed](#changed)):
   only) for code that reads a replaced key; it was a soundness hole.
   **Workaround for older versions:** don't return `inputs` or `ambient`
   from a stage; return what it adds under a key of its own.
+
+- **`oneOfRolesIsOneOf` and `roleIsOneOf` no longer substring-match a
+  string.** The `hipthrusts/user` role checkers trust their parameter
+  types, but principals are often typed `any` (a decoded token, a session
+  blob). When the principal's role key held a string instead of an
+  array, `oneOfRolesIsOneOf(['admin'])` ran
+  `'readonly-admin'.includes('admin')`, a substring match, so a role of `'readonly-admin'`, `'superadmin'` or
+  `'not-admin'` passed a check for `'admin'`; `roleIsOneOf` did the same
+  when its allowed roles were a string (`roleIsOneOf('readonly-admin')`
+  passed a role of `'admin'`). Now `oneOfRolesIsOneOf` returns `false`
+  unless the role key holds an array, `roleIsOneOf` returns `false`
+  unless the allowed roles are an array and the role is a non-empty
+  string, and both compare whole roles with `===`. **Workaround for
+  older versions:** upgrade. Until then, don't pass a principal you
+  haven't validated to these checkers: validate it where it is decoded,
+  and check the role yourself. Read the role key only as an own property
+  of the principal (`Object.hasOwn`); for `roleIsOneOf` it must hold a
+  non-empty string, and for `oneOfRolesIsOneOf` an array you compare
+  with an indexed loop (`Array.isArray`, every index `0…length-1` an own
+  property holding a string). Compare against an allowed-roles array the
+  same way, never with `includes` on a value you haven't checked. In 1.4.x `oneOfRolesIsOneOf` also walks the allowed
+  roles with `for…in` (see the prototype-pollution entry below), so no check on the
+  principal makes it safe while prototype pollution is possible.
+- **`idOnKeyIs` no longer treats any two objects as the same id.** It
+  compared `toString()` results, so two plain objects, or a plain object
+  and the string `'[object Object]'`, both gave `'[object Object]'` and
+  matched: a principal whose id was an object (a malformed token claim)
+  was the assignee of every document whose id was one too. An array also
+  matched the id it stringified to (`['abc']` and `'abc'`). Now an id is
+  a non-empty string, a finite number, a bigint, or a BSON `ObjectId` or
+  `UUID`, compared by string form, and anything else gives `false`.
+  **Workaround for older versions:** before calling the checker, check
+  that both ids, the record's and the principal's, are own properties
+  (`Object.hasOwn`) holding non-empty strings (call `.toHexString()` on
+  an `ObjectId` yourself).
+- **A polluted prototype no longer supplies a role or id to the
+  `hipthrusts/user` checkers.** They read the role and id keys as an own
+  property or from a class or model prototype (so hydrated mongoose
+  documents and class getters still work), each once, but never from
+  `Object.prototype`, `Array.prototype` or `Function.prototype`: with
+  `Object.prototype.role = ['admin']` set by a prototype-pollution bug,
+  `oneOfRolesIsOneOf(['admin'])({})` passed. They also skip holes in role
+  arrays (`Object.prototype[0] = 'admin'` filled `new Array(1)`), no
+  longer call the role array's own `includes`, and read an id's
+  `_bsontype` and `toHexString` the same way. The checkers' parameter
+  types now accept any value at the key (an optional `ObjectId` field,
+  say), since it is checked at run time; a key missing from a type that
+  declares properties is still an error, while a type that declares none
+  (`{}`, `object`, `Record<string, unknown>`), which 1.4.0 rejected, is
+  accepted and fails closed at run time (a missing key gives `false`).
+  1.4.x's `oneOfRolesIsOneOf` also walked the allowed roles with
+  `for…in`, which visits inherited enumerable keys and extra keys on the
+  array, so `Object.prototype.x = 'admin'` added `'admin'` to every
+  allowed list; it now reads them by index. **Workaround for older
+  versions:** as in the two entries above, check roles and ids yourself
+  (own properties on both the principal and the record, indexed loops
+  over checked arrays) rather than through the 1.4.x checkers.
 
 ### Added
 
