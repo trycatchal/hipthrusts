@@ -628,7 +628,7 @@ describe('composed stage types', () => {
       NotSuspended,
       Rest
     );
-    // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+    // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
     const handler = withDefaultImplementations(pipe);
     // the account is flagged (under flag_archived), but the deny check read
     // ctx.flag_suspended, which nothing stored

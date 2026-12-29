@@ -13,8 +13,8 @@
 // The cases below are valid code: each reads the key the result does hold.
 // The refusal rejects them with "<stage> returns a type with an index
 // signature (its values: …), so it may hold any key, the lifecycle's
-// reserved defer included; declare the keys it returns (Record<string,
-// never> or {} for none)". The rewrite: declare the keys; for a factory,
+// reserved inputs, ambient and defer included; declare the keys it returns
+// (Record<string, never> or {} for none)". The rewrite: declare the keys; for a factory,
 // make it generic in the key (`<K extends `flag_${string}`>(key: K) => …`),
 // so that each call's result has its own key.
 //

@@ -1001,12 +1001,12 @@ type SameKindMsg<Stage extends string, Need, Av> =
       : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need
         ? Explain<Need[K], ValAt<Av, K>, Str<K>> extends infer E
           ? E extends ['missing', infer Path extends string]
-            ? // (the earlier one's inputs / ambient replaced the
-              // lifecycle's: name that, as ReplacedMsg does)
+            ? // (the earlier one returned inputs / ambient, which the
+              // lifecycle reserves: name that, as ShadowMsg does)
               Path extends `${infer K extends LifecycleObjKey}.${infer Sub}`
               ? Sub extends `${string}.${string}`
                 ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
-                : `${Stage} reads ctx.${Path}, but the ${Stage} before it returns ${K} without ${Sub}, and its ${K} replaces ${LifecycleStage<K>}'s; return ${Sub} in that ${Stage}'s ${K} too (${K}: { ...ctx.${K}, … }), or return it under another key`
+                : `${Stage} contributes ctx.${K}, but that key is reserved by the lifecycle; rename it`
               : `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
             : E extends ['type', infer Path extends string, infer N, infer P]
               ? AsBoth<
@@ -2216,8 +2216,9 @@ export type CtxBase<S extends St> = S extends unknown
       HasDefer
   : never;
 // (a later kind's key replaces an earlier kind's, as the lifecycle spreads
-// each stage's result over the context: see Over. A preAuthorize that
-// returns `inputs` or `ambient` replaces the lifecycle's.)
+// each stage's result over the context: see Over. A stage may not return
+// the lifecycle's own `inputs`, `ambient` or `defer`: ShadowMsg refuses
+// it, and the lifecycle answers a 500.)
 type BeforeLoad<S extends St> = Over<Base<S>, S['pre']>;
 type BeforeFinal<S extends St> = Over<BeforeLoad<S>, S['load']>;
 type BeforeExec<S extends St> = Over<BeforeFinal<S>, S['final']>;
@@ -3224,7 +3225,7 @@ export type ShadowMsg<Stage extends string, T> = [IndexRet<T>] extends [never]
   ? [Shadow<T>] extends [never]
     ? never
     : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`
-  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)`;
+  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)`;
 export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 

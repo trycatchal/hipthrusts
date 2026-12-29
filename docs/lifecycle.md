@@ -62,8 +62,15 @@ returned.
 `extractAmbient`'s output lives at `ctx.ambient`. `sanitizeInputs`'s output
 lives at `ctx.inputs`. Outputs from `preAuthorize` / `loadResources` /
 `finalAuthorize` are spread at the top level of `ctx`. From `preAuthorize`
-on, `ctx.defer` is there too ([post-response work](#post-response-work-ctxdefer));
-the name is reserved, so a stage may not return a `defer` key.
+on, `ctx.defer` is there too ([post-response work](#post-response-work-ctxdefer)).
+`defer`, `inputs` and `ambient` are reserved: a `preAuthorize`,
+`loadResources` or `finalAuthorize` result may not have those keys (a
+compile error, and a `500` if one slips past the types), so a later stage
+never reads a stage's value as the sanitized inputs or the trusted ambient.
+Return what a stage adds under a key of its own, and pick the fields you
+need from a loaded record rather than spreading it. `execute`'s result may
+have them, since it is response data, but the final context keeps the
+lifecycle's own.
 
 Authorization stages return `true` to pass, `false` to deny, or an
 **object** to pass *and* contribute that object to the context. So

@@ -1,6 +1,6 @@
 // Runtime checks on what a stage returned. Internal: not an entry point.
 import { HipBadInputs, HipInternal, INTERNAL_ERROR_MESSAGE } from './errors.js';
-import type { AllStageKeys } from './types.js';
+import type { AllStageKeys, ReservedContextKey } from './types.js';
 
 // The stages the lifecycle calls WITHOUT awaiting them.
 export type SyncStageName =
@@ -659,6 +659,35 @@ export function assertSpreadContribution(
     reason: `hipthrusts: ${stage} returned ${describeValue(value)}${spreadLoss(value, `${stage}'s result into ${SPREAD_INTO[stage]}`)}, so return a plain object, such as { key: value }, or a falsy value for nothing`,
   });
 }
+// The keys the lifecycle itself puts on every stage context from
+// preAuthorize onward: the sanitized `inputs`, the trusted `ambient` and
+// `defer`. Runtime half of ReservedKeysUnshadowed: a preAuthorize,
+// loadResources or finalAuthorize contribution (or a part of a composed one)
+// may never replace one of them, since every later stage would read the
+// replacement as validated input or trusted ambient (an `any`-typed stage
+// slips past the type check, so this is not redundant).
+const RESERVED_CONTEXT_KEYS: readonly ReservedContextKey[] = [
+  'inputs',
+  'ambient',
+  'defer',
+];
+
+export function assertNoReservedKeys(
+  stage: 'preAuthorize' | 'loadResources' | 'finalAuthorize',
+  contribution: unknown
+): void {
+  if (contribution === null || typeof contribution !== 'object') {
+    return;
+  }
+  for (const key of RESERVED_CONTEXT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(contribution, key)) {
+      throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
+        reason: `${stage} returned the reserved context key "${key}"`,
+      });
+    }
+  }
+}
+
 // The check for an extractInputs result that is spread into the canonical
 // inputs (an adapter's composed extractInputs, or HTPipe's chained one). A
 // handler such as `extractInputs: ({ body }) => body` hands the client's

@@ -25,6 +25,7 @@ import {
   assertFragment,
   assertNotThenable,
   assertExtractedInputs,
+  assertNoReservedKeys,
   assertSpreadContribution,
   assertStoredValueNotPromise,
   projectedAuthorizationPassed,
@@ -1693,6 +1694,7 @@ function assemble(objs: any[]): any {
               }
               const leftContextOut =
                 leftOut === true ? {} : (leftOut as object);
+              assertNoReservedKeys('preAuthorize', leftContextOut);
               const rightIn = {
                 ...context,
                 ...leftContextOut,
@@ -1710,6 +1712,7 @@ function assemble(objs: any[]): any {
               }
               const rightContextOut =
                 rightOut === true ? {} : (rightOut as object);
+              assertNoReservedKeys('preAuthorize', rightContextOut);
               return {
                 ...leftContextOut,
                 ...rightContextOut,
@@ -1729,6 +1732,7 @@ function assemble(objs: any[]): any {
               );
               assertSpreadContribution(leftResult, 'loadResources');
               const leftOut = leftResult || {};
+              assertNoReservedKeys('loadResources', leftOut);
               const rightIn = {
                 ...context,
                 ...(leftOut as {}),
@@ -1738,6 +1742,7 @@ function assemble(objs: any[]): any {
               );
               assertSpreadContribution(rightResult, 'loadResources');
               const rightOut = rightResult || {};
+              assertNoReservedKeys('loadResources', rightOut);
               return {
                 ...(leftOut as {}),
                 ...(rightOut as {}),
@@ -1764,6 +1769,7 @@ function assemble(objs: any[]): any {
               }
               const leftContextOut =
                 leftOut === true ? {} : (leftOut as object);
+              assertNoReservedKeys('finalAuthorize', leftContextOut);
               const rightIn = {
                 ...context,
                 ...leftContextOut,
@@ -1783,6 +1789,7 @@ function assemble(objs: any[]): any {
               }
               const rightContextOut =
                 rightOut === true ? {} : (rightOut as object);
+              assertNoReservedKeys('finalAuthorize', rightContextOut);
               return {
                 ...leftContextOut,
                 ...rightContextOut,
