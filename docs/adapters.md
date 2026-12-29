@@ -447,7 +447,16 @@ error (before, typed `Promise<unknown>`, the procedure didn't compile
 with one), and so is a schema with a typed output, such as
 `z.object(...)`, for a pipe whose `HipResponseBody` is `unknown` (see
 [below](#the-response-type-hipresponsebody); `z.unknown()` and `z.any()`
-still compile).
+still compile). For a pipe whose redactor was typed in an earlier pipe,
+that error reads:
+
+```text
+Argument of type '<TCtx, TInput>(opts: { ctx: TCtx; input: TInput; }) => Promise<unknown>' is not assignable to parameter of type 'ProcedureResolver<…>'.
+  Type 'Promise<unknown>' is not assignable to type 'MaybePromise<{ id: string; }>'.
+```
+
+and the fix is in
+[A redactor typed in an earlier pipe](#a-redactor-typed-in-an-earlier-pipe).
 
 `toTrpcProcedure` takes an optional second argument with the
 post-response options that make sense without an HTTP response:
@@ -683,12 +692,25 @@ counts:
   `{ ...pipe, ...otherWithoutItsRedactor }` (a rest that left the other
   pipe's redactor out), in a define function, `HTPipe` or
   `Object.assign`. Spreading the pipe last, so its own stages win,
-  keeps the precise type.
+  keeps the precise type, but only if the other pipe adds no earlier
+  stage: `{ ...HTPipe({ loadResources }), ...pipe }` is `unknown`. Any
+  pipe spread over it counts, even one with only `etag` or
+  `responseMeta`: `{ ...pipe, ...HTPipe({ etag }) }` is `unknown` (its
+  phantom state replaces the pipe's), while `{ ...pipe, etag }` and
+  `HTPipe(pipe, { etag })` keep the precise type. The same holds for two
+  pipes whose redactors have the same type: each pipe's brand records
+  what its redactor was typed against, so one pipe's redactor over the
+  other's stages is `unknown` unless both give it the same types.
 - **Reuse by reference**: `redactResponse: pipe.redactResponse` in a
   later call, in a plain object, or chained after another redactor.
   Put back next to the pipe's own stages
   (`{ ...pipeWithoutRedactor, redactResponse: pipe.redactResponse }`),
-  it keeps the precise type.
+  it keeps the precise type. A `.bind(…)` copy has the same type, so it
+  counts too. A wrapper (`(u: Safe) => pipe.redactResponse(u)`) or a
+  variable annotated with a plain function type
+  (`const r: (u: Safe) => Safe = pipe.redactResponse`) carries no
+  brand: it is read as a redactor written in the call that uses it,
+  typed by its declared types, whatever the function passes on.
 - **Later compositions**: the type stays `unknown` through them, and
   with a redactor chained after the stale one.
 - **Exempt**: `RedactResponseWithZod`'s (a redactor whose input is
@@ -714,7 +736,8 @@ const GetUser = HTPipeWithInfer({
   redactResponse: (u) => ({ id: u.id, name: u.name }),
 });
 
-// Kept: the redactor was typed for loadRow's result.
+// Kept: the redactor was typed for loadRow's result, so the body is
+// unknown, even for an allowlist redactor: the types can't tell.
 const { execute: _e, ...rest } = GetUser;
 const Kept = HTPipeWithInfer(rest, { execute: () => startReset() });
 type KeptBody = HipResponseBody<typeof Kept>; // unknown

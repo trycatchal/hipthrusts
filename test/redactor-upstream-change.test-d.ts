@@ -413,4 +413,89 @@ describe('a redactor typed in an earlier pipe', () => {
     expectTypeOf<HipResponseBody<typeof m>>().toEqualTypeOf<Safe>();
     expectTypeOf<HipResponseBody<typeof e>>().toEqualTypeOf<Safe>();
   });
+
+  it('gives unknown for its redactor over a pipe whose redactor has the same type', () => {
+    // (Twin's allowlist redactor and Me's pass-through one have the same
+    // type; the brand records what each was typed against, so Me's, given
+    // Twin's full user, isn't read as Twin's own)
+    const Twin = HTPipeWithInfer(
+      HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => ({ user: fullUser }),
+        finalAuthorize: () => true,
+        execute: (c) => c.user,
+        redactResponse: (u: { id: string; email: string }) => ({
+          id: u.id,
+          email: u.email,
+        }),
+      }
+    );
+    expectTypeOf<HipResponseBody<typeof Twin>>().toEqualTypeOf<Safe>();
+    const { redactResponse: _r, ...TwinNoRed } = Twin;
+    const t = defineTrpcProcedure({ ...Me, ...TwinNoRed });
+    const piped = HTPipe({ ...Me, ...TwinNoRed });
+    const byRef = defineTrpcProcedure({
+      ...TwinNoRed,
+      redactResponse: Me.redactResponse,
+    });
+    const byRefD = defineExpressHandler({
+      ...TwinNoRed,
+      redactResponse: Me.redactResponse,
+    });
+    const assigned = defineExpressHandler(Object.assign({}, Me, TwinNoRed));
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof piped>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof byRef>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof byRefD>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof assigned>>().toEqualTypeOf<unknown>();
+    // (positive controls: Twin's own redactor back over its stages, and Me
+    // spread last)
+    const own = defineTrpcProcedure({
+      ...TwinNoRed,
+      redactResponse: Twin.redactResponse,
+    });
+    const meLast = defineTrpcProcedure({ ...TwinNoRed, ...Me });
+    expectTypeOf<HipResponseBody<typeof own>>().toEqualTypeOf<Safe>();
+    expectTypeOf<HipResponseBody<typeof meLast>>().toEqualTypeOf<Safe>();
+  });
+
+  it('gives unknown for a branded redactor on an object with no phantom', () => {
+    // (HipResponseBody's own check, with no pipe state to compare with)
+    const bare = { redactResponse: Me.redactResponse };
+    expectTypeOf<HipResponseBody<typeof bare>>().toEqualTypeOf<unknown>();
+    // (positive control: a plain redactor written there is read as declared)
+    const plain = { redactResponse: (u: Safe) => ({ id: u.id }) };
+    expectTypeOf<HipResponseBody<typeof plain>>().toEqualTypeOf<{
+      id: string;
+    }>();
+  });
+
+  it("types a wrapper or an annotated variable by its declared types; a bound copy is still Me's", () => {
+    // (neither carries Me's brand, so each reads as a redactor written in
+    // the call that uses it: its declared return type, whatever it passes on)
+    const base = HTPipe({ sanitizeInputs: (_u: unknown) => ({}) });
+    const stages = {
+      preAuthorize: () => ({ user: fullUser }),
+      finalAuthorize: () => true,
+      execute: (c: { user: User }) => c.user,
+    };
+    const wrapped = HTPipeWithInfer(base, {
+      ...stages,
+      redactResponse: (u: Safe) => Me.redactResponse(u),
+    });
+    const bound = HTPipeWithInfer(base, {
+      ...stages,
+      redactResponse: Me.redactResponse.bind(null),
+    });
+    const annotated: (u: Safe) => Safe = Me.redactResponse;
+    const viaVar = HTPipeWithInfer(base, {
+      ...stages,
+      redactResponse: annotated,
+    });
+    expectTypeOf<HipResponseBody<typeof wrapped>>().toEqualTypeOf<Safe>();
+    // (bind's type is OmitThisParameter's, which for a redactor with no
+    // `this` is its own type, brand included: still Me's, so unknown)
+    expectTypeOf<HipResponseBody<typeof bound>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof viaVar>>().toEqualTypeOf<Safe>();
+  });
 });

@@ -156,6 +156,21 @@ describe('toTrpcProcedure in a tRPC router', () => {
     }
   );
   const { redactResponse: _r, ...otherNoRed } = Other;
+  // (a pipe whose allowlist redactor has the same type as Me's: what it
+  // gives the redactor (the full user) is what tells them apart)
+  const Twin = HTPipeWithInfer(
+    HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      preAuthorize: () => ({ user: fullUser }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (u: { id: string; email: string }) => ({
+        id: u.id,
+        email: u.email,
+      }),
+    }
+  );
+  const { redactResponse: _r2, ...twinNoRed } = Twin;
   const router = t.router({
     me: t.procedure.query(toTrpcProcedure(Me)),
     meReplaced: t.procedure.query(
@@ -173,6 +188,17 @@ describe('toTrpcProcedure in a tRPC router', () => {
     ),
     meOverOther: t.procedure.query(
       toTrpcProcedure(defineTrpcProcedure({ ...Me, ...otherNoRed }))
+    ),
+    meOverTwin: t.procedure.query(
+      toTrpcProcedure(defineTrpcProcedure({ ...Me, ...twinNoRed }))
+    ),
+    meRefOverTwin: t.procedure.query(
+      toTrpcProcedure(
+        defineTrpcProcedure({
+          ...twinNoRed,
+          redactResponse: Me.redactResponse,
+        })
+      )
     ),
     meByRef: t.procedure.query(
       toTrpcProcedure(
@@ -226,6 +252,14 @@ describe('toTrpcProcedure in a tRPC router', () => {
     const overOther = await caller.meOverOther();
     expect(overOther).toEqual(fullUser);
     expectTypeOf(overOther).toEqualTypeOf<unknown>();
+    // (Twin's redactor has the same type as Me's, but Me's was typed
+    // against a narrower user)
+    const overTwin = await caller.meOverTwin();
+    expect(overTwin).toEqual(fullUser);
+    expectTypeOf(overTwin).toEqualTypeOf<unknown>();
+    const refOverTwin = await caller.meRefOverTwin();
+    expect(refOverTwin).toEqual(fullUser);
+    expectTypeOf(refOverTwin).toEqualTypeOf<unknown>();
     const byRef = await caller.meByRef();
     expect(byRef).toEqual(fullUser);
     expectTypeOf(byRef).toEqualTypeOf<unknown>();

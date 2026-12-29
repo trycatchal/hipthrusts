@@ -233,8 +233,8 @@ Types (each closes a hole; see [Changed](#changed)):
   `HTPipeWithInfer(pipe, handler)`.
 - [ ] **`redactResponse returns a Promise, but it runs synchronously …`**
   (or `may return a Promise`, `returns a Promise or thenable`): make the
-  redactor synchronous; do the
-  async work in `execute`. (It answers `500` at run time.)
+  redactor synchronous; do the async work in `execute`. (It answers `500`
+  at run time.)
 - [ ] **`toTrpcProcedure`'s output type** is the pipe's `HipResponseBody`,
   no longer `unknown`: a cast of the procedure's result (`x as Foo`) that
   disagrees with it may now be an error, and so is a `.output(schema)`
@@ -522,8 +522,7 @@ Types (each closes a hole; see [Changed](#changed)):
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
   `HipRedactor`, `HTPipeState`, `PipeResult`, `UncheckedPipe`,
-  `HipStagesAfter`,
-  `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
+  `HipStagesAfter`, `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
   and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
   checks, exported so declaration emit can name them. Their names may
@@ -1325,8 +1324,9 @@ Types:
   `preAuthorize` is typed as returning a Promise when one of its stages
   does, and its `redactResponse` takes the context its redactors declare.
   Results print as their stage functions plus `HipPipeState<HTPipeState<…>>`
-  (a result's `redactResponse` also carries the type-only `HipRedactor`
-  brand, an optional key).
+  (a result's `redactResponse` also carries the type-only
+  `HipRedactor<[…]>` brand, an optional key naming the execute result
+  and context it was typed against).
   The phantom is a type-only property, so a spread (`{ ...pipe }`) keeps
   it; a result whose stages were changed afterwards (a spread override,
   `Object.assign`, an intersection type) is checked from the stage types it

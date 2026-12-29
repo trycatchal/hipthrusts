@@ -1345,22 +1345,34 @@ export declare class HipPipeState<S> {
   private constructor();
   readonly '~hipState': S;
 }
-// A type-only brand on every pipe's redactResponse (an optional key, so a
-// plain function is still assignable where a pipe's is expected): this
-// redactor was typed in an HTPipe call, against that pipe's stages. A
-// spread, Object.assign, a rest that leaves the redactor out, or a
-// reference (`redactResponse: Me.redactResponse`) moves the function to
-// other stages, and its brand with it, whichever spread wins the phantom.
-// A branded redactor is read with the state it was typed in only while it
-// is still that state's own (the phantom's, see OwnRed; KeptRed then checks
-// the stages before it): anywhere else it is stale (ReusedRed).
-export interface HipRedactor {
-  readonly '~hipRedactor'?: true;
+// (An optional key, so a plain function is still assignable where a pipe's
+// is expected. O is the redactor's origin, RedOrigin: what the pipe it was
+// typed in gives it, its `unsafe` value and the context. A spread,
+// Object.assign, a rest that leaves the redactor out, or a reference
+// (`redactResponse: Me.redactResponse`) moves the function to other stages,
+// and its brand with it, whichever spread wins the phantom. A branded
+// redactor is read with the phantom's state only while its origin is that
+// state's (OwnRed compares the whole branded type, origin included; KeptRed
+// then checks the stages before it): anywhere else it is stale
+// (ReusedRed). Two pipes collide only if what they give the redactor has
+// the same declared types, so it is typed by what those types allow.)
+/** Type-only brand on a pipe's redactResponse, naming the context it was typed in; see docs/adapters.md#a-redactor-typed-in-an-earlier-pipe. */
+export interface HipRedactor<O = unknown> {
+  readonly '~hipRedactor'?: O;
 }
-// (A redactor reused where it isn't the phantom's own: a spread of another
-// pipe over its own (`{ ...Me, ...Other }`, `{ ...Me, ...OtherNoRed }`,
-// Object.assign), a plain object, or a reference written in a later
-// call. Its declared return type was worked out from its first pipe's
+// (What a redactor typed in state S was typed against: the execute result it
+// takes, then what the stages before it give its context: extractAmbient's,
+// sanitizeInputs', preAuthorize's, loadResources' and finalAuthorize's
+// outputs, which BeforeExec is built from. Resolved through a conditional
+// so it prints as the tuple, not the alias.)
+type RedOrigin<S extends St> = S extends unknown
+  ? [S['out'], S['ambient'], S['san'], S['pre'], S['load'], S['final']]
+  : never;
+// (A redactor reused where it isn't the phantom's own (its brand, origin
+// included, isn't OwnRed's, even when the function types match): a spread
+// of another pipe over its own (`{ ...Me, ...Other }`,
+// `{ ...Me, ...OtherNoRed }`, Object.assign), a plain object, or a
+// reference written in a later call. Its declared return type was worked out from its first pipe's
 // stages, which aren't these: HipResponseBody's unknown, unless it is free
 // of the context (RedFree).)
 type ReusedRed<F, Own> = [F] extends [never]
@@ -2370,7 +2382,7 @@ interface StageFns<S extends St> {
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
   ) => ChainedRedMark extends S['has'] ? OrEmpty<S['resp']> : S['resp']) &
-    HipRedactor;
+    HipRedactor<RedOrigin<S>>;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
