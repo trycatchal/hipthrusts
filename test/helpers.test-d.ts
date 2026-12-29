@@ -2,7 +2,7 @@
 // NoopPreAuth / NoopFinalAuth, fromWrappedInstanceMethod and the *From /
 // *To / *FromTo forms. A *From helper is called before HTPipe sees it, so
 // its projector isn't typed by the stages before it: its type arguments are
-// passed (CHANGELOG 1.4.0). Each @ts-expect-error marks code that must not
+// passed (CHANGELOG, Unreleased). Each @ts-expect-error marks code that must not
 // compile.
 import { describe, expectTypeOf, it } from 'vitest';
 import {

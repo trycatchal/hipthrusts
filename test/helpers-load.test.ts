@@ -10,9 +10,12 @@ import {
   LoadResourcesTo,
   SanitizeInputsFrom,
 } from '../src/index.js';
-import { runCore, runExpress, stages } from './fixtures/helper-harness.js';
-
-const INTERNAL = { status: 500, body: { error: 'Internal server error' } };
+import {
+  INTERNAL,
+  runCore,
+  runExpress,
+  stages,
+} from './fixtures/helper-harness.js';
 
 // A model stand-in that records the filters it was queried with.
 function fakeModel(rows: Record<string, { id: string; title: string }>) {
@@ -191,6 +194,12 @@ describe('LoadResourcesFromTo', () => {
     const out = await runCore(stages(fragment));
     expect(out.status).toBe(200);
     expect(Object.getPrototypeOf(out.context)).toBe(Object.prototype);
+    expect(Object.hasOwn(out.context!, '__proto__')).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(out.context!, '__proto__')!.value
+    ).toEqual({
+      isAdmin: true,
+    });
     expect(out.context!.isAdmin).toBeUndefined();
   });
 

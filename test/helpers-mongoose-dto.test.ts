@@ -1,6 +1,6 @@
 // hipthrusts/mongoose's dtoSchemaObj (mask a schema config to a DTO schema
 // and wipe its defaults) on configs with arrays, and the DTO it gives used
-// through SanitizeInputsWithMongoose / RedactResponseWithMongoose.
+// through SanitizeInputsWithMongoose.
 import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { htMongooseFactory } from '../src/mongoose.js';
@@ -70,10 +70,20 @@ describe('dtoSchemaObj', () => {
     }
   });
 
-  // BUG: dtoSchemaObj drops every key named `default`, so a schema field called `default` is lost from the DTO.
+  // BUG (security, fix in a follow-up): dtoSchemaObj drops every key named
+  // `default`, also a schema field of that name. At the top level the field
+  // is lost; as the only key of a nested object it leaves `{}`, a Mixed path
+  // that takes any value.
   it.fails('keeps a schema field that is named `default`', () => {
     const dto = ht.dtoSchemaObj({ default: Boolean, n: Number }, 'default,n');
     expect(dto).toEqual({ default: Boolean, n: Number });
+  });
+
+  it.fails('keeps a nested schema field that is named `default`', () => {
+    const dto = ht.dtoSchemaObj({ meta: { default: String } }, 'meta');
+    expect(new mongoose.Schema(dto).path('meta.default')?.instance).toBe(
+      'String'
+    );
   });
 
   // BUG: dtoSchemaObj throws a TypeError on a null anywhere in the config (e.g. `enum: ['a', null]`).

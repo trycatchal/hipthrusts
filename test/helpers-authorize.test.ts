@@ -15,7 +15,12 @@ import {
   PreAuthorizeFromTo,
   PreAuthorizeTo,
 } from '../src/index.js';
-import { runCore, runExpress, stages } from './fixtures/helper-harness.js';
+import {
+  INTERNAL,
+  runCore,
+  runExpress,
+  stages,
+} from './fixtures/helper-harness.js';
 
 const PRE_DENIED = {
   status: 403,
@@ -25,7 +30,6 @@ const FINAL_DENIED = {
   status: 403,
   body: { error: 'General authorization lacking for this resource' },
 };
-const INTERNAL = { status: 500, body: { error: 'Internal server error' } };
 
 const userAmbient = {
   extractAmbient: (raw: any) => ({ user: raw.req?.user }),

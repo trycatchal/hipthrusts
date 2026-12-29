@@ -14,9 +14,13 @@ import {
   RedactResponseFromTo,
   RedactResponseTo,
 } from '../src/index.js';
-import { runCore, runExpress, stages } from './fixtures/helper-harness.js';
+import {
+  INTERNAL,
+  runCore,
+  runExpress,
+  stages,
+} from './fixtures/helper-harness.js';
 
-const INTERNAL = { status: 500, body: { error: 'Internal server error' } };
 const withPost = LoadResourcesTo(
   async () => ({ id: 'p1', title: 'T', secret: 's' }),
   'post'

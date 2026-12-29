@@ -12,10 +12,14 @@ import {
   HipUnauthorized,
   HTPipe,
 } from '../src/index.js';
-import { runCore, runExpress, stages } from './fixtures/helper-harness.js';
+import {
+  echoInputs,
+  runCore,
+  runExpress,
+  stages,
+} from './fixtures/helper-harness.js';
 
 const echoAmbient = { execute: (ctx: any) => ({ ambient: ctx.ambient }) };
-const echoInputs = { execute: (ctx: any) => ({ inputs: ctx.inputs }) };
 
 describe('ExtractAmbientFrom', () => {
   it('passes the projector the value under the key, and makes its result the ambient', async () => {

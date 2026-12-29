@@ -11,9 +11,12 @@ import {
   SanitizeInputsSlices,
   SanitizeInputsTo,
 } from '../src/index.js';
-import { runCore, runExpress, stages } from './fixtures/helper-harness.js';
-
-const echoInputs = { execute: (ctx: any) => ({ inputs: ctx.inputs }) };
+import {
+  echoInputs,
+  runCore,
+  runExpress,
+  stages,
+} from './fixtures/helper-harness.js';
 
 // A strict id reader, as an app would write one: a string or a 422.
 const idFromBody = (body: any) => {
@@ -72,7 +75,7 @@ describe('SanitizeInputsFrom', () => {
       status: 422,
       body: { error: 'User input sanitization failure' },
     });
-    expect(JSON.stringify(out.body)).not.toContain('nested');
+    expect(JSON.stringify(out.body)).not.toContain('reading');
   });
 
   it('a prototype key in a JSON body neither reaches ctx.inputs nor pollutes', async () => {
@@ -109,10 +112,10 @@ describe('SanitizeInputsFrom', () => {
       SanitizeInputsFrom('body', (body: any) => ({ id: body.id }))
     );
     const out = await runExpress(stages(pipe, echoInputs), {
-      body: { id: 'p1', extra: 'x' },
+      body: { id: 42, extra: 'x' },
       query: { leak: 'q' },
     });
-    expect(out).toEqual({ status: 200, body: { inputs: { id: 'p1' } } });
+    expect(out).toEqual({ status: 200, body: { inputs: { id: '42' } } });
   });
 });
 

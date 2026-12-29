@@ -13,6 +13,15 @@ import {
 import { toExpressHandler } from '../../src/express.js';
 
 // What each stage returns when a test doesn't replace it.
+// The generic 500 an unknown error answers with.
+export const INTERNAL = {
+  status: 500,
+  body: { error: 'Internal server error' },
+};
+
+// An execute that answers with the context's inputs.
+export const echoInputs = { execute: (ctx: any) => ({ inputs: ctx.inputs }) };
+
 export const PASSING_STAGES = {
   sanitizeInputs: (unsafe: any) => unsafe,
   preAuthorize: () => true,
@@ -67,6 +76,7 @@ function fakeRes(): any {
     },
     json(body: unknown) {
       this.body = body;
+      this.headersSent = true;
       return this;
     },
     setHeader(name: string, value: string) {
