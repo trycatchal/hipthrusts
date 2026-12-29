@@ -126,6 +126,21 @@ describe('an unprovided preAuthorize context key is a compile error', () => {
         preAuthorize: (ctx: Revocable) => !ctx.tokenRevoked,
       })
     );
+    // Positive controls: the same shapes, with a provided key, compile.
+    expectTypeOf(
+      toNextHandler(
+        HTPipeWithInfer(rest, {
+          preAuthorize: (ctx: { inputs: Inputs }) => !!ctx.inputs.id,
+        })
+      )
+    ).toBeFunction();
+    expectTypeOf(
+      toExpressHandler(
+        HTPipeWithInfer(rest, {
+          preAuthorize: (ctx: { inputs: Inputs }) => !!ctx.inputs.id,
+        })
+      )
+    ).toBeFunction();
   });
 
   it('in the core entry points', () => {
@@ -167,6 +182,13 @@ describe('an unprovided preAuthorize context key is a compile error', () => {
     void executeHipthrustable(anyKey, {});
     // @ts-expect-error - nothing provides `tokenRevoked`
     void executeHipthrustable(unknownKey, {});
+    // Positive control: the same conf, with a provided key, compiles.
+    const provided = {
+      ...conf,
+      preAuthorize: (ctx: { inputs: Inputs }) => !!ctx.inputs.id,
+    };
+    withDefaultImplementations(provided);
+    void executeHipthrustable(provided, {});
   });
 
   it('whatever the key is typed as: optional, any, unknown', () => {

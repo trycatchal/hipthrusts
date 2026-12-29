@@ -803,3 +803,34 @@ describe('readKey bounds the prototype walk', () => {
     expect(roleIsOneOf(['admin'])(chain(65) as any)).toBe(false);
   });
 });
+
+describe('the user checkers call a getter or toHexString without reading its .call', () => {
+  // A function with a null prototype has no `.call`; ordinary property
+  // access still runs it as a getter, so the checkers must too.
+  const bare = <F extends (...args: any[]) => unknown>(fn: F): F =>
+    Object.setPrototypeOf(fn, null) as F;
+
+  it('runs a getter that has no .call, with the object as receiver', () => {
+    const { roleIsOneOf } = roleCheckersOnRoleKey('role');
+    const principal = Object.defineProperty({ name: 'admin' }, 'role', {
+      get: bare(function (this: { name: string }) {
+        return this.name;
+      }),
+    });
+    expect(roleIsOneOf(['admin'])(principal as any)).toBe(true);
+  });
+
+  it('runs a toHexString that has no .call, with the id as receiver', () => {
+    const { idOnKeyIs } = assigneeCheckersOnIdKey('userId');
+    class FakeId {
+      _bsontype = 'ObjectId';
+      hex = 'abc';
+      toHexString = bare(function (this: FakeId) {
+        return this.hex;
+      });
+    }
+    expect(
+      idOnKeyIs('ownerId').call({ ownerId: new FakeId() }, { userId: 'abc' })
+    ).toBe(true);
+  });
+});

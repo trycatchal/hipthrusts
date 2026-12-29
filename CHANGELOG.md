@@ -133,8 +133,10 @@ Runtime (no compile error unless noted):
   `ObjectId` or `UUID` (two plain objects or two class instances matched
   as `'[object Object]'`, an object with its own `toString`, a `Date`,
   `Error` or typed array by its string); an id or role key found only on
-  `Object.prototype`, `Array.prototype` or `Function.prototype`; and a
-  hole in a role array. Hydrated mongoose documents and class getters
+  `Object.prototype`, `Array.prototype` or `Function.prototype`, or more
+  than 64 prototypes down; a hole in a role array; an empty-string role;
+  symbol and function ids (compared by their string); and a principal or
+  `this` that is a function. Hydrated mongoose documents and class getters
   still work. Ids `0` and `0n` now match, as `'0'` did. They return
   `false`, not the falsy value they stopped at. Their parameter types now
   accept a principal or `this` typed `{}`, `object` or
@@ -487,9 +489,13 @@ Types (each closes a hole; see [Changed](#changed)):
   unless the role key holds an array, `roleIsOneOf` returns `false`
   unless the allowed roles are an array and the role is a non-empty
   string, and both compare whole roles with `===`. **Workaround for
-  older versions:** check `Array.isArray(principal.role)` (or
-  `typeof principal.role === 'string'` for `roleIsOneOf`) before calling
-  the checker, or validate the principal's shape where it is decoded.
+  older versions:** upgrade; until then, validate the principal's shape
+  where it is decoded, and before calling a checker check all of: the
+  allowed roles you pass are an array; the role key is an own property
+  of the principal (`Object.hasOwn`); it holds a non-empty string for
+  `roleIsOneOf`, or for `oneOfRolesIsOneOf` an array with no holes
+  (`Object.keys(roles).length === roles.length`) whose elements are
+  strings.
 - **`idOnKeyIs` no longer treats any two objects as the same id.** It
   compared `toString()` results, so two plain objects, or a plain object
   and the string `'[object Object]'`, both gave `'[object Object]'` and
@@ -498,9 +504,10 @@ Types (each closes a hole; see [Changed](#changed)):
   matched the id it stringified to (`['abc']` and `'abc'`). Now an id is
   a non-empty string, a finite number, a bigint, or a BSON `ObjectId` or
   `UUID`, compared by string form, and anything else gives `false`.
-  **Workaround for older versions:** check that both ids are strings (or
-  call `.toHexString()` on an `ObjectId` yourself) before calling the
-  checker.
+  **Workaround for older versions:** before calling the checker, check
+  that both ids, the record's and the principal's, are own properties
+  (`Object.hasOwn`) holding non-empty strings (call `.toHexString()` on
+  an `ObjectId` yourself).
 - **A polluted prototype no longer supplies a role or id to the
   `hipthrusts/user` checkers.** They read the role and id keys as an own
   property or from a class or model prototype (so hydrated mongoose
@@ -516,9 +523,9 @@ Types (each closes a hole; see [Changed](#changed)):
   declares properties is still an error, while a type that declares none
   (`{}`, `object`, `Record<string, unknown>`), which 1.4.0 rejected, is
   accepted and fails closed at run time (a missing key gives `false`).
-  **Workaround for older versions:** check `Object.hasOwn(principal,
-  key)` (or that the key is not on `Object.prototype`) and
-  `Array.isArray` before calling.
+  **Workaround for older versions:** the checks in the two entries
+  above cover this too: own properties on both the principal and the
+  record, role arrays with no holes, allowed roles passed as an array.
 
 ### Added
 

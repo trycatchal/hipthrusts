@@ -49,7 +49,9 @@ function descriptorValue(
     return descriptor.value;
   }
   const get = hasOwn(descriptor, 'get') ? descriptor.get : undefined;
-  return typeof get === 'function' ? get.call(receiver) : undefined;
+  return typeof get === 'function'
+    ? Reflect.apply(get, receiver, [])
+    : undefined;
 }
 
 // The value of `key` on `obj`, read once, from the first object on its
@@ -141,7 +143,7 @@ function idAsComparableString(id: unknown): string | undefined {
   ) {
     return undefined;
   }
-  const hex: unknown = toHexString.call(id);
+  const hex: unknown = Reflect.apply(toHexString, id, []);
   return typeof hex === 'string' && hex !== '' ? hex : undefined;
 }
 
