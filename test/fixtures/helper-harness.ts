@@ -12,7 +12,6 @@ import {
 } from '../../src/index.js';
 import { toExpressHandler } from '../../src/express.js';
 
-// What each stage returns when a test doesn't replace it.
 // The generic 500 an unknown error answers with.
 export const INTERNAL = {
   status: 500,
@@ -22,6 +21,7 @@ export const INTERNAL = {
 // An execute that answers with the context's inputs.
 export const echoInputs = { execute: (ctx: any) => ({ inputs: ctx.inputs }) };
 
+// What each stage returns when a test doesn't replace it.
 export const PASSING_STAGES = {
   sanitizeInputs: (unsafe: any) => unsafe,
   preAuthorize: () => true,
