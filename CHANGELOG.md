@@ -134,7 +134,9 @@ Runtime (no compile error unless noted):
   as `'[object Object]'`, an object with its own `toString`, a `Date`,
   `Error` or typed array by its string); an id or role key found only on
   `Object.prototype`, `Array.prototype` or `Function.prototype`, or more
-  than 64 prototypes down; a hole in a role array; an empty-string role;
+  than 64 prototypes down; a hole in a role array; allowed roles that
+  `oneOfRolesIsOneOf`'s `for…in` found as inherited or extra keys of the
+  array (it now reads them by index); an empty-string role;
   symbol and function ids (compared by their string); and a principal or
   `this` that is a function. Hydrated mongoose documents and class getters
   still work. Ids `0` and `0n` now match, as `'0'` did. They return
@@ -489,13 +491,13 @@ Types (each closes a hole; see [Changed](#changed)):
   unless the role key holds an array, `roleIsOneOf` returns `false`
   unless the allowed roles are an array and the role is a non-empty
   string, and both compare whole roles with `===`. **Workaround for
-  older versions:** upgrade; until then, validate the principal's shape
-  where it is decoded, and before calling a checker check all of: the
-  allowed roles you pass are an array; the role key is an own property
-  of the principal (`Object.hasOwn`); it holds a non-empty string for
-  `roleIsOneOf`, or for `oneOfRolesIsOneOf` an array with no holes
-  (`Object.keys(roles).length === roles.length`) whose elements are
-  strings.
+  older versions:** upgrade. Until then, don't pass a principal you
+  haven't validated to these checkers: validate it where it is decoded,
+  and check the role yourself with an indexed loop over arrays you have
+  checked (`Array.isArray`, every index `0…length-1` an own property
+  holding a string). In 1.4.x `oneOfRolesIsOneOf` also walks the allowed
+  roles with `for…in` (see the prototype-pollution entry below), so no check on the
+  principal makes it safe while prototype pollution is possible.
 - **`idOnKeyIs` no longer treats any two objects as the same id.** It
   compared `toString()` results, so two plain objects, or a plain object
   and the string `'[object Object]'`, both gave `'[object Object]'` and
@@ -523,9 +525,13 @@ Types (each closes a hole; see [Changed](#changed)):
   declares properties is still an error, while a type that declares none
   (`{}`, `object`, `Record<string, unknown>`), which 1.4.0 rejected, is
   accepted and fails closed at run time (a missing key gives `false`).
-  **Workaround for older versions:** the checks in the two entries
-  above cover this too: own properties on both the principal and the
-  record, role arrays with no holes, allowed roles passed as an array.
+  1.4.x's `oneOfRolesIsOneOf` also walked the allowed roles with
+  `for…in`, which visits inherited enumerable keys and extra keys on the
+  array, so `Object.prototype.x = 'admin'` added `'admin'` to every
+  allowed list; it now reads them by index. **Workaround for older
+  versions:** as in the two entries above, check roles and ids yourself
+  (own properties on both the principal and the record, indexed loops
+  over checked arrays) rather than through the 1.4.x checkers.
 
 ### Added
 

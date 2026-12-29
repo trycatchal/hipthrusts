@@ -834,3 +834,22 @@ describe('the user checkers call a getter or toHexString without reading its .ca
     ).toBe(true);
   });
 });
+
+describe('oneOfRolesIsOneOf reads the allowed roles by index', () => {
+  const { oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+
+  it('ignores an extra key on the allowed-roles array', () => {
+    const allowed = Object.assign(['viewer'], { extra: 'admin' });
+    expect(oneOfRolesIsOneOf(allowed)({ role: ['admin'] })).toBe(false);
+  });
+
+  it('ignores an allowed role inherited from a polluted Object.prototype', () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.polluted = 'admin';
+    try {
+      expect(oneOfRolesIsOneOf(['viewer'])({ role: ['admin'] })).toBe(false);
+    } finally {
+      delete proto.polluted;
+    }
+  });
+});
