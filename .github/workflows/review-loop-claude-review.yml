@@ -111,7 +111,7 @@ jobs:
       # .claude/ would run its code with this job's token and secrets. Neither
       # checkout keeps a token in .git/config.
       - name: Checkout the consumer's trusted revision
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -195,7 +195,7 @@ jobs:
           { echo "reviewer=$REVIEWER"; echo "finder=$FINDER"; echo "code_review=$code_review"; } >> "$GITHUB_OUTPUT"
 
       - name: Checkout the PR head as data, under pr/
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ inputs.pr }}/head
           path: pr
