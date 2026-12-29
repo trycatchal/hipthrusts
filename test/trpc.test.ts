@@ -124,7 +124,35 @@ describe('toTrpcProcedure in a tRPC router', () => {
     },
   });
   const { execute: _e, ...rest } = OmitHash;
+  // A redactor typed in an earlier pipe, with an earlier stage replaced
+  // or added: the inferred execute passes the new user on.
+  type User = { id: string; email: string; passwordHash: string };
+  const fullUser: User = { id: 'u', email: 'e', passwordHash: 'h' };
+  const Me = HTPipeWithInfer(
+    HTPipeWithInfer({ sanitizeInputs: (_u: unknown) => ({}) }),
+    {
+      preAuthorize: () => ({ user: { id: 'u', email: 'e' } }),
+      finalAuthorize: () => true,
+      execute: (c) => c.user,
+      redactResponse: (u) => {
+        const { ...safe } = u;
+        return safe;
+      },
+    }
+  );
+  const { preAuthorize: _p, ...meRest } = Me;
   const router = t.router({
+    me: t.procedure.query(toTrpcProcedure(Me)),
+    meReplaced: t.procedure.query(
+      toTrpcProcedure(
+        HTPipeWithInfer(meRest, { preAuthorize: () => ({ user: fullUser }) })
+      )
+    ),
+    meAdded: t.procedure.query(
+      toTrpcProcedure(
+        HTPipeWithInfer(Me, { loadResources: () => ({ user: fullUser }) })
+      )
+    ),
     get: t.procedure
       .input((v) => v as { id: string })
       .query(toTrpcProcedure(OmitHash)),
@@ -143,6 +171,21 @@ describe('toTrpcProcedure in a tRPC router', () => {
   it('returns the redacted response', async () => {
     const out = await caller.get({ id: 'u' });
     expect(out).toEqual({ id: 'u', name: 'n' });
+    expectTypeOf(out).toEqualTypeOf<{ id: string; name: string }>();
+  });
+
+  it('sends what an upstream stage adds through a kept redactor, so its output is unknown', async () => {
+    const me = await caller.me();
+    expect(me).toEqual({ id: 'u', email: 'e' });
+    expectTypeOf(me).toEqualTypeOf<{ id: string; email: string }>();
+    // (the redactor's return type says { id; email }, but passwordHash is
+    // sent: HipResponseBody is unknown)
+    const replaced = await caller.meReplaced();
+    expect(replaced).toEqual(fullUser);
+    expectTypeOf(replaced).toEqualTypeOf<unknown>();
+    const added = await caller.meAdded();
+    expect(added).toEqual(fullUser);
+    expectTypeOf(added).toEqualTypeOf<unknown>();
   });
 
   it("sends a kept redactor's pass-through keys, so its output is unknown", async () => {

@@ -2,10 +2,11 @@
 // redactResponse is declared to return (the value before JSON
 // serialization). The tRPC adapter's procedure resolves to it, so a tRPC
 // client infers it. It is never narrower than what is sent: a redactor
-// kept across a replaced or added execute (its `unsafe` parameter inferred
-// from the earlier result) gives unknown, as it may pass on whatever the
-// new result has (see test/replace-stage-runtime.test.ts and, through a
-// real tRPC router, test/trpc.test.ts), and so does a redactor typed any.
+// typed in an earlier pipe gives unknown once any earlier stage is
+// replaced or added (test/redactor-upstream-change.test-d.ts), as it may
+// pass on whatever the new stages give it (see
+// test/replace-stage-runtime.test.ts and, through a real tRPC router,
+// test/trpc.test.ts), and so does a redactor typed any.
 // An async redactor is a compile error: test/sync-redact-response.test-d.ts.
 import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
@@ -301,14 +302,21 @@ describe('HipResponseBody after a kept redactor', () => {
     expectTypeOf<HipResponseBody<typeof Chained>>().toBeUnknown();
   });
 
-  it('is precise when only another stage was replaced (execute kept)', () => {
+  it('is unknown when another earlier stage was replaced (execute kept)', () => {
+    // (finalAuthorize's object result feeds execute's context: see
+    // test/redactor-upstream-change.test-d.ts)
     const { finalAuthorize: _f, ...rest } = Pick;
     const ByInfer = HTPipeWithInfer(rest, { finalAuthorize: () => true });
     const ByDefine = defineExpressHandler({
       ...rest,
       finalAuthorize: () => true,
     });
-    expectTypeOf<HipResponseBody<typeof ByInfer>>().toEqualTypeOf<Precise>();
+    expectTypeOf<HipResponseBody<typeof ByInfer>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof ByDefine>>().toEqualTypeOf<unknown>();
+  });
+
+  it('is precise when only a stage after execute changed (etag)', () => {
+    const ByDefine = defineExpressHandler({ ...Pick, etag: () => 'v1' });
     expectTypeOf<HipResponseBody<typeof ByDefine>>().toEqualTypeOf<Precise>();
   });
 
@@ -364,10 +372,10 @@ describe('HipResponseBody after a kept redactor', () => {
     expectTypeOf<HipResponseBody<typeof Added>>().toEqualTypeOf<Precise>();
   });
 
-  it('is the declared type of a redactor not inferred from the result', () => {
-    // (annotated narrower, or a schema's: not marked as kept. An annotated
-    // pass-through like this one sends the whole object: the type is what
-    // it declares, not proof of redaction)
+  it("is a schema's output, and unknown for an annotated kept redactor", () => {
+    // (an annotated redactor kept across a replaced execute is typed in an
+    // earlier pipe too: unknown. A schema's, which strips unknown keys,
+    // keeps its output type)
     const Annotated = HTPipeWithInfer(Base, {
       finalAuthorize: () => true,
       execute: () => row,
@@ -378,7 +386,8 @@ describe('HipResponseBody after a kept redactor', () => {
     });
     const { execute: _e, ...rest } = Annotated;
     const P = HTPipeWithInfer(rest, { execute: wider });
-    expectTypeOf<HipResponseBody<typeof P>>().toEqualTypeOf<Precise>();
+    expectTypeOf<HipResponseBody<typeof P>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof Annotated>>().toEqualTypeOf<Precise>();
     const Z = HTPipe(
       Base,
       { finalAuthorize: () => true, execute: () => row },
@@ -428,6 +437,28 @@ describe('HipResponseBody of any, and of chained redactors', () => {
     >().toBeUnknown();
   });
 
+  it("may be {} for a chained string, number or bigint ('', 0, 0n)", () => {
+    // (no falsy member in the type: '' is sent as {})
+    const S = HTPipeWithInfer(Pick, { redactResponse: (u) => u.name });
+    const N = HTPipeWithInfer(Pick, { redactResponse: (u) => u.name.length });
+    const B = HTPipeWithInfer(Pick, {
+      redactResponse: (u) => BigInt(u.name.length),
+    });
+    expectTypeOf<HipResponseBody<typeof S>>().toEqualTypeOf<string | {}>();
+    expectTypeOf<HipResponseBody<typeof N>>().toEqualTypeOf<number | {}>();
+    expectTypeOf<HipResponseBody<typeof B>>().toEqualTypeOf<bigint | {}>();
+    // (a literal that can't be falsy stays as it is)
+    const L = HTPipeWithInfer(Pick, { redactResponse: (): 'ok' => 'ok' });
+    expectTypeOf<HipResponseBody<typeof L>>().toEqualTypeOf<'ok'>();
+    // one redactor alone sends its '' as it is
+    const One = HTPipe(Base, {
+      finalAuthorize: () => true,
+      execute: () => row,
+      redactResponse: (u: Row) => u.name,
+    });
+    expectTypeOf<HipResponseBody<typeof One>>().toEqualTypeOf<string>();
+  });
+
   it('is {} for a falsy output of a chained redactor (out || {})', () => {
     const P = HTPipeWithInfer(Pick, {
       redactResponse: (u) => (found ? { n: u.name } : null),
@@ -442,13 +473,24 @@ describe('HipResponseBody of any, and of chained redactors', () => {
     expectTypeOf<HipResponseBody<typeof Q>>().toEqualTypeOf<string | {}>();
     const N = HTPipe(Pick, { redactResponse: (): 1 | 0 => 1 });
     expectTypeOf<HipResponseBody<typeof N>>().toEqualTypeOf<1 | {}>();
-    // (also once the pipe is spread into a define function with another
-    // stage replaced)
-    const { finalAuthorize: _f, ...rest } = P;
-    const D = defineExpressHandler({ ...rest, finalAuthorize: () => true });
+    // (also once the pipe is spread into a define function with its etag
+    // replaced)
+    const D = defineExpressHandler({ ...P, etag: () => 'v1' });
     expectTypeOf<HipResponseBody<typeof D>>().toEqualTypeOf<
       { n: string } | {}
     >();
+    // (and the composed redactor's own type says so: reused by reference,
+    // its '' is still sent as {})
+    const c1 = HTPipeWithInfer(Pick, { redactResponse: (u) => u.name });
+    expectTypeOf<ReturnType<typeof c1.redactResponse>>().toEqualTypeOf<
+      string | {}
+    >();
+    const ByRef = HTPipe(Base, {
+      finalAuthorize: () => true,
+      execute: () => row,
+      redactResponse: c1.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof ByRef>>().toEqualTypeOf<string | {}>();
     // one redactor alone sends its falsy output as it is
     const One = HTPipe(Base, {
       finalAuthorize: () => true,

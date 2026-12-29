@@ -232,14 +232,17 @@ Types (each closes a hole; see [Changed](#changed)):
   is (a union-typed handler is refused) and deprecated: use
   `HTPipeWithInfer(pipe, handler)`.
 - [ ] **`redactResponse returns a Promise, but it runs synchronously …`**
-  (or `may return a Promise`): make the redactor synchronous; do the
+  (or `may return a Promise`, `returns a Promise or thenable`): make the
+  redactor synchronous; do the
   async work in `execute`. (It answers `500` at run time.)
 - [ ] **`toTrpcProcedure`'s output type** is the pipe's `HipResponseBody`,
   no longer `unknown`: a cast of the procedure's result (`x as Foo`) that
   disagrees with it may now be an error, and so is a `.output(schema)`
-  that doesn't fit the redactor's declared return type (intended), or
-  any schema when that type is `unknown` (a kept redactor: leave it out
-  and write an allowlist redactor after the new `execute`).
+  that doesn't fit the redactor's declared return type (intended), or a
+  schema with a typed output, such as `z.object(...)`, when that type is
+  `unknown` (a kept redactor: leave it out and write an allowlist
+  redactor in the call that replaces or adds the earlier stage;
+  `z.unknown()` and `z.any()` still compile).
 
 ### Security
 
@@ -491,12 +494,17 @@ Types (each closes a hole; see [Changed](#changed)):
   type, not proof of redaction: an annotated pass-through redactor
   (`(u: { id: string }) => u`) reports `{ id: string }` and sends the
   whole object, so write redactors that build a new object, or use
-  `RedactResponseWithZod`. It is `unknown` for a redactor kept across a
-  replaced or added `execute` (its parameter inferred from the earlier
-  result: it may pass on whatever the new result adds, nested keys
-  included) and for one typed as returning `any`. With chained
-  redactors, a falsy output of the last one is `{}`, as the composed
-  redactor sends it. See
+  `RedactResponseWithZod`. A redactor typed in an earlier pipe gives
+  `unknown` once any earlier stage is replaced or added; add an
+  allowlist redactor in the same call to get a precise type back. (An
+  earlier stage is any that runs before `redactResponse` and can feed
+  it, `execute` and `preAuthorize` included, on every path: a kept
+  redactor, or an inferred `execute: (c) => c.user`, may pass on
+  whatever the new stage gives it. `RedactResponseWithZod`'s keeps its
+  schema's type.) It is `unknown` for one typed as returning `any` too.
+  With chained redactors, a falsy output of the last one is `{}`, and a
+  `string`, `number` or `bigint` may be `{}`, as the composed redactor
+  sends it (its own type says so, also reused by reference). See
   [adapters.md](./docs/adapters.md#the-response-type-hipresponsebody).
 - **Typed tRPC output.** `toTrpcProcedure`'s procedure resolves to the
   pipe's `HipResponseBody` (it was `Promise<unknown>`), so a tRPC client
@@ -1379,12 +1387,14 @@ Types:
   `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every
   `define*Handler` helper and every adapter: `hipthrusts: redactResponse
   returns a Promise, but it runs synchronously (the lifecycle answers a
-  Promise with a 500); return the redacted value itself` (`may return`
-  for the second form). It was always documented as synchronous, and it
-  answers `500` at run time (see the sync-stage entry under Runtime), so
-  the compile error only reports that failure earlier; a minor change. A return typed `any` or `unknown`, or a generic type
-  parameter's (a schema's output in a generic factory), isn't checked:
-  the run-time `500` covers those.
+  Promise with a 500); return the redacted value itself; do the async
+  work in execute` (`may return` for the second form, `returns a Promise
+  or thenable` for a thenable that isn't a Promise). It was always
+  documented as synchronous, and it answers `500` at run time (see the
+  sync-stage entry under Runtime), so the compile error only reports
+  that failure earlier; a minor change. A return typed `any` or
+  `unknown`, or a generic type parameter's (a schema's output in a
+  generic factory), isn't checked: the run-time `500` covers those.
 - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
   cost is linear in the number of handlers, and grows with what each call
   holds: in `HTPipeWithInfer`, roughly quadratically in inline arguments

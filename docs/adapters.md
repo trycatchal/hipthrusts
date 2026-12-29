@@ -444,8 +444,10 @@ procedure's error, as before; it has no place in the output type. A
 tRPC output parser (`.output(schema)`) is checked against it, so a
 schema that expects a key the redactor doesn't declare is a compile
 error (before, typed `Promise<unknown>`, the procedure didn't compile
-with one), and so is any schema for a pipe whose `HipResponseBody` is
-`unknown` (see [below](#the-response-type-hipresponsebody)).
+with one), and so is a schema with a typed output, such as
+`z.object(...)`, for a pipe whose `HipResponseBody` is `unknown` (see
+[below](#the-response-type-hipresponsebody); `z.unknown()` and `z.any()`
+still compile).
 
 `toTrpcProcedure` takes an optional second argument with the
 post-response options that make sense without an HTTP response:
@@ -607,7 +609,10 @@ reports `{ id: string }` while it sends the whole object it was given,
 and neither `HipResponseBody` nor a tRPC `.output()` schema typed from
 it can tell. Write redactors that build a new object (`(u) => ({ id:
 u.id })`), or use `RedactResponseWithZod` (see
-[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)).
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). A
+redactor taken out of a pipe by reference (`redactResponse:
+other.redactResponse`) and given to a new `execute` is the annotated
+case: its type is the one declared there, not proof.
 
 **It is the value before JSON serialization.** The adapters send
 `JSON.stringify` of it: a `Date` arrives as a string, a key whose value
@@ -630,8 +635,9 @@ A union result, or a redactor that returns a union (as a
 is the schema's output type. An object with no `redactResponse` gives
 `never`. When the pipe chains redactors, the composed one sends `{}` for
 a falsy output (`out || {}`), so a falsy member of the last one's
-return type is `{}` there (and a `string` or `number`, which may be `''`
-or `0`, may be `{}` too). `redactResponse` is a synchronous stage: an
+return type is `{}` there (and a `string`, `number` or `bigint`, which
+may be `''`, `0` or `0n`, may be `{}` too; the composed redactor's own
+type says so, so it holds when it is reused by reference). `redactResponse` is a synchronous stage: an
 `async` redactor, or one that may return a Promise, is a compile error
 (see [lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)).
 
@@ -640,18 +646,31 @@ It is never narrower than what may be sent, so it is **`unknown`** for:
 - a redactor typed as returning `any` (for example, `(u) => u` after an
   `execute` that returns `any`), so a tRPC client gets `unknown`, not
   `any`;
-- **a kept redactor**: a `redactResponse` whose `unsafe` parameter was
-  inferred from an earlier `execute`'s result, kept across a replaced
-  or added `execute`. It takes the new result as it is, and its return
-  type, written for the old result, says nothing about what it passes
-  on: a rest-spread redactor sends every key the new result adds, a
+- **a kept redactor**. A redactor typed in an earlier pipe gives
+  `unknown` once any earlier stage is replaced or added; add an
+  allowlist redactor in the same call to get a precise type back.
+  "Earlier stage" is any stage that runs before `redactResponse` and
+  can feed it: `extractAmbient`, `extractInputs`, `sanitizeInputs`,
+  `preAuthorize`, `loadResources`, `finalAuthorize` and `execute` (not
+  `etag` or `responseMeta`), replaced, added or left out on any path
+  (`HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, a define
+  function given `{ ...pipe, preAuthorize }`, `Object.assign`, or a
+  stage put in front of the pipe: `HTPipe({ loadResources }, pipe)`).
+  The redactor's return type was worked out from the earlier pipe's
+  context, and it says nothing about what it passes on once that
+  changes: an inferred `execute: (c) => c.user` returns the new
+  `user`, a rest-spread redactor sends every key the new value has, a
   pass-through one (`(r) => r.user`) sends a nested `user.token`, and
   the types can't tell those from an allowlist. So a tRPC
-  `.output(schema)` for such a pipe doesn't compile.
+  `.output(z.object(...))` for such a pipe doesn't compile. The type
+  stays `unknown` through later compositions, and with a redactor
+  chained after the kept one. `RedactResponseWithZod`'s (a redactor
+  whose input is `unknown` or `any` and that reads no context) keeps
+  its schema's output type: the schema strips unknown keys.
 
 The fix restores a precise type: leave the old redactor out (and the
-replaced `execute`), and write an allowlist redactor after the new
-`execute`:
+replaced stage), and write an allowlist redactor in the call that adds
+the new stage:
 
 ```ts
 import { HTPipeWithInfer, type HipResponseBody } from 'hipthrusts';
@@ -682,9 +701,9 @@ const ResetPassword = HTPipeWithInfer(base, {
 type Sent = HipResponseBody<typeof ResetPassword>; // { id: string; resetToken: string }
 ```
 
-A redactor whose parameter is annotated with a type other than the
-earlier result's, or a schema's (`RedactResponseWithZod`), isn't kept
-this way: its type is its declared one. (Keys outside the types, such
+This holds for an annotated redactor too (it was typed in the earlier
+pipe); only a schema's (`RedactResponseWithZod`) keeps its type. (Keys
+outside the types, such
 as a database column the row type doesn't declare, are outside
 `HipResponseBody` too: that is the other reason to write redactors as
 allowlists.)

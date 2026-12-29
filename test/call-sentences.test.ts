@@ -1062,6 +1062,7 @@ toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.use
   redAsyncInfer: `HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
   redAsyncHTPipe: `declare const maybe: (u: { id: string }) => { id: string } | Promise<{ id: string }>;
 HTPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: maybe });`,
+  redAsyncThenable: `HTPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: (_u: { id: string }) => ({ then() {} }) });`,
   redAsyncFinish: `finishPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
   redAsyncAfter: `stagesAfter(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
   redAsyncChained: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: (u) => ({ id: u.id }) });
@@ -1217,8 +1218,8 @@ describe('an authorizer result the lifecycle answers with a 500', () => {
 
 describe('an async redactResponse', () => {
   // (it compiled, and every request it handled was answered with a 500)
-  const sentence = (v: string) =>
-    `redactResponse ${v} a Promise, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself`;
+  const sentence = (v: string, w = 'a Promise') =>
+    `redactResponse ${v} ${w}, but it runs synchronously (the lifecycle answers a Promise with a 500); return the redacted value itself; do the async work in execute`;
   it('is refused at every entry point, with the sentence', () => {
     for (const [name, v] of [
       ['redAsyncInfer', 'returns'],
@@ -1234,6 +1235,12 @@ describe('an async redactResponse', () => {
         sentences: [sentence(v)],
         codes: [],
       });
+  });
+  it('says "a Promise or thenable" for a thenable that is not a PromiseLike', () => {
+    expect(report('redAsyncThenable')).toEqual({
+      sentences: [sentence('returns', 'a Promise or thenable')],
+      codes: [],
+    });
   });
 });
 

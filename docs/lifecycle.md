@@ -119,8 +119,10 @@ terminates a Node process by default. Now:
   `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every `define*Handler`
   helper and every adapter: `hipthrusts: redactResponse returns a
   Promise, but it runs synchronously (the lifecycle answers a Promise
-  with a 500); return the redacted value itself` (`may return`, for the
-  second). As for `preAuthorize`, the types can't see a Promise behind
+  with a 500); return the redacted value itself; do the async work in
+  execute` (`may return`, for the second; `returns a Promise or
+  thenable` for a thenable that isn't a Promise, such as `{ then() {}
+  }`). As for `preAuthorize`, the types can't see a Promise behind
   an `any` or `unknown` return, or a generic type parameter.
 - The helpers that store a value under a key check that value too: the
   projector of `ExtractAmbientTo`, `ExtractInputsTo`, `SanitizeInputsTo`,
@@ -293,10 +295,15 @@ more keys fits it.
 Nor can the response type: a kept redactor's declared return type is
 the one it had for the old result, so
 [`HipResponseBody<typeof ResetPassword>`](./adapters.md#the-response-type-hipresponsebody)
-is `unknown`, not that type, and a tRPC `.output(schema)` for it doesn't
-compile. Leave the old redactor out (`const { execute: _e,
-redactResponse: _r, ...rest } = GetUser`) and write an allowlist one
-after the new `execute`; the response type is then precise again. The
+is `unknown`, not that type, and a tRPC `.output(z.object(...))` for it
+doesn't compile. The rule is wider than `execute`: a redactor typed in
+an earlier pipe gives `unknown` once any earlier stage is replaced or
+added; add an allowlist redactor in the same call to get a precise type
+back. (A replaced `preAuthorize` that puts a fuller `user` in the
+context reaches the response through an inferred `execute: (c) =>
+c.user` the same way.) Leave the old redactor out (`const { execute:
+_e, redactResponse: _r, ...rest } = GetUser`) and write an allowlist
+one after the new `execute`; the response type is then precise again. The
 column added to the table isn't in any type until the row type
 declares it, and `HipResponseBody` is only the redactor's declared type,
 not proof of redaction.
