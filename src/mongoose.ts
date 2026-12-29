@@ -764,7 +764,14 @@ export function htMongooseFactory(mongoose: any) {
     if (proto.constructor?.name !== 'Object') {
       return false;
     }
-    if (Object.getPrototypeOf(proto) !== null) {
+    // Some realm's Object.prototype: the end of the chain, and its
+    // constructor's own prototype (an object that only has a `constructor`
+    // named `Object` is not one).
+    const isObjectPrototype =
+      Object.getPrototypeOf(proto) === null &&
+      typeof proto.constructor === 'function' &&
+      proto.constructor.prototype === proto;
+    if (!isObjectPrototype) {
       throw new TypeError(
         "hipthrusts: dtoSchemaObj can't read a config object that " +
           'inherits keys from a prototype other than Object.prototype. ' +
@@ -813,18 +820,27 @@ export function htMongooseFactory(mongoose: any) {
   }
 
   // Whether a SchemaType instance has a default its author set. An array's
-  // (and a document array's) constructor always sets one, for `[]`, as the
-  // same path written in the config gets: that one is kept, unless the
-  // options name a default. (A default set later with `.default(…)` on an
-  // array instance can't be told from mongoose's own, so it is kept too.)
+  // constructor always sets one, for `[]`, as the same path written in the
+  // config gets: that one is kept, unless the options name a default.
+  // Mongoose marks it (`$runBeforeSetters` on the function), so a default
+  // set later with `.default(…)` is refused. A document array wraps its
+  // built-in default in a function of its own, with no mark, so there a
+  // later `.default(…)` can't be told from mongoose's own and is kept.
   function hasOwnDefault(schemaType: any): boolean {
     if (Object.hasOwn(schemaType.options ?? {}, 'default')) {
       return true;
     }
-    const isArray =
-      schemaType instanceof mongoose.Schema.Types.Array ||
-      schemaType instanceof mongoose.Schema.Types.DocumentArray;
-    return !isArray && schemaType.defaultValue !== undefined;
+    const value = schemaType.defaultValue;
+    if (value === undefined) {
+      return false;
+    }
+    if (schemaType instanceof mongoose.Schema.Types.DocumentArray) {
+      return false;
+    }
+    if (schemaType instanceof mongoose.Schema.Types.Array) {
+      return !(typeof value === 'function' && value.$runBeforeSetters === true);
+    }
+    return true;
   }
 
   function fromEntries(

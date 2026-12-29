@@ -283,6 +283,13 @@ describe('dtoSchemaObj', () => {
     expect(() => ht.dtoSchemaObj({ a: withDefault }, 'a')).toThrow(
       /can't wipe the `default` of a SchemaType instance/
     );
+    for (const later of [['z'], () => ['z']]) {
+      const arr2 = new mongoose.Schema.Types.Array('a', String);
+      arr2.default(later);
+      expect(() => ht.dtoSchemaObj({ a: arr2 }, 'a')).toThrow(
+        /can't wipe the `default` of a SchemaType instance/
+      );
+    }
   });
 
   it('refuses a config object that inherits its keys', () => {
@@ -291,6 +298,17 @@ describe('dtoSchemaObj', () => {
     expect(() => ht.dtoSchemaObj({ a }, 'a')).toThrow(
       /inherits keys from a prototype/
     );
+    // a null-prototype object that only has a `constructor` named Object
+    for (const constructor of [Object, { name: 'Object' }]) {
+      const fake = Object.create(null);
+      fake.constructor = constructor;
+      fake.type = String;
+      const b = Object.create(fake);
+      b.default = 'x';
+      expect(() => ht.dtoSchemaObj({ b }, 'b')).toThrow(
+        /inherits keys from a prototype/
+      );
+    }
     const nested = Object.create({ type: String });
     expect(() => ht.dtoSchemaObj({ n: { m: nested } }, 'n')).toThrow(
       /inherits keys from a prototype/

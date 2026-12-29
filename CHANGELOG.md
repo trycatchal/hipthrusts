@@ -1462,6 +1462,8 @@ Runtime:
   (a `vm` context) as mongoose does, and refuses a `SchemaType` instance
   that has a default (other than an array's built-in `[]`), whose default
   it can't wipe, and a config object that inherits keys from a prototype.
+  (A `.default(…)` set after construction on a document-array instance
+  can't be told from mongoose's own and is kept.)
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters' hooks)
   the context `finalAuthorize` left, so a `loadResources` that returned
