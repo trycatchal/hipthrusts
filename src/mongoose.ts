@@ -740,9 +740,31 @@ export function htMongooseFactory(mongoose: any) {
   // supported. Only definitions and an options object's `type`, `of` and
   // `cast` (which hold definitions) are walked; other values (Schema
   // instances, functions, Dates, RegExps, ObjectIds, `enum` arrays, …) are
-  // kept as they are.
+  // kept as they are, except a SchemaType instance with a default, which is
+  // refused: its default can't be wiped without rebuilding it.
   function isOptionsLike(value: unknown): value is Record<string, unknown> {
-    return isPlainObject(value) || value instanceof mongoose.SchemaTypeOptions;
+    return isConfigPojo(value) || value instanceof mongoose.SchemaTypeOptions;
+  }
+
+  // Mongoose's own plain-object test (helpers/isPOJO), which also accepts an
+  // object made in another realm (a vm context, an iframe): the walk must
+  // read a config as mongoose will.
+  function isConfigPojo(value: unknown): value is Record<string, unknown> {
+    if (value === null || typeof value !== 'object') {
+      return false;
+    }
+    const proto = Object.getPrototypeOf(value);
+    return !proto || proto.constructor?.name === 'Object';
+  }
+
+  // The `type` spellings mongoose reads as a Map (see mapValueRefusal).
+  function isMapType(type: unknown): boolean {
+    return (
+      type === Map ||
+      type === mongoose.Schema.Types.Map ||
+      type === 'Map' ||
+      type === 'map'
+    );
   }
 
   function ambiguousDefault(why: string): never {
@@ -762,7 +784,7 @@ export function htMongooseFactory(mongoose: any) {
       return false;
     }
     if (type.type) {
-      if (isPlainObject(type)) {
+      if (isConfigPojo(type)) {
         return false;
       }
       ambiguousDefault(
@@ -797,6 +819,15 @@ export function htMongooseFactory(mongoose: any) {
     if (Array.isArray(value)) {
       return value.map((element) => wipePathValue(element));
     }
+    if (
+      value instanceof mongoose.SchemaType &&
+      (value as any).defaultValue !== undefined
+    ) {
+      throw new TypeError(
+        "hipthrusts: dtoSchemaObj can't wipe the `default` of a SchemaType " +
+          'instance. Write the path as `{ type: <type>, … }` with a plain type.'
+      );
+    }
     if (!isOptionsLike(value)) {
       return value;
     }
@@ -811,16 +842,18 @@ export function htMongooseFactory(mongoose: any) {
         return [wipePathValue(option)];
       }
       if (key === 'of') {
-        return [wipeMapOrArrayOf(option)];
+        return [
+          isMapType(value.type) ? wipeMapOf(option) : wipePathValue(option),
+        ];
       }
       return [option];
     });
   }
 
   // A Map's `of` is read as options when it has an own `type` key at all
-  // (SchemaMap), an array's `of` by the element rules: refuse where the two
-  // differ, and otherwise walk it as an element.
-  function wipeMapOrArrayOf(of: unknown): unknown {
+  // (SchemaMap), unlike an array's `of`, which follows the element rules:
+  // refuse where the two differ, and otherwise walk it as an element.
+  function wipeMapOf(of: unknown): unknown {
     if (isOptionsLike(of) && Object.hasOwn(of, 'type') && !isPathOptions(of)) {
       ambiguousDefault('`of` with a `type` key is a type or a definition');
     }
@@ -1143,13 +1176,7 @@ export function htMongooseFactory(mongoose: any) {
       if (Object.hasOwn(options, 'of')) {
         return asRefusal(mixedProblem(options.of, typeKey));
       }
-      const type = options[typeKey];
-      if (
-        type === Map ||
-        type === mongoose.Schema.Types.Map ||
-        type === 'Map' ||
-        type === 'map'
-      ) {
+      if (isMapType(options[typeKey])) {
         return undefined;
       }
     }

@@ -1458,7 +1458,9 @@ Runtime:
 - **`dtoSchemaObj` accepts a `null` in the config** (`enum: ['a', null]`),
   where it threw a `TypeError`, and keeps a `Date`, `RegExp` or other
   non-plain object (a `match` pattern, a `min` date) as it is, where it
-  replaced one with `{}`.
+  replaced one with `{}`. It reads a config object made in another realm
+  (a `vm` context) as mongoose does, and refuses a `SchemaType` instance
+  that has a default, whose default it can't wipe.
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters' hooks)
   the context `finalAuthorize` left, so a `loadResources` that returned

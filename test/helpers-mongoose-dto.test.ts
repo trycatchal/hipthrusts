@@ -2,6 +2,7 @@
 // and wipe its defaults) on configs with arrays, and the DTO it gives used
 // through SanitizeInputsWithMongoose.
 import mongoose from 'mongoose';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { htMongooseFactory } from '../src/mongoose.js';
 import { echoInputs, runExpress, stages } from './fixtures/helper-harness.js';
@@ -227,6 +228,58 @@ describe('dtoSchemaObj', () => {
         'm'
       )
     ).toThrow(/dtoSchemaObj can't tell/);
+  });
+
+  it("reads an array's `of` by the element rules, not a Map's", () => {
+    // A Map's `of` with a `type` key is refused above; an array's is an
+    // element definition with a field named `type`, as mongoose reads it.
+    const dto = ht.dtoSchemaObj(
+      { a: { type: Array, of: { type: { type: String }, default: Number } } },
+      'a'
+    );
+    expect(dto).toEqual({
+      a: { type: Array, of: { type: { type: String }, default: Number } },
+    });
+    const schema = new mongoose.Schema(dto);
+    expect(instances((schema.path('a') as any).schema)).toEqual({
+      type: 'String',
+      default: 'Number',
+      _id: 'ObjectId',
+    });
+    for (const map of [Map, mongoose.Schema.Types.Map, 'Map', 'map']) {
+      expect(() =>
+        ht.dtoSchemaObj(
+          { m: { type: map, of: { type: { type: String }, default: String } } },
+          'm'
+        )
+      ).toThrow(/dtoSchemaObj can't tell/);
+    }
+  });
+
+  it('refuses a SchemaType instance with a default, keeps one without', () => {
+    const withDefault = new mongoose.Schema.Types.String('a', { default: 'x' });
+    expect(() => ht.dtoSchemaObj({ a: withDefault }, 'a')).toThrow(
+      /can't wipe the `default` of a SchemaType instance/
+    );
+    expect(() => ht.dtoSchemaObj({ n: { a: withDefault } }, 'n')).toThrow(
+      /can't wipe the `default` of a SchemaType instance/
+    );
+    const plain = new mongoose.Schema.Types.String('a', {});
+    expect(ht.dtoSchemaObj({ a: plain }, 'a').a).toBe(plain);
+  });
+
+  it('walks a definition made in another realm as mongoose reads it', () => {
+    const config = vm.runInNewContext(
+      "({ n: { default: { type: 'String' } }, d: { type: 'String', default: 'y' } })"
+    );
+    const dto = ht.dtoSchemaObj(config, 'n,d');
+    expect(dto).toEqual({
+      n: { default: { type: 'String' } },
+      d: { type: 'String' },
+    });
+    const schema = new mongoose.Schema(dto);
+    expect(schema.path('n.default').instance).toBe('String');
+    expect((schema.path('d') as any).defaultValue).toBeUndefined();
   });
 
   it('the DTO rejects a wrong-typed or operator value at a nested `default` field', async () => {
