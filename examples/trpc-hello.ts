@@ -1,11 +1,15 @@
 // Run with: pnpm exec tsx examples/trpc-hello.ts
 // A tRPC router whose procedures are HipThrusTS pipes. The procedure's
-// output type is the pipe's redacted response (HipResponse), so a tRPC
+// output type is the pipe's redacted response (HipResponseBody), so a tRPC
 // client infers it: `secret` below never reaches the client's type, or the
 // client. (In your own project, import from 'hipthrusts/...' instead of
 // '../src/...'.)
 import { initTRPC, type inferRouterOutputs } from '@trpc/server';
-import { HipBadInputs, HTPipeWithInfer, type HipResponse } from '../src/index';
+import {
+  HipBadInputs,
+  HTPipeWithInfer,
+  type HipResponseBody,
+} from '../src/index';
 import { toTrpcProcedure } from '../src/trpc';
 
 const t = initTRPC.context<{ principal?: string }>().create();
@@ -32,7 +36,7 @@ const Greet = HTPipeWithInfer({
 });
 
 // The body, for code that shares it with a client without tRPC.
-export type GreetBody = HipResponse<typeof Greet>;
+export type GreetBody = HipResponseBody<typeof Greet>;
 
 export const appRouter = t.router({
   greet: t.procedure.input((v) => v).query(toTrpcProcedure(Greet)),

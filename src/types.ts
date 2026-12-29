@@ -531,4 +531,4 @@ export type ReservedKeysUnshadowed<T> = StageUnshadowed<T, 'preAuthorize'> &
 
 // What a handler sends on success (see pipe-state.ts); also exported from
 // the package root.
-export type { HipResponse } from './pipe-state.js';
+export type { HipResponseBody } from './pipe-state.js';

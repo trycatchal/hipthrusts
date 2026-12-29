@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server.js';
-import type {
-  DefineFn,
-  HipAdapterGate,
-  HipResponse,
-  NotNever,
-} from './pipe-state.js';
+import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
 import { executeHipthrustable, LifecycleResult } from './core.js';
 import {
   hipErrorToBody,
@@ -77,9 +72,6 @@ export const defineNextHandler: DefineFn<
   'defineNextHandler'
 > = ((config: unknown) => config) as never;
 
-// The route's NextResponse is typed with the success body, the handler's
-// HipResponse (what NextResponse.json types a body as). Error responses
-// carry hipErrorToBody's body instead, and a 304 none.
 export function toNextHandler<
   TConf extends HipAdapterGate<
     TConf,
@@ -90,10 +82,7 @@ export function toNextHandler<
   this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: HipNextHandlerOptions
-): (
-  req: NextRequest,
-  routeContext?: NextRouteContext
-) => Promise<NextResponse<HipResponse<TConf>>>;
+): (req: NextRequest, routeContext?: NextRouteContext) => Promise<NextResponse>;
 // The gate above is a conditional type, which hides the config's members
 // from the body; past it, the config is a handler of this shape.
 export function toNextHandler(

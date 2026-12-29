@@ -7,7 +7,7 @@ import {
 import type {
   DefineFn,
   HipAdapterGate,
-  HipResponse,
+  HipResponseBody,
   NotNever,
 } from './pipe-state.js';
 import {
@@ -76,7 +76,7 @@ export function toTrpcProcedure<
 ): <TCtx, TInput>(opts: {
   ctx: TCtx;
   input: TInput;
-}) => Promise<HipResponse<TConf>>;
+}) => Promise<HipResponseBody<TConf>>;
 // The gate above is a conditional type, which hides the config's members
 // from the body; past it, the config is a handler of this shape.
 export function toTrpcProcedure(

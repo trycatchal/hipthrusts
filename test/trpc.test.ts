@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { initTRPC } from '@trpc/server';
 import { HTPipeWithInfer } from '../src/index';
 import { HipForbidden } from '../src/errors';
@@ -104,12 +104,15 @@ describe('toTrpcProcedure', () => {
   });
 });
 
-// A real tRPC router: the procedure's output is what HipResponse types it
-// as (test/hip-response.test-d.ts checks the types), the redacted response.
+// A real tRPC router: the procedure's output is what HipResponseBody types it
+// as (test/hip-response-body.test-d.ts checks the types), the redacted
+// response.
 describe('toTrpcProcedure in a tRPC router', () => {
   const t = initTRPC.create();
   type Row = { id: string; name: string; passwordHash: string };
   const row: Row = { id: 'u', name: 'n', passwordHash: 'h' };
+  // A denylist redactor, on purpose: it shows what one sends once execute
+  // returns more. (Write allowlists: build a new object.)
   const OmitHash = HTPipeWithInfer({
     sanitizeInputs: (i: { id: string }) => i,
     preAuthorize: () => true,
@@ -142,18 +145,19 @@ describe('toTrpcProcedure in a tRPC router', () => {
     expect(out).toEqual({ id: 'u', name: 'n' });
   });
 
-  it("sends a kept omit-style redactor's extra keys, as HipResponse reports", async () => {
+  it("sends a kept redactor's pass-through keys, so its output is unknown", async () => {
     const out = await caller.reset({ id: 'u' });
     expect(out).toEqual({ id: 'u', name: 'n', resetToken: 't' });
-    // (typed as optional: the types can't tell an omit-style redactor)
-    const token: string | undefined = out.resetToken;
-    expect(token).toBe('t');
+    // (the kept redactor's return type says { id; name }, but it sends
+    // resetToken: HipResponseBody is unknown, not that narrower type)
+    expectTypeOf(out).toBeUnknown();
   });
 
-  it('fails an async redactor (HipResponse types it never)', async () => {
+  it('fails an async redactor (a compile error too)', async () => {
     const asyncRedactor = t.router({
       get: t.procedure.query(
         toTrpcProcedure(
+          // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
           HTPipeWithInfer({
             sanitizeInputs: (i: unknown) => ({ i }),
             preAuthorize: () => true,

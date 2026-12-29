@@ -434,14 +434,18 @@ to the Express path. Anything reusable you build (auth fragments,
 ownership checks, response shapers) works across both.
 
 The procedure resolves to the redacted response, typed as the pipe's
-[`HipResponse`](#the-response-type-hipresponse): its output type is what
-`redactResponse` returns, so a tRPC client infers it, and
-`inferRouterOutputs<typeof appRouter>['updateThing']` is `{ id: string;
-name: string }` here, not `unknown`. (A thrown `HipError` is the
-procedure's error, as before; it has no place in the output type.)
-A tRPC output parser (`.output(schema)`) is checked against it, so a
-schema that expects a key the redactor doesn't send is a compile error
-(before, typed `Promise<unknown>`, the procedure didn't compile with one).
+[`HipResponseBody`](#the-response-type-hipresponsebody): what
+`redactResponse` is declared to return, here the type of `{ id: t.id,
+name: t.name }` (with the document's types for `id` and `name`), not
+`unknown`. A tRPC client infers it through `inferRouterOutputs<typeof
+appRouter>['updateThing']`, which also applies JSON serialization (a
+`Date` as a string; without a transformer). A thrown `HipError` is the
+procedure's error, as before; it has no place in the output type. A
+tRPC output parser (`.output(schema)`) is checked against it, so a
+schema that expects a key the redactor doesn't declare is a compile
+error (before, typed `Promise<unknown>`, the procedure didn't compile
+with one), and so is any schema for a pipe whose `HipResponseBody` is
+`unknown` (see [below](#the-response-type-hipresponsebody)).
 
 `toTrpcProcedure` takes an optional second argument with the
 post-response options that make sense without an HTTP response:
@@ -561,29 +565,25 @@ export const GET = toNextHandler(
 ```
 
 `toNextHandler` returns a function with the App Router signature
-`(req, { params }) => Promise<NextResponse<Body>>`, where `Body` is the
-pipe's [`HipResponse`](#the-response-type-hipresponse), as
-`NextResponse.json(body)` types its own: `{ id: string; name: string }`
-here. It is the body of a successful response only; an error response
-carries `hipErrorToBody`'s body, and a 304 none. (A `NextResponse<Body>`
-is still a `NextResponse` and a `Response`, so code that expected those
-compiles as before.) Use `gatherContext` for async work
+`(req, { params }) => Promise<NextResponse>`. The `NextResponse` isn't
+typed with the body: for the body's type, use
+[`HipResponseBody<typeof handler>`](#the-response-type-hipresponsebody)
+where you share it with the client. Use `gatherContext` for async work
 that needs to happen *before* the synchronous lifecycle (most often:
 read the session). All [post-response work](#post-response-work) —
 `ctx.defer` tasks, `options.afterResponse`, `options.finally` — is
 scheduled via Next's `after()`.
 
-## The response type: `HipResponse`
+## The response type: `HipResponseBody`
 
-`HipResponse<typeof handler>`, from `hipthrusts` (and
+`HipResponseBody<typeof handler>`, from `hipthrusts` (and
 `hipthrusts/types`), is what a handler sends on success: the type its
-`redactResponse` returns, which is the JSON body before
-serialization. It takes any pipe (`HTPipe`, `HTPipeWithInfer`,
-`finishPipe`, `HTPipe(pipe, stagesAfter(pipe, { … }))`) or `define*Handler` /
-`defineTrpcProcedure` result:
+`redactResponse` is declared to return. It takes any pipe (`HTPipe`,
+`HTPipeWithInfer`, `finishPipe`, `HTPipe(pipe, stagesAfter(pipe, { …
+}))`) or `define*Handler` / `defineTrpcProcedure` result:
 
 ```ts
-import { HTPipeWithInfer, type HipResponse } from 'hipthrusts';
+import { HTPipeWithInfer, type HipResponseBody } from 'hipthrusts';
 
 const GetThing = HTPipeWithInfer({
   sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
@@ -593,16 +593,31 @@ const GetThing = HTPipeWithInfer({
   redactResponse: (t) => ({ id: t.id, name: t.name }),
 });
 
-export type ThingBody = HipResponse<typeof GetThing>; // { id: string; name: string }
+export type ThingBody = HipResponseBody<typeof GetThing>; // { id: string; name: string }
 ```
 
-Share it with the client instead of writing the type by hand: the
-type follows the redactor, so a key the redactor stops sending leaves
-the client's type too. `toTrpcProcedure`'s output and `toNextHandler`'s
-`NextResponse` are typed with it (see the [tRPC](#trpc-adapter) and
-[Next.js](#nextjs-app-router-adapter) sections).
+Share it with the client instead of writing the type by hand: the type
+follows the redactor, so a key the redactor stops sending leaves the
+client's type too. `toTrpcProcedure`'s output is typed with it (see the
+[tRPC](#trpc-adapter) section); `toNextHandler`'s `NextResponse` isn't.
 
-It is the body of a successful response, and only that:
+**It is the redactor's declared return type, not proof of redaction.**
+A redactor annotated as a pass-through, `(u: { id: string }) => u`,
+reports `{ id: string }` while it sends the whole object it was given,
+and neither `HipResponseBody` nor a tRPC `.output()` schema typed from
+it can tell. Write redactors that build a new object (`(u) => ({ id:
+u.id })`), or use `RedactResponseWithZod` (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)).
+
+**It is the value before JSON serialization.** The adapters send
+`JSON.stringify` of it: a `Date` arrives as a string, a key whose value
+is `undefined` (or a function) is dropped, an object's `toJSON` applies,
+and a `bigint` makes `JSON.stringify` throw (a `500`). `HipResponseBody`
+doesn't apply any of that. tRPC's `inferRouterOutputs` does, itself
+(without a transformer), so a tRPC client's type is the serialized
+form of it.
+
+**It is the 200 body only:**
 
 - **304** (a matching [`etag`](#conditional-get-304)): no body is sent,
   and `redactResponse` doesn't run; the type is still the 200 body's.
@@ -611,28 +626,35 @@ It is the body of a successful response, and only that:
   [Error responses](#error-responses).
 
 A union result, or a redactor that returns a union (as a
-`RedactResponseSwitch` does), gives a union; `RedactResponseWithZod`'s is
-the schema's output type. An object with no `redactResponse` gives
-`never`, and so does an `async` redactor: `redactResponse` is a
-synchronous stage, and the lifecycle answers a redactor's Promise with a
-`500` (see [lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)),
-so nothing is sent. (A redactor typed as returning a value or a Promise
-gives the value's type.)
+`RedactResponseSwitch` does), gives a union; `RedactResponseWithZod`'s
+is the schema's output type. An object with no `redactResponse` gives
+`never`. When the pipe chains redactors, the composed one sends `{}` for
+a falsy output (`out || {}`), so a falsy member of the last one's
+return type is `{}` there (and a `string` or `number`, which may be `''`
+or `0`, may be `{}` too). `redactResponse` is a synchronous stage: an
+`async` redactor, or one that may return a Promise, is a compile error
+(see [lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)).
 
-**A kept redactor's extra keys.** A `redactResponse` whose `unsafe`
-parameter was inferred from an earlier `execute`'s result, kept across a
-replaced or added `execute`, takes the new result as it is. Its return
-type is the one it had, but an omit-style redactor sends every key the
-new result has beyond the old one's (see
-[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). So
-`HipResponse` adds those keys, as optional, with the new result's types:
-they *may* be sent. An allowlist redactor (`(u) => ({ id: u.id })`) gets
-them too, because the types can't tell the two apart; write the
-allowlist after the new `execute` (leave the old redactor out) and they
-go away:
+It is never narrower than what may be sent, so it is **`unknown`** for:
+
+- a redactor typed as returning `any` (for example, `(u) => u` after an
+  `execute` that returns `any`), so a tRPC client gets `unknown`, not
+  `any`;
+- **a kept redactor**: a `redactResponse` whose `unsafe` parameter was
+  inferred from an earlier `execute`'s result, kept across a replaced
+  or added `execute`. It takes the new result as it is, and its return
+  type, written for the old result, says nothing about what it passes
+  on: a rest-spread redactor sends every key the new result adds, a
+  pass-through one (`(r) => r.user`) sends a nested `user.token`, and
+  the types can't tell those from an allowlist. So a tRPC
+  `.output(schema)` for such a pipe doesn't compile.
+
+The fix restores a precise type: leave the old redactor out (and the
+replaced `execute`), and write an allowlist redactor after the new
+`execute`:
 
 ```ts
-import { HTPipeWithInfer, type HipResponse } from 'hipthrusts';
+import { HTPipeWithInfer, type HipResponseBody } from 'hipthrusts';
 
 type Row = { id: string; name: string; passwordHash: string };
 declare const loadRow: () => Row;
@@ -643,27 +665,29 @@ const GetUser = HTPipeWithInfer({
   preAuthorize:   () => true,
   finalAuthorize: () => true,
   execute:        () => loadRow(),
-  redactResponse: (u) => {
-    const { passwordHash: _, ...safe } = u; // sends every other key
-    return safe;
-  },
+  redactResponse: (u) => ({ id: u.id, name: u.name }),
 });
-const { execute: _e, ...rest } = GetUser;
-const ResetPassword = HTPipeWithInfer(rest, { execute: () => startReset() });
 
-type Sent = HipResponse<typeof ResetPassword>;
-// { id: string; name: string; resetToken?: string }: resetToken may leak
+// Kept: the redactor was typed for loadRow's result.
+const { execute: _e, ...rest } = GetUser;
+const Kept = HTPipeWithInfer(rest, { execute: () => startReset() });
+type KeptBody = HipResponseBody<typeof Kept>; // unknown
+
+// Fixed: the old redactor left out, an allowlist after the new execute.
+const { execute: _e2, redactResponse: _r, ...base } = GetUser;
+const ResetPassword = HTPipeWithInfer(base, {
+  execute:        () => startReset(),
+  redactResponse: (u) => ({ id: u.id, resetToken: u.resetToken }),
+});
+type Sent = HipResponseBody<typeof ResetPassword>; // { id: string; resetToken: string }
 ```
 
-They aren't added when tsc can tell they don't pass through: for a
-redactor whose parameter was annotated with a type other than the
-earlier result's, a schema's (`RedactResponseWithZod`), one composed
-after the kept one that takes a type other than its output, or
-function-valued keys (JSON drops them). A redactor annotated with exactly
-the earlier result's type can't be told from an inferred one, and is
-treated as one. (Keys outside the types, such as a database column the
-row type doesn't declare, are outside `HipResponse` too: that is the
-other reason to write redactors as allowlists.)
+A redactor whose parameter is annotated with a type other than the
+earlier result's, or a schema's (`RedactResponseWithZod`), isn't kept
+this way: its type is its declared one. (Keys outside the types, such
+as a database column the row type doesn't declare, are outside
+`HipResponseBody` too: that is the other reason to write redactors as
+allowlists.)
 
 ## Defining handlers away from the route
 
