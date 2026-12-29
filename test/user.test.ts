@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import mongoose from 'mongoose';
+import { HTPipeWithInfer } from '../src';
+import { executeHipthrustable, withDefaultImplementations } from '../src/core';
+import { HipForbidden } from '../src/errors';
+import { ctxRef, LoadDocByIdRequiredTo } from '../src/mongoose';
 import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from '../src/user';
 
 const { ObjectId, UUID } = mongoose.mongo;
@@ -143,24 +147,29 @@ describe('assigneeCheckersOnIdKey with ids that are not id-shaped', () => {
     expect(checker.call(owner(0), principal(''))).toBe(false);
   });
 
-  it('reads the id keys only as own data properties', () => {
+  it('reads an id key from the object or its class, not a shared prototype', () => {
     expect(
       checker.call(Object.create({ ownerId: 'abc' }), principal('abc'))
-    ).toBe(false);
+    ).toBe(true);
     expect(checker.call(owner('abc'), Object.create({ userId: 'abc' }))).toBe(
-      false
+      true
     );
     const getter = {
       get userId() {
         return 'abc';
       },
     };
-    expect(checker.call(owner('abc'), getter as any)).toBe(false);
+    expect(checker.call(owner('abc'), getter as any)).toBe(true);
     const proto = Object.prototype as any;
     proto.userId = 'abc';
     proto.ownerId = 'abc';
     try {
       expect(checker.call({} as any, {} as any)).toBe(false);
+      expect(checker.call([] as any, [] as any)).toBe(false);
+      expect(checker.call((() => 0) as any, (() => 0) as any)).toBe(false);
+      expect(
+        checker.call(Object.create(Object.create(null)), principal('abc'))
+      ).toBe(false);
     } finally {
       delete proto.userId;
       delete proto.ownerId;
@@ -321,19 +330,17 @@ describe('the role checkers call no method the principal supplies', () => {
     expect(roleIsOneOf(allowed)({ role: 'admin' })).toBe(false);
   });
 
-  it('reads the role key only as an own data property', () => {
+  it('reads the role key from the object or its class, not a shared prototype', () => {
     expect(
       oneOfRolesIsOneOf(['admin'])(Object.create({ role: ['admin'] }))
-    ).toBe(false);
-    expect(roleIsOneOf(['admin'])(Object.create({ role: 'admin' }))).toBe(
-      false
-    );
+    ).toBe(true);
+    expect(roleIsOneOf(['admin'])(Object.create({ role: 'admin' }))).toBe(true);
     const getter = {
       get role() {
         return ['admin'];
       },
     };
-    expect(oneOfRolesIsOneOf(['admin'])(getter as any)).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])(getter as any)).toBe(true);
     const proto = Object.prototype as any;
     proto.role = ['admin'];
     try {
@@ -347,5 +354,299 @@ describe('the role checkers call no method the principal supplies', () => {
     } finally {
       delete proto.role;
     }
+  });
+});
+
+// Fields of a hydrated mongoose document are getters on its model's
+// prototype, as are a class instance's accessors: both are read (once).
+// What prototype pollution reaches (Object.prototype, Array.prototype,
+// Function.prototype) is not.
+describe('the user checkers read class and model prototypes, once', () => {
+  const OwnedThing = mongoose.model(
+    'HtUserCheckersOwnedThing',
+    new mongoose.Schema({
+      ownerId: mongoose.Schema.Types.ObjectId,
+      name: String,
+    })
+  );
+  const Member = mongoose.model(
+    'HtUserCheckersMember',
+    new mongoose.Schema({ role: String, roles: [String] })
+  );
+  const { idOnKeyIs } = assigneeCheckersOnIdKey('_id');
+  const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+  const rolesCheckers = roleCheckersOnRoleKey('roles');
+
+  it('matches a hydrated document as `this` and as the principal', () => {
+    const user = Member.hydrate({
+      _id: new ObjectId(),
+      role: 'admin',
+      roles: ['editor', 'admin'],
+    });
+    const thing = OwnedThing.hydrate({
+      _id: new ObjectId(),
+      ownerId: user._id,
+      name: 'x',
+    });
+    expect(Object.hasOwn(thing, 'ownerId')).toBe(false);
+    expect(idOnKeyIs('ownerId').call(thing as any, user as any)).toBe(true);
+    expect(
+      idOnKeyIs('ownerId').call(thing as any, { _id: user._id.toHexString() })
+    ).toBe(true);
+    const other = Member.hydrate({ _id: new ObjectId() });
+    expect(idOnKeyIs('ownerId').call(thing as any, other as any)).toBe(false);
+    expect(roleIsOneOf(['admin'])(user as any)).toBe(true);
+    expect(roleIsOneOf(['viewer'])(user as any)).toBe(false);
+    expect(rolesCheckers.oneOfRolesIsOneOf(['admin'])(user as any)).toBe(true);
+    expect(rolesCheckers.oneOfRolesIsOneOf(['viewer'])(user as any)).toBe(
+      false
+    );
+  });
+
+  it('runs the LoadDocByIdRequiredTo + idOnKeyIs sample end to end', async () => {
+    const userId = new ObjectId();
+    const thing = OwnedThing.hydrate({
+      _id: new ObjectId(),
+      ownerId: userId,
+      name: 'x',
+    });
+    const findById = vi
+      .spyOn(OwnedThing, 'findById')
+      .mockImplementation(() => ({ exec: async () => thing }) as any);
+    const { idOnKeyIs: ownedBy } = assigneeCheckersOnIdKey('userId');
+    try {
+      const handler = HTPipeWithInfer(
+        {
+          extractAmbient: (raw: { headers: { user: string } }) => ({
+            user: { userId: raw.headers.user },
+          }),
+        },
+        { sanitizeInputs: (i: { params: { id: string } }) => i },
+        { preAuthorize: () => true },
+        LoadDocByIdRequiredTo(OwnedThing, 'doc', ctxRef('inputs.params.id')),
+        {
+          finalAuthorize: (ctx) =>
+            ownedBy('ownerId').call(ctx.doc, ctx.ambient.user),
+        },
+        { execute: (ctx: { doc: { name?: string | null } }) => ctx.doc },
+        {
+          redactResponse: (doc: { name?: string | null }) => ({
+            name: doc.name,
+          }),
+        }
+      );
+      const run = (user: string) =>
+        executeHipthrustable(withDefaultImplementations(handler as any), {
+          params: { id: String(thing._id) },
+          query: {},
+          body: {},
+          headers: { user },
+        });
+      await expect(run(userId.toHexString())).resolves.toMatchObject({
+        response: { name: 'x' },
+      });
+      await expect(run(new ObjectId().toHexString())).rejects.toBeInstanceOf(
+        HipForbidden
+      );
+    } finally {
+      findById.mockRestore();
+    }
+  });
+
+  it('matches a class instance whose id and roles are prototype getters', () => {
+    let reads = 0;
+    class Session {
+      get _id() {
+        reads++;
+        return 'u1';
+      }
+      get role() {
+        reads++;
+        return 'admin';
+      }
+      get roles() {
+        reads++;
+        return ['admin'];
+      }
+    }
+    const session = new Session();
+    expect(idOnKeyIs('ownerId').call({ ownerId: 'u1' }, session as any)).toBe(
+      true
+    );
+    expect(roleIsOneOf(['admin'])(session as any)).toBe(true);
+    expect(rolesCheckers.oneOfRolesIsOneOf(['admin'])(session as any)).toBe(
+      true
+    );
+    expect(reads).toBe(3);
+    expect(
+      idOnKeyIs('ownerId').call(
+        new (class {
+          ownerId = 'u1';
+        })(),
+        {
+          _id: 'u1',
+        }
+      )
+    ).toBe(true);
+  });
+
+  it('reads each key exactly once', () => {
+    let calls = 0;
+    const flipping = {
+      get role() {
+        calls++;
+        return calls === 1 ? ['admin'] : 'admin';
+      },
+    };
+    expect(oneOfRolesIsOneOf(['admin'])(flipping as any)).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it('does not read a key found on Object.prototype, Array.prototype or Function.prototype', () => {
+    const pollute = (target: any, key: string, value: unknown) => {
+      target[key] = value;
+      return () => delete target[key];
+    };
+    for (const [target, make] of [
+      [Object.prototype, () => ({})],
+      [Array.prototype, () => []],
+      [Function.prototype, () => () => 0],
+    ] as const) {
+      const undo = [
+        pollute(target, 'role', 'admin'),
+        pollute(target, '_id', 'u1'),
+      ];
+      try {
+        expect(roleIsOneOf(['admin'])(make() as any)).toBe(false);
+        expect(
+          idOnKeyIs('ownerId').call({ ownerId: 'u1' }, make() as any)
+        ).toBe(false);
+      } finally {
+        undo.forEach((u) => u());
+      }
+      const undoRoles = pollute(target, 'role', ['admin']);
+      try {
+        expect(oneOfRolesIsOneOf(['admin'])(make() as any)).toBe(false);
+        // An instance of a class (whose prototype is not shared) still
+        // stops at the shared prototype under it.
+        expect(oneOfRolesIsOneOf(['admin'])(new (class {})() as any)).toBe(
+          false
+        );
+      } finally {
+        undoRoles();
+      }
+    }
+  });
+
+  it('ignores a polluted Object.prototype.value or .get on an accessor', () => {
+    const proto = Object.prototype as any;
+    const principal = {
+      get role() {
+        return undefined;
+      },
+    };
+    const plain = { role: 'viewer' };
+    // Assert after restoring: the test runner's own code breaks while
+    // Object.prototype has these keys.
+    proto.value = 'admin';
+    let accessorPasses: boolean;
+    try {
+      accessorPasses = roleIsOneOf(['admin'])(principal as any);
+    } finally {
+      delete proto.value;
+    }
+    proto.get = () => 'admin';
+    let polluted: boolean, viewer: boolean;
+    try {
+      polluted = roleIsOneOf(['admin'])(plain as any);
+      viewer = roleIsOneOf(['viewer'])(plain as any);
+    } finally {
+      delete proto.get;
+    }
+    expect(accessorPasses).toBe(false);
+    expect(polluted).toBe(false);
+    expect(viewer).toBe(true);
+  });
+});
+
+describe('the role checkers skip holes in role arrays', () => {
+  const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+
+  it('does not fill a hole from Object.prototype[0] or Array.prototype[0]', () => {
+    for (const target of [Object.prototype, Array.prototype] as any[]) {
+      target[0] = 'admin';
+      try {
+        expect(oneOfRolesIsOneOf(['admin'])({ role: new Array(1) })).toBe(
+          false
+        );
+        expect(oneOfRolesIsOneOf(new Array(1))({ role: ['admin'] })).toBe(
+          false
+        );
+        expect(roleIsOneOf(new Array(1))({ role: 'admin' })).toBe(false);
+        expect(
+          oneOfRolesIsOneOf(['viewer', 'admin'])({ role: ['viewer'] })
+        ).toBe(true);
+      } finally {
+        delete target[0];
+      }
+    }
+  });
+});
+
+describe('the user checkers return false when a read throws', () => {
+  const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+  const checker = assigneeCheckersOnIdKey('userId').idOnKeyIs('ownerId');
+  const throwing = (key: string) =>
+    Object.defineProperty({}, key, {
+      get() {
+        throw new Error('boom');
+      },
+    });
+
+  it('returns false when a getter or proxy trap throws', () => {
+    expect(roleIsOneOf(['admin'])(throwing('role') as any)).toBe(false);
+    expect(oneOfRolesIsOneOf(['admin'])(throwing('role') as any)).toBe(false);
+    expect(checker.call({ ownerId: 'u1' }, throwing('userId') as any)).toBe(
+      false
+    );
+    expect(checker.call(throwing('ownerId') as any, { userId: 'u1' })).toBe(
+      false
+    );
+    const trap = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor() {
+          throw new Error('boom');
+        },
+      }
+    );
+    expect(roleIsOneOf(['admin'])(trap as any)).toBe(false);
+  });
+
+  it('compares a UUID by its dashed form', () => {
+    const uuid = new UUID();
+    const dashed = uuid.toHexString();
+    expect(dashed).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
+    expect(checker.call({ ownerId: uuid } as any, { userId: dashed })).toBe(
+      true
+    );
+    expect(
+      checker.call({ ownerId: uuid } as any, {
+        userId: dashed.replaceAll('-', ''),
+      })
+    ).toBe(false);
+  });
+
+  it('returns false when an ObjectId toHexString throws', () => {
+    const id = new ObjectId();
+    const broken = new ObjectId(id.toHexString());
+    Object.defineProperty(broken, 'toHexString', {
+      value() {
+        throw new Error('boom');
+      },
+    });
+    expect(
+      checker.call({ ownerId: broken } as any, { userId: id.toHexString() })
+    ).toBe(false);
   });
 });

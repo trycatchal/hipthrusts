@@ -275,16 +275,24 @@ finalAuthorize: (ctx) => idOnKeyIs('ownerId').call(ctx.doc, ctx.ambient.user),
   `ObjectId` or `UUID`, compared by `toHexString()`. Nothing else is an
   id: `''`, `NaN`, `Infinity`, booleans, plain objects, class instances
   (whatever their `toString`), arrays, typed arrays, `Date`s, `Error`s
-  and boxed primitives match nothing.
+  and boxed primitives match nothing. A number above `2 ** 53` has
+  already lost precision, so keep large ids as strings (or bigints). A
+  `UUID` compares as its dashed form (`toHexString()` from bson 5 on), so
+  it matches that string, not the 32-digit hex.
 
-Each checker reads the role or id key only as an own data property: an
-inherited key, or a getter (a hydrated mongoose document's fields), reads
-as missing, so pass a lean read or `doc.toObject()`. It calls no method of
-the principal's values (not a role array's own `includes`).
+Each checker reads the role or id key once, as an own property or from a
+class or model prototype, getters included, so a hydrated mongoose
+document works as `this` or as the principal (for example `ctx.doc`
+from `LoadDocByIdRequiredTo`). It does not read a key found on
+`Object.prototype`, `Array.prototype` or `Function.prototype`, where
+prototype pollution puts keys, nor a hole in a role array: those read as
+missing. It calls no method of the principal's values (not a role
+array's own `includes`) except getters and a BSON id's `toHexString`.
 
 Each checker returns `false` when the principal, `this` or `roles` is
-not of the shape it reads, whatever its declared type, so a malformed
-principal is denied rather than let through.
+not of the shape it reads, whatever its declared type, and when a getter,
+proxy trap or `toHexString` throws, so a malformed principal is denied
+rather than let through.
 
 ### Write redactors as allowlists
 

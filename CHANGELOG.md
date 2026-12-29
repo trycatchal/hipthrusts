@@ -131,11 +131,13 @@ Runtime (no compile error unless noted):
   `Infinity` against `'Infinity'`; ids that are arrays, or objects other
   than a BSON `ObjectId` or `UUID` (two plain objects or two class
   instances matched as `'[object Object]'`, an object with its own
-  `toString`, a `Date`, `Error` or typed array by its string); and an
-  id or role key that is inherited or a getter, as on a hydrated
-  mongoose document (pass a lean read or `doc.toObject()`). Ids `0` and
-  `0n` now match, as `'0'` did. They return `false`, not the falsy value
-  they stopped at. ([Security](#security))
+  `toString`, a `Date`, `Error` or typed array by its string); an id
+  or role key found only on `Object.prototype`, `Array.prototype` or
+  `Function.prototype`; a hole in a role array; and a getter or
+  `toHexString` that throws. Hydrated mongoose documents and class
+  getters still work. Ids `0` and `0n` now match, as `'0'` did. They
+  return `false`, not the falsy value they stopped at.
+  ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -497,11 +499,21 @@ Types (each closes a hole; see [Changed](#changed)):
   **Workaround for older versions:** check that both ids are strings (or
   call `.toHexString()` on an `ObjectId` yourself) before calling the
   checker.
-- **The `hipthrusts/user` checkers read only own data properties** for
-  the role and id keys, so a polluted `Object.prototype` no longer
-  supplies them, and they no longer call the role array's own
-  `includes`. **Workaround for older versions:** check
-  `Object.hasOwn(principal, key)` and `Array.isArray` before calling.
+- **A polluted prototype no longer supplies a role or id to the
+  `hipthrusts/user` checkers.** They read the role and id keys as an own
+  property or from a class or model prototype (so hydrated mongoose
+  documents and class getters still work), each once, but never from
+  `Object.prototype`, `Array.prototype` or `Function.prototype`: with
+  `Object.prototype.role = ['admin']` set by a prototype-pollution bug,
+  `oneOfRolesIsOneOf(['admin'])({})` passed. They also skip holes in role
+  arrays (`Object.prototype[0] = 'admin'` filled `new Array(1)`), no
+  longer call the role array's own `includes`, and return `false` when a
+  getter or `toHexString` throws. The checkers' parameter types now
+  accept any value at the key (an optional `ObjectId` field, say), since
+  it is checked at run time; a key the type lacks is still an error.
+  **Workaround for older versions:** check `Object.hasOwn(principal,
+  key)` (or that the key is not on `Object.prototype`) and
+  `Array.isArray` before calling.
 
 ### Added
 

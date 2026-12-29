@@ -2,20 +2,79 @@
 // site (decoded JWTs, session blobs), so their parameter types can't be
 // trusted: each one checks the runtime shape it relies on, fails closed
 // (returns false) on anything else, and returns a boolean, never the falsy
-// operand it stopped at. They read the id or role key only as an own data
-// property (an inherited key, as from a polluted `Object.prototype`, or a
-// getter reads as missing), and they call no method the checked value
-// supplies except a BSON id's `toHexString`.
+// operand it stopped at. A getter, proxy trap or `toHexString` that throws
+// also makes the checker return false: the error is not rethrown.
+//
+// They read an id or role key with `readKey` below: an own property, or one
+// on a prototype the value's class supplies (a hydrated mongoose
+// document's fields are getters on its model's prototype), read exactly
+// once, but never one found on `Object.prototype`, `Array.prototype` or
+// `Function.prototype`, where prototype pollution puts keys; such a key, and
+// a hole in a role array, reads as missing. They call no method the checked
+// value supplies except a getter on its own or its class's prototype and a
+// BSON id's `toHexString`.
 
-const arrayIncludes = Array.prototype.includes;
+const arrayIsArray = Array.isArray;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const getPrototypeOf = Object.getPrototypeOf;
+const hasOwn = Object.hasOwn;
 
-// The value of `key` when it is an own data property of `obj`, otherwise
-// undefined.
-function ownDataValue(obj: object, key: string): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(obj, key);
-  return descriptor !== undefined && 'value' in descriptor
-    ? descriptor.value
-    : undefined;
+// The prototypes every object, array or function shares, which a
+// prototype-pollution bug writes to. A key found there is not read.
+const SHARED_PROTOTYPES: readonly object[] = [
+  Object.prototype,
+  Array.prototype,
+  Function.prototype,
+];
+
+const MISSING: unique symbol = Symbol('missing');
+
+// The value a property descriptor gives, read once: its value, or its
+// getter called with `receiver`. Only the descriptor's own fields count, so
+// a polluted `Object.prototype.value` or `.get` is never used.
+function descriptorValue(
+  descriptor: PropertyDescriptor,
+  receiver: object
+): unknown {
+  if (hasOwn(descriptor, 'value')) {
+    return descriptor.value;
+  }
+  const get = hasOwn(descriptor, 'get') ? descriptor.get : undefined;
+  return typeof get === 'function' ? get.call(receiver) : undefined;
+}
+
+// The value of `key` on `obj`, read once, from the first object on its
+// prototype chain that has it as an own property, stopping (as missing) at
+// a shared prototype.
+function readKey(obj: object, key: string): unknown {
+  let current: object | null = obj;
+  while (current !== null && !SHARED_PROTOTYPES.includes(current)) {
+    const descriptor = getOwnPropertyDescriptor(current, key);
+    if (descriptor !== undefined) {
+      return descriptorValue(descriptor, obj);
+    }
+    current = getPrototypeOf(current) as object | null;
+  }
+  return undefined;
+}
+
+// Element `i` of `arr`, read once, or MISSING for a hole: a hole is never
+// filled from a prototype (`Object.prototype[0]`).
+function ownElement(arr: readonly unknown[], i: number): unknown {
+  const descriptor = getOwnPropertyDescriptor(arr, i);
+  return descriptor === undefined ? MISSING : descriptorValue(descriptor, arr);
+}
+
+// Whether some own element of `arr` is `value`, by `===`; holes are
+// skipped, and the array's own `includes` is never called.
+function ownElementsInclude(arr: readonly unknown[], value: unknown): boolean {
+  const length = arr.length;
+  for (let i = 0; i < length; i++) {
+    if (ownElement(arr, i) === value) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The `_bsontype` names of the BSON ids that compare by their hex string:
@@ -47,12 +106,12 @@ function idAsComparableString(id: unknown): string | undefined {
   if (
     id === null ||
     typeof id !== 'object' ||
-    Array.isArray(id) ||
+    arrayIsArray(id) ||
     ArrayBuffer.isView(id)
   ) {
     return undefined;
   }
-  const proto: unknown = Object.getPrototypeOf(id);
+  const proto: unknown = getPrototypeOf(id);
   if (proto === null || proto === Object.prototype) {
     return undefined;
   }
@@ -69,6 +128,13 @@ function idAsComparableString(id: unknown): string | undefined {
   return typeof hex === 'string' && hex !== '' ? hex : undefined;
 }
 
+// The parameter type of a checked value: any value for `TKey`, since the
+// checker checks it at run time (a hydrated mongoose document's fields are
+// optional and may be null or an ObjectId). All-optional makes it a weak
+// type, so a value whose type has no `TKey` at all (a typo) still doesn't
+// compile.
+type HasOptionalKey<TKey extends string> = { readonly [K in TKey]?: unknown };
+
 function isObject(value: unknown): value is object {
   return value !== null && typeof value === 'object';
 }
@@ -80,40 +146,48 @@ function isRole(value: unknown): value is string {
 
 /**
  * Checkers that compare a principal's id (on `principalIdKey`) with the id
- * on a key of `this`. `idOnKeyIs(idKey)` returns `true` only when both are
- * own data properties holding the same id, compared by string form: a
+ * on a key of `this`. `idOnKeyIs(idKey)` returns `true` only when both
+ * keys hold the same id, compared by string form: a
  * non-empty string, a finite number (`0` included; `7` matches `'7'`), a
  * bigint, or a BSON `ObjectId` or `UUID` (by `toHexString()`). Anything
  * else, and a principal or `this` that is not an object, gives `false`.
+ * A key counts when it is an own property or comes from a class or model
+ * prototype (a hydrated mongoose document works), not when it is found on
+ * `Object.prototype`, `Array.prototype` or `Function.prototype`.
  */
 export function assigneeCheckersOnIdKey<TPrincipalIdKey extends string>(
   principalIdKey: TPrincipalIdKey
 ) {
   return {
     idOnKeyIs<TIdKey extends string>(idKey: TIdKey) {
-      return function <TPrincipal extends Record<TPrincipalIdKey, string>>(
-        this: Record<TIdKey, string>,
+      return function <TPrincipal extends HasOptionalKey<TPrincipalIdKey>>(
+        this: HasOptionalKey<TIdKey>,
         principal: TPrincipal
       ): boolean {
-        if (!isObject(principal) || !isObject(this)) {
+        try {
+          if (!isObject(principal) || !isObject(this)) {
+            return false;
+          }
+          const principalId = idAsComparableString(
+            readKey(principal, principalIdKey)
+          );
+          const assigneeId = idAsComparableString(readKey(this, idKey));
+          return (
+            principalId !== undefined &&
+            assigneeId !== undefined &&
+            principalId === assigneeId
+          );
+        } catch {
           return false;
         }
-        const principalId = idAsComparableString(
-          ownDataValue(principal, principalIdKey)
-        );
-        const assigneeId = idAsComparableString(ownDataValue(this, idKey));
-        return (
-          principalId !== undefined &&
-          assigneeId !== undefined &&
-          principalId === assigneeId
-        );
       };
     },
   };
 }
 
 /**
- * Checkers on the principal's `roleKey`, read as an own data property.
+ * Checkers on the principal's `roleKey`, read as `idOnKeyIs` reads its keys
+ * (never from a shared prototype; holes in role arrays are skipped).
  * `roleIsOneOf(roles)` returns `true` only when it holds a non-empty string
  * in `roles`; `oneOfRolesIsOneOf(roles)` only when it holds an array with an
  * element of `roles` (a string there is not a role list and gives `false`).
@@ -125,37 +199,47 @@ export function roleCheckersOnRoleKey<TRoleKey extends string>(
 ) {
   return {
     roleIsOneOf(roles: string[]) {
-      return function checker(principal: Record<TRoleKey, string>): boolean {
+      return function checker(principal: HasOptionalKey<TRoleKey>): boolean {
         // A string `roles` would make `includes` a substring match: a role
         // of 'admin' would pass `roleIsOneOf('readonly-admin')`.
-        if (!Array.isArray(roles) || !isObject(principal)) {
+        try {
+          if (!arrayIsArray(roles) || !isObject(principal)) {
+            return false;
+          }
+          const principalRole = readKey(principal, roleKey);
+          return (
+            isRole(principalRole) && ownElementsInclude(roles, principalRole)
+          );
+        } catch {
           return false;
         }
-        const principalRole = ownDataValue(principal, roleKey);
-        return (
-          isRole(principalRole) && arrayIncludes.call(roles, principalRole)
-        );
       };
     },
     oneOfRolesIsOneOf(roles: string[]) {
-      return function checker(principal: Record<TRoleKey, string[]>): boolean {
-        if (!Array.isArray(roles) || !isObject(principal)) {
-          return false;
-        }
-        const principalRoles = ownDataValue(principal, roleKey);
-        // A string here would make `includes` a substring match: a role of
-        // 'readonly-admin' or 'not-admin' would pass a check for 'admin'.
-        // The array's own `includes` is never called: it could be replaced.
-        if (!Array.isArray(principalRoles)) {
-          return false;
-        }
-        for (let i = 0; i < roles.length; i++) {
-          const role: unknown = roles[i];
-          if (isRole(role) && arrayIncludes.call(principalRoles, role)) {
-            return true;
+      return function checker(principal: HasOptionalKey<TRoleKey>): boolean {
+        try {
+          if (!arrayIsArray(roles) || !isObject(principal)) {
+            return false;
           }
+          const principalRoles = readKey(principal, roleKey);
+          // A string here would make `includes` a substring match: a role
+          // of 'readonly-admin' or 'not-admin' would pass a check for
+          // 'admin'. The array's own `includes` is never called: it could
+          // be replaced.
+          if (!arrayIsArray(principalRoles)) {
+            return false;
+          }
+          const length = roles.length;
+          for (let i = 0; i < length; i++) {
+            const role = ownElement(roles, i);
+            if (isRole(role) && ownElementsInclude(principalRoles, role)) {
+              return true;
+            }
+          }
+          return false;
+        } catch {
+          return false;
         }
-        return false;
       };
     },
   };
