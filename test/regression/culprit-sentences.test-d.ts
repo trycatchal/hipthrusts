@@ -29,6 +29,8 @@ const Tail = {
 };
 declare const admin: boolean;
 
+// (a preAuthorize, loadResources or finalAuthorize returning inputs or
+// ambient is now refused first: those keys are reserved by the lifecycle)
 describe('a stage whose inputs may be undefined', () => {
   it('names that stage, not sanitizeInputs', () => {
     const p = HTPipe(
@@ -48,11 +50,11 @@ describe('a stage whose inputs may be undefined', () => {
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.inputs as an object, but preAuthorize may return inputs as undefined, and its inputs replaces sanitizeInputs's; return an object in every case">();
+    >().toEqualTypeOf<'hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle; rename it'>();
   });
 });
 
-describe('a same-kind stage that replaces inputs / ambient', () => {
+describe('a same-kind stage after one that returns inputs / ambient', () => {
   it('a preAuthorize after one that returns inputs', () => {
     const args = [
       Amb,
@@ -65,7 +67,7 @@ describe('a same-kind stage that replaces inputs / ambient', () => {
     HTPipe(...args);
     expectTypeOf<
       CallMsg<typeof args>
-    >().toEqualTypeOf<"hipthrusts: preAuthorize reads ctx.inputs.org, but the preAuthorize before it returns inputs without org, and its inputs replaces sanitizeInputs's; return org in that preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
+    >().toEqualTypeOf<'hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle; rename it'>();
   });
   it('a loadResources after one that returns ambient', () => {
     const args = [
@@ -84,7 +86,7 @@ describe('a same-kind stage that replaces inputs / ambient', () => {
     HTPipe(...args);
     expectTypeOf<
       CallMsg<typeof args>
-    >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.ambient.user, but the loadResources before it returns ambient without user, and its ambient replaces extractAmbient's; return user in that loadResources's ambient too (ambient: { ...ctx.ambient, … }), or return it under another key">();
+    >().toEqualTypeOf<'hipthrusts: loadResources contributes ctx.ambient, but that key is reserved by the lifecycle; rename it'>();
   });
   it('a key other than inputs / ambient keeps its sentence', () => {
     const args = [
@@ -105,12 +107,15 @@ describe('a same-kind stage that replaces inputs / ambient', () => {
   });
 });
 
-describe('responseMeta after an execute that replaces inputs / ambient', () => {
+// (execute's result no longer replaces ctx.inputs / ctx.ambient: the
+// lifecycle re-applies its own after execute, so responseMeta reads the
+// sanitized inputs and the extracted ambient whatever execute returns)
+describe('responseMeta after an execute that returns inputs / ambient', () => {
   const Front = HTPipe(Amb, San, {
     preAuthorize: () => true,
     finalAuthorize: () => true,
   });
-  it('names execute (inputs)', () => {
+  it('accepted: execute returns inputs (inputs)', () => {
     const p = HTPipe(
       Front,
       {
@@ -123,11 +128,9 @@ describe('responseMeta after an execute that replaces inputs / ambient', () => {
         }),
       }
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs.org, but execute returns inputs without org, and its inputs replaces sanitizeInputs's; return org in execute's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
-  it('names execute (ambient)', () => {
+  it('accepted: execute returns ambient (ambient)', () => {
     const p = HTPipe(
       Front,
       {
@@ -140,9 +143,7 @@ describe('responseMeta after an execute that replaces inputs / ambient', () => {
         }),
       }
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.ambient.user, but execute returns ambient without user, and its ambient replaces extractAmbient's; return user in execute's ambient too (ambient: { ...ctx.ambient, … }), or return it under another key">();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
   it('an execute that returns inputs in some results only: not "declare it optional"', () => {
     const p = HTPipe(
@@ -157,9 +158,7 @@ describe('responseMeta after an execute that replaces inputs / ambient', () => {
         }),
       }
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs.org, but execute returns inputs without org, and its inputs replaces sanitizeInputs's; return org in execute's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
   });
   it('an execute whose other results leave inputs out', () => {
     // (at run time a result without inputs leaves ctx.inputs as it was,
@@ -178,9 +177,24 @@ describe('responseMeta after an execute that replaces inputs / ambient', () => {
         }),
       }
     );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
+  });
+  it('a read the lifecycle lacks: not execute, whose inputs never reach it', () => {
+    const p = HTPipe(
+      Front,
+      {
+        execute: () => ({ inputs: { x: 1 }, ok: true }),
+        redactResponse: (u: { ok: boolean }) => ({ ok: u.ok }),
+      },
+      {
+        responseMeta: (c: { inputs: { foo: string } }) => ({
+          headers: { 'x-foo': c.inputs.foo },
+        }),
+      }
+    );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs, but execute may return inputs as undefined, and its inputs replaces sanitizeInputs's; return inputs in every result">();
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.inputs.foo, but no stage that runs before responseMeta provides it'>();
   });
   it('accepted when execute keeps the key', () => {
     const p = HTPipe(
@@ -237,7 +251,7 @@ describe('an index-signature ctx.inputs / ctx.ambient a stage returned', () => {
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.inputs.page, but the stages before loadResources provide ctx.inputs as a type with an index signature, which may not have it; declare page in preAuthorize's inputs">();
+    >().toEqualTypeOf<'hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle; rename it'>();
   });
   it('without such a stage, extractAmbient', () => {
     const p = HTPipe(
@@ -269,7 +283,7 @@ describe('an index-signature ctx.inputs / ctx.ambient a stage returned', () => {
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.ambient.user as number, but the stages before loadResources provide ctx.ambient with an index signature, so user may be there as string; declare user in preAuthorize's ambient">();
+    >().toEqualTypeOf<'hipthrusts: preAuthorize contributes ctx.ambient, but that key is reserved by the lifecycle; rename it'>();
   });
 });
 
@@ -286,7 +300,7 @@ describe('an optional reader of a key a replacing stage dropped', () => {
     redactResponse: (u: { q: string }) => u,
   };
   const Sentence =
-    "hipthrusts: execute reads ctx.inputs.q, but preAuthorize returns inputs without q, and its inputs replaces sanitizeInputs's; return q in preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key" as const;
+    'hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle; rename it' as const;
   it('names the stage, for q?: T and q: T | undefined', () => {
     const p1 = HTPipe(Sq, Repl, End, {
       execute: (c: { inputs: { q?: string } }) => ({ q: c.inputs.q ?? '' }),
@@ -302,6 +316,58 @@ describe('an optional reader of a key a replacing stage dropped', () => {
 });
 
 describe('responseMeta after an execute that returns any', () => {
+  it("a read of the lifecycle's own ctx.inputs or ctx.ambient is accepted", () => {
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    const p = HTPipe(
+      Amb,
+      San,
+      { preAuthorize: () => true },
+      {
+        finalAuthorize: () => true,
+        execute: () => fetchJson('u'),
+        redactResponse: (u: unknown) => u,
+      },
+      {
+        responseMeta: (c: {
+          inputs: { org: string };
+          ambient: { user: User };
+        }) => ({
+          headers: { 'x-org': c.inputs.org, 'x-u': c.ambient.user.id },
+        }),
+      }
+    );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
+  });
+  it('a read of the wrong type of ctx.inputs or ctx.ambient is refused', () => {
+    // (they keep their types: execute's any doesn't widen them)
+    const fetchJson = async (_url: string): Promise<any> => ({});
+    const head = [
+      Amb,
+      San,
+      { preAuthorize: () => true },
+      {
+        finalAuthorize: () => true,
+        execute: () => fetchJson('u'),
+        redactResponse: (u: unknown) => u,
+      },
+    ] as const;
+    const pi = HTPipe(...head, {
+      responseMeta: (c: { inputs: { org: number } }) => ({
+        headers: { 'x-org': String(c.inputs.org) },
+      }),
+    });
+    expectTypeOf<
+      Msg<typeof pi>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.inputs.org as number, but the stages before responseMeta provide it as string'>();
+    const pa = HTPipe(...head, {
+      responseMeta: (c: { ambient: { user: { id: number } } }) => ({
+        headers: { 'x-u': String(c.ambient.user.id) },
+      }),
+    });
+    expectTypeOf<
+      Msg<typeof pa>
+    >().toEqualTypeOf<'hipthrusts: responseMeta reads ctx.ambient.user.id as number, but the stages before responseMeta provide it as string'>();
+  });
   it('names execute', () => {
     // (a res.json(): its keys are spread over the context)
     const fetchJson = async (_url: string): Promise<any> => ({});
@@ -314,13 +380,13 @@ describe('responseMeta after an execute that returns any', () => {
         redactResponse: (u: unknown) => u,
       },
       {
-        responseMeta: (c: { inputs: { org: string } }) => ({
-          headers: { 'x-org': c.inputs.org },
+        responseMeta: (c: { org: string }) => ({
+          headers: { 'x-org': c.org },
         }),
       }
     );
     expectTypeOf<
       Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type">();
+    >().toEqualTypeOf<"hipthrusts: responseMeta reads ctx.org, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type">();
   });
 });

@@ -67,6 +67,11 @@ const REFUSALS = {
   // misspelt stage keys)
   'non-stage-key':
     /hipthrusts: \w+ is not a stage or responseMeta, so it would be ignored/,
+  // a preAuthorize / loadResources / finalAuthorize result with an inputs
+  // or ambient key, which replaced the lifecycle's ctx.inputs / ctx.ambient
+  // (reserved, as defer was)
+  'reserved-key':
+    /hipthrusts: \w+ contributes ctx\.(?:inputs|ambient), but that key is reserved by the lifecycle/,
   // an object given to an adapter that is not a pipe: a config written
   // as a literal or declared, a pipe with a stage replaced, added or left
   // out by a spread, Object.assign or destructuring, and an object written
@@ -128,6 +133,10 @@ const SAMPLES = {
   'non-stage-key': [
     'hipthrusts: note is not a stage or responseMeta, so it would be ignored',
   ],
+  'reserved-key': [
+    'hipthrusts: loadResources contributes ctx.inputs, but that key is reserved by the lifecycle; rename it',
+    'hipthrusts: preAuthorize contributes ctx.ambient, but that key is reserved by the lifecycle; rename it',
+  ],
   'plain-config-at-adapter': [
     'hipthrusts: pass a pipe to the adapter, not an object: wrap it in defineExpressHandler({ … }), or in HTPipe({ … }) if its stages are annotated',
     'hipthrusts: a pipe whose finalAuthorize was replaced by a spread or Object.assign is no longer checked as a pipe: HTPipeWithInfer(pipe, { finalAuthorize }) would add a second one; leave it out: const { finalAuthorize: _, ...rest } = pipe; HTPipeWithInfer(rest, { finalAuthorize })',
@@ -142,7 +151,7 @@ const SAMPLES = {
     .join('\n');
   // (the sample's text between its filled-in parts)
   const FILLED =
-    /\b(?:preAuthorize|finalAuthorize|note|ambient\.user|provides it|2|boolean|null \| undefined|undefined)\b|defineExpressHandler\(\{ … \}\)/;
+    /\b(?:preAuthorize|finalAuthorize|loadResources|note|ambient\.user|ctx\.inputs|ctx\.ambient|provides it|2|boolean|null \| undefined|undefined)\b|defineExpressHandler\(\{ … \}\)/;
   const bad = [];
   for (const id of Object.keys(REFUSALS)) {
     if (!SAMPLES[id]) bad.push(`${id}: no sample sentence`);

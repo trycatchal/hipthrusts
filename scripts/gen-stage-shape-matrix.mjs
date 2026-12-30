@@ -1253,7 +1253,7 @@ const EXPECT = {
   'out-union-opt': () => null,
   'out-union-part': (k) => unionPartSentence(k),
   'ret-pattern': (k) =>
-    `${k} returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)`,
+    `${k} returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)`,
   'etag-shape': () =>
     'etag returns number, but an etag stage must return a string, a { value, weak } object, null or undefined',
   // An execute typed any returns unknown, which the redactor's input

@@ -181,8 +181,12 @@ Types (each closes a hole; see [Changed](#changed)):
 - [ ] **A define call inside a generic function**: adapt its result where
   it's called, not inside; annotate stages that read a value typed by the
   type parameter, `execute: (c: { inputs: T }) => …`.
-- [ ] **A stage that returns `inputs` or `ambient`** replaces them: return
-  `{ inputs: { ...ctx.inputs, … } }`, or use a key of its own.
+- [ ] **A `preAuthorize`, `loadResources` or `finalAuthorize` that returns
+  `inputs` or `ambient`** (also a loaded record with such a field, spread
+  into its result): a compile error and a `500`, as for `defer`. Return
+  what the stage adds under a key of its own, `{ requestedBy }`; pick the
+  fields you need from a record rather than spreading it.
+  ([Security](#security))
 - [ ] **A key only some results provide** (`{ doc } | {}`, `id && { doc
   }`), read as always set: declare it optional and handle the missing
   case; an authorizer denies when it's missing (`c.blocked === false`,
@@ -453,31 +457,30 @@ Types (each closes a hole; see [Changed](#changed)):
   type inside the array (`type: [X]`) rather than beside
   `type: 'Array'` or `Schema.Types.Array`, and check that every schema
   or type you import there is defined where you use it.
-- **A stage that returns `inputs` or `ambient` is typed as replacing
-  `ctx.inputs` / `ctx.ambient`, as it does at runtime.** The lifecycle
-  spreads each stage's result over the context, so
-  `preAuthorize: (c) => … && { inputs: { requestedBy: c.ambient.user.id } }`
-  replaces the sanitizer's `ctx.inputs` for every later stage. The
-  types intersected it with the sanitizer's output instead, so a
-  loader's `c.inputs.org` still read as `string` while it was
-  `undefined` at runtime, and a Mongo-style filter
-  `{ org: c.inputs.org }` then matched every organization's documents.
-  1.4.0 accepts this too (its `HTPipe`, `finishPipe` and
-  `define*Handler` types all intersected). Now the stages after it see
-  the replacing value only (an inline stage, `ContextAt`, a
-  `define*Handler` stage and the adapter's checks), and a read of a key
-  it lacks is an error:
-  `loadResources reads ctx.inputs.org, but preAuthorize returns inputs
-  without org, and its inputs replaces sanitizeInputs's; return org in
-  preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it
-  under another key`. The same holds for a later stage's key over an
-  earlier one in a `define*Handler` config, and for `execute`'s result
-  keys, `response` and `defer` in a functional `responseMeta`'s
-  context, also when an `etag` may answer 304 (a `define*Handler`'s
-  included, which was typed `any`). **BREAKING** (types
-  only) for code that reads a replaced key; it was a soundness hole.
-  **Workaround for older versions:** don't return `inputs` or `ambient`
-  from a stage; return what it adds under a key of its own.
+- **A stage can no longer replace `ctx.inputs` or `ctx.ambient`.** The
+  lifecycle spreads a `preAuthorize`, `loadResources` or `finalAuthorize`
+  result over the context, so one with an own `inputs` or `ambient` key
+  replaced the sanitized inputs or the trusted ambient for every later
+  stage, unvalidated: a loader that spread a stored record with a field
+  of that name handed it on as validated input. The types caught a
+  replacement of another type, not one of the same type. Now such a
+  result is a compile error, `loadResources contributes ctx.inputs, but
+  that key is reserved by the lifecycle; rename it`, and at run time a
+  `500` (`HipInternal`) before any later stage runs (each part of an
+  `HTPipe`-composed stage is checked before the next part runs), as for
+  `defer`. `execute`'s result may still have those keys (it is the
+  response), but they no longer replace the lifecycle's on the final
+  context `responseMeta` and the adapters read. **BREAKING** for a stage
+  that returned `{ inputs: { ...ctx.inputs, … } }`, which 1.4.0 accepted:
+  return what it adds under a key of its own. The types also model the
+  rest of the merge key by key now: a later stage's key replaces an
+  earlier one's in a `define*Handler` config, and `execute`'s other
+  result keys and `response` do in a functional `responseMeta`'s context,
+  also when an `etag` may answer 304 (a `define*Handler`'s included,
+  which was typed `any`); **BREAKING** (types only) for code that reads a
+  replaced key. **Workaround for older versions:** never return `inputs`
+  or `ambient` keys from those stages; pick the fields you need from
+  loaded records instead of spreading them.
 
 - **`oneOfRolesIsOneOf` and `roleIsOneOf` no longer substring-match a
   string.** The `hipthrusts/user` role checkers trust their parameter
@@ -600,6 +603,16 @@ Types (each closes a hole; see [Changed](#changed)):
 
 Runtime:
 
+- **BREAKING: `inputs` and `ambient` are reserved context keys, as `defer`
+  is.** A `preAuthorize`, `loadResources` or `finalAuthorize` result
+  with either is a `HipInternal` (`reason: '<stage> returned the reserved
+  context key "inputs"'`) and a compile error; `ReservedContextKey` is
+  now `'inputs' | 'ambient' | 'defer'`. After `execute`, the lifecycle
+  re-applies its own `inputs` and `ambient` (as it did `defer`), so a
+  functional `responseMeta` reads them whatever `execute` returns; the
+  response is unchanged. The sentences that named a stage whose
+  `inputs` / `ambient` replaced the lifecycle's are gone with it.
+  ([Security](#security))
 - **BREAKING: the `mongoose` peer range is now `>=8 <10`; mongoose 5, 6
   and 7 are no longer supported.** It was `>=5 <10`. The
   `hipthrusts/mongoose` fail-closed checks rely on mongoose internals:

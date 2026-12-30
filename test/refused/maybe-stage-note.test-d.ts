@@ -35,7 +35,7 @@ const viaAny = HTPipe(
   San,
   Pre,
   // main: compiles
-  // @ts-expect-error - loadResources returns a type with an index signature (its values: unknown), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+  // @ts-expect-error - loadResources returns a type with an index signature (its values: unknown), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
   { loadResources: loadsAnything },
   NeedsUser,
   Tail

@@ -292,14 +292,16 @@ describe('LoadResourcesFrom / LoadResourcesFromTo / LoadResourcesTo', () => {
     toExpressHandler(HTPipe(San, NoopPreAuth(), toDefer, NoopFinalAuth(), Ok));
   });
 
-  it('a contribution named `inputs` replaces ctx.inputs in the types too', () => {
-    const shadow = LoadResourcesTo(() => ({ id: 5 }), 'inputs');
+  it('storing under the reserved `inputs` or `ambient` does not compile', () => {
+    // Each replacement keeps what later stages read, so the reservation is
+    // the only reason these are rejected.
+    const toInputs = LoadResourcesTo(() => ({ id: 'x' }), 'inputs');
+    // @ts-expect-error `inputs` is reserved by the lifecycle
+    toExpressHandler(HTPipe(San, NoopPreAuth(), toInputs, NoopFinalAuth(), Ok));
+    const toAmbient = LoadResourcesTo(() => ({}), 'ambient');
     toExpressHandler(
-      // @ts-expect-error execute reads ctx.inputs.id as a string; it is now a number
-      HTPipe(San, NoopPreAuth(), shadow, NoopFinalAuth(), {
-        execute: (c: { inputs: { id: string } }) => ({ id: c.inputs.id }),
-        redactResponse: (u: { id: string }) => u,
-      })
+      // @ts-expect-error `ambient` is reserved by the lifecycle
+      HTPipe(San, NoopPreAuth(), toAmbient, NoopFinalAuth(), Ok)
     );
   });
 });
