@@ -265,6 +265,25 @@ describe('a redactor typed in an earlier pipe', () => {
     expectTypeOf<HipResponseBody<typeof e>>().toEqualTypeOf<unknown>();
   });
 
+  it('gives unknown for a schema redactor kept across an execute that returned any', () => {
+    // (documented: its `any` input can't be told from one inferred from
+    // that result)
+    const Resp = z.object({ id: z.string() });
+    const AnyExec = HTPipe({
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: (): any => ({ id: 'x' }),
+      ...RedactResponseWithZod(Resp),
+    });
+    const { execute: _e, ...noExec } = AnyExec;
+    const Next = HTPipe(noExec, { execute: () => fullUser });
+    expectTypeOf<HipResponseBody<typeof AnyExec>>().toEqualTypeOf<{
+      id: string;
+    }>();
+    expectTypeOf<HipResponseBody<typeof Next>>().toEqualTypeOf<unknown>();
+  });
+
   it('stays unknown for a context-free redactor kept across an execute', () => {
     // (it was kept across a replaced execute; Object.assign re-reads the
     // pipe from its stages, and the mark keeps it unknown)
@@ -745,6 +764,76 @@ describe('a redactor typed in an earlier pipe, one difference at a time', () => 
     expectTypeOf<HipResponseBody<typeof MeA>>().toEqualTypeOf<Safe>();
     expectTypeOf<HipResponseBody<typeof a>>().toEqualTypeOf<unknown>();
     expectTypeOf<HipResponseBody<typeof s>>().toEqualTypeOf<unknown>();
+  });
+  it('whether it was already stale there', () => {
+    // (a stale redactor reused by reference in a pipe whose own redactor
+    // has the same types, and whose stages give it the same types, is
+    // still stale: at run time it spreads the fuller user)
+    type Full = { id: string; token: string };
+    const Orig = HTPipe({
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: () => ({ user: { id: 'u' } }),
+      finalAuthorize: () => true,
+      execute: () => ({}),
+      redactResponse: (_u: unknown, c: { user: { id: string } }) => ({
+        ...c.user,
+      }),
+    });
+    const { preAuthorize: _p, ...rest } = Orig;
+    const Stale = HTPipe(rest, {
+      preAuthorize: (): { user: Full } => ({
+        user: { id: 'u', token: 't' },
+      }),
+    });
+    const Twin = HTPipe({
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: (): { user: Full } => ({
+        user: { id: 'u', token: 't' },
+      }),
+      finalAuthorize: () => true,
+      execute: () => ({}),
+      redactResponse: (_u: unknown, c: { user: { id: string } }) => ({
+        id: c.user.id,
+      }),
+    });
+    const t = defineTrpcProcedure({
+      ...Twin,
+      redactResponse: Stale.redactResponse,
+    });
+    expectTypeOf<HipResponseBody<typeof Twin>>().toEqualTypeOf<{
+      id: string;
+    }>();
+    expectTypeOf<HipResponseBody<typeof Stale>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof t>>().toEqualTypeOf<unknown>();
+  });
+});
+
+describe('a pipe whose redactor is chained after another one', () => {
+  it("gives unknown when the stages before it aren't its own", () => {
+    // (tail's redactor was typed in its own call; base's redactor, chained
+    // before it, doesn't stop base's stages from feeding it)
+    type Full = { id: string; token: string };
+    const tail = HTPipe({
+      redactResponse: (_u: unknown, c: { user: { id: string } }) => ({
+        ...c.user,
+      }),
+    });
+    const base = {
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: () => true,
+      loadResources: (): { user: Full } => ({
+        user: { id: 'u', token: 't' },
+      }),
+      finalAuthorize: () => true,
+      execute: () => ({}),
+    };
+    const plain = HTPipe(base, tail);
+    const chained = HTPipe(
+      { ...base, redactResponse: (_: unknown) => true },
+      tail
+    );
+    expectTypeOf<HipResponseBody<typeof plain>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof chained>>().toEqualTypeOf<unknown>();
   });
 });
 

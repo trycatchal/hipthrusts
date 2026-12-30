@@ -480,7 +480,9 @@ type AddedExec<S extends St, G extends St> =
 // HipResponseBody, and a redactor reused by reference, say what may be
 // sent.)
 type ChainedRed<S extends St, G extends St> =
-  Both<S, G, 'redactResponse'> extends true ? ChainedRedMark : never;
+  Both<S, G, 'redactResponse'> extends true
+    ? ChainedRedMark | AsyncRedMark<S['resp']>
+    : never;
 type ChainedRedMark = '~redactResponse chained';
 // A redactor typed in an earlier pipe (or an earlier HTPipe argument) gives
 // HipResponseBody unknown once a stage that runs before it and can feed it
@@ -490,19 +492,21 @@ type ChainedRedMark = '~redactResponse chained';
 // new stages give it. Here, G adds such a stage after S's redactor, or G is
 // a pipe whose redactor gets S's stages before its own. (A redactor written
 // in that later call is typed against the new pipe; one chained after a
-// stale one still takes its output, so stays unknown.)
+// stale one still takes its output, so stays unknown. Both are checked:
+// with a redactor on each side, G's still gets S's stages.)
 type StaleRed<S extends St, G extends St> =
-  In<'redactResponse', S['has']> extends true
-    ? [Extract<G['has'], FeedKey>] extends [never]
-      ? never
-      : RedFree<S> extends true
+  | (In<'redactResponse', S['has']> extends true
+      ? [Extract<G['has'], FeedKey>] extends [never]
         ? never
-        : StaleRedMark
-    : FixedRedMark extends G['has']
+        : RedFree<S> extends true
+          ? never
+          : StaleRedMark
+      : never)
+  | (FixedRedMark extends G['has']
       ? [Extract<S['has'], FeedKey>] extends [never]
         ? never
         : StaleRedMark
-      : never;
+      : never);
 type StaleRedMark = '~redactResponse stale';
 // (A pipe argument's redactor, typed in the call that made the pipe: see
 // ArgStateOf1. Only while it isn't free of the context.)
@@ -832,32 +836,54 @@ type EtagRet<F> = [F] extends [never]
 // a schema's generic output, leaves it unresolved, which would fail the
 // gate's Settled.)
 type RedAsyncMsg<T> = 'redactResponse' extends keyof T
-  ? RedAsync<GetM<T, 'redactResponse'>>
+  ? RedAsync<GetM<T, 'redactResponse'>> | ChainedAsync<PipeStates<T>>
   : never;
 type RedAsync<F> = [F] extends [never]
   ? never
   : IsAny<F> extends true
     ? never
-    : F extends (...a: any[]) => never
-      ? never
-      : F extends (...a: any[]) => 0
-        ? F extends (...a: any[]) => 1
-          ? never // (any: no other type is both 0 and 1)
-          : never // (0)
-        : F extends (...a: any[]) => PromiseLike<unknown>
-          ? RedAsyncSentence<'returns'>
-          : F extends (...a: any[]) => infer R
-            ? // (every member has a then method: a thenable that isn't a
-              // PromiseLike, as `{ then() {} }`)
-              [R] extends [{ then: (...a: any[]) => unknown }]
-              ? RedAsyncSentence<'returns', 'a Promise or thenable'>
-              : // (a member is one: a Promise fits it, and {} doesn't)
-                ((r: R) => void) extends (r: Promise<never>) => void
-                ? ((r: R) => void) extends (r: {}) => void
-                  ? never
-                  : RedAsyncSentence<'may return'>
-                : never
+    : F extends (...a: any[]) => infer R
+      ? RedAsyncRet<R>
+      : never;
+type RedAsyncRet<R> = [R] extends [never]
+  ? never
+  : IsAny<R> extends true
+    ? never
+    : [R] extends [PromiseLike<unknown>]
+      ? RedAsyncSentence<'returns'>
+      : // (every member has a then method: a thenable that isn't a
+        // PromiseLike, as `{ then() {} }`)
+        [R] extends [{ then: (...a: any[]) => unknown }]
+        ? RedAsyncSentence<'returns', 'a Promise or thenable'>
+        : // (a member is one: a Promise fits it, and {} doesn't; or a
+          // member has a then method, as `T | { then(): void; x: 1 }`,
+          // which Promise<never> doesn't fit)
+          ((r: R) => void) extends (r: Promise<never>) => void
+          ? ((r: R) => void) extends (r: {}) => void
+            ? never
+            : RedAsyncSentence<'may return'>
+          : true extends ThenMember<R>
+            ? RedAsyncSentence<'may return'>
             : never;
+// (A redactor chained before another one: the composed redactor's type is
+// the last one's, so an async one earlier in the chain is recorded in the
+// state when they are joined (ChainedRed), for a pipe built in a generic
+// wrapper, where the call couldn't check it.)
+type AsyncRedMark<R> = `~redactResponse async: ${RedAsyncRet<R>}`;
+type ChainedAsync<S> = S extends St
+  ? S['has'] extends infer H
+    ? H extends `~redactResponse async: ${infer M}`
+      ? M
+      : never
+    : never
+  : never;
+type ThenMember<R> = R extends unknown
+  ? 'then' extends keyof R
+    ? R['then' & keyof R] extends (...a: any[]) => unknown
+      ? true
+      : never
+    : never
+  : never;
 export type RedAsyncSentence<
   V extends string,
   W extends string = 'a Promise',
@@ -1367,6 +1393,9 @@ export interface HipRedactor<O = unknown> {
 // there are, since only those put `ambient` and `inputs` on the context (no
 // extractAmbient gives `{}`, as one declared `{}` does; no sanitizeInputs
 // gives unknown, as `(u: unknown) => u` does). `defer` is always there.
+// Last, whether it was already stale there (StaleRedMark, KeptRedMark): a
+// stale redactor reused by reference in a pipe whose own redactor has the
+// same types would otherwise read as that pipe's own, and precise again.
 // Labelled so a hover names each member; resolved through a conditional so
 // it prints as the tuple, not the alias.)
 type RedOrigin<S extends St> = S extends unknown
@@ -1378,6 +1407,7 @@ type RedOrigin<S extends St> = S extends unknown
       resources: S['load'],
       finalAuthorize: S['final'],
       keys: Extract<S['has'], 'extractAmbient' | 'sanitizeInputs'>,
+      stale: Extract<S['has'], StaleRedMark | KeptRedMark>,
     ]
   : never;
 // (A redactor reused where it isn't the phantom's own (its brand, origin

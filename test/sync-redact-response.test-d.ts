@@ -130,6 +130,43 @@ describe('an async redactResponse', () => {
     );
   });
 
+  it('is refused when chained before another one in a generic wrapper', () => {
+    // (the composed redactor's type is the last one's: the earlier async
+    // one is recorded in the pipe's state)
+    const wrapRed = <T extends object>(tail: T) =>
+      HTPipe(Base, { execute: () => row }, tail, {
+        redactResponse: (_: unknown) => ({ ok: true }),
+      });
+    const Chained = wrapRed({ redactResponse: async () => ({ id: 'x' }) });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toTrpcProcedure(Chained);
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toExpressHandler(Chained);
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    HTPipeWithInfer(Chained, { etag: () => 'v1' });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    toTrpcProcedure(wrapRed({ redactResponse: maybe }));
+    // and a sync one is accepted
+    toTrpcProcedure(wrapRed({ redactResponse: (u: Row) => ({ id: u.id }) }));
+  });
+
+  it('is refused when a member of its union return type is a thenable', () => {
+    const mixed = (): { id: string } | { then(): void; extra: string } => ({
+      id: 'x',
+    });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, { execute: () => row, redactResponse: mixed });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    defineTrpcProcedure({ ...stages, redactResponse: mixed });
+    // (a then that isn't a method is no thenable)
+    toTrpcProcedure(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (): { id: string } | { then: string } => ({ id: 'x' }),
+      })
+    );
+  });
+
   it('leaves a sync redactor, and one typed unknown, any or never, alone', () => {
     toExpressHandler(Ok);
     toTrpcProcedure(

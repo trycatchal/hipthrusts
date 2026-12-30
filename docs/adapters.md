@@ -756,7 +756,11 @@ typed with it (it is just untyped there). What counts:
   with a redactor chained after the stale one.
 - **Exempt**: `RedactResponseWithZod`'s (a redactor whose input is
   `unknown` or `any` and that reads no context) keeps its schema's
-  output type, kept or reused: the schema strips unknown keys.
+  output type, kept or reused: the schema strips unknown keys. Except
+  when the pipe's `execute` returned `any` (or one returned `unknown`
+  for a redactor whose input is `unknown`) and a later call replaces
+  that `execute`: the redactor's input can't be told from one inferred
+  from that result, so the type is `unknown`.
 
 The fix restores a precise type: leave the old redactor out (and the
 replaced stage), and write an allowlist redactor in the call that adds

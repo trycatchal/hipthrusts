@@ -127,9 +127,12 @@ terminates a Node process by default. Now:
   helper and every adapter: `hipthrusts: redactResponse returns a
   Promise, but it runs synchronously (the lifecycle answers it with a
   500); return the redacted value itself; do the async work in
-  execute` (`may return`, for the second; `returns a Promise or
-  thenable` for a thenable that isn't a Promise, such as `{ then() {}
-  }`). As for `preAuthorize`, the types can't see a Promise behind a
+  execute` (`may return`, for the second and for a union with a member
+  that has a `then` method; `returns a Promise or thenable` for a
+  thenable that isn't a Promise, such as `{ then() {} }`). A redactor
+  chained before another one is checked too, also when a generic
+  wrapper composed them: the adapter, or a later `HTPipe`, reports it
+  once the wrapper is called with a concrete type. As for `preAuthorize`, the types can't see a Promise behind a
   return type that is a generic type parameter, `unknown`, `any`,
   `object` or `{}`: such a redactor isn't checked for one, and if it
   returns a Promise or thenable at run time the request fails closed
