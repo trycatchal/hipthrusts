@@ -125,6 +125,26 @@ Runtime (no compile error unless noted):
   `RangeError`. ([Changed](#changed))
 - [ ] **Hono sends `responseMeta`'s `Content-Type`**, not
   `application/json`: drop it where the body should go out as JSON.
+- [ ] **`hipthrusts/user` checkers** return `false` (a denial) where
+  1.4.0 matched: a role string where `oneOfRolesIsOneOf` reads an array
+  (wrap it, `[role]`); allowed roles passed as a string to `roleIsOneOf`
+  (a substring match) or `oneOfRolesIsOneOf` (which matched a
+  one-character role); `true` against `'true'` and `Infinity` against
+  `'Infinity'`; ids that are arrays, or objects other than a BSON
+  `ObjectId` or `UUID` (two plain objects or two class instances matched
+  as `'[object Object]'`, an object with its own `toString`, a `Date`,
+  `Error` or typed array by its string); an id or role key found only on
+  `Object.prototype`, `Array.prototype` or `Function.prototype`, or more
+  than 64 prototypes down; a hole in a role array; allowed roles that
+  `oneOfRolesIsOneOf`'s `for…in` found as inherited or extra keys of the
+  array (it now reads them by index); an empty-string role;
+  symbol and function ids (compared by their string); and a principal or
+  `this` that is a function. Hydrated mongoose documents and class getters
+  still work. Ids `0` and `0n` now match, as `'0'` did. They return
+  `false`, not the falsy value they stopped at. Their parameter types now
+  accept a principal or `this` typed `{}`, `object` or
+  `Record<string, unknown>`, which 1.4.0 rejected; a missing key gives
+  `false`. ([Security](#security))
 
 Types (each closes a hole; see [Changed](#changed)):
 
@@ -162,8 +182,12 @@ Types (each closes a hole; see [Changed](#changed)):
 - [ ] **A define call inside a generic function**: adapt its result where
   it's called, not inside; annotate stages that read a value typed by the
   type parameter, `execute: (c: { inputs: T }) => …`.
-- [ ] **A stage that returns `inputs` or `ambient`** replaces them: return
-  `{ inputs: { ...ctx.inputs, … } }`, or use a key of its own.
+- [ ] **A `preAuthorize`, `loadResources` or `finalAuthorize` that returns
+  `inputs` or `ambient`** (also a loaded record with such a field, spread
+  into its result): a compile error and a `500`, as for `defer`. Return
+  what the stage adds under a key of its own, `{ requestedBy }`; pick the
+  fields you need from a record rather than spreading it.
+  ([Security](#security))
 - [ ] **A key only some results provide** (`{ doc } | {}`, `id && { doc
   }`), read as always set: declare it optional and handle the missing
   case; an authorizer denies when it's missing (`c.blocked === false`,
@@ -448,31 +472,98 @@ Types (each closes a hole; see [Changed](#changed)):
   type inside the array (`type: [X]`) rather than beside
   `type: 'Array'` or `Schema.Types.Array`, and check that every schema
   or type you import there is defined where you use it.
-- **A stage that returns `inputs` or `ambient` is typed as replacing
-  `ctx.inputs` / `ctx.ambient`, as it does at runtime.** The lifecycle
-  spreads each stage's result over the context, so
-  `preAuthorize: (c) => … && { inputs: { requestedBy: c.ambient.user.id } }`
-  replaces the sanitizer's `ctx.inputs` for every later stage. The
-  types intersected it with the sanitizer's output instead, so a
-  loader's `c.inputs.org` still read as `string` while it was
-  `undefined` at runtime, and a Mongo-style filter
-  `{ org: c.inputs.org }` then matched every organization's documents.
-  1.4.0 accepts this too (its `HTPipe`, `finishPipe` and
-  `define*Handler` types all intersected). Now the stages after it see
-  the replacing value only (an inline stage, `ContextAt`, a
-  `define*Handler` stage and the adapter's checks), and a read of a key
-  it lacks is an error:
-  `loadResources reads ctx.inputs.org, but preAuthorize returns inputs
-  without org, and its inputs replaces sanitizeInputs's; return org in
-  preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it
-  under another key`. The same holds for a later stage's key over an
-  earlier one in a `define*Handler` config, and for `execute`'s result
-  keys, `response` and `defer` in a functional `responseMeta`'s
-  context, also when an `etag` may answer 304 (a `define*Handler`'s
-  included, which was typed `any`). **BREAKING** (types
-  only) for code that reads a replaced key; it was a soundness hole.
-  **Workaround for older versions:** don't return `inputs` or `ambient`
-  from a stage; return what it adds under a key of its own.
+- **A stage can no longer replace `ctx.inputs` or `ctx.ambient`.** The
+  lifecycle spreads a `preAuthorize`, `loadResources` or `finalAuthorize`
+  result over the context, so one with an own `inputs` or `ambient` key
+  replaced the sanitized inputs or the trusted ambient for every later
+  stage, unvalidated: a loader that spread a stored record with a field
+  of that name handed it on as validated input. The types caught a
+  replacement of another type, not one of the same type. Now such a
+  result is a compile error, `loadResources contributes ctx.inputs, but
+  that key is reserved by the lifecycle; rename it`, and at run time a
+  `500` (`HipInternal`) before any later stage runs (each part of an
+  `HTPipe`-composed stage is checked before the next part runs), as for
+  `defer`. `execute`'s result may still have those keys (it is the
+  response), but they no longer replace the lifecycle's on the final
+  context `responseMeta` and the adapters read. **BREAKING** for a stage
+  that returned `{ inputs: { ...ctx.inputs, … } }`, which 1.4.0 accepted:
+  return what it adds under a key of its own. The types also model the
+  rest of the merge key by key now: a later stage's key replaces an
+  earlier one's in a `define*Handler` config, and `execute`'s other
+  result keys and `response` do in a functional `responseMeta`'s context,
+  also when an `etag` may answer 304 (a `define*Handler`'s included,
+  which was typed `any`); **BREAKING** (types only) for code that reads a
+  replaced key. **Workaround for older versions:** never return `inputs`
+  or `ambient` keys from those stages; pick the fields you need from
+  loaded records instead of spreading them.
+
+- **`oneOfRolesIsOneOf` and `roleIsOneOf` no longer substring-match a
+  string.** The `hipthrusts/user` role checkers trust their parameter
+  types, but principals are often typed `any` (a decoded token, a session
+  blob). When the principal's role key held a string instead of an
+  array, `oneOfRolesIsOneOf(['admin'])` ran
+  `'readonly-admin'.includes('admin')`, a substring match, so a role of `'readonly-admin'`, `'superadmin'` or
+  `'not-admin'` passed a check for `'admin'`; `roleIsOneOf` did the same
+  when its allowed roles were a string (`roleIsOneOf('readonly-admin')`
+  passed a role of `'admin'`). Now `oneOfRolesIsOneOf` returns `false`
+  unless the role key holds an array, `roleIsOneOf` returns `false`
+  unless the allowed roles are an array and the role is a non-empty
+  string, and both compare whole roles with `===`. **Workaround for
+  older versions:** upgrade. Until then, don't pass a principal you
+  haven't validated to these checkers: validate it where it is decoded,
+  and check the role yourself. Read the role key only as an own property
+  of the principal (`Object.hasOwn`); for `roleIsOneOf` it must hold a
+  non-empty string, and for `oneOfRolesIsOneOf` an array you compare
+  with an indexed loop (`Array.isArray`, every index `0…length-1` an own
+  property holding a string). Compare against an allowed-roles array the
+  same way, never with `includes` on a value you haven't checked. In 1.4.x `oneOfRolesIsOneOf` also walks the allowed
+  roles with `for…in` (see the prototype-pollution entry below), so no check on the
+  principal makes it safe while prototype pollution is possible.
+- **`idOnKeyIs` no longer treats any two objects as the same id.** It
+  compared `toString()` results, so two plain objects, or a plain object
+  and the string `'[object Object]'`, both gave `'[object Object]'` and
+  matched: a principal whose id was an object (a malformed token claim)
+  was the assignee of every document whose id was one too. An array also
+  matched the id it stringified to (`['abc']` and `'abc'`). Now an id is
+  a non-empty string, a finite number, a bigint, or a BSON `ObjectId` or
+  `UUID`, compared by string form, and anything else gives `false`.
+  **Workaround for older versions:** before calling the checker, check
+  that both ids, the record's and the principal's, are own properties
+  (`Object.hasOwn`) holding non-empty strings (call `.toHexString()` on
+  an `ObjectId` yourself).
+- **A polluted prototype no longer supplies a role or id to the
+  `hipthrusts/user` checkers.** They read the role and id keys as an own
+  property or from a class or model prototype (so hydrated mongoose
+  documents and class getters still work), each once, but never from
+  `Object.prototype`, `Array.prototype` or `Function.prototype`: with
+  `Object.prototype.role = ['admin']` set by a prototype-pollution bug,
+  `oneOfRolesIsOneOf(['admin'])({})` passed. They also skip holes in role
+  arrays (`Object.prototype[0] = 'admin'` filled `new Array(1)`), no
+  longer call the role array's own `includes`, and read an id's
+  `_bsontype` and `toHexString` the same way. The checkers' parameter
+  types now accept any value at the key (an optional `ObjectId` field,
+  say), since it is checked at run time; a key missing from a type that
+  declares properties is still an error, while a type that declares none
+  (`{}`, `object`, `Record<string, unknown>`), which 1.4.0 rejected, is
+  accepted and fails closed at run time (a missing key gives `false`).
+  1.4.x's `oneOfRolesIsOneOf` also walked the allowed roles with
+  `for…in`, which visits inherited enumerable keys and extra keys on the
+  array, so `Object.prototype.x = 'admin'` added `'admin'` to every
+  allowed list; it now reads them by index. **Workaround for older
+  versions:** as in the two entries above, check roles and ids yourself
+  (own properties on both the principal and the record, indexed loops
+  over checked arrays) rather than through the 1.4.x checkers.
+
+- **`dtoSchemaObj` no longer drops a schema field named `default`.** It
+  removed every key named `default`, not only the `default` option of a
+  path: a field of that name was lost from the DTO, and where it was the
+  only key of a nested object, the object became `{}`, which mongoose
+  reads as `Mixed`, so a sanitizer built from the DTO accepted any value
+  there. It now removes `default` only from a path options object (one
+  with a `type`, read as mongoose reads it) and refuses, at DTO-build
+  time, a config where it can't tell the two apart. **Workaround for
+  older versions:** don't name a schema field `default`, or validate that
+  path yourself.
 
 ### Added
 
@@ -563,6 +654,16 @@ Types (each closes a hole; see [Changed](#changed)):
 
 Runtime:
 
+- **BREAKING: `inputs` and `ambient` are reserved context keys, as `defer`
+  is.** A `preAuthorize`, `loadResources` or `finalAuthorize` result
+  with either is a `HipInternal` (`reason: '<stage> returned the reserved
+  context key "inputs"'`) and a compile error; `ReservedContextKey` is
+  now `'inputs' | 'ambient' | 'defer'`. After `execute`, the lifecycle
+  re-applies its own `inputs` and `ambient` (as it did `defer`), so a
+  functional `responseMeta` reads them whatever `execute` returns; the
+  response is unchanged. The sentences that named a stage whose
+  `inputs` / `ambient` replaced the lifecycle's are gone with it.
+  ([Security](#security))
 - **BREAKING: the `mongoose` peer range is now `>=8 <10`; mongoose 5, 6
   and 7 are no longer supported.** It was `>=5 <10`. The
   `hipthrusts/mongoose` fail-closed checks rely on mongoose internals:
@@ -1435,6 +1536,15 @@ Types:
 
 Runtime:
 
+- **`dtoSchemaObj` accepts a `null` in the config** (`enum: ['a', null]`),
+  where it threw a `TypeError`, and keeps a `Date`, `RegExp` or other
+  non-plain object (a `match` pattern, a `min` date) as it is, where it
+  replaced one with `{}`. It reads a config object made in another realm
+  (a `vm` context) as mongoose does, and refuses a `SchemaType` instance
+  that has a default (other than an array's built-in `[]`), whose default
+  it can't wipe, and a config object that inherits keys from a prototype.
+  (A `.default(…)` set after construction on a document-array instance
+  can't be told from mongoose's own and is kept.)
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters' hooks)
   the context `finalAuthorize` left, so a `loadResources` that returned

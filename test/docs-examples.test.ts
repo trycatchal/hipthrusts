@@ -205,8 +205,8 @@ export const w = wrap(HTPipe(San, Pre, Tail));
 const load = () => ({ id: 'x' });
 const loadAs = ${rewrite('<K extends …>(key: K) => …', "'a' | 'b'", 'LoadResourcesTo(load, key)')};
 export const k = toExpressHandler(HTPipe(San, Pre, loadAs('a'), { finalAuthorize: (c: { a: { id: string } }) => c.a.id !== '', ...End }));`,
-  'CHANGELOG checklist: replaced inputs, optional keys, shared types': `${CHECK}
-export const i = toExpressHandler(HTPipeWithInfer(San, { preAuthorize: (ctx) => (${rewrite('{ inputs: { ...ctx.inputs, … } }', 'extra: 1')}) }, { finalAuthorize: (c) => c.inputs.org !== '' && c.inputs.extra === 1, ...End }));
+  'CHANGELOG checklist: reserved inputs, optional keys, shared types': `${CHECK}
+export const i = toExpressHandler(HTPipeWithInfer(San, { preAuthorize: () => { const requestedBy = 'u'; return ${rewrite('{ requestedBy }')}; } }, { finalAuthorize: (c) => c.inputs.org !== '' && c.requestedBy === 'u', ...End }));
 export const d = toExpressHandler(HTPipe(San, { preAuthorize: () => (flag ? { blocked: false } : {}) }, { finalAuthorize: (c: { blocked?: boolean }) => ${rewrite('c.blocked === false')}, ...End }));
 type User = { id: string };
 type AppAmbient = { reqId: string; user: User; tenant: string };

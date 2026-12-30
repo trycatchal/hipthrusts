@@ -174,7 +174,9 @@ describe('a define*Handler config without loadResources', () => {
     );
   });
 
-  it("accepts a stage reading the ambient preAuthorize's result replaces", () => {
+  it('refuses a preAuthorize that returns ambient (a reserved key)', () => {
+    // (it replaced ctx.ambient; see test/refused/reserved-key.test-d.ts)
+    // @ts-expect-error - hipthrusts: preAuthorize contributes ctx.ambient, but that key is reserved by the lifecycle …
     defineExpressHandler({
       ...Rest,
       preAuthorize: () => ({ ambient: { user: { id: 'u' } } }),

@@ -1,10 +1,13 @@
 // The lifecycle spreads each stage's result over the context, so a key a
 // stage returns REPLACES the context's key of that name (core.ts:
-// `{ ...inputsContext, ...preAuthorizeContextOut }`): a preAuthorize that
-// returns `inputs` or `ambient` replaces the lifecycle's ctx.inputs /
-// ctx.ambient, it doesn't merge into them. The types model that: a later
-// stage reads the replacing value only, and a reader of a key the
-// replacement lacks gets a sentence that names the replacing stage.
+// `{ ...inputsContext, ...preAuthorizeContextOut }`). `inputs`, `ambient`
+// and `defer` are the lifecycle's own: a preAuthorize, loadResources or
+// finalAuthorize result with one of them is refused, with a sentence that
+// names the stage and the key (and fails with a 500 at run time); execute's
+// result may hold them, since it is response data, but they don't replace
+// the lifecycle's on the final context responseMeta reads. Before, a
+// returned inputs / ambient replaced the lifecycle's; the valid cases of
+// that are kept in test/refused/reserved-key.test-d.ts.
 // (stage-result-replaces.test.ts checks the runtime side.)
 import { describe, expectTypeOf, it } from 'vitest';
 import {
@@ -37,10 +40,15 @@ const Tail = {
   redactResponse: (u: { ok: boolean }) => u,
 };
 
+type Reserved<
+  S extends string,
+  K extends string,
+> = `hipthrusts: ${S} contributes ctx.${K}, but that key is reserved by the lifecycle; rename it`;
+
 describe('a preAuthorize that returns inputs', () => {
-  it('replaces ctx.inputs for the stages after it (the cross-org read)', () => {
+  it('is refused, naming the stage (it replaced ctx.inputs: the cross-org read)', () => {
     // "must be a member of the org asked for; records who asked": the
-    // loader's c.inputs.org is undefined at run time, and a Mongo-style
+    // loader's c.inputs.org was undefined at run time, and a Mongo-style
     // filter { org: undefined } matches every org's documents
     const p = HTPipe(
       Front,
@@ -60,13 +68,27 @@ describe('a preAuthorize that returns inputs', () => {
       },
       Tail
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: loadResources reads ctx.inputs.org, but preAuthorize returns inputs without org, and its inputs replaces sanitizeInputs's; return org in preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<
+      Reserved<'preAuthorize', 'inputs'>
+    >();
     // @ts-expect-error the sentence above
     toExpressHandler(p);
   });
-  it('compiles with the rewrite the sentence names', () => {
+  it('is refused when it keeps every key read, too', () => {
+    const p = HTPipe(
+      Front,
+      {
+        preAuthorize: (c: { inputs: { org: string } }) => ({
+          inputs: { ...c.inputs, requestedBy: 'u' },
+        }),
+      },
+      Tail
+    );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<
+      Reserved<'preAuthorize', 'inputs'>
+    >();
+  });
+  it('compiles with the rewrite: the addition under a key of its own', () => {
     const p = HTPipe(
       Front,
       {
@@ -75,75 +97,43 @@ describe('a preAuthorize that returns inputs', () => {
           inputs: { org: string };
         }) =>
           c.ambient.user.org === c.inputs.org && {
-            inputs: { ...c.inputs, requestedBy: c.ambient.user.id },
+            requestedBy: c.ambient.user.id,
           },
       },
       {
         loadResources: async (c: {
-          inputs: { org: string; requestedBy: string };
-        }) => ({ list: await find({ org: c.inputs.org }) }),
+          inputs: { org: string };
+          requestedBy: string;
+        }) => ({ list: await find({ org: c.inputs.org }), by: c.requestedBy }),
       },
       Tail
     );
     expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
     toExpressHandler(p);
   });
-  it('names the stage for execute too', () => {
+  it('gives an inline stage the sanitized inputs', () => {
+    const p = HTPipe(Front, { preAuthorize: () => ({ ownerId: 'u' }) });
+    expectTypeOf<
+      ContextAt<typeof p, 'loadResources'>['inputs']
+    >().toEqualTypeOf<{ org: string }>();
+  });
+  it('is refused when only some members return it', () => {
     const p = HTPipe(
       Front,
-      { preAuthorize: () => ({ inputs: { ownerId: 'u' } }) },
       {
-        finalAuthorize: () => true,
-        execute: (c: { inputs: { org: string; ownerId: string } }) => ({
-          ok: c.inputs.org === c.inputs.ownerId,
-        }),
-        redactResponse: (u: { ok: boolean }) => u,
-      }
-    );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: execute reads ctx.inputs.org, but preAuthorize returns inputs without org, and its inputs replaces sanitizeInputs's; return org in preAuthorize's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
-  });
-  it('gives an inline stage the replacing inputs only', () => {
-    const p = HTPipe(Front, {
-      preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
-    });
-    expectTypeOf<
-      ContextAt<typeof p, 'loadResources'>['inputs']
-    >().toEqualTypeOf<{
-      ownerId: string;
-    }>();
-    HTPipeWithInfer(p, {
-      finalAuthorize: (c) => {
-        expectTypeOf(c.inputs).toEqualTypeOf<{ ownerId: string }>();
-        return true;
+        preAuthorize: (c: { inputs: { org: string } }) =>
+          c.inputs.org === 'a' ? { inputs: { ownerId: 'u' } } : true,
       },
-    });
-    HTPipeWithInfer(
-      Front,
-      { preAuthorize: () => ({ inputs: { ownerId: 'u' } }) },
-      {
-        loadResources: (c) => {
-          expectTypeOf(c.inputs).toEqualTypeOf<{ ownerId: string }>();
-          // @ts-expect-error org was replaced
-          return { org: c.inputs.org };
-        },
-      }
+      Tail
     );
-  });
-  it('replaces only in the members that return it', () => {
-    const p = HTPipe(Front, {
-      preAuthorize: (c: { inputs: { org: string } }) =>
-        c.inputs.org === 'a' ? { inputs: { ownerId: 'u' } } : true,
-    });
-    expectTypeOf<
-      ContextAt<typeof p, 'loadResources'>['inputs']
-    >().toEqualTypeOf<{ ownerId: string } | { org: string }>();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<
+      Reserved<'preAuthorize', 'inputs'>
+    >();
   });
 });
 
 describe('a preAuthorize that returns ambient', () => {
-  it('replaces ctx.ambient for the stages after it', () => {
+  it('is refused, naming the stage', () => {
     const p = HTPipe(
       Front,
       { preAuthorize: () => ({ ambient: { reqId: 'r1' } }) },
@@ -154,28 +144,16 @@ describe('a preAuthorize that returns ambient', () => {
         redactResponse: (u: { ok: boolean }) => u,
       }
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.ambient.user, but preAuthorize returns ambient without user, and its ambient replaces extractAmbient's; return user in preAuthorize's ambient too (ambient: { ...ctx.ambient, … }), or return it under another key">();
-    expectTypeOf<ContextAt<typeof p, 'execute'>['ambient']>().toEqualTypeOf<{
-      reqId: string;
-    }>();
-    HTPipeWithInfer(
-      Front,
-      { preAuthorize: () => ({ ambient: { reqId: 'r1' } }) },
-      {
-        finalAuthorize: (c) => {
-          expectTypeOf(c.ambient).toEqualTypeOf<{ reqId: string }>();
-          // @ts-expect-error user was replaced
-          return !c.ambient.user.banned;
-        },
-      }
-    );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<
+      Reserved<'preAuthorize', 'ambient'>
+    >();
+    // @ts-expect-error the sentence above
+    toExpressHandler(p);
   });
 });
 
 describe('a loadResources that returns inputs', () => {
-  it('replaces ctx.inputs too', () => {
+  it('is refused too', () => {
     const p = HTPipe(
       Front,
       { preAuthorize: () => true },
@@ -186,9 +164,9 @@ describe('a loadResources that returns inputs', () => {
         redactResponse: (u: { ok: boolean }) => u,
       }
     );
-    expectTypeOf<
-      Msg<typeof p>
-    >().toEqualTypeOf<"hipthrusts: finalAuthorize reads ctx.inputs.org, but loadResources returns inputs without org, and its inputs replaces sanitizeInputs's; return org in loadResources's inputs too (inputs: { ...ctx.inputs, … }), or return it under another key">();
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<
+      Reserved<'loadResources', 'inputs'>
+    >();
   });
 });
 
@@ -241,20 +219,53 @@ describe("execute's result keys in responseMeta's context", () => {
   });
 });
 
+describe("execute's inputs / ambient in responseMeta's context", () => {
+  it("don't replace the lifecycle's (responseMeta reads the sanitized inputs)", () => {
+    HTPipeWithInfer(Front, {
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+      execute: () => ({ inputs: ['a', 'b'], ambient: 7, ok: true }),
+      redactResponse: (u: { inputs: string[]; ok: boolean }) => u,
+      responseMeta: (c) => {
+        expectTypeOf(c.inputs).toEqualTypeOf<{ org: string }>();
+        expectTypeOf(c.ambient).toEqualTypeOf<{ user: User }>();
+        expectTypeOf(c.response.inputs).toEqualTypeOf<string[]>();
+        return { headers: { 'x-org': c.inputs.org } };
+      },
+    });
+    const p = HTPipe(
+      Front,
+      {
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => ({ inputs: 1, ok: true }),
+        redactResponse: (u: { ok: boolean }) => u,
+      },
+      {
+        responseMeta: (c: { inputs: { org: string } }) => ({
+          headers: { 'x-org': c.inputs.org },
+        }),
+      }
+    );
+    expectTypeOf<Msg<typeof p>>().toEqualTypeOf<'ok'>();
+    toExpressHandler(p);
+  });
+});
+
 describe('a define*Handler stage', () => {
-  it("reads the replacing inputs only, as the pipe's stages do", () => {
+  it('may not return inputs / ambient', () => {
     defineExpressHandler({
       sanitizeInputs: (u: { query: { org?: string } }) => ({
         org: String(u.query.org),
       }),
-      preAuthorize: () => ({ inputs: { requestedBy: 'u' } }),
+      // a later stage's key replaces an earlier one's
+      preAuthorize: () => ({ doc: 'early' }),
       loadResources: (c) => {
-        expectTypeOf(c.inputs).toEqualTypeOf<{ requestedBy: string }>();
+        expectTypeOf(c.inputs).toEqualTypeOf<{ org: string }>();
+        expectTypeOf(c.doc).toEqualTypeOf<string>();
         return { doc: { title: 't' } };
       },
       finalAuthorize: (c) => {
-        expectTypeOf(c.inputs).toEqualTypeOf<{ requestedBy: string }>();
-        // a later stage's key replaces an earlier one's
         expectTypeOf(c.doc).toEqualTypeOf<{ title: string }>();
         return { doc: { id: 1 } };
       },
@@ -263,6 +274,24 @@ describe('a define*Handler stage', () => {
         return { ok: true };
       },
       redactResponse: (u) => u,
+    });
+    // @ts-expect-error - hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle …
+    defineExpressHandler({
+      sanitizeInputs: (u: { query: { org?: string } }) => ({
+        org: String(u.query.org),
+      }),
+      preAuthorize: () => ({ inputs: { requestedBy: 'u' } }),
+      finalAuthorize: () => true,
+      execute: () => ({ ok: true }),
+      redactResponse: (u: { ok: boolean }) => u,
+    });
+    // @ts-expect-error - hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle …
+    defineTrpcProcedure({
+      sanitizeInputs: (u: { org: string }) => u,
+      preAuthorize: () => ({ inputs: { requestedBy: 'u' } }),
+      finalAuthorize: () => true,
+      execute: () => 1,
+      redactResponse: (u: number) => u,
     });
   });
 });
@@ -279,29 +308,15 @@ describe('a config whose state the types cannot read (an index signature)', () =
   // (at a core entry point: an adapter takes only a pipe, and HTPipe
   // refuses an index-signature fragment; the adapter cases are in
   // test/refused/plain-config-at-adapter.test-d.ts)
-  it('checks ctx.inputs against the stage that replaced it', () => {
+  it('refuses a preAuthorize that returns inputs', () => {
     withDefaultImplementations(
-      // @ts-expect-error HipDepNotMet<'loadResources', 'inputs'>
+      // @ts-expect-error HipReservedContextKey<'preAuthorize', 'inputs'>
       null! as Cfg<{ inputs: { requestedBy: string } }>
     );
     withDefaultImplementations(
+      // @ts-expect-error HipReservedContextKey<'preAuthorize', 'inputs'>
       null! as Cfg<{ inputs: { org: string; by: string } }>
     );
     withDefaultImplementations(null! as Cfg<boolean>);
-  });
-});
-
-describe('a defineTrpcProcedure stage', () => {
-  it('reads the replacing inputs only', () => {
-    defineTrpcProcedure({
-      sanitizeInputs: (u: { org: string }) => u,
-      preAuthorize: () => ({ inputs: { requestedBy: 'u' } }),
-      finalAuthorize: (c) => {
-        expectTypeOf(c.inputs).toEqualTypeOf<{ requestedBy: string }>();
-        return true;
-      },
-      execute: () => 1,
-      redactResponse: (u) => u,
-    });
   });
 });

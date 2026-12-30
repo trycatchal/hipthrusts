@@ -76,74 +76,74 @@ const finFlagFrom = (key: `may_${string}`) =>
 // a hand-written loader typed with the pattern record, read optional
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, Allow, { loadResources: (): Flags => ({ flag_archived: true }) }, FinalAuthorize((c: { flag_suspended?: boolean }) => !c.flag_suspended), Ok));
 // read as always set (before, "reads ctx.flag_suspended as boolean, but …
 // provide it as boolean")
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, Allow, { loadResources: (): Flags => ({ flag_archived: true }) }, FinalAuthorize((c: { flag_suspended: boolean }) => !c.flag_suspended), Ok));
 // in finishPipe's trailing handler (reported at the call, and again by the
 // adapter)
 // main: an error too (TS2345)
 // prettier-ignore
 toExpressHandler(
-  // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+  // @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
   finishPipe(HTPipe(ReqId, San, Allow), { loadResources: (): Flags => ({ flag_archived: true }), finalAuthorize: (c: { flag_suspended?: boolean }) => !c.flag_suspended, ...Ok })
 );
 // a *To helper through the factory, in HTPipe and in finishPipe
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, Allow, loadFlag('flag_archived'), FinalAuthorize((c: { flag_suspended?: boolean }) => !c.flag_suspended), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, Allow, loadFlagFrom('flag_archived'), FinalAuthorize((c: { flag_suspended?: boolean }) => !c.flag_suspended), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(finishPipe(HTPipe(ReqId, San, Allow, loadFlag('flag_archived')), { finalAuthorize: (c: { flag_suspended?: boolean }) => !c.flag_suspended, ...Ok }));
 // a key typed with a branded string (before, tsc's own text)
 declare const branded: string & { __brand: 'key' };
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, Allow, LoadResourcesTo(async (c: Ctx) => c.inputs.id === 'x', branded), FinalAuthorize((c: { suspended: boolean }) => !c.suspended), Ok));
 
 // ---- preAuthorize -----------------------------------------------------------
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, preFlag('is_admin'), FinalAuthorize((c: { is_blocked?: boolean }) => !c.is_blocked), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, preFlagFrom('is_admin'), FinalAuthorize((c: { is_blocked?: boolean }) => !c.is_blocked), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(ReqId, San, { preAuthorize: (): Record<`is_${string}`, true> => ({ is_admin: true }) }, FinalAuthorize((c: { is_blocked?: true }) => !c.is_blocked), Ok));
 // main: an error too (TS2345)
 // prettier-ignore
 toExpressHandler(
-  // @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+  // @ts-expect-error - preAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
   finishPipe(HTPipe(ReqId, San), { preAuthorize: (): Record<`is_${string}`, true> => ({ is_admin: true }), finalAuthorize: (c: { is_blocked?: true }) => !c.is_blocked, ...Ok })
 );
 
 // ---- finalAuthorize ---------------------------------------------------------
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(San, Allow, finFlag('may_read'), { execute: (c: { may_write?: true }) => ({ ok: !c.may_write }) }, { redactResponse: (u: { ok: boolean }) => u }));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(San, Allow, finFlagFrom('may_read'), { execute: (c: { may_write?: true }) => ({ ok: !c.may_write }) }, { redactResponse: (u: { ok: boolean }) => u }));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - finalAuthorize returns a type with an index signature (its values: true), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(finishPipe(HTPipe(San, Allow, finFlag('may_read')), { execute: (c: { may_write?: true }) => ({ ok: !c.may_write }), redactResponse: (u: { ok: boolean }) => u }));
 
 // ---- the rewrite: a factory generic in its key ------------------------------

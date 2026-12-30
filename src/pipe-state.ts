@@ -1097,12 +1097,12 @@ type SameKindMsg<Stage extends string, Need, Av> =
       : OneOf<SameKindKeys<Need, Av>> extends infer K extends keyof Need
         ? Explain<Need[K], ValAt<Av, K>, Str<K>> extends infer E
           ? E extends ['missing', infer Path extends string]
-            ? // (the earlier one's inputs / ambient replaced the
-              // lifecycle's: name that, as ReplacedMsg does)
+            ? // (the earlier one returned inputs / ambient, which the
+              // lifecycle reserves: name that, as ShadowMsg does)
               Path extends `${infer K extends LifecycleObjKey}.${infer Sub}`
               ? Sub extends `${string}.${string}`
                 ? `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
-                : `${Stage} reads ctx.${Path}, but the ${Stage} before it returns ${K} without ${Sub}, and its ${K} replaces ${LifecycleStage<K>}'s; return ${Sub} in that ${Stage}'s ${K} too (${K}: { ...ctx.${K}, … }), or return it under another key`
+                : `${Stage} contributes ctx.${K}, but that key is reserved by the lifecycle; rename it`
               : `${Stage} reads ctx.${Path}, but the ${Stage} before it provides no such key`
             : E extends ['type', infer Path extends string, infer N, infer P]
               ? AsBoth<
@@ -2439,8 +2439,9 @@ export type CtxBase<S extends St> = S extends unknown
       HasDefer
   : never;
 // (a later kind's key replaces an earlier kind's, as the lifecycle spreads
-// each stage's result over the context: see Over. A preAuthorize that
-// returns `inputs` or `ambient` replaces the lifecycle's.)
+// each stage's result over the context: see Over. A stage may not return
+// the lifecycle's own `inputs`, `ambient` or `defer`: ShadowMsg refuses
+// it, and the lifecycle answers a 500.)
 type BeforeLoad<S extends St> = Over<Base<S>, S['pre']>;
 type BeforeFinal<S extends St> = Over<BeforeLoad<S>, S['load']>;
 type BeforeExec<S extends St> = Over<BeforeFinal<S>, S['final']>;
@@ -3447,7 +3448,7 @@ export type ShadowMsg<Stage extends string, T> = [IndexRet<T>] extends [never]
   ? [Shadow<T>] extends [never]
     ? never
     : `${Stage} contributes ctx.${Str<OneOf<Shadow<T>>>}, but that key is reserved by the lifecycle; rename it`
-  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)`;
+  : `${Stage} returns a type with an index signature (its values: ${TName<IndexRet<T>>}), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)`;
 export type PreAuthorizeAsyncMsg<Which extends string> =
   `preAuthorize must be synchronous (the lifecycle does not await it), but ${Which} returns a Promise; move async checks to finalAuthorize`;
 
@@ -3580,7 +3581,12 @@ type RespMetaMsg<S extends St, All> = 'responseMeta' extends keyof S['meta']
           Need<P0<GetM<S['meta'], 'responseMeta'>>>,
           FinalCtx<S>,
           S['has'],
-          [S['pre'], S['load'], S['final'], ExecKeys<S>],
+          [
+            S['pre'],
+            S['load'],
+            S['final'],
+            OmitEach<ExecKeys<S>, ReservedContextKey>,
+          ],
           All
         > extends infer M extends string
       ? [M] extends [never]
@@ -3712,17 +3718,18 @@ type MetaHeadersMsg<R> = 'headers' extends keyof R
   : never;
 type MetaHeadersBad =
   "responseMeta's headers must be a plain object of header names to string values";
-// (A responseMeta after an execute typed any: every key of the context may
-// be one execute's result replaced, so the refusal names execute, not the
-// key's type.)
+// (A responseMeta after an execute typed any: every key of the context but
+// the lifecycle's own may be one execute's result replaced, so the refusal
+// names execute, not the key's type.)
 type AnyExecMsg<N, M extends string> =
-  Exclude<keyof N, 'response'> extends infer K
+  Exclude<keyof N, 'response' | ReservedContextKey> extends infer K
     ? [K] extends [never]
       ? M
       : `responseMeta reads ctx.${Str<OneOf<K>>}, but execute returns any, which the lifecycle spreads over the context, so the types can't tell what it holds; give execute a return type`
     : never;
 // (The lifecycle spreads execute's result over the context, then sets
-// `response` and `defer`: each replaces a key of the same name. A 304
+// `response` and re-applies its own `inputs`, `ambient` and `defer`, so
+// only execute's other keys replace one of the same name. A 304
 // skips execute: that context is the one execute would have got, with
 // `response` set to undefined.)
 type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
@@ -3730,9 +3737,11 @@ type FinalCtx<S extends St> = 'etag' extends keyof S['meta']
       | ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>
       | Over<BeforeExec<S>, { response?: undefined }>
   : ExecSpread<BeforeExec<S>, ExecKeys<S>, PipeRedacted<S>>;
+// (The lifecycle's own keys are laid back on top, so an execute typed any,
+// whose reserved keys Omit can't remove, doesn't replace them either.)
 type ExecSpread<C, X, R> = Over<
   Over<C, OmitEach<X, ReservedContextKey>>,
-  { response: R }
+  { response: R } & Pick<C, Extract<keyof C, ReservedContextKey>>
 >;
 type ExecKeys<S extends St> = [PipeExec<S>] extends [never]
   ? {}

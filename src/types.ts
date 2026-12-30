@@ -45,14 +45,17 @@ export type DeferredTask = () => PromiseOrSync<void>;
 export type Defer = (task: DeferredTask) => void;
 
 // `defer` is provided by the lifecycle itself on every stage context from
-// preAuthorize onward (and on the final context responseMeta receives). It is
-// RESERVED: a stage contribution named `defer` is a compile error
-// (ReservedKeysUnshadowed) and a runtime HipInternal.
+// preAuthorize onward (and on the final context responseMeta receives), as
+// are the sanitized `inputs` and the trusted `ambient`. All three are
+// RESERVED: a preAuthorize, loadResources or finalAuthorize contribution
+// named `defer`, `inputs` or `ambient` is a compile error
+// (ReservedKeysUnshadowed) and a runtime HipInternal, and execute's result,
+// which is response data, doesn't replace them on the final context.
 export interface HasDefer {
   defer: Defer;
 }
 
-export type ReservedContextKey = 'defer';
+export type ReservedContextKey = 'inputs' | 'ambient' | 'defer';
 
 // What an `etag` stage may return: the opaque tag (unquoted — the library adds
 // the quotes and the W/ prefix), optionally marked weak, or null/undefined for
@@ -345,7 +348,7 @@ type ReturnedSomewhereUpToLoadResources<
 // Keys the lifecycle itself provides (not a stage contribution): `ambient`
 // and `inputs` are checked against extractAmbient/sanitizeInputs, `defer`
 // is always present.
-type AllInitKeys = 'ambient' | 'inputs' | ReservedContextKey;
+type AllInitKeys = ReservedContextKey;
 
 export type LoadResourcesDepsMet<T> = IntersectProperties<{
   [P in keyof OptionalLoadResourcesParams<T>]: [P] extends [AllInitKeys]
@@ -489,9 +492,10 @@ export type RedactResponseDepsMet<T extends HasRedactResponse<any, any>> =
           >;
     }>;
 
-// Resolved marker for a stage whose object contribution would shadow a key the
-// lifecycle reserves (`defer`): the compiler error names the stage and key,
-// and its third argument is the sentence (see ReservedKeyMarker).
+// Resolved marker for a stage whose object contribution would shadow a key
+// the lifecycle reserves (`inputs`, `ambient`, `defer`): the compiler error
+// names the stage and key, and its third argument is the sentence (see
+// ReservedKeyMarker).
 export interface HipReservedContextKey<
   TStage extends string,
   TKey,

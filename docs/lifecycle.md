@@ -62,8 +62,15 @@ returned.
 `extractAmbient`'s output lives at `ctx.ambient`. `sanitizeInputs`'s output
 lives at `ctx.inputs`. Outputs from `preAuthorize` / `loadResources` /
 `finalAuthorize` are spread at the top level of `ctx`. From `preAuthorize`
-on, `ctx.defer` is there too ([post-response work](#post-response-work-ctxdefer));
-the name is reserved, so a stage may not return a `defer` key.
+on, `ctx.defer` is there too ([post-response work](#post-response-work-ctxdefer)).
+`defer`, `inputs` and `ambient` are reserved: a `preAuthorize`,
+`loadResources` or `finalAuthorize` result may not have those keys (a
+compile error, and a `500` if one slips past the types), so a later stage
+never reads a stage's value as the sanitized inputs or the trusted ambient.
+Return what a stage adds under a key of its own, and pick the fields you
+need from a loaded record rather than spreading it. `execute`'s result may
+have them, since it is response data, but the final context keeps the
+lifecycle's own.
 
 Authorization stages return `true` to pass, `false` to deny, or an
 **object** to pass *and* contribute that object to the context. So
@@ -259,6 +266,54 @@ redactResponse: (unsafe, ctx: { canSeeEmails: boolean }) =>
   unsafe.rows.map((r) =>
     ctx.canSeeEmails ? { id: r.id, name: r.name, email: r.email } : { id: r.id, name: r.name }),
 ```
+
+### Role and assignee checks: `hipthrusts/user`
+
+`hipthrusts/user` has small checkers for authorizers. Each takes the
+principal (a decoded token or session, often typed `any`) and returns a
+boolean:
+
+```ts
+import { assigneeCheckersOnIdKey, roleCheckersOnRoleKey } from 'hipthrusts/user';
+
+const { roleIsOneOf, oneOfRolesIsOneOf } = roleCheckersOnRoleKey('role');
+const { idOnKeyIs } = assigneeCheckersOnIdKey('userId');
+
+preAuthorize: (ctx) => roleIsOneOf(['admin', 'editor'])(ctx.ambient.user),
+finalAuthorize: (ctx) => idOnKeyIs('ownerId').call(ctx.doc, ctx.ambient.user),
+```
+
+- `roleIsOneOf(roles)` passes when the principal's role key holds a
+  non-empty string that is one of `roles`.
+- `oneOfRolesIsOneOf(roles)` passes when the principal's role key holds
+  an array with at least one of `roles` in it. A string there is not
+  read as one role (that would be a substring match), so it fails.
+- `idOnKeyIs(idKey)` passes when the principal's id key and `this[idKey]`
+  hold the same id, compared by string form. An id is exactly one of: a
+  non-empty string; a finite number, `0` included (`7` matches `'7'`,
+  and `0`, `0n` and `'0'` match each other); a bigint; or a BSON
+  `ObjectId` or `UUID`, compared by `toHexString()`. Nothing else is an
+  id: `''`, `NaN`, `Infinity`, booleans, plain objects, class instances
+  (whatever their `toString`), arrays, typed arrays, `Date`s, `Error`s
+  and boxed primitives match nothing. A number above `2 ** 53` has
+  already lost precision, so keep large ids as strings (or bigints). A
+  `UUID` compares as its dashed form (`toHexString()` from bson 5 on), so
+  it matches that string, not the 32-digit hex.
+
+Each checker reads the role or id key once, as an own property or from a
+class or model prototype, getters included, so a hydrated mongoose
+document works as `this` or as the principal (for example `ctx.doc`
+from `LoadDocByIdRequiredTo`). It does not read a key found on
+`Object.prototype`, `Array.prototype` or `Function.prototype`, where
+prototype pollution puts keys, nor a hole in a role array, nor a key more
+than 64 prototypes down: those read as missing. It calls no method of the principal's values (not a role
+array's own `includes`) except getters and a BSON id's `toHexString`.
+
+Each checker returns `false` when the principal, `this` or `roles` is
+not of the shape it reads, whatever its declared type, so a malformed
+principal is denied rather than let through. A throw inside a read (a
+getter, proxy trap or `toHexString`) propagates and fails the request
+closed with that error.
 
 ### Write redactors as allowlists
 

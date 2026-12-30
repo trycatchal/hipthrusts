@@ -32,13 +32,13 @@ import {
   PromiseResolveOrSync,
   DeferredTask,
   ETagResult,
-  ReservedContextKey,
   UNSAFE_SLICES,
 } from './types.js';
 import {
   assertAuthorizationContribution,
   assertAuthorizationResult,
   assertNotThenable,
+  assertNoReservedKeys,
   assertSpreadContribution,
   SyncStageName,
 } from './stage-results.js';
@@ -197,24 +197,6 @@ export { INTERNAL_ERROR_MESSAGE };
 
 const internalFrom = (cause: unknown) =>
   new HipInternal(INTERNAL_ERROR_MESSAGE, undefined, { cause });
-
-const RESERVED_CONTEXT_KEYS: ReservedContextKey[] = ['defer'];
-
-// Runtime half of ReservedKeysUnshadowed: a stage contribution may never
-// replace a key the lifecycle provides (an `any`-typed stage slips past the
-// type check, so this is not redundant).
-function assertNoReservedKeys(stage: string, contribution: unknown) {
-  if (contribution === null || typeof contribution !== 'object') {
-    return;
-  }
-  for (const key of RESERVED_CONTEXT_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(contribution, key)) {
-      throw new HipInternal(INTERNAL_ERROR_MESSAGE, {
-        reason: `${stage} returned the reserved context key "${key}"`,
-      });
-    }
-  }
-}
 
 // The per-request queue behind `ctx.defer`. Adapters drain it once, after the
 // response is sent; draining seals it, so a late `defer` call (e.g. from
@@ -464,9 +446,10 @@ export async function executeHipthrustable<
     );
     assertNotThenable(safeResponse, 'redactResponse');
 
-    // `defer` is re-applied last: execute's output keys are response data
-    // and may legitimately be named anything, but they must not replace the
-    // lifecycle's own `defer` on the final context.
+    // `inputs`, `ambient` and `defer` are re-applied last: execute's output
+    // keys are response data and may legitimately be named anything, but
+    // they must not replace the lifecycle's own on the final context (which
+    // responseMeta, afterResponse and the adapters read).
     // execute's result is the response, so it isn't required to be a plain
     // object (a class instance, such as an ORM document, is normal here).
     // Spread, an object keeps only its own enumerable keys: for a class
@@ -480,6 +463,8 @@ export async function executeHipthrustable<
             ...finalAuthContext,
             ...(unsafeResponse as object),
             response: safeResponse,
+            inputs: safeInputs,
+            ambient: safeAmbient,
             defer,
           }
         : { ...finalAuthContext, response: safeResponse };

@@ -1,6 +1,6 @@
 // A define*Handler's functional responseMeta is typed with the final
 // context, as a pipe's is: the stages' results spread over the lifecycle's
-// inputs and ambient (a returned `inputs` replaces it), execute's result,
+// inputs and ambient (which no stage may replace), execute's result,
 // and the redacted `response`; with an etag stage a 304 is possible, whose
 // context has no `response`. (It was typed `any`, so reading a replaced
 // key compiled and failed with a 500.)
@@ -35,28 +35,29 @@ describe("a define*Handler's functional responseMeta", () => {
     });
   });
 
-  it("refuses a read of a key a stage's result replaced", () => {
-    // (runtime: ctx.inputs is { ownerId }, so .org.toUpperCase() threw)
+  it('refuses a stage result that would replace ctx.inputs', () => {
+    // (runtime: ctx.inputs was { ownerId }, so .org.toUpperCase() threw;
+    // the lifecycle now reserves inputs, so the stage is refused)
+    // @ts-expect-error - hipthrusts: preAuthorize contributes ctx.inputs, but that key is reserved by the lifecycle …
     defineExpressHandler({
       ...San,
       preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
       finalAuthorize: () => true,
-      execute: (c) => ({ ok: c.inputs.ownerId }),
-      redactResponse: (u) => u,
-      responseMeta: (c) => ({
-        // @ts-expect-error - Property 'org' does not exist on type '{ ownerId: string; }'
-        headers: { 'x-org': c.inputs.org.toUpperCase() },
-      }),
+      execute: () => ({ ok: 'x' }),
+      redactResponse: (u: { ok: string }) => u,
+      responseMeta: () => ({}),
     });
     defineFastifyHandler({
       ...San,
       preAuthorize: () => true,
       finalAuthorize: () => true,
-      // execute's result replaces the lifecycle's inputs too
+      // execute's result doesn't replace the lifecycle's inputs: the
+      // lifecycle re-applies its own after execute
       execute: () => ({ inputs: 7 }),
       redactResponse: (u) => u,
       responseMeta: (c) => {
-        expectTypeOf(c.inputs).toEqualTypeOf<number>();
+        expectTypeOf(c.inputs).toEqualTypeOf<{ org: string }>();
+        expectTypeOf(c.response).toEqualTypeOf<{ inputs: number }>();
         return {};
       },
     });
@@ -186,15 +187,17 @@ describe("a define*Handler's functional responseMeta", () => {
     // (execute returns a res.json(): an annotated responseMeta is checked
     // against the context before execute, with `response`)
     const fetchJson = async (_url: string): Promise<any> => ({});
-    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
+    // (ctx.inputs is the lifecycle's own, so it keeps its type after an
+    // execute typed any: a read of the wrong type is still refused)
+    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs.org as number, but the stages before responseMeta provide it as string
     defineExpressHandler({
       ...San,
-      preAuthorize: () => ({ inputs: { ownerId: 'u' } }),
+      preAuthorize: () => true,
       finalAuthorize: () => true,
       execute: () => fetchJson('u'),
       redactResponse: (u) => u,
-      responseMeta: (c: { inputs: { org: string } }) => ({
-        headers: { 'x-org': c.inputs.org },
+      responseMeta: (c: { inputs: { org: number } }) => ({
+        headers: { 'x-org': String(c.inputs.org) },
       }),
     });
     // @ts-expect-error - hipthrusts: responseMeta reads ctx.user, but execute returns any, which the lifecycle spreads over the context, so …
@@ -208,10 +211,8 @@ describe("a define*Handler's functional responseMeta", () => {
         headers: { 'x-id': c.user.id },
       }),
     });
-    // (a key the stages before execute provide, too: execute's result,
-    // typed any, may replace it; this was accepted when define*Handler had
-    // its own checks, and is refused, as a pipe's is)
-    // @ts-expect-error - hipthrusts: responseMeta reads ctx.inputs, but execute returns any, which the lifecycle spreads over the context, so …
+    // (ctx.inputs is the lifecycle's own: an execute typed any can't
+    // replace it, so reading it after one is accepted)
     defineFastifyHandler({
       ...San,
       preAuthorize: () => true,

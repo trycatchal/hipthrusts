@@ -127,11 +127,11 @@ toExpressHandler(finishPipe(front, { loadResources: async (c): Promise<{ blocked
 // any other index-signature result is refused
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - loadResources returns a type with an index signature (its values: boolean), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(front, { loadResources: v<() => Promise<Record<string, boolean>>>() }, NotBlocked, Ok));
 // main: an error too (TS2345)
 // prettier-ignore
-// @ts-expect-error - preAuthorize returns a type with an index signature (its values: unknown), so it may hold any key, the lifecycle's reserved defer included; declare the keys it returns (Record<string, never> or {} for none)
+// @ts-expect-error - preAuthorize returns a type with an index signature (its values: unknown), so it may hold any key, the lifecycle's reserved inputs, ambient and defer included; declare the keys it returns (Record<string, never> or {} for none)
 toExpressHandler(HTPipe(San, { preAuthorize: v<() => { ok: boolean } | Record<string, unknown>>() }, NotBanned, Ok));
 
 // ---- execute's result that isn't an object adds no key -------------------
