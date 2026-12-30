@@ -536,6 +536,17 @@ Types (each closes a hole; see [Changed](#changed)):
   (own properties on both the principal and the record, indexed loops
   over checked arrays) rather than through the 1.4.x checkers.
 
+- **`dtoSchemaObj` no longer drops a schema field named `default`.** It
+  removed every key named `default`, not only the `default` option of a
+  path: a field of that name was lost from the DTO, and where it was the
+  only key of a nested object, the object became `{}`, which mongoose
+  reads as `Mixed`, so a sanitizer built from the DTO accepted any value
+  there. It now removes `default` only from a path options object (one
+  with a `type`, read as mongoose reads it) and refuses, at DTO-build
+  time, a config where it can't tell the two apart. **Workaround for
+  older versions:** don't name a schema field `default`, or validate that
+  path yourself.
+
 ### Added
 
 - `authorizationPassed` takes an optional second argument naming the
@@ -1444,6 +1455,15 @@ Types:
 
 Runtime:
 
+- **`dtoSchemaObj` accepts a `null` in the config** (`enum: ['a', null]`),
+  where it threw a `TypeError`, and keeps a `Date`, `RegExp` or other
+  non-plain object (a `match` pattern, a `min` date) as it is, where it
+  replaced one with `{}`. It reads a config object made in another realm
+  (a `vm` context) as mongoose does, and refuses a `SchemaType` instance
+  that has a default (other than an array's built-in `[]`), whose default
+  it can't wipe, and a config object that inherits keys from a prototype.
+  (A `.default(…)` set after construction on a document-array instance
+  can't be told from mongoose's own and is kept.)
 - **A `304`'s context no longer holds an earlier stage's `response` key.**
   On a `304` the lifecycle passed `responseMeta` (and the adapters' hooks)
   the context `finalAuthorize` left, so a `loadResources` that returned
