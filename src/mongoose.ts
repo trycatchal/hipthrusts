@@ -727,19 +727,182 @@ export function htMongooseFactory(mongoose: any) {
     minimize: true,
   };
 
-  function deepWipeDefault(obj: any): any {
-    if (Array.isArray(obj)) {
-      return obj.map((elm) => deepWipeDefault(elm));
-    } else if (typeof obj === 'object' && !obj.instanceOfSchema) {
-      return Object.keys(obj).reduce((acc, key) => {
-        return {
-          ...acc,
-          ...(key === 'default' ? {} : { [key]: deepWipeDefault(obj[key]) }),
-        };
-      }, {});
-    } else {
-      return obj;
+  // dtoSchemaObj wipes the `default` OPTION of every path, so a DTO built
+  // from a model's config applies no defaults. A key named `default` is an
+  // option only in a path options object; anywhere else it is a field.
+  // Mongoose's rule (Schema#add, Schema#interpretAsType, and SchemaMap for
+  // `of`): a plain object (or SchemaTypeOptions) is a path options object
+  // when its `type` is truthy, unless `type` is itself a plain object with a
+  // truthy `type` (`{ type: { type: String } }` is a nested field named
+  // `type`); any other plain object is a nested definition, `{}` is Mixed.
+  // The helpers build every schema with mongoose's default typeKey, so this
+  // reads `type` too: a config written for a custom `typeKey` is not
+  // supported. Only definitions and an options object's `type`, `of` and
+  // `cast` (which hold definitions) are walked; other values (Schema
+  // instances, functions, Dates, RegExps, ObjectIds, `enum` arrays, …) are
+  // kept as they are, except a SchemaType instance with a default, which is
+  // refused: its default can't be wiped without rebuilding it.
+  function isOptionsLike(value: unknown): value is Record<string, unknown> {
+    return isConfigPojo(value) || value instanceof mongoose.SchemaTypeOptions;
+  }
+
+  // Whether mongoose reads a value as a plain object (helpers/isPOJO: its
+  // prototype is null or its constructor is named `Object`, which accepts
+  // an object made in another realm, a vm context or an iframe). The walk
+  // rebuilds such an object from its own keys, so one that inherits keys
+  // from anything but some realm's Object.prototype is refused: mongoose
+  // reads an inherited `type` (`Object.create({ type: String })`), which a
+  // copy of the own keys would lose, leaving an untyped `{}`.
+  function isConfigPojo(value: unknown): value is Record<string, unknown> {
+    if (value === null || typeof value !== 'object') {
+      return false;
     }
+    const proto = Object.getPrototypeOf(value);
+    if (!proto) {
+      return true;
+    }
+    if (proto.constructor?.name !== 'Object') {
+      return false;
+    }
+    // Some realm's Object.prototype: the end of the chain, and its
+    // constructor's own prototype (an object that only has a `constructor`
+    // named `Object` is not one).
+    const isObjectPrototype =
+      Object.getPrototypeOf(proto) === null &&
+      typeof proto.constructor === 'function' &&
+      proto.constructor.prototype === proto;
+    if (!isObjectPrototype) {
+      throw new TypeError(
+        "hipthrusts: dtoSchemaObj can't read a config object that " +
+          'inherits keys from a prototype other than Object.prototype. ' +
+          'Write it as a plain object literal.'
+      );
+    }
+    return true;
+  }
+
+  // The `type` spellings mongoose reads as a Map (see mapValueRefusal).
+  function isMapType(type: unknown): boolean {
+    return (
+      type === Map ||
+      type === mongoose.Schema.Types.Map ||
+      type === 'Map' ||
+      type === 'map'
+    );
+  }
+
+  function ambiguousDefault(why: string): never {
+    throw new TypeError(
+      `hipthrusts: dtoSchemaObj can't tell whether ${why}, so it can't ` +
+        'tell a `default` option from a field named `default`. Write the ' +
+        'path as `{ type: <type>, … }` with a plain type.'
+    );
+  }
+
+  // Whether a plain object is a path options object (true) or a nested
+  // definition (false), where mongoose's call sites agree; throws where
+  // they don't (a non-plain `type` that has a truthy `type` of its own).
+  function isPathOptions(obj: Record<string, unknown>): boolean {
+    const type: any = obj.type;
+    if (!type) {
+      return false;
+    }
+    if (type.type) {
+      if (isConfigPojo(type)) {
+        return false;
+      }
+      ambiguousDefault(
+        'an object whose `type` has a `type` property of its own is a ' +
+          'path or a nested definition'
+      );
+    }
+    return true;
+  }
+
+  // Whether a SchemaType instance has a default its author set. An array's
+  // constructor always sets one, for `[]`, as the same path written in the
+  // config gets: that one is kept, unless the options name a default.
+  // Mongoose marks it (`$runBeforeSetters` on the function), so a default
+  // set later with `.default(…)` is refused. A document array wraps its
+  // built-in default in a function of its own, with no mark, so there a
+  // later `.default(…)` can't be told from mongoose's own and is kept.
+  function hasOwnDefault(schemaType: any): boolean {
+    if (Object.hasOwn(schemaType.options ?? {}, 'default')) {
+      return true;
+    }
+    const value = schemaType.defaultValue;
+    if (value === undefined) {
+      return false;
+    }
+    if (schemaType instanceof mongoose.Schema.Types.DocumentArray) {
+      return false;
+    }
+    if (schemaType instanceof mongoose.Schema.Types.Array) {
+      return !(typeof value === 'function' && value.$runBeforeSetters === true);
+    }
+    return true;
+  }
+
+  function fromEntries(
+    obj: Record<string, unknown>,
+    map: (key: string, value: unknown) => [unknown] | []
+  ): Record<string, unknown> {
+    // Object.fromEntries defines own properties, so a `__proto__` key stays
+    // a key and never sets the prototype.
+    return Object.fromEntries(
+      Object.keys(obj).flatMap((key) => {
+        const mapped = map(key, obj[key]);
+        return mapped.length ? [[key, mapped[0]]] : [];
+      })
+    );
+  }
+
+  function wipeDefinition(def: Record<string, unknown>): any {
+    return fromEntries(def, (_key, value) => [wipePathValue(value)]);
+  }
+
+  // A path's value as Schema#add reads it, or an array's element as
+  // Schema#interpretAsType reads it (the two agree, see isPathOptions).
+  function wipePathValue(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map((element) => wipePathValue(element));
+    }
+    if (value instanceof mongoose.SchemaType && hasOwnDefault(value)) {
+      throw new TypeError(
+        "hipthrusts: dtoSchemaObj can't wipe the `default` of a SchemaType " +
+          'instance. Write the path as `{ type: <type>, … }` with a plain type.'
+      );
+    }
+    if (!isOptionsLike(value)) {
+      return value;
+    }
+    if (!isPathOptions(value)) {
+      return wipeDefinition(value);
+    }
+    return fromEntries(value, (key, option) => {
+      if (key === 'default') {
+        return [];
+      }
+      if (key === 'type' || key === 'cast') {
+        return [wipePathValue(option)];
+      }
+      if (key === 'of') {
+        return [
+          isMapType(value.type) ? wipeMapOf(option) : wipePathValue(option),
+        ];
+      }
+      return [option];
+    });
+  }
+
+  // A Map's `of` is read as options when it has an own `type` key at all
+  // (SchemaMap), unlike an array's `of`, which follows the element rules:
+  // refuse where the two differ, and otherwise walk it as an element.
+  function wipeMapOf(of: unknown): unknown {
+    if (isOptionsLike(of) && Object.hasOwn(of, 'type') && !isPathOptions(of)) {
+      ambiguousDefault('`of` with a `type` key is a type or a definition');
+    }
+    return wipePathValue(of);
   }
 
   function dtoSchemaObj(schemaConfigObject: any, maskConfig: string) {
@@ -748,7 +911,8 @@ export function htMongooseFactory(mongoose: any) {
     if (!jsonMaskFn) {
       jsonMaskFn = loadJsonMask();
     }
-    return deepWipeDefault(jsonMaskFn(schemaConfigObject, maskConfig));
+    const masked = jsonMaskFn(schemaConfigObject, maskConfig);
+    return isOptionsLike(masked) ? wipeDefinition(masked) : masked;
   }
 
   type DocumentFactory<T> = (
@@ -1057,13 +1221,7 @@ export function htMongooseFactory(mongoose: any) {
       if (Object.hasOwn(options, 'of')) {
         return asRefusal(mixedProblem(options.of, typeKey));
       }
-      const type = options[typeKey];
-      if (
-        type === Map ||
-        type === mongoose.Schema.Types.Map ||
-        type === 'Map' ||
-        type === 'map'
-      ) {
+      if (isMapType(options[typeKey])) {
         return undefined;
       }
     }
