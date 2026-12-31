@@ -148,6 +148,45 @@ describe('an async redactResponse', () => {
     toTrpcProcedure(wrapRed({ redactResponse: maybe }));
     // and a sync one is accepted
     toTrpcProcedure(wrapRed({ redactResponse: (u: Row) => ({ id: u.id }) }));
+    // (still when a spread or Object.assign adds another stage, which
+    // re-reads the pipe's state from its members)
+    const load = { loadResources: () => ({ n: 1 }) };
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toExpressHandler({ ...Chained, ...load });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toTrpcProcedure({ ...Chained, ...load });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    HTPipe({ ...Chained, ...load });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    HTPipeWithInfer({ ...Chained, ...load }, { etag: () => 'v1' });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    defineExpressHandler({ ...Chained, ...load });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toExpressHandler(Object.assign({}, Chained, load));
+    // (and when it replaces execute with one of the same type)
+    const Free = HTPipe({
+      sanitizeInputs: (_u: unknown) => ({}),
+      preAuthorize: () => true,
+      finalAuthorize: () => true,
+    });
+    const wrapOne = <T extends object>(tail: T) =>
+      HTPipe(Free, { execute: () => row }, tail, {
+        redactResponse: (_: unknown) => ({ ok: true }),
+      });
+    const One = wrapOne({ redactResponse: async () => ({ id: 'x' }) });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toExpressHandler({ ...One, execute: () => row });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    toTrpcProcedure({ ...One, execute: () => row });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    HTPipe({ ...One, execute: () => row });
+    // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
+    HTPipeWithInfer({ ...One, execute: () => row }, { etag: () => 'v1' });
+    // (and leaving the composed redactor out for a sync one drops it)
+    const { redactResponse: _r, ...rest } = Chained;
+    toExpressHandler(
+      HTPipeWithInfer(rest, { redactResponse: (u) => ({ id: u.id }) })
+    );
   });
 
   it('is refused when a member of its union return type is a thenable', () => {
@@ -163,6 +202,57 @@ describe('an async redactResponse', () => {
       HTPipe(Base, {
         execute: () => row,
         redactResponse: (): { id: string } | { then: string } => ({ id: 'x' }),
+      })
+    );
+  });
+
+  it('is refused when a Promise sits beside a member that {} fits', () => {
+    // (an empty, weak, object or index-signature member: {} fits the
+    // union, but its Promise member is still returned)
+    const partial = (u: Row): Partial<Row> | Promise<Partial<Row>> => u;
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, { execute: () => row, redactResponse: partial });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipeWithInfer(Base, { execute: () => row, redactResponse: partial });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    defineExpressHandler({ ...stages, redactResponse: partial });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    defineTrpcProcedure({ ...stages, redactResponse: partial });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, {
+      execute: () => row,
+      redactResponse: (u: Row): {} | Promise<Row> => u,
+    });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, {
+      execute: () => row,
+      redactResponse: (u: Row): object | Promise<Row> => u,
+    });
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, {
+      execute: () => row,
+      redactResponse: (u: Row): Record<string, unknown> | Promise<Row> => u,
+    });
+    // (and {}, object or an index signature alone is no Promise)
+    toTrpcProcedure(
+      HTPipe(Base, { execute: () => row, redactResponse: (u: Row): {} => u })
+    );
+    toTrpcProcedure(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (u: Row): object => u,
+      })
+    );
+    toTrpcProcedure(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (u: Row): Record<string, unknown> => u,
+      })
+    );
+    toExpressHandler(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (u: Row): Partial<Row> => u,
       })
     );
   });

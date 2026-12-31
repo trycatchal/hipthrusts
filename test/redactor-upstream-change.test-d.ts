@@ -101,6 +101,45 @@ describe('a redactor typed in an earlier pipe', () => {
     expectTypeOf<HipResponseBody<typeof a>>().toEqualTypeOf<unknown>();
   });
 
+  it('gives unknown once a redactor is put in front of it', () => {
+    // (Me's pass-through redactor sends what the one in front gives it,
+    // even one that reads no context, as a schema redactor doesn't)
+    const Pass = HTPipeWithInfer(
+      HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }),
+      {
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => ({ id: 'u' }),
+        redactResponse: (u) => u,
+      }
+    );
+    const free = HTPipe({ redactResponse: (_u: unknown) => fullUser }, Pass);
+    const schema = HTPipe(
+      RedactResponseWithZod(
+        z.object({ id: z.string(), passwordHash: z.string() })
+      ),
+      Pass
+    );
+    const ctx = HTPipe({ redactResponse: (_u: unknown) => fullUser }, Me);
+    expectTypeOf<HipResponseBody<typeof Pass>>().toEqualTypeOf<{
+      id: string;
+    }>();
+    expectTypeOf<HipResponseBody<typeof free>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof schema>>().toEqualTypeOf<unknown>();
+    expectTypeOf<HipResponseBody<typeof ctx>>().toEqualTypeOf<unknown>();
+    // (and a schema redactor behind it keeps its output type)
+    const Z = HTPipe(
+      HTPipeWithInfer(HTPipe({ sanitizeInputs: (_u: unknown) => ({}) }), {
+        preAuthorize: () => true,
+        finalAuthorize: () => true,
+        execute: () => fullUser,
+      }),
+      RedactResponseWithZod(z.object({ id: z.string(), email: z.string() }))
+    );
+    const zFront = HTPipe({ redactResponse: (_u: unknown) => fullUser }, Z);
+    expectTypeOf<HipResponseBody<typeof zFront>>().toEqualTypeOf<Safe>();
+  });
+
   it('stays unknown through a later composition', () => {
     const a = HTPipeWithInfer(Me, {
       loadResources: () => ({ user: fullUser }),

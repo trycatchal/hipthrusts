@@ -490,7 +490,8 @@ type ChainedRedMark = '~redactResponse chained';
 // worked out from that pipe's context, and an inferred execute or redactor
 // that passes context on (`c => c.user`, a rest-spread) sends whatever the
 // new stages give it. Here, G adds such a stage after S's redactor, or G is
-// a pipe whose redactor gets S's stages before its own. (A redactor written
+// a pipe whose redactor gets S's stages, or S's redactor (even a RedFree
+// one: G's redactor takes its output), before its own. (A redactor written
 // in that later call is typed against the new pipe; one chained after a
 // stale one still takes its output, so stays unknown. Both are checked:
 // with a redactor on each side, G's still gets S's stages.)
@@ -503,7 +504,7 @@ type StaleRed<S extends St, G extends St> =
           : StaleRedMark
       : never)
   | (FixedRedMark extends G['has']
-      ? [Extract<S['has'], FeedKey>] extends [never]
+      ? [Extract<S['has'], FeedKey | 'redactResponse'>] extends [never]
         ? never
         : StaleRedMark
       : never);
@@ -855,15 +856,17 @@ type RedAsyncRet<R> = [R] extends [never]
         // PromiseLike, as `{ then() {} }`)
         [R] extends [{ then: (...a: any[]) => unknown }]
         ? RedAsyncSentence<'returns', 'a Promise or thenable'>
-        : // (a member is one: a Promise fits it, and {} doesn't; or a
-          // member has a then method, as `T | { then(): void; x: 1 }`,
-          // which Promise<never> doesn't fit)
-          ((r: R) => void) extends (r: Promise<never>) => void
-          ? ((r: R) => void) extends (r: {}) => void
-            ? never
-            : RedAsyncSentence<'may return'>
-          : true extends ThenMember<R>
-            ? RedAsyncSentence<'may return'>
+        : // (a member has a then method, as `T | Promise<T>` or
+          // `T | { then(): void; x: 1 }`, checked first, so that one
+          // {} fits, as `Partial<T> | Promise<Partial<T>>`, is still
+          // refused; or a member is one: a Promise fits it, and {}
+          // doesn't)
+          true extends ThenMember<R>
+          ? RedAsyncSentence<'may return'>
+          : ((r: R) => void) extends (r: Promise<never>) => void
+            ? ((r: R) => void) extends (r: {}) => void
+              ? never
+              : RedAsyncSentence<'may return'>
             : never;
 // (A redactor chained before another one: the composed redactor's type is
 // the last one's, so an async one earlier in the chain is recorded in the
@@ -1613,7 +1616,21 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
   | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
   | KeptRed<T, S>
+  | KeptAsync<T, S>
   | KeptMeta<T, S>;
+// (An async redactor chained before the pipe's last one, in a generic
+// wrapper: its mark (AsyncRedMark) stays while the composed redactor is
+// kept, so the adapter gate still refuses it.)
+type KeptAsync<T, S extends St> = 'redactResponse' extends keyof T
+  ? 'redactResponse' extends keyof PipeResult<S>
+    ? SameT<
+        T['redactResponse' & keyof T],
+        PipeResult<S>['redactResponse']
+      > extends true
+      ? Extract<S['has'], `~redactResponse async: ${string}`>
+      : never
+    : never
+  : never;
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
 // execute result, as an inferred one's is: for RedInMsg's sentence, and
 // HipResponseBody's unknown.)

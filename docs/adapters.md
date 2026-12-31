@@ -714,6 +714,10 @@ typed with it (it is just untyped there). What counts:
   `stagesAfter`, `finishPipe`, a define function given
   `{ ...pipe, preAuthorize }`, `Object.assign`, or a stage put in
   front of the pipe (`HTPipe({ loadResources }, pipe)`).
+- **A redactor put in front of the pipe** counts too, even one that
+  reads no context, as `RedactResponseWithZod(schema)` doesn't: the
+  pipe's redactor then gets its output
+  (`HTPipe({ redactResponse }, pipe)`).
 - **Replacing only `finalAuthorize`** counts too.
 - **A redactor with annotated parameters** counts too: it was typed in
   the earlier pipe.
