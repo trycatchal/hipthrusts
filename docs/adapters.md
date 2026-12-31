@@ -433,6 +433,31 @@ The lifecycle, the type-checking, the failure routing — all identical
 to the Express path. Anything reusable you build (auth fragments,
 ownership checks, response shapers) works across both.
 
+The procedure resolves to the redacted response, typed as the pipe's
+[`HipResponseBody`](#the-response-type-hipresponsebody): what
+`redactResponse` is declared to return, here the type of `{ id: t.id,
+name: t.name }` (with the document's types for `id` and `name`), not
+`unknown`. A tRPC client infers it through `inferRouterOutputs<typeof
+appRouter>['updateThing']`, which also applies JSON serialization (a
+`Date` as a string; without a transformer). A thrown `HipError` is the
+procedure's error, as before; it has no place in the output type. A
+tRPC output parser (`.output(schema)`) is checked against it, so a
+schema that expects a key the redactor doesn't declare is a compile
+error (before, typed `Promise<unknown>`, the procedure didn't compile
+with one), and so is a schema with a typed output, such as
+`z.object(...)`, for a pipe whose `HipResponseBody` is `unknown` (see
+[below](#the-response-type-hipresponsebody); `z.unknown()` and `z.any()`
+still compile). For a pipe whose redactor was typed in an earlier pipe,
+that error reads:
+
+```text
+Argument of type '<TCtx, TInput>(opts: { ctx: TCtx; input: TInput; }) => Promise<unknown>' is not assignable to parameter of type 'ProcedureResolver<…>'.
+  Type 'Promise<unknown>' is not assignable to type 'MaybePromise<{ id: string; }>'.
+```
+
+and the fix is in
+[A redactor typed in an earlier pipe](#a-redactor-typed-in-an-earlier-pipe).
+
 `toTrpcProcedure` takes an optional second argument with the
 post-response options that make sense without an HTTP response:
 `finally`, `scheduleAfterResponse`, and `onError` — which here sees only
@@ -551,11 +576,233 @@ export const GET = toNextHandler(
 ```
 
 `toNextHandler` returns a function with the App Router signature
-`(req, { params }) => NextResponse`. Use `gatherContext` for async work
+`(req, { params }) => Promise<NextResponse>`. The `NextResponse` isn't
+typed with the body: for the body's type, use
+[`HipResponseBody<typeof handler>`](#the-response-type-hipresponsebody)
+where you share it with the client. Use `gatherContext` for async work
 that needs to happen *before* the synchronous lifecycle (most often:
 read the session). All [post-response work](#post-response-work) —
 `ctx.defer` tasks, `options.afterResponse`, `options.finally` — is
 scheduled via Next's `after()`.
+
+## The response type: `HipResponseBody`
+
+`HipResponseBody<typeof handler>`, from `hipthrusts` (and
+`hipthrusts/types`), is what a handler sends on success: the type its
+`redactResponse` is declared to return. It takes any pipe (`HTPipe`,
+`HTPipeWithInfer`, `finishPipe`, `HTPipe(pipe, stagesAfter(pipe, { …
+}))`) or `define*Handler` / `defineTrpcProcedure` result:
+
+```ts
+import { HTPipeWithInfer, type HipResponseBody } from 'hipthrusts';
+
+const GetThing = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  finalAuthorize: () => true,
+  execute:        (ctx) => ThingModel.findById(ctx.inputs.id).orFail().exec(),
+  redactResponse: (t) => ({ id: t.id, name: t.name }),
+});
+
+export type ThingBody = HipResponseBody<typeof GetThing>; // { id: string; name: string }
+```
+
+Share it with the client instead of writing the type by hand: the type
+follows the redactor, so a key the redactor stops sending leaves the
+client's type too. `toTrpcProcedure`'s output is typed with it (see the
+[tRPC](#trpc-adapter) section); `toNextHandler`'s `NextResponse` isn't.
+
+**It is the redactor's declared return type, not proof of redaction.**
+Write allowlist redactors, which build a new object from the fields
+they pick (`(u) => ({ id: u.id })`), or use `RedactResponseWithZod` (see
+[lifecycle.md](./lifecycle.md#write-redactors-as-allowlists)). (A
+redactor taken out of a pipe and reused elsewhere, by reference or by a
+spread, gives `unknown`: see [the rule](#a-redactor-typed-in-an-earlier-pipe).)
+
+<a id="when-it-is-narrower-than-what-is-sent"></a>
+
+**It is narrower than what is sent when the redactor spreads or passes
+on a value instead of picking fields.** Such a redactor sends whatever
+that value holds at run time, and TypeScript lets a value typed `Safe`
+hold more keys than `Safe` names; neither `HipResponseBody` nor a tRPC
+`.output()` schema typed from it can tell. An allowlist redactor builds
+a new object whose every value is a primitive it picked
+(`(_r, c) => ({ id: c.user.id })`), or an object or array built the same
+way (`{ owner: { id: c.user.id } }`, `c.docs.map((d) => ({ id: d.id }))`),
+and sends only what its type says. A key whose value is an object or
+array it was given (`{ user: c.user }`, `{ profile: c.user.profile }`)
+passes that value on, as a spread does. The ways it shows up:
+
+- **an annotated pass-through**, `(u: { id: string }) => u`: it reports
+  `{ id: string }` and sends the whole object it was given;
+- **a wrapper or an annotated variable around a pipe's redactor**,
+  `(u: Safe) => pipe.redactResponse(u)` or
+  `const r: (u: Safe) => Safe = pipe.redactResponse`: it carries no
+  brand, so it is typed by its declared types, whatever the pipe's
+  redactor passes on;
+- **a pass-through after a kept inferred stage whose upstream changed**
+  (any stage, not only `execute`): with `preAuthorize: (c) => ({ user:
+  c.ambient.user })` kept while `extractAmbient` is replaced by one
+  whose `user` has a `passwordHash`, a redactor `(_r, c) => ({ ...c.user
+  })` written in that same call is typed from the kept stage's old
+  return (`Safe`) and sends `passwordHash`; the same goes for a kept
+  `loadResources: (c) => ({ doc: c.user })`, or `execute: (c) => c.user`;
+- **a conditional or optional spread of a stage**,
+  `{ ...Me, ...(flag ? { preAuthorize: () => ({ user: fullUser }) } : {}) }`
+  (or `...(flag && { … })`, or `...opt` where `opt`'s stage keys are
+  optional): TypeScript reduces that union to `Me`'s own stage type, so
+  no library can see the replacement. (A conditional spread of a whole
+  pipe, `...(flag ? Pre : {})` or `...(flag && Pre)`, gives `unknown`,
+  and `HTPipe` given a conditional fragment doesn't compile.)
+
+Write the redactor as an allowlist, and none of these can happen.
+
+**It is the value before JSON serialization.** The adapters send
+`JSON.stringify` of it: a `Date` arrives as a string, a key whose value
+is `undefined` (or a function) is dropped, an object's `toJSON` applies,
+and a `bigint` makes `JSON.stringify` throw (a `500`). `HipResponseBody`
+doesn't apply any of that. tRPC's `inferRouterOutputs` does, itself
+(without a transformer), so a tRPC client's type is the serialized
+form of it.
+
+**It is the 200 body only:**
+
+- **304** (a matching [`etag`](#conditional-get-304)): no body is sent,
+  and `redactResponse` doesn't run; the type is still the 200 body's.
+- **`responseMeta`**: its status and headers aren't part of the type.
+- **Errors and redirects** send `hipErrorToBody`'s body, or none; see
+  [Error responses](#error-responses).
+
+A union result, or a redactor that returns a union (as a
+`RedactResponseSwitch` does), gives a union; `RedactResponseWithZod`'s
+is the schema's output type. An object with no `redactResponse` gives
+`never`. When the pipe chains redactors, the composed one sends `{}` for
+a falsy output (`out || {}`), so a falsy member of the last one's
+return type is `{}` there (and a `string`, `number` or `bigint`, which
+may be `''`, `0` or `0n`, may be `{}` too; the composed redactor's own
+type says so, so it holds when it is spread with its own stages).
+`redactResponse` is a synchronous stage: an `async` redactor, or one
+that may return a Promise, is a compile error (see
+[lifecycle.md](./lifecycle.md#sync-stages-must-stay-synchronous)).
+
+It is never narrower than the redactor's declared types allow, so it is
+**`unknown`** for a redactor typed as returning `any` (for example,
+`(u) => u` after an `execute` that returns `any`), so a tRPC client gets
+`unknown`, not `any`, and for a redactor typed in an earlier pipe, by
+the rule below. It can still be narrower than what is sent in [the
+cases above](#when-it-is-narrower-than-what-is-sent).
+
+<a id="a-redactor-typed-in-an-earlier-pipe"></a>
+
+**A redactor typed in an earlier pipe gives `unknown` once any earlier
+stage is replaced, added or left out; write an allowlist redactor in
+the same call to get a precise type back.** Its return type was worked
+out from the earlier pipe's context, and it says nothing about what it
+passes on once that changes: an inferred `execute: (c) => c.user`
+returns the new `user`, a rest-spread redactor sends every key the new
+value has, a pass-through one (`(r) => r.user`) sends a nested
+`user.token`, and the types can't tell those from an allowlist. So a
+tRPC `.output(z.object(...))` for such a pipe doesn't compile. Only
+tRPC reports it: the other adapters (Express, Fastify, Hono, Next) give
+no error when the body becomes `unknown`, since their response isn't
+typed with it (it is just untyped there). What counts:
+
+- **The earlier stages**: any stage that runs before `redactResponse`
+  and can feed it, `extractAmbient`, `extractInputs`, `sanitizeInputs`,
+  `preAuthorize`, `loadResources`, `finalAuthorize` and `execute` (not
+  `etag` or `responseMeta`), on any path: `HTPipe`, `HTPipeWithInfer`,
+  `stagesAfter`, `finishPipe`, a define function given
+  `{ ...pipe, preAuthorize }`, `Object.assign`, or a stage put in
+  front of the pipe (`HTPipe({ loadResources }, pipe)`).
+- **A redactor put in front of the pipe** counts too, even one that
+  reads no context, as `RedactResponseWithZod(schema)` doesn't: the
+  pipe's redactor then gets its output
+  (`HTPipe({ redactResponse }, pipe)`).
+- **Replacing only `finalAuthorize`** counts too.
+- **A redactor with annotated parameters** counts too: it was typed in
+  the earlier pipe.
+- **Spreads of pipes**:
+  - one pipe's stages spread over another's redactor,
+    `{ ...pipe, ...preAuthPipe }`, or
+    `{ ...pipe, ...otherWithoutItsRedactor }` (a rest that left the
+    other pipe's redactor out), in a define function, `HTPipe` or
+    `Object.assign`, is `unknown`;
+  - spreading the pipe last, so its own stages win, keeps the precise
+    type, but only if the other pipe adds no earlier stage:
+    `{ ...HTPipe({ loadResources }), ...pipe }` is `unknown`;
+  - any pipe spread over it counts, even one with only `etag` or
+    `responseMeta`: `{ ...pipe, ...HTPipe({ etag }) }` is `unknown` (its
+    phantom state replaces the pipe's), while `{ ...pipe, etag }` and
+    `HTPipe(pipe, { etag })` keep the precise type;
+  - two pipes whose redactors have the same type count too: each
+    pipe's brand records what its redactor was typed against, so one
+    pipe's redactor over the other's stages is `unknown` unless both
+    give it the same context: the same types, and the same `ambient`
+    and `inputs` keys (a pipe with no `extractAmbient` gives its
+    redactor no `ambient` in its context type, where one declared to
+    return `{}` does; at run time `ambient` is `{}`. One with no
+    `sanitizeInputs` gives no `inputs` in the context type, where
+    `(u: unknown) => u` gives the raw input; at run time a handler always
+    has a `sanitizeInputs`, and `inputs` is what it returns).
+- **Reuse by reference**: `redactResponse: pipe.redactResponse` in a
+  later call, in a plain object, or chained after another redactor.
+  Put back next to the pipe's own stages
+  (`{ ...pipeWithoutRedactor, redactResponse: pipe.redactResponse }`),
+  it keeps the precise type. A `.bind(…)` copy has the same type, so it
+  counts too. A wrapper (`(u: Safe) => pipe.redactResponse(u)`) or a
+  variable annotated with a plain function type
+  (`const r: (u: Safe) => Safe = pipe.redactResponse`) carries no
+  brand: it is read as a redactor written in the call that uses it,
+  typed by its declared types, whatever the function passes on (one of
+  [the cases where it is narrower than what is
+  sent](#when-it-is-narrower-than-what-is-sent)).
+- **Later compositions**: the type stays `unknown` through them, and
+  with a redactor chained after the stale one.
+- **Exempt**: `RedactResponseWithZod`'s (a redactor whose input is
+  `unknown` or `any` and that reads no context) keeps its schema's
+  output type, kept or reused: the schema strips unknown keys. Except
+  when the pipe's `execute` returned `any` (or one returned `unknown`
+  for a redactor whose input is `unknown`) and a later call replaces
+  that `execute`: the redactor's input can't be told from one inferred
+  from that result, so the type is `unknown`.
+
+The fix restores a precise type: leave the old redactor out (and the
+replaced stage), and write an allowlist redactor in the call that adds
+the new stage:
+
+```ts
+import { HTPipeWithInfer, type HipResponseBody } from 'hipthrusts';
+
+type Row = { id: string; name: string; passwordHash: string };
+declare const loadRow: () => Row;
+declare const startReset: () => Row & { resetToken: string };
+
+const GetUser = HTPipeWithInfer({
+  sanitizeInputs: (i: { params: { id: string } }) => ({ id: i.params.id }),
+  preAuthorize:   () => true,
+  finalAuthorize: () => true,
+  execute:        () => loadRow(),
+  redactResponse: (u) => ({ id: u.id, name: u.name }),
+});
+
+// Kept: the redactor was typed for loadRow's result, so the body is
+// unknown, even for an allowlist redactor: the types can't tell.
+const { execute: _e, ...rest } = GetUser;
+const Kept = HTPipeWithInfer(rest, { execute: () => startReset() });
+type KeptBody = HipResponseBody<typeof Kept>; // unknown
+
+// Fixed: the old redactor left out, an allowlist after the new execute.
+const { execute: _e2, redactResponse: _r, ...base } = GetUser;
+const ResetPassword = HTPipeWithInfer(base, {
+  execute:        () => startReset(),
+  redactResponse: (u) => ({ id: u.id, resetToken: u.resetToken }),
+});
+type Sent = HipResponseBody<typeof ResetPassword>; // { id: string; resetToken: string }
+```
+
+(Keys outside the types, such as a database column the row type doesn't
+declare, are outside `HipResponseBody` too: that is the other reason to
+write redactors as allowlists.)
 
 ## Defining handlers away from the route
 

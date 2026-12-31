@@ -83,7 +83,8 @@ Runtime (no compile error unless noted):
 - [ ] **An `async` `extractAmbient`, `extractInputs`, `sanitizeInputs` or
   `redactResponse`**, an `async` projector of a sync `*To` / `*FromTo`
   helper or an `async` `SanitizeInputsSlices` slice (a zod `parseAsync`;
-  an `async` `redactResponse` on tRPC): a `500`. Make it synchronous; move
+  an `async` `redactResponse` on tRPC): a `500` (and, for
+  `redactResponse`, a compile error). Make it synchronous; move
   the async work to `loadResources`, `finalAuthorize` or `execute`.
   ([Changed](#changed))
 - [ ] **An authorizer that returns anything but `true`, a falsy value or a
@@ -254,6 +255,20 @@ Types (each closes a hole; see [Changed](#changed)):
 - [ ] **`finishPipe(pipe, handler)`** is checked as `HTPipe(pipe, handler)`
   is (a union-typed handler is refused) and deprecated: use
   `HTPipeWithInfer(pipe, handler)`.
+- [ ] **`redactResponse returns a Promise, but it runs synchronously …`**
+  (or `may return a Promise`, `returns a Promise or thenable`): make the
+  redactor synchronous; do the async work in `execute`. (It answers `500`
+  at run time.)
+- [ ] **`toTrpcProcedure`'s output type** is the pipe's `HipResponseBody`,
+  no longer `unknown`: a cast of the procedure's result (`x as Foo`) that
+  disagrees with it may now be an error, and so is a `.output(schema)`
+  that doesn't fit the redactor's declared return type (intended), or a
+  schema with a typed output, such as `z.object(...)`, when that type is
+  `unknown` (a redactor typed in an earlier pipe: leave it out and write
+  an allowlist redactor in the call that replaces, adds or leaves out the
+  earlier stage; see
+  [what counts](./docs/adapters.md#a-redactor-typed-in-an-earlier-pipe);
+  `z.unknown()` and `z.any()` still compile).
 
 ### Security
 
@@ -562,11 +577,47 @@ Types (each closes a hole; see [Changed](#changed)):
   At run time `HTPipeWithInfer` does what `HTPipe` does, naming itself in
   the argument checks' errors. Its type is the exported
   `HTPipeWithInferFn` interface.
+- Type **`HipResponseBody<typeof handler>`**, from `hipthrusts` and
+  `hipthrusts/types`: what a handler sends on success, the type its
+  `redactResponse` is declared to return (the value before JSON
+  serialization: a `Date` is still a `Date`, an `undefined` key is still
+  there), for any pipe or `define*Handler` / `defineTrpcProcedure`
+  result. It is the 200 body only: not a 304's (none), `responseMeta`'s
+  status and headers, or an error's body. It is the redactor's declared
+  type, not proof of redaction: a redactor that spreads or passes on a
+  value instead of picking fields sends whatever that value holds at run
+  time, which can be more than its type names (an annotated pass-through,
+  `(u: { id: string }) => u`; a wrapper or annotated variable around a
+  pipe's redactor; a pass-through after a kept inferred stage whose
+  upstream changed; a conditional spread of a stage: [the
+  list](./docs/adapters.md#when-it-is-narrower-than-what-is-sent)), so
+  write redactors as allowlists that pick each field, or use
+  `RedactResponseWithZod`. It is never narrower than the redactor's
+  declared types allow, so a redactor typed in an earlier pipe gives
+  `unknown` once any earlier stage is replaced, added or left out
+  ([what counts](./docs/adapters.md#a-redactor-typed-in-an-earlier-pipe):
+  spreads of pipes, including two whose redactors have the same type
+  but whose contexts differ, even only in having an `ambient` or
+  `inputs` key, and reuse by reference too); write an allowlist
+  redactor in the same call to get a precise type back. It is `unknown` for
+  a redactor typed as returning `any` too. With chained redactors, a
+  falsy output of the last one is `{}`, and a `string`, `number` or
+  `bigint` may be `{}`, as the composed redactor sends it (its own type
+  says so). See
+  [adapters.md](./docs/adapters.md#the-response-type-hipresponsebody).
+- **Typed tRPC output.** `toTrpcProcedure`'s procedure resolves to the
+  pipe's `HipResponseBody` (it was `Promise<unknown>`), so a tRPC client
+  (`inferRouterOutputs`, which applies JSON serialization itself) infers
+  the redacted response, and a procedure with an output parser
+  (`.output(schema)`), which didn't compile before, is checked against
+  it. No runtime change. (`toNextHandler`'s route still returns
+  `Promise<NextResponse>`; apply `HipResponseBody<typeof handler>` where
+  you share the body's type.)
 - `pnpm bench:types` in the repository: the type-check cost of each
   entry point, for comparing two source trees.
 - Types `HipAdapterGate`, `ConfigDepsMet`, `HipPipeState`,
-  `HTPipeState`, `PipeResult`, `UncheckedPipe`, `HipStagesAfter`,
-  `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
+  `HipRedactor`, `HTPipeState`, `PipeResult`, `UncheckedPipe`,
+  `HipStagesAfter`, `HTPipeWithInfer_has_over_16_args_so_inline_ctx_is_untyped_use_stagesAfter`
   and `HTPipe_does_not_type_inline_ctx__annotate_it_or_use_stagesAfter_or_HTPipeWithInfer`,
   from `hipthrusts`: the types behind `HTPipe` results and the adapters'
   checks, exported so declaration emit can name them. Their names may
@@ -1377,7 +1428,10 @@ Types:
   where a zero-parameter stage used to stay `() => …`. A result's
   `preAuthorize` is typed as returning a Promise when one of its stages
   does, and its `redactResponse` takes the context its redactors declare.
-  Results print as their stage functions plus `HipPipeState<HTPipeState<…>>`.
+  Results print as their stage functions plus `HipPipeState<HTPipeState<…>>`
+  (a result's `redactResponse` also carries the type-only
+  `HipRedactor<[…]>` brand, an optional key naming the execute result
+  and context it was typed against).
   The phantom is a type-only property, so a spread (`{ ...pipe }`) keeps
   it; a result whose stages were changed afterwards (a spread override,
   `Object.assign`, an intersection type) is checked from the stage types it
@@ -1439,6 +1493,20 @@ Types:
   object, or a function's result, with another key compiled in 1.4.0 and
   is now an error: drop the key, or return `{ status, headers }` picked
   from it.
+- **An `async` `redactResponse` is a compile error.** A `redactResponse`
+  that returns a Promise (or any thenable), or may (`value |
+  Promise<value>`), alone or in a chain of redactors, is refused at
+  `HTPipe`, `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every
+  `define*Handler` helper and every adapter: `hipthrusts: redactResponse
+  returns a Promise, but it runs synchronously (the lifecycle answers it
+  with a 500); return the redacted value itself; do the async
+  work in execute` (`may return` for the second form, `returns a Promise
+  or thenable` for a thenable that isn't a Promise). It was always
+  documented as synchronous, and it answers `500` at run time (see the
+  sync-stage entry under Runtime), so the compile error only reports
+  that failure earlier; a minor change. A return typed `any` or
+  `unknown`, or a generic type parameter's (a schema's output in a
+  generic factory), isn't checked: the run-time `500` covers those.
 - **Type-check cost.** Each `HTPipe` call is checked on its own, so the
   cost is linear in the number of handlers, and grows with what each call
   holds: in `HTPipeWithInfer`, roughly quadratically in inline arguments

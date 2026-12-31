@@ -4,7 +4,12 @@ import {
   LifecycleResult,
   withDefaultImplementations,
 } from './core.js';
-import type { DefineFn, HipAdapterGate, NotNever } from './pipe-state.js';
+import type {
+  DefineFn,
+  HipAdapterGate,
+  HipResponseBody,
+  NotNever,
+} from './pipe-state.js';
 import {
   assertFragment,
   assertNotThenable,
@@ -68,7 +73,10 @@ export function toTrpcProcedure<
   this: NotNever<TConf>,
   handlingStrategy: TConf,
   options?: TrpcProcedureOptions
-): <TCtx, TInput>(opts: { ctx: TCtx; input: TInput }) => Promise<unknown>;
+): <TCtx, TInput>(opts: {
+  ctx: TCtx;
+  input: TInput;
+}) => Promise<HipResponseBody<TConf>>;
 // The gate above is a conditional type, which hides the config's members
 // from the body; past it, the config is a handler of this shape.
 export function toTrpcProcedure(

@@ -348,6 +348,9 @@ describe('the other sync stages reject a Promise too', () => {
 
   it('a Promise from a piped redactResponse is a 500, not an empty body', async () => {
     const error = await runCore(
+      // (a compile error too: the run-time check is for code that compiled
+      // without one, such as JavaScript)
+      // @ts-expect-error - redactResponse returns a Promise, but it runs synchronously
       HTPipe(config({ redactResponse: (unsafe: any) => unsafe }), {
         redactResponse: async (unsafe: any) => unsafe,
       })

@@ -462,7 +462,8 @@ type PartMarks<S extends St, G extends St> =
       ? PartMark<'finalAuthorize', G['iFinal'], S['final']>
       : never);
 // (An execute added after a redactor that was composed with an earlier
-// execute's result, as an inferred one is: for RedInMsg's sentence only.)
+// execute's result, as an inferred one is: for RedInMsg's sentence, and
+// HipResponseBody's unknown.)
 type AddedExec<S extends St, G extends St> =
   In<'execute', G['has']> extends true
     ? In<'execute', S['has']> extends true
@@ -473,6 +474,61 @@ type AddedExec<S extends St, G extends St> =
         : never
       : never
     : never;
+// (Two redactors composed: the composed one answers a falsy output with {}
+// (`out || {}`, see index.ts). `resp` stays the last one's output; the
+// composed redactor's type in PipeResult (StageFns) is OrEmpty of it, so
+// HipResponseBody, and a redactor reused by reference, say what may be
+// sent.)
+type ChainedRed<S extends St, G extends St> =
+  Both<S, G, 'redactResponse'> extends true
+    ? ChainedRedMark | AsyncRedMark<S['resp']>
+    : never;
+type ChainedRedMark = '~redactResponse chained';
+// A redactor typed in an earlier pipe (or an earlier HTPipe argument) gives
+// HipResponseBody unknown once a stage that runs before it and can feed it
+// (FeedKey) is replaced, added or left out: its declared return type was
+// worked out from that pipe's context, and an inferred execute or redactor
+// that passes context on (`c => c.user`, a rest-spread) sends whatever the
+// new stages give it. Here, G adds such a stage after S's redactor, or G is
+// a pipe whose redactor gets S's stages, or S's redactor (even a RedFree
+// one: G's redactor takes its output), before its own. (A redactor written
+// in that later call is typed against the new pipe; one chained after a
+// stale one still takes its output, so stays unknown. Both are checked:
+// with a redactor on each side, G's still gets S's stages.)
+type StaleRed<S extends St, G extends St> =
+  | (In<'redactResponse', S['has']> extends true
+      ? [Extract<G['has'], FeedKey>] extends [never]
+        ? never
+        : RedFree<S> extends true
+          ? never
+          : StaleRedMark
+      : never)
+  | (FixedRedMark extends G['has']
+      ? [Extract<S['has'], FeedKey | 'redactResponse'>] extends [never]
+        ? never
+        : StaleRedMark
+      : never);
+type StaleRedMark = '~redactResponse stale';
+// (A pipe argument's redactor, typed in the call that made the pipe: see
+// ArgStateOf1. Only while it isn't free of the context.)
+type FixedRedMark = '~redactResponse fixed';
+type FeedKey =
+  | 'extractAmbient'
+  | 'extractInputs'
+  | 'sanitizeInputs'
+  | 'preAuthorize'
+  | 'loadResources'
+  | 'finalAuthorize'
+  | 'execute';
+// A redactor whose `unsafe` parameter is unknown or any, as
+// RedactResponseWithZod's is, and which reads no context: its return type
+// can't come from the stages before it (a schema's output, which strips
+// unknown keys), so it stays what it says.
+type RedFree<S extends St> = unknown extends S['iRedIn']
+  ? [keyof S['iRedCtx']] extends [never]
+    ? true
+    : false
+  : false;
 type PartMark<Stage extends string, C, Av> = [PartKeys<C, Av>] extends [never]
   ? never
   : `~part ${Stage}: ${Str<PartKeys<C, Av>>}`;
@@ -773,6 +829,75 @@ type EtagRet<F> = [F] extends [never]
       : [Ret<F>] extends [PromiseOrSync<ETagResult>]
         ? never
         : `etag returns ${TName<Exclude<Awaited<Ret<F>>, ETagResult>>}, but an etag stage must return a string, a { value, weak } object, null or undefined`;
+// redactResponse is a sync stage: the lifecycle answers a redactor's Promise
+// (any thenable) with a 500, so one that returns or may return one is
+// refused. (Not one whose return type is any, unknown or never. Reported at
+// the call (CallProblem) and by the adapter gate (RedSyncGate), not in a
+// state's problem: a redactor that returns a type parameter's type, such as
+// a schema's generic output, leaves it unresolved, which would fail the
+// gate's Settled.)
+type RedAsyncMsg<T> = 'redactResponse' extends keyof T
+  ? RedAsync<GetM<T, 'redactResponse'>> | ChainedAsync<PipeStates<T>>
+  : never;
+type RedAsync<F> = [F] extends [never]
+  ? never
+  : IsAny<F> extends true
+    ? never
+    : F extends (...a: any[]) => infer R
+      ? RedAsyncRet<R>
+      : never;
+type RedAsyncRet<R> = [R] extends [never]
+  ? never
+  : IsAny<R> extends true
+    ? never
+    : [R] extends [PromiseLike<unknown>]
+      ? RedAsyncSentence<'returns'>
+      : // (every member has a then method: a thenable that isn't a
+        // PromiseLike, as `{ then() {} }`)
+        [R] extends [{ then: (...a: any[]) => unknown }]
+        ? RedAsyncSentence<'returns', 'a Promise or thenable'>
+        : // (a member has a then method, as `T | Promise<T>` or
+          // `T | { then(): void; x: 1 }`, checked first, so that one
+          // {} fits, as `Partial<T> | Promise<Partial<T>>`, is still
+          // refused; or a member is one: a Promise fits it, and {}
+          // doesn't)
+          true extends ThenMember<R>
+          ? RedAsyncSentence<'may return'>
+          : ((r: R) => void) extends (r: Promise<never>) => void
+            ? ((r: R) => void) extends (r: {}) => void
+              ? never
+              : RedAsyncSentence<'may return'>
+            : never;
+// (A redactor chained before another one: the composed redactor's type is
+// the last one's, so an async one earlier in the chain is recorded in the
+// state when they are joined (ChainedRed), for a pipe built in a generic
+// wrapper, where the call couldn't check it.)
+type AsyncRedMark<R> = `~redactResponse async: ${RedAsyncRet<R>}`;
+type ChainedAsync<S> = S extends St
+  ? S['has'] extends infer H
+    ? H extends `~redactResponse async: ${infer M}`
+      ? M
+      : never
+    : never
+  : never;
+// (a member that declares a then method; not one an index signature
+// gives, as Record<string, any>, nor one typed any)
+type ThenMember<R> = R extends unknown
+  ? 'then' extends DeclaredKeys<R>
+    ? IsAny<R['then' & keyof R]> extends true
+      ? never
+      : R['then' & keyof R] extends (...a: any[]) => unknown
+        ? true
+        : never
+    : never
+  : never;
+type DeclaredKeys<R> = keyof {
+  [K in keyof R as string extends K ? never : K]: 0;
+};
+export type RedAsyncSentence<
+  V extends string,
+  W extends string = 'a Promise',
+> = `redactResponse ${V} ${W}, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute`;
 // An authorizer passes with true or an object and denies with a falsy
 // value: one that may return a string, a number (other than '' and 0) or a
 // symbol fails the request with a 500 when it does (core's
@@ -841,8 +966,14 @@ type NonObjCtx<Stage extends string, P> =
           : never;
 // (Extra: a problem the caller found, reported after the fragment's own.
 // Keep: the state is joined after others (an HTPipe argument): a stage's
-// fields are read through GetM, as its checks are.)
-type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
+// fields are read through GetM, as its checks are. Own: the redactor of the
+// pipe T was made from, which Recomposed checks as KeptRed: see ReusedRed.)
+type FromObj<
+  T,
+  Extra extends string = never,
+  Keep = false,
+  Own = never,
+> = Flat<{
   ambient: [GetK<T, 'extractAmbient', Keep>] extends [never]
     ? {}
     : Ret<GetK<T, 'extractAmbient', Keep>>;
@@ -869,7 +1000,8 @@ type FromObj<T, Extra extends string = never, Keep = false> = Flat<{
     | HasK<T, 'loadResources'>
     | HasK<T, 'finalAuthorize'>
     | HasK<T, 'execute'>
-    | HasK<T, 'redactResponse'>;
+    | HasK<T, 'redactResponse'>
+    | ReusedRed<GetM<T, 'redactResponse'>, Own>;
   preAsync: ReturnsPromiseLike<Ret<GetM<T, 'preAuthorize'>>>;
   iRaw: P0<GetM<T, 'extractAmbient'>>;
   iEx: P0<GetM<T, 'extractInputs'>>;
@@ -1204,8 +1336,16 @@ type JoinPlain<S extends St, G extends St> = Flat<{
   load: RW<S['load'], G['load']>;
   final: RW<S['final'], G['final']>;
   out: In<'execute', G['has']> extends true ? G['out'] : S['out'];
+  // (chained, the composed redactor answers a falsy output with {}: its
+  // type in PipeResult says so, see OrEmpty)
   resp: In<'redactResponse', G['has']> extends true ? G['resp'] : S['resp'];
-  has: S['has'] | G['has'] | PartMarks<S, G> | AddedExec<S, G>;
+  has:
+    | S['has']
+    | G['has']
+    | PartMarks<S, G>
+    | AddedExec<S, G>
+    | ChainedRed<S, G>
+    | StaleRed<S, G>;
   preAsync: S['preAsync'] extends true ? true : G['preAsync'];
   // a later extractor sees `{ ...raw, ...earlierOut }`
   iRaw: Both<S, G, 'extractAmbient'> extends true
@@ -1241,6 +1381,77 @@ export declare class HipPipeState<S> {
   private constructor();
   readonly '~hipState': S;
 }
+// (An optional key, so a plain function is still assignable where a pipe's
+// is expected. O is the redactor's origin, RedOrigin: what the pipe it was
+// typed in gives it, its `unsafe` value and the context. A spread,
+// Object.assign, a rest that leaves the redactor out, or a reference
+// (`redactResponse: Me.redactResponse`) moves the function to other stages,
+// and its brand with it, whichever spread wins the phantom. A branded
+// redactor is read with the phantom's state only while its origin is that
+// state's (OwnRed compares the whole branded type, origin included; KeptRed
+// then checks the stages before it): anywhere else it is stale
+// (ReusedRed). Two pipes collide only if what they give the redactor has
+// the same declared types, so it is typed by what those types allow.)
+/** Type-only brand on a pipe's redactResponse, naming the context it was typed in; see https://github.com/trycatchal/hipthrusts/blob/main/docs/adapters.md#a-redactor-typed-in-an-earlier-pipe. */
+export interface HipRedactor<O = unknown> {
+  readonly '~hipRedactor'?: O;
+}
+// (What a redactor typed in state S was typed against: the execute result it
+// takes, then everything BeforeExec builds its context from:
+// extractAmbient's, sanitizeInputs', preAuthorize's, loadResources' and
+// finalAuthorize's outputs, and which of extractAmbient and sanitizeInputs
+// there are, since only those put `ambient` and `inputs` on the context (no
+// extractAmbient gives `{}`, as one declared `{}` does; no sanitizeInputs
+// gives unknown, as `(u: unknown) => u` does). `defer` is always there.
+// Last, whether it was already stale there (StaleRedMark, KeptRedMark): a
+// stale redactor reused by reference in a pipe whose own redactor has the
+// same types would otherwise read as that pipe's own, and precise again.
+// Labelled so a hover names each member; resolved through a conditional so
+// it prints as the tuple, not the alias.)
+type RedOrigin<S extends St> = S extends unknown
+  ? [
+      result: S['out'],
+      ambient: S['ambient'],
+      inputs: S['san'],
+      preAuthorize: S['pre'],
+      resources: S['load'],
+      finalAuthorize: S['final'],
+      keys: Extract<S['has'], 'extractAmbient' | 'sanitizeInputs'>,
+      stale: Extract<S['has'], StaleRedMark | KeptRedMark>,
+    ]
+  : never;
+// (A redactor reused where it isn't the phantom's own (its brand, origin
+// included, isn't OwnRed's, even when the function types match): a spread
+// of another pipe over its own (`{ ...Me, ...Other }`,
+// `{ ...Me, ...OtherNoRed }`, Object.assign), a plain object, or a
+// reference written in a later call. Its declared return type was worked out from its first pipe's
+// stages, which aren't these: HipResponseBody's unknown, unless it is free
+// of the context (RedFree).)
+type ReusedRed<F, Own> = [F] extends [never]
+  ? never
+  : true extends (
+        F extends unknown
+          ? '~hipRedactor' extends keyof F
+            ? SameT<F, Own> extends true
+              ? false
+              : RedFreeFn<F> extends true
+                ? false
+                : true
+            : false
+          : never
+      )
+    ? StaleRedMark
+    : never;
+type RedFreeFn<F> =
+  unknown extends P0<F>
+    ? [keyof Need<P1<F>>] extends [never]
+      ? true
+      : false
+    : false;
+type OwnRed<S extends St> =
+  In<'redactResponse', S['has']> extends true
+    ? StageFns<S>['redactResponse']
+    : never;
 // A union argument is a union of states (distributive). An HTPipe result's
 // phantom state is used only while its members are still exactly the ones
 // that state describes; once a spread override, Object.assign or an
@@ -1267,13 +1478,25 @@ export type StateOf<T> =
             ? WithMeta<S, NonStageKeys<T>>
             : Recomposed<T, S>
       : Recomposed<T, S>
-    : FromObj<T>;
+    : // (No phantom, so no own redactor: Own stays never, and a branded
+      // redactor here reads as reused. Passing the redactor itself as Own
+      // instead changes no body type: HipResponseBody checks an object with
+      // no phantom itself, without StateOf, and HTPipe, HTPipeWithInfer and
+      // finishPipe over such an object still give unknown.)
+      FromObj<T>;
 type WithMeta<S extends St, M> = M extends object
   ? Flat<Omit<S, 'meta'> & { meta: M }>
   : never;
 // StateOf, for an HTPipe argument (which is joined after the others).
 type ArgStateOf1<T> =
-  T extends HipPipeState<any> ? StateOf<T> : FromObj<T, never, true>;
+  T extends HipPipeState<any> ? FixedRed<StateOf<T>> : FromObj<T, never, true>;
+type FixedRed<S> = S extends St
+  ? In<'redactResponse', S['has']> extends true
+    ? RedFree<S> extends true
+      ? S
+      : WithHas<S, FixedRedMark>
+    : S
+  : S;
 type SameT<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
     ? true
@@ -1295,7 +1518,7 @@ type SameStages<T, S extends St> = false extends {
 type Recomposed<T, S extends St> =
   ReplacedRefused<T, S> extends infer M extends string
     ? [M] extends [never]
-      ? FromObj<T, OverMsg<T, S>> extends infer R extends St
+      ? FromObj<T, OverMsg<T, S>, false, OwnRed<S>> extends infer R extends St
         ? [ComposedMarks<T, S>] extends [never]
           ? R
           : WithHas<R, ComposedMarks<T, S>>
@@ -1400,21 +1623,74 @@ type ComposedMarks<T, S extends St> =
   | Kept<T, S, 'execute', S['iExec'], BeforeExec<S>>
   | Kept<T, S, 'redactResponse', S['iRedCtx'], BeforeExec<S>>
   | KeptRed<T, S>
+  | KeptAsync<T, S>
   | KeptMeta<T, S>;
+// (An async redactor chained before the pipe's last one, in a generic
+// wrapper: its mark (AsyncRedMark) stays while the composed redactor is
+// kept, so the adapter gate still refuses it.)
+type KeptAsync<T, S extends St> = 'redactResponse' extends keyof T
+  ? 'redactResponse' extends keyof PipeResult<S>
+    ? SameT<
+        T['redactResponse' & keyof T],
+        PipeResult<S>['redactResponse']
+      > extends true
+      ? Extract<S['has'], `~redactResponse async: ${string}`>
+      : never
+    : never
+  : never;
 // (A redactor kept from the pipe whose unsafe parameter is the pipe's
-// execute result, as an inferred one's is: for RedInMsg's sentence only.)
+// execute result, as an inferred one's is: for RedInMsg's sentence, and
+// HipResponseBody's unknown.)
 type KeptRed<T, S extends St> = 'redactResponse' extends keyof T
   ? 'redactResponse' extends keyof PipeResult<S>
     ? SameT<
         T['redactResponse' & keyof T],
         PipeResult<S>['redactResponse']
       > extends true
-      ? RedMarked<S> extends true
-        ? KeptRedMark
-        : never
+      ? // (A chained one needs no mark: FromObj reads its resp from the
+          // composed redactor's return type, already OrEmpty, which a
+          // later PipeResult's OrEmpty leaves as it is.)
+          | (RedMarked<S> extends true
+              ? KeptExec<T, S> extends true
+                ? never
+                : KeptRedMark
+              : never)
+          | Extract<S['has'], StaleRedMark>
+          // (stale: see StaleRed. A stage before it replaced, added or left
+          // out, or the pipe's redactor was already kept across an execute)
+          | (FeedChanged<T, S> extends true
+              ? RedFree<S> extends true
+                ? never
+                : StaleRedMark
+              : KeptRedMark extends S['has']
+                ? StaleRedMark
+                : never)
       : never
     : never
   : never;
+// (Whether a stage that runs before the redactor and can feed it is not the
+// pipe's own: replaced, added or left out.)
+type FeedChanged<T, S extends St> = true extends {
+  [K in FeedKey]: K extends keyof T
+    ? K extends S['has']
+      ? SameT<T[K], PipeResult<S>[K & keyof PipeResult<S>]> extends true
+        ? false
+        : true
+      : true
+    : K extends S['has']
+      ? true
+      : false;
+}[FeedKey]
+  ? true
+  : false;
+// (The pipe's execute, kept too: the redactor then takes the result it was
+// typed for. Left out, it is marked, as an execute added later may return
+// more.)
+type KeptExec<T, S extends St> = 'execute' extends keyof T
+  ? 'execute' extends keyof PipeResult<S>
+    ? SameT<T['execute' & keyof T], PipeResult<S>['execute']>
+    : false
+  : false;
 // (A functional responseMeta kept from the pipe: an inferred one's context
 // is the whole final context, so it is marked with the keys it was composed
 // with, and those the old execute's result gave it, for RespMetaMsg. One
@@ -2040,7 +2316,7 @@ export type HandlerRefused<S, T, X> = S extends St
 type CallProblem<S, T, N extends number, X = never> = S extends St
   ? ArgState<T, N, Inl<S, X, T>> extends infer G
     ? G extends St
-      ? CallProblemOne<S, G>
+      ? FirstStr<[CallProblemOne<S, G>, RedAsyncMsg<T>]>
       : never
     : never
   : never;
@@ -2171,10 +2447,11 @@ interface StageFns<S extends St> {
   loadResources: (...context: Arg<S['iLoad']>) => PromiseOrSync<S['load']>;
   finalAuthorize: (...context: Arg<S['iFinal']>) => PromiseOrSync<FinalOut<S>>;
   execute: (...context: Arg<S['iExec']>) => PromiseOrSync<S['out']>;
-  redactResponse: (
+  redactResponse: ((
     unsafe: S['iRedIn'],
     ...context: Arg<S['iRedCtx']>
-  ) => S['resp'];
+  ) => ChainedRedMark extends S['has'] ? OrEmpty<S['resp']> : S['resp']) &
+    HipRedactor<RedOrigin<S>>;
 }
 // Resolved through a conditional so the result carries no alias: it prints
 // as its stage surface (`{ preAuthorize: (context: …) => …; … }`), the way a
@@ -3763,9 +4040,19 @@ export type HipGate<E, TConf, Shape, Def = true> = [
   Settled<TConf, Def>,
 ] extends ['ok']
   ? [GateMsg<TConf, Def>] extends [never]
-    ? GateShape<Shape> & HipPipeState<any>
+    ? GateShape<Shape> & HipPipeState<any> & RedSyncGate<TConf>
     : GateError<GateMsg<TConf, Def> & string>
   : E;
+// An async redactor (RedAsyncMsg), outside GateMsg: in Report's form, so
+// that a generic factory whose redactor returns a type parameter's type
+// (a schema's output) still compiles. (HTPipe and the define functions
+// report it at the call; this is for a pipe whose redactor was replaced
+// with a spread or Object.assign.)
+type RedSyncGate<TConf> = [TConf] extends [infer U]
+  ? [Ok<U, RedAsyncMsg<U>>] extends [never]
+    ? GateError<RedAsyncMsg<U> & string>
+    : unknown
+  : never;
 // The sentence's object, which also takes any other key: tsc's
 // excess-property check would otherwise report an object literal given to
 // an adapter at its first key (TS2353, "'sanitizeInputs' does not exist in
@@ -4122,6 +4409,29 @@ type ChainOut<Has, Out> = Has extends true
 // What a chained sanitizer or redactor gets from the one before it: its
 // output, a falsy one as {} (the lifecycle passes `out || {}`).
 type Falsy = false | 0 | 0n | '' | null | undefined;
+// What a composed redactor may send (`out || {}`, see index.ts), for a
+// redactor chained after another: a falsy member is {}, and a primitive
+// type that has a falsy value (string, number, bigint) may be {} too.
+type OrEmpty<R> =
+  IsAny<R> extends true
+    ? any
+    : R extends unknown
+      ? [R] extends [Falsy | void]
+        ? {}
+        : R extends string
+          ? '' extends R
+            ? R | {}
+            : R
+          : R extends number
+            ? 0 extends R
+              ? R | {}
+              : R
+            : R extends bigint
+              ? 0n extends R
+                ? R | {}
+                : R
+              : R
+      : never;
 type SanIn<T> =
   IsAny<T> extends true
     ? any
@@ -4466,3 +4776,59 @@ type NeverAt<
 type NeverArgP<Ts extends readonly unknown[]> = [NeverAt<Ts>] extends [never]
   ? never
   : NeverArgMsg<NeverAt<Ts> & number>;
+
+// ---- what a handler sends -------------------------------------------------
+// HipResponseBody<P>: the body a pipe (or a define function's result, or
+// any handler object with a redactResponse) sends on success: the type
+// redactResponse is DECLARED to return, before JSON serialization, and what
+// toTrpcProcedure's procedure resolves to. Not the error bodies
+// (hipErrorToBody's), a 304 (no body) or responseMeta's status and headers.
+// `never` for an object with no redactResponse; a union of pipes gives the
+// union of their bodies. (An async redactor is a compile error at the
+// adapters, RedAsyncMsg; at run time its Promise is answered with a 500, so
+// a thenable member is left out, not awaited.)
+//
+// It is never narrower than the redactor's declared types allow, so it is
+// `unknown` for:
+// - a redactor typed in an earlier pipe, once any earlier stage is
+//   replaced, added or left out (StaleRedMark, see StaleRed; KeptRedMark,
+//   kept across an execute, too), and one reused outside its own pipe (a
+//   spread over another pipe's stages, a reference in a later call:
+//   ReusedRed). Its declared return type was worked out from the earlier
+//   context, and says nothing about what it passes through (a pass-through
+//   `r => r.user`, a rest-spread one, a nested key, an inferred
+//   `execute: c => c.user`). Leaving it out and writing an allowlist
+//   redactor in the same call gives a precise type again.
+// - a redactor whose return type is `any`.
+// (Not proof of redaction: a redactor that spreads or passes on a value
+// instead of picking fields sends whatever it holds at run time, which a
+// value typed Safe may hold more of. So it is narrower than what is sent
+// for an annotated pass-through redactor, a wrapper or annotated variable
+// around a pipe's redactor, a pass-through written in a call that keeps an
+// inferred stage whose upstream changed, or a conditional spread of a stage
+// (TypeScript reduces it to the pipe's own stage type); see
+// docs/adapters.md#when-it-is-narrower-than-what-is-sent. An allowlist
+// redactor, which builds a new object from primitives it picks, is
+// precise; a key whose value is an object it was given passes that on.)
+// (Chained redactors: the composed one's type is already OrEmpty.)
+export type HipResponseBody<P> = P extends unknown
+  ? 'redactResponse' extends keyof P
+    ? P extends HipPipeState<any>
+      ? StateOf<P> extends infer S extends St
+        ? S extends unknown
+          ? [Extract<S['has'], KeptRedMark | StaleRedMark>] extends [never]
+            ? BodyOf<P['redactResponse' & keyof P]>
+            : unknown
+          : never
+        : never
+      : [ReusedRed<GetM<P, 'redactResponse'>, never>] extends [never]
+        ? BodyOf<P['redactResponse' & keyof P]>
+        : unknown
+    : never
+  : never;
+type BodyOf<F> =
+  Exclude<Ret<F>, PromiseLike<unknown>> extends infer B
+    ? 0 extends 1 & B
+      ? unknown
+      : B
+    : never;

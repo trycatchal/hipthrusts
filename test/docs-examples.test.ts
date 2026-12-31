@@ -291,6 +291,21 @@ export const R = toNextHandler(
     ADAPTERS,
     'export const getThing = defineExpressHandler'
   ),
+  // (with the types its comments state checked)
+  'adapters.md: The response type': `${block(ADAPTERS, 'export type ThingBody = HipResponseBody')}
+export const sent: ThingBody = { id: '', name: '' };
+export const read: { id: string; name: string } = {} as ThingBody;
+// @ts-expect-error - not sent
+export const extra: ThingBody = { id: '', name: '', ownerId: '' };`,
+  // (a kept redactor's body is unknown; the fix's is precise)
+  'adapters.md: a kept redactor': `${block(ADAPTERS, 'type KeptBody = HipResponseBody')}
+export const kept: unknown extends KeptBody ? true : false = true;
+// @ts-expect-error - unknown: not { id; name }
+export const keptRead: { id: string } = {} as KeptBody;
+export const sent: Sent = { id: '', resetToken: '' };
+export const read: { id: string; resetToken: string } = {} as Sent;
+// @ts-expect-error - not sent
+export const hash: Sent = { id: '', resetToken: '', passwordHash: '' };`,
 };
 // Examples the docs show as errors, and the sentence each gets.
 const ERRORS = {

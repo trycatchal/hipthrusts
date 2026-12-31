@@ -1059,6 +1059,21 @@ const sanitizeInputs = (i: { id: string }) => ({ id: i.id });
 toTrpcProcedure(defineTrpcProcedure({ ...rest, sanitizeInputs }));`,
   inferArityAtAdapter: `import { toExpressHandler } from '../../src/express.js';
 toExpressHandler(HTPipeWithInfer(Base, { finalAuthorize: (c, x: number) => c.user.id === 'u' && x > 0 }, { execute: () => 1, redactResponse: (u: number) => u }));`,
+  redAsyncInfer: `HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
+  redAsyncHTPipe: `declare const maybe: (u: { id: string }) => { id: string } | Promise<{ id: string }>;
+HTPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: maybe });`,
+  redAsyncThenable: `HTPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: (_u: { id: string }) => ({ then() {} }) });`,
+  redAsyncFinish: `finishPipe(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
+  redAsyncAfter: `stagesAfter(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
+  redAsyncChained: `const P = HTPipeWithInfer(Base, { finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: (u) => ({ id: u.id }) });
+HTPipeWithInfer(P, { redactResponse: async (u) => ({ n: u.id }) });`,
+  redAsyncDefine: `import { defineExpressHandler } from '../../src/express.js';
+defineExpressHandler({ sanitizeInputs: (u) => ({ id: String(u.params.id) }), preAuthorize: () => true, finalAuthorize: () => true, execute: () => ({ id: 'x' }), redactResponse: async (u) => ({ id: u.id }) });`,
+  redAsyncWrapped: `import { toExpressHandler } from '../../src/express.js';
+import { toTrpcProcedure } from '../../src/trpc.js';
+const wrap = <T extends object>(tail: T) => HTPipe(Base, { finalAuthorize: () => true }, tail);
+toExpressHandler(wrap({ execute: () => ({ id: 'x' }), redactResponse: async (u: { id: string }) => ({ id: u.id }) }));
+toTrpcProcedure(wrap({ execute: () => ({ id: 'x' }), redactResponse: async (u: { id: string }) => ({ id: u.id }) }));`,
 };
 type Name = keyof typeof SNIPPETS;
 
@@ -1198,6 +1213,34 @@ describe('an authorizer result the lifecycle answers with a 500', () => {
         sentences: [sentence(stage, what)],
         codes: [],
       });
+  });
+});
+
+describe('an async redactResponse', () => {
+  // (it compiled, and every request it handled was answered with a 500)
+  const sentence = (v: string, w = 'a Promise') =>
+    `redactResponse ${v} ${w}, but it runs synchronously (the lifecycle answers it with a 500); return the redacted value itself; do the async work in execute`;
+  it('is refused at every entry point, with the sentence', () => {
+    for (const [name, v] of [
+      ['redAsyncInfer', 'returns'],
+      ['redAsyncHTPipe', 'may return'],
+      ['redAsyncFinish', 'returns'],
+      ['redAsyncAfter', 'returns'],
+      ['redAsyncChained', 'returns'],
+      ['redAsyncDefine', 'returns'],
+      // (a generic wrapper's call can't check it: the adapter does)
+      ['redAsyncWrapped', 'returns'],
+    ] as const)
+      expect(report(name), name).toEqual({
+        sentences: [sentence(v)],
+        codes: [],
+      });
+  });
+  it('says "a Promise or thenable" for a thenable that is not a PromiseLike', () => {
+    expect(report('redAsyncThenable')).toEqual({
+      sentences: [sentence('returns', 'a Promise or thenable')],
+      codes: [],
+    });
   });
 });
 

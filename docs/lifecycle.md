@@ -118,9 +118,25 @@ terminates a Node process by default. Now:
   `detail.reason` for `onError`). A native Promise's rejection, which is
   what an `async` function returns, is marked handled first, so it can't
   crash the process. A lazy thenable, such as a Mongoose `Query`, is not
-  started. For `extractAmbient`, `extractInputs`, `sanitizeInputs` and
-  `redactResponse` this runtime `500` is the only check: the types
-  don't catch an `async` one.
+  started. For `extractAmbient`, `extractInputs` and `sanitizeInputs`
+  this runtime `500` is the only check: the types don't catch an `async`
+  one.
+- A `redactResponse` that returns a Promise, or may (`value |
+  Promise<value>`), is a compile error too, at `HTPipe`,
+  `HTPipeWithInfer`, `stagesAfter`, `finishPipe`, every `define*Handler`
+  helper and every adapter: `hipthrusts: redactResponse returns a
+  Promise, but it runs synchronously (the lifecycle answers it with a
+  500); return the redacted value itself; do the async work in
+  execute` (`may return`, for the second and for a union with a member
+  that has a `then` method; `returns a Promise or thenable` for a
+  thenable that isn't a Promise, such as `{ then() {} }`). A redactor
+  chained before another one is checked too, also when a generic
+  wrapper composed them: the adapter, or a later `HTPipe`, reports it
+  once the wrapper is called with a concrete type. As for `preAuthorize`, the types can't see a Promise behind a
+  return type that is a generic type parameter, `unknown`, `any`,
+  `object` or `{}`: such a redactor isn't checked for one, and if it
+  returns a Promise or thenable at run time the request fails closed
+  with a `500`.
 - The helpers that store a value under a key check that value too: the
   projector of `ExtractAmbientTo`, `ExtractInputsTo`, `SanitizeInputsTo`,
   `RedactResponseTo` and their `FromTo` variants, and each slice
@@ -308,13 +324,20 @@ A redactor should name the keys it sends, not the keys it hides. A
 redactor that removes some keys and sends the rest leaks whatever else
 the data holds, now or later.
 
-Say a shared pipe loads a user and hides the password hash:
+Pick each value down to a primitive: `(u) => ({ id: u.id, name: u.name })`,
+nested `(u) => ({ owner: { id: u.owner.id } })`, or
+`(u) => u.items.map((i) => ({ id: i.id }))`. A key whose value is an
+object you were given, `(u) => ({ owner: u.owner })`, sends all of that
+object, as a spread would.
+
+Say a shared pipe loads a user and hides the password hash with a
+denylist (**don't write this**; it is here to show what goes wrong):
 
 ```ts
 const GetUser = HTPipeWithInfer(WithUser, {
   execute: (ctx) => db.users.get(ctx.inputs.id),
   redactResponse: (u) => {
-    const { passwordHash: _, ...safe } = u; // sends every other key
+    const { passwordHash: _, ...safe } = u; // DON'T: sends every other key
     return safe;
   },
 });
@@ -335,6 +358,29 @@ thing happens to `GetUser` itself when someone adds a column to the
 users table. The types can't catch it: a redactor that picks keys and
 one that removes them take the same parameter type, and a result with
 more keys fits it.
+
+Nor can the response type: a kept redactor's declared return type is
+the one it had for the old result, so
+[`HipResponseBody<typeof ResetPassword>`](./adapters.md#the-response-type-hipresponsebody)
+is `unknown`, not that type, and a tRPC `.output(z.object(...))` for it
+doesn't compile. The rule is wider than `execute`: see
+[what counts](./adapters.md#a-redactor-typed-in-an-earlier-pipe), which
+includes a spread such as `{ ...GetUser, ...OtherPreAuth }` (given to a
+define function or `HTPipe`; an adapter refuses the spread itself, as a
+pipe given a stage by a spread is no longer checked as a pipe). (A replaced
+`preAuthorize` that puts a fuller `user` in the context reaches the
+response through an inferred `execute: (c) => c.user` the same way.
+A redactor that spreads or passes on a value, written in the call that
+replaces it while that `execute` (or any other inferred stage after it)
+is kept, is typed from the kept stage's old return: one of [the cases
+where the type is narrower than what is
+sent](./adapters.md#when-it-is-narrower-than-what-is-sent); an
+allowlist redactor isn't.) Leave the old redactor out (`const { execute:
+_e, redactResponse: _r, ...rest } = GetUser`) and write an allowlist
+one after the new `execute`; the response type is then precise again. The
+column added to the table isn't in any type until the row type
+declares it, and `HipResponseBody` is only the redactor's declared type,
+not proof of redaction.
 
 So list what goes out, and new keys stay out. The preferred way is
 `RedactResponseWithZod(schema)` from `htZodFactory()` (see

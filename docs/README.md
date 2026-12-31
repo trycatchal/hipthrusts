@@ -24,6 +24,7 @@ project you'd import from `hipthrusts/<adapter>`):
 pnpm exec tsx examples/express-hello.ts
 pnpm exec tsx examples/hono-hello.ts
 pnpm exec tsx examples/fastify-hello.ts
+pnpm exec tsx examples/trpc-hello.ts
 # examples/next-hello.ts is a reference route file for a Next.js app
 ```
 
