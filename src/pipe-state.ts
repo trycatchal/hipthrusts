@@ -880,13 +880,20 @@ type ChainedAsync<S> = S extends St
       : never
     : never
   : never;
+// (a member that declares a then method; not one an index signature
+// gives, as Record<string, any>, nor one typed any)
 type ThenMember<R> = R extends unknown
-  ? 'then' extends keyof R
-    ? R['then' & keyof R] extends (...a: any[]) => unknown
-      ? true
-      : never
+  ? 'then' extends DeclaredKeys<R>
+    ? IsAny<R['then' & keyof R]> extends true
+      ? never
+      : R['then' & keyof R] extends (...a: any[]) => unknown
+        ? true
+        : never
     : never
   : never;
+type DeclaredKeys<R> = keyof {
+  [K in keyof R as string extends K ? never : K]: 0;
+};
 export type RedAsyncSentence<
   V extends string,
   W extends string = 'a Promise',

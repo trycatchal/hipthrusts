@@ -5,6 +5,7 @@
 // test/trpc.test.ts.) A generic factory whose redactor returns a schema's
 // generic output still compiles: see test/sync-preauthorize.test-d.ts.
 import { describe, it } from 'vitest';
+import { z } from 'zod';
 import {
   finishPipe,
   HTPipe,
@@ -16,6 +17,9 @@ import { defineFastifyHandler, toFastifyHandler } from '../src/fastify.js';
 import { defineHonoHandler, toHonoHandler } from '../src/hono.js';
 import { defineNextHandler, toNextHandler } from '../src/next.js';
 import { defineTrpcProcedure, toTrpcProcedure } from '../src/trpc.js';
+import { htZodFactory } from '../src/zod.js';
+
+const { RedactResponseWithZod } = htZodFactory();
 
 type Row = { id: string; secret: string };
 declare const row: Row;
@@ -255,6 +259,49 @@ describe('an async redactResponse', () => {
         redactResponse: (u: Row): Partial<Row> => u,
       })
     );
+    // (nor is an index signature whose values may be functions, as
+    // Record<string, any>, alone or chained before another redactor)
+    toTrpcProcedure(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (u: Row): Record<string, any> => u,
+      })
+    );
+    toTrpcProcedure(
+      HTPipe(Base, {
+        execute: () => row,
+        redactResponse: (): Record<string, () => void> => ({}),
+      })
+    );
+    toExpressHandler(
+      HTPipe(
+        Base,
+        { execute: () => row },
+        { redactResponse: (u: Row): Record<string, any> => u },
+        { redactResponse: (_: unknown) => ({ ok: true }) }
+      )
+    );
+    toTrpcProcedure(
+      HTPipe(
+        Base,
+        { execute: () => row },
+        RedactResponseWithZod(z.record(z.string(), z.any()))
+      )
+    );
+    toTrpcProcedure(
+      HTPipe(
+        Base,
+        { execute: () => row },
+        RedactResponseWithZod(z.object({}).catchall(z.any()))
+      )
+    );
+    // (but a declared then method beside it is)
+    // @ts-expect-error - redactResponse may return a Promise, but it runs synchronously
+    HTPipe(Base, {
+      execute: () => row,
+      redactResponse: (): Record<string, any> & { then(): void } =>
+        ({}) as never,
+    });
   });
 
   it('leaves a sync redactor, and one typed unknown, any or never, alone', () => {
